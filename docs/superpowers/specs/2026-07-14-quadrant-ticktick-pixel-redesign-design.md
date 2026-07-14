@@ -52,7 +52,7 @@
 1. 原宽 `Sidebar` 替换为新的 `QuadrantRail`。
 2. `QuadrantView` 占满图标轨右侧工作区。
 3. `quadrant-mode .workspace` 高度为整个视口；48px 图标轨从窗口顶部贯穿到底部。普通模式继续使用 `height: calc(100% - var(--titlebar-height))`。
-4. `TitleBar` 沉浸变体使用 `position: fixed; top: 0; right: 0; left: 48px; height: 32px`，脱离文档流、背景和边框透明、仅作为窗口控制覆盖层；品牌、上下文和搜索框 `display: none`。标题栏容器 `pointer-events: none`，`.window-controls` 恢复 `pointer-events: auto`；窗口控制在其热区 hover、`focus-within` 或按钮键盘聚焦时显示。
+4. `TitleBar` 沉浸变体使用 `position: fixed; top: 0; right: 0; left: 48px; height: 32px`，脱离文档流、背景和边框透明、仅作为窗口控制覆盖层；品牌、上下文和搜索框 `display: none`。标题栏容器 `pointer-events: none`，右上角 138px × 32px 的 `.window-controls` 恢复 `pointer-events: auto`；窗口控制在其热区 hover、`focus-within` 或按钮键盘聚焦时显示。
 5. `quadrant-mode` 下现有 `.modal-layer` 的顶部偏移改为 `0`，使搜索、设置和规则对话框遮罩覆盖完整视口；普通模式继续使用 `var(--titlebar-height)` 偏移。
 6. 四象限页面标题的非交互空白区提供 `-webkit-app-region: drag`；更多按钮、任务行、规则对话框和窗口按钮明确使用 `no-drag`。
 7. 离开四象限后恢复现有 `TitleBar + Sidebar + main` 结构以及当前应用状态。
@@ -87,6 +87,7 @@ interface QuadrantRailProps {
 - 图标轨：48px，右侧 1px 低对比分隔线。
 - 工作区背景：`#f7f7f7` 对应的主题 token；深色主题使用既有深色 token，不写死白底。
 - 页面标题区：64px，左右内边距与网格对齐。
+- 页面标题位于 64px 区域左侧；更多按钮固定在该区域右下 32px 高的半区，即 `top: 32px; right: 4px; height: 32px`。因此它与仅占 `top: 0..32px` 的窗口控制热区在垂直方向完全分离，不需要依赖透明层穿透。
 - 主网格：2 列 × 2 行，列宽和行高平均分配，间距 12px，外边距 14px。
 - 象限面板：白色/`var(--surface)`，12px 圆角，无完整边框、无常驻重阴影。
 - 每个面板独立纵向滚动；页面整体不滚动。
@@ -136,7 +137,9 @@ export function getQuadrantDateGroup(
 - 等于明天：`tomorrow`。
 - 晚于明天：`later`。
 
-面板固定按 `overdue → today → tomorrow → later → no-date` 排列，只渲染非空组。组标题分别为“过期、今天、明天、更远、无日期”。有效到期时刻统一通过 `resolveQuadrantDue()` 取得：全天任务把 `localDate` 解释为本地日开始，定时任务使用 `dueAt` 的真实本地时刻；同一日期的全天任务排在定时任务之前。组内再按有效到期时刻、现有 `position`、`id` 依次排序；无日期组按 `position`、`id` 排列。字段组合异常时，`localDate` 只在 `allDay=true` 时优先，其他情况使用有效 `dueAt`；两者都无效时返回 `null` 并安全落入 `no-date`。
+面板固定按 `overdue → today → tomorrow → later → no-date` 排列，只渲染非空组。组标题分别为“过期、今天、明天、更远、无日期”。有效到期时刻统一通过 `resolveQuadrantDue()` 取得：`allDay=true` 时优先解析有效 `localDate` 为本地日开始，缺失或无效时回退到有效 `dueAt`；`allDay=false` 时只使用有效 `dueAt`，忽略可能残留的 `localDate`。同一日期的全天任务排在定时任务之前。组内再按有效到期时刻、现有 `position`、`id` 依次排序；无日期组按 `position`、`id` 排列。没有符合规则的有效日期时返回 `null` 并安全落入 `no-date`。
+
+`isUrgent()` 和 `getQuadrant()` 的 task 参数同步增加 `allDay`，并改为调用 `resolveQuadrantDue()` 取得 `dateKey`；象限判定、日期分组、排序和显示由此使用完全相同的异常字段语义。正常数据库记录的业务规则不变：高优先级代表重要，到期日为今天或已过期代表紧急。
 
 ### 4.2 具体日期格式
 
@@ -165,7 +168,7 @@ export function formatQuadrantDueDate(
 
 每个 `quadrantId + dateGroup` 有独立本地折叠状态，首次出现默认展开，不写入数据库或设置。组件每次重新分组后必须从折叠集合中删除已不存在的组 key；因此组消失后再次出现时一定按默认展开处理。右上角更多菜单提供“全部展开”和“全部折叠”。
 
-`QuadrantView` 使用单一 `now` 快照完成一次渲染中的象限、分组、过期颜色和格式判断，避免跨毫秒读取产生不一致。未传入测试用 `now` 时，组件通过递归 `setTimeout` 安排到下一次本地午夜后的首次刷新；每次触发后重新计算下一次本地午夜，以正确跨越夏令时或系统时区变化。组件卸载时清除 timer。这样应用长时间运行且任务没有变化时，午夜后仍会自动更新象限和日期组。
+`QuadrantView` 使用单一 `now` 快照完成一次渲染中的象限、分组、过期颜色和格式判断，避免跨毫秒读取产生不一致。未传入测试用 `now` 时，组件通过递归 `setTimeout` 安排到下一次本地午夜后的首次刷新；每次触发后基于当时的本地时区重新计算下一次午夜，因此可正确跨越正常午夜和夏令时边界。组件卸载时清除 timer。应用运行期间手动更改系统时区不承诺即时感知；下一次 timer、任务刷新或组件重挂载时使用新时区。这样在系统时区稳定的正常使用下，任务没有变化时也会在午夜后自动更新象限和日期组。
 
 ## 5. 任务行与交互
 
@@ -215,7 +218,7 @@ export function formatQuadrantDueDate(
 负责路由级结构和副作用回调：
 
 - 判断 `view === 'quadrant'` 并选择普通或沉浸外壳。
-- 向 `QuadrantView` 传入 `tasks`、`lists`、`loading`、`taskError`、`listError`、`onRetry`、`onSelect`、`onUpdate`、`onToggleCompletion` 和 `onShowRules`。
+- 向 `QuadrantView` 传入 `tasks`、`lists`、`taskLoading`、`listLoading`、`taskError`、`listError`、`onRetry`、`onSelect`、`onUpdate`、`onToggleCompletion` 和 `onShowRules`。
 - 向 `QuadrantRail` 传入导航、搜索、刷新 pending 状态、设置和规则说明回调。
 - 持有共享 `QuadrantRulesDialog` 的打开状态和焦点返回目标。
 - 保留现有查询 key 和数据库 API，不创建四象限专用数据源。
@@ -238,7 +241,8 @@ export function formatQuadrantDueDate(
 interface QuadrantViewProps {
   tasks: TaskDTO[]
   lists: ListDTO[]
-  loading: boolean
+  taskLoading: boolean
+  listLoading: boolean
   taskError: boolean
   listError: boolean
   onRetry: () => Promise<void>
@@ -264,7 +268,8 @@ interface QuadrantViewProps {
 
 ## 7. 错误、空状态与边界
 
-- 初次任务查询 pending 时保留四面板结构并显示低对比骨架行，不能先显示“空象限”。
+- `taskLoading=true` 时保留四面板结构并显示低对比骨架行，不能先显示“空象限”。
+- `taskLoading=false` 且 `listLoading=true` 时立即显示任务标题和具体日期，暂时隐藏清单名称；清单查询完成后只补充元信息，不重新隐藏任务。
 - 任务查询失败时用工作区级错误状态替代网格，显示“任务加载失败”和“重试”按钮；不能把错误数据当空数组呈现。
 - 清单查询失败但任务查询成功时仍渲染任务和日期，只隐藏所有清单名称，并在标题区显示一条紧凑、可关闭或重试的非阻塞提示。重试同时请求任务和清单。
 - `onRetry` pending 时重试按钮和图标轨刷新按钮均 disabled，并设置 `aria-busy`；失败使用 App Toast，成功后错误提示随 query 状态消失。
@@ -283,9 +288,10 @@ interface QuadrantViewProps {
 - 日期组标题使用按钮并同步 `aria-expanded`、`aria-controls`。
 - 当前四象限导航使用 `aria-current="page"`。
 - 图标轨、更多菜单、完成按钮和拖拽把手均有可读名称。
-- 键盘顺序为图标轨 → 页面标题操作 → 各象限组标题 → 任务操作。
+- DOM 中 `TitleBar` 仍位于工作区之前，因此沉浸模式的键盘顺序明确为：窗口控制 → 图标轨 → 页面标题操作 → 各象限组标题 → 任务操作。透明窗口按钮在接收键盘焦点时立即显示，不使用正数 `tabIndex` 改写自然顺序。
 - 打开菜单后支持上下键、Home、End、Enter 和 Escape；关闭后返回触发按钮。
 - 颜色之外同时使用罗马数字、文本、复选框形状和日期文本传达语义。
+- `QuadrantRulesDialog` 使用 `role="dialog"`、`aria-modal="true"` 和标题关联；打开后焦点进入关闭按钮，焦点约束在对话框内，Escape 和遮罩关闭并返回原触发器。打开规则对话框前由 App 关闭搜索或设置弹窗，三者互斥，不形成嵌套模态层。
 
 ## 9. 测试与人工验收
 
@@ -295,6 +301,7 @@ interface QuadrantViewProps {
 
 - 五种日期分组。
 - 本地日期与 `dueAt` 的边界。
+- `allDay / localDate / dueAt` 异常组合在象限与日期分组中使用同一解析结果。
 - 月末、年末的明天判定。
 - 无日期任务。
 
@@ -318,9 +325,9 @@ interface QuadrantViewProps {
 - 图标按钮和折叠状态的可访问名称。
 - 组消失后折叠 key 被清理，再次出现时默认展开。
 - 本地午夜 timer 触发后重新计算分组，卸载时清理 timer。
-- loading、任务错误、清单错误和 retry pending 状态。
+- `taskLoading`、`listLoading`、任务错误、清单错误和 retry pending 状态。
 
-补充 `TitleBar` / App 结构测试：沉浸变体不占工作区文档流，图标轨贯穿窗口高度，模态层在四象限模式覆盖完整视口；离开四象限后恢复普通标题栏和侧栏。
+补充 `TitleBar` / App 结构测试：沉浸变体不占工作区文档流，图标轨贯穿窗口高度，窗口控制热区与更多按钮不重叠，Tab 顺序符合 DOM，自然聚焦时窗口按钮可见，模态层在四象限模式覆盖完整视口；规则、搜索和设置对话框互斥；离开四象限后恢复普通标题栏和侧栏。
 
 自动测试不得依赖真实系统时间；通过显式 `now` 或 fake timer 固定日期。
 
