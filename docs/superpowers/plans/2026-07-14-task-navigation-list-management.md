@@ -610,13 +610,25 @@ export interface TimelineModel {
 }
 ```
 
+导出函数签名为：
+
+```ts
+export function buildTimelineModel(
+  tasks: TaskDTO[],
+  now = new Date(),
+  timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone
+): TimelineModel
+```
+
+运行时默认使用 Windows 本地时区；测试必须显式传入固定 IANA 时区，不能依赖测试进程环境变量。
+
 - [ ] **Step 2: 实现 `localDate` 最高优先级。**
 
 只要 localDate 存在，无论 allDay，输出单日全天 point，并忽略 timestamps 的展示位置。
 
-- [ ] **Step 3: 实现 timestamp 回退。**
+- [ ] **Step 3: 实现 timestamp 回退并使用显式 `timeZone`。**
 
-无 localDate 时，把 startAt/dueAt 转为 Windows 本地日键；双日期合法为 span，同日仍是 span 的单日宽度，单日期为 point，全空为 unscheduled。
+无 localDate 时，使用 `Intl.DateTimeFormat(..., { timeZone }).formatToParts()` 把 startAt/dueAt 转为目标时区日键；双日期合法为 span，同日仍是 span 的单日宽度，单日期为 point，全空为 unscheduled。
 
 - [ ] **Step 4: 实现 startAt > dueAt 的 invalid 节点。**
 
@@ -630,7 +642,7 @@ export interface TimelineModel {
 
 - [ ] **Step 7: 编写固定系统时间与时区的纯函数测试。**
 
-覆盖 localDate 两种 allDay、全天缺 localDate、本地时区换日、同日、跨日、单 start、单 due、invalid、repeat、unscheduled、3 天缓冲和空列表。
+覆盖 localDate 两种 allDay、全天缺 localDate、显式传 `Asia/Shanghai` 与另一个固定时区的换日、同日、跨日、单 start、单 due、invalid、repeat、unscheduled、3 天缓冲和空列表。
 
 User-run verification: `pnpm test -- src/shared/timeline.test.ts`
 
@@ -652,6 +664,7 @@ interface Props {
   onSelect: (id: string) => void
   onCreateTask: (title: string) => Promise<unknown>
   onUpdate: (id: string, patch: TaskPatchInput, revision: number) => Promise<TaskDTO>
+  onRefresh: () => Promise<void>
 }
 ```
 
@@ -661,9 +674,9 @@ interface Props {
 
 - [ ] **Step 3: 在顶部复用 `QuickAddBar`，contentType 固定 task。**
 
-- [ ] **Step 4: 用 DndContext 和 droppable 列实现跨列拖动。**
+- [ ] **Step 4: 用 DndContext 和 droppable 列实现跨列拖动，并闭合拒绝路径。**
 
-拖到不同列调用 `onUpdate(task.id, { priority: target }, task.revision)`；同列不调用。
+拖到不同列调用并 `await onUpdate(task.id, { priority: target }, task.revision)`；同列不调用。拖放入口用 `void move(...).catch(async () => { await onRefresh() })` 或等价 try/catch 消费 Promise，避免未处理 rejection。App 的 `updateTask` 继续显示保存失败 Toast，`onRefresh` 失效并重新请求 tasks，恢复数据库真实状态。
 
 - [ ] **Step 5: 卡片展示标题、截止日期、最多两个标签和子任务进度；点击打开详情。**
 
@@ -671,7 +684,7 @@ interface Props {
 
 - [ ] **Step 7: 编写测试。**
 
-覆盖四列分组、置顶/position 顺序、空列、点击选择和拖放更新 payload。
+覆盖四列分组、置顶/position 顺序、空列、点击选择、拖放更新 payload，以及 onUpdate reject 时 onRefresh 被调用且没有未处理 Promise。
 
 User-run verification: `pnpm test -- src/renderer/components/BoardView.test.tsx`
 
@@ -723,6 +736,8 @@ Expected: TimelineView tests PASS。
 - [ ] **Step 4: “任务”、today、next7、inbox、completed、trash 继续走 ListPane。**
 
 - [ ] **Step 5: Board/Timeline 复用现有 createTask、updateTask、select 和 invalidate。**
+
+Board 的 `onRefresh` 传入只失效 `['tasks']` 的异步函数；`updateTask` 负责 Toast，Board 负责捕获 rejection 和请求刷新，职责不重复。
 
 - [ ] **Step 6: 加入开发期穷尽判断，保证新增 ListViewType 时 TypeScript 能提示未处理。**
 
@@ -787,11 +802,12 @@ Expected: 新增硬编码颜色仅限清单预设色/必要透明值；范围内
 Read-only checks:
 
 ```powershell
-rg -n "taskCount|lists\.create\([^\{]|label: '全部'" src electron
+rg -n "taskCount|label: '全部'" src electron
+rg -n "lists\.create" src electron
 rg -n "viewType|contentType|smartVisibility|itemCount" src electron
 ```
 
-Expected: 第一条无旧调用；第二条覆盖 shared、database、IPC、preload、App、dialog 和 Sidebar。
+Expected: 第一条无旧字段/文案；第二条列出的每个调用都人工核对为单个配置对象或配置变量，并由随后 `pnpm typecheck` 作最终签名验证；第三条覆盖 shared、database、IPC、preload、App、dialog 和 Sidebar。
 
 - [ ] **Step 2: 核对没有改动范围外页面的选择器或全局 token。**
 

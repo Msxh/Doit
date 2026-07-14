@@ -10,7 +10,7 @@
 
 **Design reference:** `docs/superpowers/specs/2026-07-14-task-property-controls-design.md`
 
-**Repository constraints:** `D:\dida` is not currently a Git repository. Commit steps are conditional on the user initializing Git. Per `AGENTS.md`, implementation may create tests but must not run compile, test, package, install, or launch commands; every command below is a manual user verification command and must not be executed by the implementing agent.
+**Repository constraints:** `D:\dida` is currently a Git repository on branch `main`; the plan document already has an uncommitted user-owned modification, which the implementing agent must preserve. Commit steps may run only after checking the live worktree and must stage the exact allowlisted files for that task. Per `AGENTS.md`, implementation may create tests but must not run compile, test, package, install, or launch commands; every command below is a manual user verification command and must not be executed by the implementing agent.
 
 ---
 
@@ -50,11 +50,15 @@
 
 ### Existing UI integration
 
+- Create `src/renderer/useResolvedTheme.ts` and its test — resolve explicit/system theme for reactive color props.
+- Modify `src/renderer/store.ts` and create `src/renderer/store.test.ts` — carry the one-shot subtask focus request.
 - Modify `src/renderer/App.tsx` — pass shared task/tag mutations and invalidate all affected queries.
+- Create `src/renderer/App.test.tsx` — verify shared mutation/error/invalidation ownership.
 - Modify `src/renderer/components/ListPane.tsx` — open via ellipsis/right-click, render one inline bar, and remeasure virtual rows.
 - Modify `src/renderer/components/DetailPanel.tsx` — replace native date/select/details controls with the shared property controls.
-- Modify `src/renderer/components/QuadrantView.tsx` — keep priority token use explicit; do not add calendar/tag data.
+- Inspect `src/renderer/components/QuadrantView.tsx` and `CalendarView.tsx` — confirm existing priority classes consume shared tokens; do not add calendar/tag data.
 - Modify `src/renderer/components/SettingsDialog.tsx` — reuse color-aware tag creation/editing behavior where appropriate.
+- Create `src/renderer/components/SettingsDialog.test.tsx` — verify callback-only metadata editing and failure retention.
 - Modify `src/renderer/styles.css` — property-control layout, exact priority tokens, tag treatments, dark theme, focus, flipping, and reduced motion.
 - Create `src/renderer/components/ListPane.test.tsx` and `src/renderer/components/DetailPanel.test.tsx`.
 
@@ -307,7 +311,7 @@ export function scheduleSummary(task: TaskDTO): string
 ```
 
 Use `date-fns` `addDays`, `addWeeks`, `startOfWeek`, `startOfMonth`, `endOfMonth`, and `eachDayOfInterval`. “下周” is the next natural week start; month-grid columns obey `weekStartsOn`.
-`monthGrid` returns the full interval from the configured natural week containing the month’s first day through the configured natural week containing its last day, yielding exactly 35 or 42 dates.
+`monthGrid` first returns the full interval from the configured natural week containing the month’s first day through the configured natural week containing its last day. If that natural interval contains only 28 dates, append the following seven dates so the rendered month always occupies at least five rows. The final result is therefore exactly 35 or 42 dates.
 
 - [ ] **Step 5: Implement reminder and recurrence validation**
 
@@ -339,7 +343,7 @@ Encode `UNTIL` as UTC end-of-day basic format `YYYYMMDDT235959Z`. Clamp interval
 
 - [ ] **Step 6: Add deterministic domain tests**
 
-Cover every persistence row from the spec, timezone-preservation exceptions, default one-hour range, invalid end-before-start, week-start shortcuts, month grid, reminder anchor/exactly-one-field/deduplication rules, and RRULE parse/build round trips.
+Cover every persistence row from the spec, timezone-preservation exceptions, default one-hour range, invalid end-before-start, week-start shortcuts, month grid, reminder anchor/exactly-one-field/deduplication rules, and RRULE parse/build round trips. Include an aligned four-week February case (for example February 2026 with `weekStartsOn=0`) and prove it is padded from 28 to 35 cells without changing weekday columns.
 
 In `localTime.test.ts`, temporarily set `process.env.TZ = 'America/New_York'` and restore it after the suite. Assert:
 
@@ -763,6 +767,7 @@ interface TaskPropertyBarProps {
   onOpenDetail(section?: 'subtasks'): void
   onRemove(): Promise<void>
   onError(message: string): void
+  onRequestClose?(): void
 }
 ```
 
@@ -771,13 +776,16 @@ interface TaskPropertyBarProps {
 - Inline order: schedule summary button, four flags, up to two `TagBadge`s plus `+N`, More.
 - Detail order: labelled schedule, priority, and tag property rows using the same pickers/popovers.
 - Own only one open child key (`date | priority | tags | more | null`) so child popovers cannot overlap. Inline flags may be chosen directly; the labelled detail priority row opens `PriorityPicker` in an anchored `PropertyPopover`.
+- In inline variant, Escape or pointer-down outside the complete bar/child popover calls `onRequestClose`; detail variant closes only the current child popover and leaves the detail panel open.
 - Create one `usePriorityQueue` and one `useTagQueue` per mounted surface; both use the same revisioned controller.
-- More menu contains only: Add subtask (open detail/focus subsection), Pin/Unpin (`pinned` Patch), Move to list (`listId` Patch), and Delete (parent confirmation/removal). Do not add note conversion, reminder, repeat, or duplicate Clear entries.
+- More menu contains only: Add subtask (open detail/focus subsection), Pin/Unpin (`pinned` Patch), Move to list (`listId` Patch), and Delete. Delete first opens a lightweight confirmation state owned by `TaskPropertyBar`; only explicit confirmation calls `onRemove`. Do not add note conversion, reminder, repeat, or duplicate Clear entries.
+- Track one `moreAction: 'pin' | 'move' | 'delete' | null`. Disable only the submitted More action, prevent duplicate confirmation/click submission, and keep unrelated priority/tag/date controls usable.
+- Await and catch every Pin/Unpin, Move, and Delete Promise inside `TaskPropertyBar`. On failure, keep the bar/menu in a retryable state, call `onError` exactly once with the stable message, and never leave an unhandled rejection. The raw callbacks supplied by App do not show an additional failure Toast.
 - Deleted tasks render no inline editing surface; completed tasks remain editable.
 
 - [ ] **Step 3: Add composition tests**
 
-Verify inline order/summary, only one child open, detail labels, `+N`, pin/move updates, Add subtask callback, delete callback, deleted suppression, completed editability, and shared-controller usage.
+Verify inline order/summary, only one child open, detail labels, `+N`, pin/move updates, Add subtask callback, delete confirmation/cancel/success, duplicate-submit prevention, pin/move/delete rejection with exactly one error callback and no unhandled Promise, deleted suppression, completed editability, and shared-controller usage.
 
 - [ ] **Step 4: Record manual verification commands without running them**
 
@@ -800,6 +808,8 @@ If Git exists, commit with `feat: compose reusable task property controls`; othe
 - Create: `src/renderer/useResolvedTheme.test.tsx`
 - Modify: `src/renderer/App.tsx:20-135, 165-215`
 - Modify: `src/renderer/store.ts`
+- Create: `src/renderer/store.test.ts`
+- Create: `src/renderer/App.test.tsx`
 
 - [ ] **Step 1: Replace the theme side effect with a resolved-theme hook**
 
@@ -812,7 +822,8 @@ export function useResolvedTheme(theme: ThemeMode | undefined): 'light' | 'dark'
 Rules:
 
 - explicit light/dark returns that value;
-- system subscribes to `matchMedia('(prefers-color-scheme: dark)')` and updates reactively;
+- `undefined` while settings load is treated exactly as `system`, preserving the product default;
+- system/undefined subscribes to `matchMedia('(prefers-color-scheme: dark)')` and updates reactively;
 - one effect writes `document.documentElement.dataset.theme` from the returned value;
 - clean up the media listener when settings/theme changes.
 
@@ -836,6 +847,11 @@ Keep the existing `updateTask` callback and add:
 
 ```ts
 const getTask = async (id: string) => unwrap(await window.doit.tasks.get(id))
+const updateTaskRaw = async (id: string, patch: TaskPatchInput, revision: number) => {
+  const task = unwrap(await window.doit.tasks.update(id, patch, revision))
+  await invalidate()
+  return task
+}
 const createTag = async (name: string, color: string) => {
   const tag = unwrap(await window.doit.tags.create(name, color))
   await invalidate()
@@ -848,37 +864,39 @@ const updateTag = async (id: string, patch: TagPatchInput) => {
 }
 ```
 
-The existing entity-change listener already invalidates task/note/tag queries; direct callbacks also await `invalidate()` so the initiating UI sees metadata immediately. Do not create separate API access inside leaf components.
+The existing entity-change listener already invalidates task/note/tag queries; direct callbacks also await `invalidate()` so the initiating UI sees metadata immediately. `updateTaskRaw` never shows a Toast: property hooks own their error exactly once. Keep a separate `updateTaskWithToast` wrapper only for legacy callers such as quadrant drag/reorder that do not own an error surface. Keep `removeTask` as a raw Promise that reports success/undo only after removal; the invoking `TaskPropertyBar` owns confirmation and its single failure Toast. TaskDetail title/editor/list/subtask helpers catch `updateTaskRaw` rejection and show one Toast; never let a rejected autosave Promise go unhandled. Do not create separate API access inside leaf components.
 
 - [ ] **Step 4: Pass integration props**
 
-Pass `lists`, `tags`, `weekStartsOn`, `dark`, `updateTask`, `getTask`, `createTag`, `updateTag`, `removeTask`, and an `onOpenDetail(id, section?)` callback into `ListPane`. Pass the same property dependencies to `DetailPanel`. `onOpenDetail` selects the task and calls `requestDetailFocus('subtasks')` only when requested.
+Pass `lists`, `tags`, `weekStartsOn`, `dark`, `updateTaskRaw`, `getTask`, `createTag`, `updateTag`, `removeTask`, and an `onOpenDetail(id, section?)` callback into `ListPane`. Pass the same property dependencies to `DetailPanel`. Pass `{ tags, dark, onCreateTag: createTag, onUpdateTag: updateTag }` to `SettingsDialog`; it must not call `window.doit.tags` itself. `onOpenDetail` selects the task and calls `requestDetailFocus('subtasks')` only when requested.
 
 - [ ] **Step 5: Add hook tests after implementation**
 
-Test explicit themes, system media changes, listener cleanup, dataset updates, and rerender behavior. Add a store test or direct assertions proving the detail focus nonce increments and clears.
+In `useResolvedTheme.test.tsx`, test explicit themes, undefined-as-system initial behavior, system media changes, listener cleanup, dataset updates, and rerender behavior. In `store.test.ts`, prove detail focus nonce increments and clears. In `App.test.tsx`, mock shared callbacks and QueryClient invalidation to prove tag create/update refresh `tags`, `tasks`, and `notes`, Settings receives callbacks/dark, and `updateTaskRaw` itself emits no Toast.
 
 - [ ] **Step 6: Record manual verification without running it**
 
 ```powershell
-pnpm test -- src/renderer/useResolvedTheme.test.tsx
+pnpm test -- src/renderer/useResolvedTheme.test.tsx src/renderer/store.test.ts src/renderer/App.test.tsx
 ```
 
-Expected: exit code `0`; the file passes with zero failures and media listeners are removed.
+Expected: exit code `0`; all three named files pass with zero failures, media listeners are removed, and metadata invalidation covers tags/tasks/notes.
 
 - [ ] **Step 7: Commit conditionally**
 
-If Git exists, commit with `refactor: share task property dependencies`; otherwise skip.
+If Git exists, stage the six Task 9 source/test files explicitly and commit with `refactor: share task property dependencies`; otherwise skip.
 
 ### Task 10: Integrate one expandable property bar into the virtual task list
 
 **Files:**
 - Modify: `src/renderer/components/ListPane.tsx:1-175`
 - Create: `src/renderer/components/ListPane.test.tsx`
+- Modify: `src/renderer/components/task-properties/TaskPropertyBar.tsx`
+- Modify: `src/renderer/components/task-properties/TaskPropertyBar.test.tsx`
 
 - [ ] **Step 1: Extend ListPane props and open-state ownership**
 
-Add the dependencies from Task 9 and local `activePropertyTaskId: string | null`. Close it when:
+Add the dependencies from Task 9 and local `activePropertyTaskId: string | null`. Pass `onRequestClose={() => setActivePropertyTaskId(null)}` to the inline bar. Close it when:
 
 - the same ellipsis is clicked again;
 - another task opens;
@@ -903,7 +921,7 @@ Change the virtual row wrapper to the TanStack dynamic-measure pattern:
 </div>
 ```
 
-Remove the fixed inline `height: virtualRow.size`. Keep `estimateSize: () => 56`. On `activePropertyTaskId` change, schedule `virtualizer.measure()` in `requestAnimationFrame`; cancel that frame on cleanup. Preserve the scroll element and current scroll anchor rather than resetting scrollTop.
+Remove the fixed inline `height: virtualRow.size`. Keep `estimateSize: () => 56` and add `getItemKey: index => items[index].key` so cached heights follow entity keys rather than indexes. On `activePropertyTaskId` or ordered item-key sequence change, schedule `virtualizer.measure()` in `requestAnimationFrame`; cancel that frame on cleanup. Preserve the scroll element and current scroll anchor rather than resetting scrollTop.
 
 - [ ] **Step 3: Restructure TaskRow without breaking sorting**
 
@@ -913,6 +931,7 @@ Remove the fixed inline `height: virtualRow.size`. Keep `estimateSize: () => 56`
 - Ellipsis click stops propagation, selects/opens that task, and anchors the inline bar.
 - `onContextMenu` on the main task row calls `preventDefault`, selects the task, and opens the same bar; do not create a separate native context menu.
 - Instantiate one `useRevisionedTask` controller in `TaskRow` and pass it to the bar. Use `controller.task` for visible date/priority/tag values while the row remains mounted.
+- Replace the task row's current plain `.tag-chip` spans with up to two compact `TagBadge` components using the resolved `dark` prop. When more than two tags exist, render a labelled `+N` count after those two badges. This applies in the collapsed task row as well as the expanded property bar, so tag rename/recolor and theme changes are visible without opening the bar.
 
 - [ ] **Step 4: Render the inline bar and callbacks**
 
@@ -920,8 +939,8 @@ Render `TaskPropertyBar variant="inline"` only for the active task. Wire:
 
 - Add subtask → `onOpenDetail(task.id, 'subtasks')`;
 - Move/pin → controller Patch;
-- Delete → existing parent removal flow;
-- errors → existing Toast callback passed from App.
+- Delete → raw `onRemoveTask`; `TaskPropertyBar` owns confirmation, pending state, and failure reporting;
+- Pin/Move/Delete failures → the existing Toast callback passed from App exactly once, with no rejected event-handler Promise escaping.
 
 Close the bar after successful deletion or when navigating to detail Add subtask; keep it open after property saves.
 
@@ -934,21 +953,24 @@ Mock TanStack virtual measurements and cover:
 - opening another task closes the first;
 - deleted/trash suppression and completed editability;
 - `measureElement`, `data-index`, and `virtualizer.measure()` are used after expansion;
+- `getItemKey` follows entity keys, and an expanded task moving to another sorted index is remeasured without inheriting another item’s height or resetting scrollTop;
 - completion/select/drag events still stop or propagate correctly;
 - Add subtask invokes the focused-detail callback;
-- a property update changes visible row metadata before query refetch.
+- a property update changes visible row metadata before query refetch;
+- collapsed task rows render no more than two compact colored `TagBadge`s plus an accessible `+N`, and rerender their CSS variables when `dark` or tag metadata changes;
+- delete cancel performs no write, confirmed deletion submits once, and pin/move/delete failures remain retryable with one Toast and no unhandled rejection.
 
 - [ ] **Step 6: Record manual verification without running it**
 
 ```powershell
-pnpm test -- src/renderer/components/ListPane.test.tsx
+pnpm test -- src/renderer/components/ListPane.test.tsx src/renderer/components/task-properties/TaskPropertyBar.test.tsx
 ```
 
-Expected: exit code `0`; the file passes with zero failures and no unhandled timers.
+Expected: exit code `0`; both named files pass with zero failures and no unhandled timers.
 
 - [ ] **Step 7: Commit conditionally**
 
-If Git exists, commit with `feat: add inline task property toolbar`; otherwise skip.
+If Git exists, stage the four Task 10 files explicitly and commit with `feat: add inline task property toolbar`; otherwise skip.
 
 ### Task 11: Replace native task detail controls with shared components
 
@@ -961,16 +983,21 @@ If Git exists, commit with `feat: add inline task property toolbar`; otherwise s
 Create `useRevisionedTask` at the top of `TaskDetail`. Replace the local `revision`/Promise queue so title, description autosave, list changes, subtasks, and the new property controls all call the same controller. Keep the 500ms editor debounce, but its eventual write goes through `controller.update`; cancel the timer on unmount/task change.
 
 Render from `controller.task` so successful property saves update the detail immediately without waiting for query invalidation.
+Wrap non-property saves in `saveDetailPatch`: it catches the raw controller rejection, shows one Toast through the provided error callback, and resolves without an unhandled rejection. Priority/tag/date hooks remain their own single error owners; do not wrap them again.
+
+Track `titleDirty` and an edit-generation counter separately. A newer controller revision caused by a property save must not reset a focused or locally modified title. Synchronize title from the task only on task ID change, or when `titleDirty === false`. Capture the submitted title and generation; on success, clear dirty only if both the current local title still equals the submitted value and the generation is unchanged. A response for title A must never mark a newer title B edit clean.
+
+Apply the same protection to the rich-text description. Keep a local `{ document, text }` description draft, `descriptionDirty`, and a description generation counter in `TaskDetail`; pass that local document to `RichTextEditor` instead of passing `controller.task.description` directly while dirty. Each editor update replaces the local draft, marks it dirty, increments the generation, and restarts the 500ms timer. A property/list/subtask revision may synchronize the editor from `controller.task` only when `descriptionDirty === false`. Capture the submitted draft and generation when the timer fires; clear dirty only when that exact generation succeeds and the current draft still equals the submitted draft. On failure, preserve the draft and dirty state for retry. This prevents `RichTextEditor`'s prop-synchronization effect from restoring an older database document while the user is typing.
 
 - [ ] **Step 2: Replace the old property implementations**
 
 Remove `DateEditor`, `RepeatEditor`, `ReminderEditor`, `parseRule`, `repeatLabel`, `reminderLabel`, and `localDateToEndIso` from `DetailPanel.tsx`. Replace the old date block, native priority `<select>`, and task tag `<details>` with one `TaskPropertyBar variant="detail"`.
 
-Keep the list selector as an existing detail property row if desired, but pass lists to the shared More → Move control too. Do not duplicate reminder/repeat controls outside `DateTimePopover`.
+Keep the existing list selector as a labelled detail property row and route its write through the shared controller. Also pass lists to More → Move; both entry points update the same `listId` field. Do not duplicate reminder/repeat controls outside `DateTimePopover`. For active tasks, remove the old footer delete button because Delete now lives in the shared More menu with its own confirmation/error state; retain the footer restore action for deleted tasks.
 
 - [ ] **Step 3: Wire focused Add subtask behavior**
 
-Add a ref to the subtask input. When the store’s `detailFocusRequest.section === 'subtasks'`, scroll the subtask section into view, focus the input, then call `clearDetailFocus()`. Do not focus if the selected entity is a note or the panel is closed.
+Add a ref to the subtask input. When the store’s `detailFocusRequest.section === 'subtasks'`, scroll the subtask section into view, focus the input, then call `clearDetailFocus()`. Do not focus if the selected entity is a note or the panel is closed. Clear any stale request immediately when the detail closes or selection becomes a note.
 
 - [ ] **Step 4: Preserve colored tag display for notes**
 
@@ -978,7 +1005,7 @@ Do not give notes the task scheduling bar. Replace plain note tag text/dots with
 
 - [ ] **Step 5: Add detail integration tests after implementation**
 
-Cover shared detail property rows, no duplicate reminder/repeat controls, title/property write serialization on one revision chain, editor timer cleanup, Add subtask focus/scroll/clear, note badge colors, task removal/restore, and property failure Toast behavior.
+Cover shared detail property rows, retained list selector, no duplicate reminder/repeat controls, title/property write serialization on one revision chain, a dirty focused title surviving a property revision update, and a dirty rich-text draft surviving a priority/list/subtask revision before its debounce fires. Also prove an older editor response cannot mark a newer draft clean, editor failure preserves the complete draft for retry, active-task deletion appears only in More while deleted-task restore remains in the footer, exactly one error Toast is shown for rejected title/editor/property/More writes, no unhandled rejection escapes, editor timers are cleaned up, Add subtask focus/scroll/clear handles stale requests, note badge colors update, and task removal/restore works.
 
 - [ ] **Step 6: Record manual verification without running it**
 
@@ -990,13 +1017,18 @@ Expected: exit code `0`; the file passes with zero failures and fake timers are 
 
 - [ ] **Step 7: Commit conditionally**
 
-If Git exists, commit with `refactor: reuse task property controls in detail`; otherwise skip.
+If Git exists, stage only `src/renderer/components/DetailPanel.tsx` and `src/renderer/components/DetailPanel.test.tsx`, then commit with `refactor: reuse task property controls in detail`; otherwise skip.
 
 ### Task 12: Apply exact tokens, responsive layout, and global tag metadata UI
 
 **Files:**
 - Modify: `src/renderer/styles.css:1-75, 140-220, 240-275`
+- Create: `src/renderer/styles.test.ts`
 - Modify: `src/renderer/components/SettingsDialog.tsx:1-55`
+- Create: `src/renderer/components/SettingsDialog.test.tsx`
+- Modify: `src/renderer/components/task-properties/PriorityPicker.test.tsx`
+- Modify: `src/renderer/components/task-properties/TagBadge.test.tsx`
+- Modify: `src/renderer/components/task-properties/TaskPropertyBar.test.tsx`
 - Inspect only: `src/renderer/components/QuadrantView.tsx`
 - Inspect only: `src/renderer/components/CalendarView.tsx`
 
@@ -1011,7 +1043,7 @@ Set light tokens to:
 --priority-none: #6b7280;
 ```
 
-Provide perceptually equivalent lighter dark-theme values while preserving the semantic names. Existing quadrant priority bars and FullCalendar priority classes must consume these variables; do not add tag data to `CalendarItemDTO` or calendar events.
+Set exact dark-theme tokens to `--priority-high: #ff6b73`, `--priority-medium: #ffc04d`, `--priority-low: #7ea2ff`, and `--priority-none: #9ca3af`. Existing quadrant priority bars and FullCalendar priority classes must consume these variables; do not add tag data to `CalendarItemDTO` or calendar events.
 
 - [ ] **Step 2: Add focused property-control CSS sections**
 
@@ -1022,7 +1054,7 @@ Add clearly grouped styles for:
 - `.property-popover` width, top/bottom motion, shadow, 8px gutter, z-index above details but below modal dialogs;
 - calendar segmented control, shortcuts, 7-column grid, selected range, roving focus, reminder Chips, recurrence form, clear/conflict panels;
 - `.priority-picker` exact flag colors and selected tints;
-- `.tag-badge`, tag search/options, palette buttons, edit/create/error states;
+- `.tag-badge`, compact collapsed-row badges and accessible `+N`, tag search/options, palette buttons, edit/create/error states;
 - light/dark surfaces, 125%/150% density, 960px minimum window, detail drawer, and long-label truncation;
 - `@media (prefers-reduced-motion: reduce)` disabling popover movement while retaining state visibility.
 
@@ -1030,7 +1062,7 @@ Use the existing design tokens, 8px focus ring conventions, and Microsoft YaHei 
 
 - [ ] **Step 3: Upgrade Settings tag management without duplicating state machines**
 
-In `SettingsDialog`, query existing tags, display them with `TagBadge`, add the same color palette to create, and call `window.doit.tags.update` for rename/recolor. This screen edits only global metadata, so it does not use `useTagQueue`; invalidate `tags`, `tasks`, and `notes` after metadata changes. Preserve entered name/color on failure and show a local message.
+Extend `SettingsDialog` props with `tags: TagDTO[]`, `dark: boolean`, `onCreateTag(name, color)`, and `onUpdateTag(id, patch)`. Display passed tags with `TagBadge`, add the same color palette to create, and use only the passed callbacks for rename/recolor. This screen edits only global metadata, so it does not use `useTagQueue` and never calls `window.doit.tags` directly. App callbacks own invalidation of `tags`, `tasks`, and `notes`. Preserve entered name/color on failure and show a local message.
 
 - [ ] **Step 4: Confirm existing quadrant/calendar wiring**
 
@@ -1038,21 +1070,21 @@ Inspect `QuadrantView.tsx` and `CalendarView.tsx` to verify their current `prior
 
 - [ ] **Step 5: Add/update style-facing component assertions**
 
-Extend relevant tests to verify class/token mapping for all four priorities, dark-theme rerender, long labels, reduced-motion class behavior, and Settings create/rename/recolor failure retention. Avoid brittle pixel snapshots; assert semantic classes, CSS custom properties, and visible state.
+In `SettingsDialog.test.tsx`, verify passed tags/dark mode, create/rename/recolor callbacks, no direct tag API call, duplicate-submit prevention, and failure input/color retention. Update `PriorityPicker.test.tsx` for all four semantic classes, `TagBadge.test.tsx` for dark rerender CSS variables, and `TaskPropertyBar.test.tsx` for long-label truncation plus More-action pending/error semantics. `ListPane.test.tsx` from Task 10 owns the collapsed-row colored badge and `+N` assertions. Create `styles.test.ts` to read `styles.css` and assert exact light/dark priority token hex values, property selectors, compact row-badge selectors, 960px/125%/150% rules, and the reduced-motion media block. Avoid pixel snapshots.
 
 - [ ] **Step 6: Record manual verification without running it**
 
 Manual user commands:
 
 ```powershell
-pnpm test -- src/renderer/components/task-properties src/renderer/components/SettingsDialog.test.tsx
+pnpm test -- src/renderer/styles.test.ts src/renderer/components/SettingsDialog.test.tsx src/renderer/components/task-properties/PriorityPicker.test.tsx src/renderer/components/task-properties/TagBadge.test.tsx src/renderer/components/task-properties/TaskPropertyBar.test.tsx
 ```
 
-Expected: exit code `0`; all discovered property-control tests and Settings test pass with zero failures.
+Expected: exit code `0`; all five named files pass with zero failures and exact token/media assertions succeed.
 
 - [ ] **Step 7: Commit conditionally**
 
-If Git exists, commit with `style: polish task property controls`; otherwise skip.
+If Git exists, stage only the seven Task 12 modified/created files listed above (excluding the two inspect-only files), then commit with `style: polish task property controls`; otherwise skip.
 
 ### Task 13: Complete integration tests and prepare the manual verification handoff
 
@@ -1070,9 +1102,11 @@ Confirm a written test exists for every specification edge:
 - initial, retry, rebase, and explicit-overwrite compatibility guards;
 - priority/tag rapid changes and mixed revision ordering;
 - calendar keyboard/grid semantics and popover focus restoration;
-- right-click/ellipsis single-row expansion and virtual measurement;
+- right-click/ellipsis single-row expansion, virtual measurement, and collapsed-row colored tag badges;
 - label create/edit/color/contrast/failure retention;
 - light/dark/system theme changes.
+- tag metadata invalidation across tags/tasks/notes, dirty title/rich-text protection across unrelated revisions, and exactly-one-error ownership for property/title/editor/More failures.
+- month-grid minimum-five-row padding, including a naturally aligned 28-day month.
 
 Add only missing tests; do not execute them.
 
@@ -1114,11 +1148,11 @@ Use read-only `git diff --check` only if Git exists; otherwise inspect the chang
 
 - [ ] **Step 5: Commit conditionally**
 
-If Git exists:
+If Git existed throughout execution and the code commits above were completed, stage only the final documentation files:
 
 ```powershell
-git add README.md src electron docs/superpowers/plans/2026-07-14-task-property-controls-implementation.md
+git add -- README.md docs/superpowers/plans/2026-07-14-task-property-controls-implementation.md
 git commit -m "test: document task property verification"
 ```
 
-Otherwise report the final changed files without a commit.
+Do not stage `src/`, `electron/`, or any directory wholesale. If Git was initialized only after earlier tasks (so their explicit commits were skipped), do not create a catch-all commit; report the reviewed changed-file allowlist and leave commit selection to the user. Otherwise report the final changed files without a commit.
