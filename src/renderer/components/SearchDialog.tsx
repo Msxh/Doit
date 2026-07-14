@@ -1,40 +1,147 @@
-import { useEffect, useRef, useState } from 'react'
+import { useDeferredValue, useEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { CheckSquare2, FileText, Search, X } from 'lucide-react'
-import type { EntityKind } from '../../shared/types'
+import { CheckSquare2, CircleX, Search, X } from 'lucide-react'
+import type { ListDTO, SearchQuery, TagDTO, TaskSearchQuery } from '../../shared/types'
 import { unwrap } from '../api'
+import {
+  hasSearchCriteria,
+  SearchEmptyIllustration,
+  SearchListRow,
+  SearchTaskRow,
+  TaskSearchFilters
+} from './SearchControls'
 
 interface Props {
   open: boolean
+  lists: ListDTO[]
+  tags: TagDTO[]
+  initialQuery: TaskSearchQuery
   onClose: () => void
-  onSelect: (selection: { kind: EntityKind; id: string }) => void
+  onOpenTask: (query: TaskSearchQuery, taskId?: string) => void
+  onOpenList: (listId: string) => void
 }
 
-export default function SearchDialog({ open, onClose, onSelect }: Props) {
-  const [text, setText] = useState('')
+export default function SearchDialog({ open, lists, tags, initialQuery, onClose, onOpenTask, onOpenList }: Props) {
+  const [query, setQuery] = useState<SearchQuery>(initialQuery)
+  const [taskFiltersOpen, setTaskFiltersOpen] = useState(hasTaskFilters(initialQuery))
   const inputRef = useRef<HTMLInputElement>(null)
-  const searchQuery = useQuery({ queryKey: ['search', text], queryFn: async () => unwrap(await window.doit.search.query(text.trim())), enabled: open && text.trim().length > 0, staleTime: 30_000 })
-  useEffect(() => { if (open) setTimeout(() => inputRef.current?.focus(), 20); else setText('') }, [open])
+  const deferredQuery = useDeferredValue(query)
+  const canSearch = hasSearchCriteria(deferredQuery)
+  const searchQuery = useQuery({
+    queryKey: ['search', 'dialog', deferredQuery],
+    queryFn: async () => unwrap(await window.doit.search.query(deferredQuery)),
+    enabled: open && canSearch,
+    staleTime: 10_000
+  })
+
+  useEffect(() => {
+    if (!open) return
+    setQuery(initialQuery)
+    setTaskFiltersOpen(hasTaskFilters(initialQuery))
+    const timer = setTimeout(() => inputRef.current?.focus(), 20)
+    return () => clearTimeout(timer)
+  }, [open])
+
   if (!open) return null
+
+  const text = query.text ?? ''
   const results = searchQuery.data
+  const listNames = new Map(lists.map((list) => [list.id, list.name]))
+
+  const setText = (value: string) => {
+    if (query.kind === 'list') setQuery({ kind: 'list', text: value })
+    else setQuery({ ...query, text: value })
+  }
+
+  const openTaskSearch = () => {
+    const taskQuery: TaskSearchQuery = query.kind === 'task' ? query : { kind: 'task', text: query.text }
+    setQuery(taskQuery)
+    setTaskFiltersOpen(true)
+  }
+
+  const openListSearch = () => {
+    setQuery({ kind: 'list', text })
+    setTaskFiltersOpen(false)
+  }
+
+  const submit = () => {
+    if (!hasSearchCriteria(deferredQuery)) return
+    if (deferredQuery.kind === 'list') {
+      const first = results?.lists[0]
+      if (first) onOpenList(first.id)
+      return
+    }
+    onOpenTask(deferredQuery, results?.tasks[0]?.id)
+  }
+
   return (
     <div className="modal-layer search-layer" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose() }}>
-      <div className="search-dialog" role="dialog" aria-modal="true" aria-label="搜索任务和笔记">
-        <div className="search-input-wrap"><Search size={20} /><input ref={inputRef} value={text} onChange={(event) => setText(event.target.value)} placeholder="搜索任务、笔记、标签…" aria-label="搜索关键词" /><kbd>Esc</kbd><button onClick={onClose} aria-label="关闭搜索"><X size={17} /></button></div>
-        <div className="search-results">
-          {!text.trim() ? <SearchHint /> : searchQuery.isLoading ? <div className="search-loading"><span className="spinner" />正在搜索</div> : results && results.tasks.length + results.notes.length > 0 ? (
+      <div className="search-dialog" role="dialog" aria-modal="true" aria-label="搜索任务和清单">
+        <div className="search-input-wrap">
+          <Search size={20} strokeWidth={1.7} aria-hidden="true" />
+          <input
+            ref={inputRef}
+            value={text}
+            onChange={(event) => setText(event.target.value)}
+            onKeyDown={(event) => { if (event.key === 'Enter') submit() }}
+            placeholder="搜索"
+            aria-label="搜索关键词"
+          />
+          {text && <button onClick={() => setText('')} aria-label="清除搜索关键词"><CircleX size={16} /></button>}
+          <button onClick={onClose} aria-label="关闭搜索"><X size={19} /></button>
+        </div>
+
+        <div className="search-filter-bar">
+          {query.kind === 'task' && taskFiltersOpen ? (
             <>
-              {results.tasks.map((task) => <button key={task.id} onClick={() => onSelect({ kind: 'task', id: task.id })}><CheckSquare2 size={17} /><span><strong>{task.title}</strong><small>{task.descriptionText || '任务'}</small></span></button>)}
-              {results.notes.map((note) => <button key={note.id} onClick={() => onSelect({ kind: 'note', id: note.id })}><FileText size={17} /><span><strong>{note.title}</strong><small>{note.contentText || '笔记'}</small></span></button>)}
+              <button className="search-kind-active" onClick={() => { setQuery({ kind: 'task', text }); setTaskFiltersOpen(false) }} aria-label="清除并收起任务筛选">
+                <CheckSquare2 size={13} />任务<X size={12} />
+              </button>
+              <TaskSearchFilters query={query} lists={lists} tags={tags} onChange={setQuery} />
             </>
-          ) : <div className="no-results"><Search size={22} /><p>没有找到“{text}”</p><span>试试更短的关键词</span></div>}
+          ) : (
+            <div className="search-kind-switch" role="group" aria-label="搜索类型">
+              <button onClick={openTaskSearch}>任务</button>
+              <button className={query.kind === 'list' ? 'active' : ''} onClick={openListSearch} aria-pressed={query.kind === 'list'}>清单</button>
+            </div>
+          )}
+        </div>
+
+        <div className="search-results" aria-live="polite">
+          {!canSearch ? (
+            <div className="search-hint"><SearchEmptyIllustration /><p>输入关键词即可搜索</p></div>
+          ) : searchQuery.isLoading ? (
+            <div className="search-loading"><span className="spinner" />正在搜索</div>
+          ) : searchQuery.isError ? (
+            <div className="search-error"><p>搜索失败，请稍后重试</p><button onClick={() => searchQuery.refetch()}>重试</button></div>
+          ) : deferredQuery.kind === 'task' && results?.tasks.length ? (
+            <section className="search-result-section" aria-labelledby="dialog-task-results">
+              <h2 id="dialog-task-results">任务</h2>
+              {results.tasks.map((task) => (
+                <SearchTaskRow
+                  key={task.id}
+                  task={task}
+                  query={deferredQuery.text ?? ''}
+                  listName={listNames.get(task.listId)}
+                  onSelect={() => onOpenTask(deferredQuery, task.id)}
+                />
+              ))}
+              <p className="search-dialog-footer">按 Enter 查看完整搜索结果</p>
+            </section>
+          ) : deferredQuery.kind === 'list' && results?.lists.length ? (
+            <section className="search-result-section" aria-labelledby="dialog-list-results">
+              <h2 id="dialog-list-results">清单</h2>
+              {results.lists.map((list) => <SearchListRow key={list.id} list={list} query={deferredQuery.text} onSelect={() => onOpenList(list.id)} />)}
+            </section>
+          ) : (
+            <div className="no-results"><Search size={23} /><p>没有找到“{deferredQuery.text || '符合条件的任务'}”</p><span>试试更短的关键词或减少筛选条件</span></div>
+          )}
         </div>
       </div>
     </div>
   )
 }
 
-function SearchHint() {
-  return <div className="search-hint"><p>快速定位任何内容</p><div><span><kbd>↑</kbd><kbd>↓</kbd> 选择</span><span><kbd>Enter</kbd> 打开</span></div></div>
+function hasTaskFilters(query: TaskSearchQuery): boolean {
+  return Boolean(query.listId || query.tagId || query.date || query.priority !== undefined || query.status)
 }
-

@@ -13,9 +13,9 @@ export default function TitleBar({ title, onSearch }: Props) {
         <span className="brand-name">Doit</span>
       </div>
       <div className="titlebar-context" aria-hidden="true">{title}</div>
-      <button className="titlebar-search" onClick={onSearch} aria-label="搜索任务和笔记，快捷键 Ctrl+K">
+      <button className="titlebar-search" onClick={onSearch} aria-label="搜索任务和清单，快捷键 Ctrl+K">
         <Search size={16} strokeWidth={1.8} />
-        <span>搜索任务和笔记</span>
+        <span>搜索任务和清单</span>
         <kbd>Ctrl K</kbd>
       </button>
       <div className="window-controls">
@@ -26,4 +26,3 @@ export default function TitleBar({ title, onSearch }: Props) {
     </header>
   )
 }
-

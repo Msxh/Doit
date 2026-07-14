@@ -23,7 +23,11 @@ export type Priority = 'none' | 'low' | 'medium' | 'high'
 export type EntityKind = 'task' | 'note'
 export type ThemeMode = 'system' | 'light' | 'dark'
 export type SortMode = 'manual' | 'due' | 'priority' | 'title' | 'created'
-export type ViewId = 'inbox' | 'today' | 'next7' | 'all' | 'completed' | 'trash' | 'quadrant' | 'calendar'
+export type ViewId = 'inbox' | 'today' | 'next7' | 'all' | 'completed' | 'trash' | 'quadrant' | 'calendar' | 'search'
+export type TaskListViewId = Exclude<ViewId, 'search'>
+export type SearchKind = 'task' | 'list'
+export type SearchDateFilter = 'overdue' | 'today' | 'tomorrow' | 'next7' | 'no-date'
+export type SearchTaskStatus = 'active' | 'completed' | 'all'
 
 export interface RichTextDocument {
   type: 'doc'
@@ -118,7 +122,7 @@ export interface TagDTO {
 }
 
 export interface TaskQuery {
-  view?: ViewId
+  view?: TaskListViewId
   listId?: ID
   tagId?: ID
   search?: string
@@ -139,9 +143,26 @@ export interface CalendarItemDTO {
   completed: boolean
 }
 
+export type TaskSearchQuery = {
+  kind: 'task'
+  text?: string
+  listId?: ID
+  tagId?: ID
+  date?: SearchDateFilter
+  priority?: Priority
+  status?: SearchTaskStatus
+}
+
+export type ListSearchQuery = {
+  kind: 'list'
+  text: string
+}
+
+export type SearchQuery = TaskSearchQuery | ListSearchQuery
+
 export interface SearchResultDTO {
   tasks: TaskDTO[]
-  notes: NoteDTO[]
+  lists: ListDTO[]
 }
 
 export interface SettingsDTO {
@@ -249,7 +270,7 @@ export interface DoitAPI {
     updateOccurrence(input: UpdateTaskOccurrenceInput): Promise<Result<void>>
   }
   search: {
-    query(text: string): Promise<Result<SearchResultDTO>>
+    query(query: SearchQuery): Promise<Result<SearchResultDTO>>
   }
   trash: {
     empty(): Promise<Result<void>>

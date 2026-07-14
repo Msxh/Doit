@@ -33,7 +33,7 @@ const api: DoitAPI = {
     range: (start, end) => ipcRenderer.invoke('doit:calendar:range', start, end),
     updateOccurrence: (input) => ipcRenderer.invoke('doit:calendar:update', input)
   },
-  search: { query: (text) => ipcRenderer.invoke('doit:search', text) },
+  search: { query: (query) => ipcRenderer.invoke('doit:search', query) },
   trash: { empty: () => ipcRenderer.invoke('doit:trash:empty') },
   backup: {
     health: () => ipcRenderer.invoke('doit:backup:health'),

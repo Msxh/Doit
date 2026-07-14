@@ -14,6 +14,8 @@ import type {
   Priority,
   ReminderDTO,
   RepeatRuleDTO,
+  SearchQuery,
+  SearchResultDTO,
   SettingsDTO,
   SubtaskDTO,
   TagDTO,
@@ -505,23 +507,80 @@ export class DoitDatabase {
     })()
   }
 
-  search(text: string): { tasks: TaskDTO[]; notes: NoteDTO[] } {
-    const query = text.trim()
-    if (!query) return { tasks: [], notes: [] }
-    let taskIds: string[] = []
-    let noteIds: string[] = []
-    try {
-      const match = query.split(/\s+/).map((part) => `"${part.replaceAll('"', '""')}"*`).join(' AND ')
-      taskIds = (this.db.prepare('SELECT id FROM task_fts WHERE task_fts MATCH ? LIMIT 100').all(match) as Array<{ id: string }>).map((row) => row.id)
-      noteIds = (this.db.prepare('SELECT id FROM note_fts WHERE note_fts MATCH ? LIMIT 100').all(match) as Array<{ id: string }>).map((row) => row.id)
-    } catch {
-      taskIds = (this.db.prepare(`SELECT id FROM tasks WHERE status != 'deleted' AND (title LIKE ? OR description_text LIKE ?) LIMIT 100`).all(`%${query}%`, `%${query}%`) as Array<{ id: string }>).map((row) => row.id)
-      noteIds = (this.db.prepare(`SELECT id FROM notes WHERE status != 'deleted' AND (title LIKE ? OR content_text LIKE ?) LIMIT 100`).all(`%${query}%`, `%${query}%`) as Array<{ id: string }>).map((row) => row.id)
+  search(query: SearchQuery): SearchResultDTO {
+    const text = query.text?.trim() ?? ''
+    if (query.kind === 'list') {
+      if (!text) return { tasks: [], lists: [] }
+      const rows = this.db.prepare(`
+        SELECT l.id, l.folder_id, l.name, l.color, l.icon, l.system, l.position,
+               (SELECT COUNT(*) FROM tasks t WHERE t.list_id = l.id AND t.status = 'active') AS task_count
+        FROM lists l
+        WHERE l.name LIKE ? COLLATE NOCASE
+        ORDER BY l.system DESC, l.position
+        LIMIT 100
+      `).all(`%${text}%`) as Row[]
+      return {
+        tasks: [],
+        lists: rows.map((row) => ({
+          id: String(row.id),
+          folderId: nullableString(row.folder_id),
+          name: String(row.name),
+          color: String(row.color),
+          icon: String(row.icon),
+          system: Boolean(row.system),
+          position: Number(row.position),
+          taskCount: Number(row.task_count)
+        }))
+      }
     }
-    return {
-      tasks: taskIds.map((id) => this.getTask(id)).filter((task) => task.status !== 'deleted'),
-      notes: noteIds.map((id) => this.getNote(id)).filter((note) => note.status !== 'deleted')
+
+    const hasFilter = Boolean(query.listId || query.tagId || query.date || query.priority !== undefined || query.status)
+    if (!text && !hasFilter) return { tasks: [], lists: [] }
+
+    const buildPredicates = (textPredicate?: { sql: string; params: unknown[] }) => {
+      const where: string[] = []
+      const params: unknown[] = []
+      if (textPredicate) { where.push(textPredicate.sql); params.push(...textPredicate.params) }
+
+      if (query.status === 'all') where.push(`t.status IN ('active', 'completed')`)
+      else if (query.status === 'completed') where.push(`t.status = 'completed'`)
+      else where.push(`t.status = 'active'`)
+
+      if (query.listId) { where.push('t.list_id = ?'); params.push(query.listId) }
+      if (query.tagId) { where.push('EXISTS (SELECT 1 FROM task_tags tt WHERE tt.task_id = t.id AND tt.tag_id = ?)'); params.push(query.tagId) }
+      if (query.priority !== undefined) { where.push('t.priority = ?'); params.push(query.priority) }
+
+      const localDate = `COALESCE(t.local_date, date(t.due_at, 'localtime'), date(t.start_at, 'localtime'))`
+      if (query.date === 'overdue') where.push(`${localDate} < date('now', 'localtime')`)
+      if (query.date === 'today') where.push(`${localDate} = date('now', 'localtime')`)
+      if (query.date === 'tomorrow') where.push(`${localDate} = date('now', '+1 day', 'localtime')`)
+      if (query.date === 'next7') where.push(`${localDate} BETWEEN date('now', 'localtime') AND date('now', '+7 days', 'localtime')`)
+      if (query.date === 'no-date') where.push('t.local_date IS NULL AND t.due_at IS NULL AND t.start_at IS NULL')
+      return { where, params }
     }
+
+    const selectTasks = (join: string, textPredicate?: { sql: string; params: unknown[] }) => {
+      const { where, params } = buildPredicates(textPredicate)
+      return this.db.prepare(`
+        SELECT t.* FROM tasks t ${join}
+        WHERE ${where.join(' AND ')}
+        ORDER BY t.pinned DESC, t.updated_at DESC
+        LIMIT 100
+      `).all(...params) as Row[]
+    }
+
+    let rows: Row[]
+    if (!text) rows = selectTasks('')
+    else {
+      try {
+        const match = text.split(/\s+/).map((part) => `"${part.replaceAll('"', '""')}"*`).join(' AND ')
+        rows = selectTasks('JOIN task_fts ON task_fts.id = t.id', { sql: 'task_fts MATCH ?', params: [match] })
+      } catch {
+        const pattern = `%${text}%`
+        rows = selectTasks('', { sql: '(t.title LIKE ? OR t.description_text LIKE ?)', params: [pattern, pattern] })
+      }
+    }
+    return { tasks: rows.map((row) => this.hydrateTask(row)), lists: [] }
   }
 
   calendarRange(startIso: string, endIso: string): CalendarItemDTO[] {

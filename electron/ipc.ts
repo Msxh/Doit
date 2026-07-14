@@ -5,6 +5,7 @@ import { AppException } from './errors'
 import { BackupManager } from './backup'
 import { DoitDatabase } from './database'
 import { log } from './logger'
+import { parseSearchQuery } from './search-schema'
 
 const idSchema = z.string().min(1).max(128)
 const titleSchema = z.string().trim().min(1, '标题不能为空').max(500)
@@ -75,7 +76,7 @@ export function registerIpc(options: IpcOptions): void {
 
   handle('doit:calendar:range', (start, end) => database.calendarRange(z.iso.datetime().parse(start), z.iso.datetime().parse(end)))
   handle('doit:calendar:update', (input) => { database.updateOccurrence(occurrenceSchema.parse(input)); onDataChanged({ entity: 'task', id: input.taskId }); })
-  handle('doit:search', (text) => database.search(z.string().trim().min(1).max(500).parse(text)))
+  handle('doit:search', (query) => database.search(parseSearchQuery(query)))
   handle('doit:trash:empty', () => { database.emptyTrash(); onDataChanged({ entity: 'task' }); onDataChanged({ entity: 'note' }); })
 
   handle('doit:backup:health', () => backups.health())

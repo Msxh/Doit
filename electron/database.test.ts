@@ -25,12 +25,29 @@ describe('DoitDatabase', () => {
     database.close()
   })
 
-  it('indexes task and note text for full text search', () => {
+  it('searches indexed task text and list names', () => {
     const database = createDatabase()
     const task = database.createTask({ title: '完成季度复盘', descriptionText: '整理销售数据' })
-    const note = database.createNote({ title: '会议记录', contentText: '发布节奏与风险' })
-    expect(database.search('季度').tasks.map((item) => item.id)).toContain(task.id)
-    expect(database.search('风险').notes.map((item) => item.id)).toContain(note.id)
+    const list = database.createList('季度项目')
+    expect(database.search({ kind: 'task', text: '季度' }).tasks.map((item) => item.id)).toContain(task.id)
+    expect(database.search({ kind: 'list', text: '项目' }).lists.map((item) => item.id)).toContain(list.id)
+    database.close()
+  })
+
+  it('combines task list, tag, date, priority, and status filters', () => {
+    const database = createDatabase()
+    const list = database.createList('产品发布')
+    const tag = database.createTag('关键路径')
+    const today = new Date()
+    const localDate = [today.getFullYear(), String(today.getMonth() + 1).padStart(2, '0'), String(today.getDate()).padStart(2, '0')].join('-')
+    const matching = database.createTask({ title: '发布检查', listId: list.id, tags: [tag.id], localDate, priority: 'high' })
+    database.createTask({ title: '其他检查', listId: list.id, localDate, priority: 'low' })
+
+    const filtered = database.search({ kind: 'task', listId: list.id, tagId: tag.id, date: 'today', priority: 'high' })
+    expect(filtered.tasks.map((item) => item.id)).toEqual([matching.id])
+
+    database.completeTask(matching.id)
+    expect(database.search({ kind: 'task', text: '发布', status: 'completed' }).tasks.map((item) => item.id)).toContain(matching.id)
     database.close()
   })
 
