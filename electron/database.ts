@@ -1,0 +1,743 @@
+import { randomUUID } from 'node:crypto'
+import { mkdirSync } from 'node:fs'
+import { dirname } from 'node:path'
+import Database from 'better-sqlite3'
+import rrule from 'rrule'
+import type {
+  CalendarItemDTO,
+  CreateNoteInput,
+  CreateTaskInput,
+  FolderDTO,
+  ListDTO,
+  NoteDTO,
+  NotePatchInput,
+  Priority,
+  ReminderDTO,
+  RepeatRuleDTO,
+  SettingsDTO,
+  SubtaskDTO,
+  TagDTO,
+  TaskDTO,
+  TaskPatchInput,
+  TaskQuery,
+  UpdateTaskOccurrenceInput
+} from '../src/shared/types'
+import { EMPTY_DOCUMENT } from '../src/shared/types'
+import { AppException } from './errors'
+
+const { rrulestr } = rrule
+
+type Sqlite = Database.Database
+type Row = Record<string, unknown>
+
+interface ReminderCandidate {
+  reminderId: string
+  taskId: string
+  title: string
+  dueAt: string | null
+  offsetMinutes: number | null
+  triggerAt: string | null
+  snoozedUntil: string | null
+  firedAt: string | null
+}
+
+const DEFAULT_SETTINGS: SettingsDTO = {
+  theme: 'system',
+  globalShortcut: 'CommandOrControl+Shift+A',
+  launchAtLogin: false,
+  notificationsEnabled: true,
+  defaultListId: 'inbox',
+  weekStartsOn: 1
+}
+
+export class DoitDatabase {
+  private db: Sqlite
+
+  constructor(public readonly filePath: string) {
+    mkdirSync(dirname(filePath), { recursive: true })
+    this.db = new Database(filePath)
+    this.initialize()
+  }
+
+  private initialize(): void {
+    this.db.pragma('journal_mode = WAL')
+    this.db.pragma('foreign_keys = ON')
+    this.db.pragma('busy_timeout = 5000')
+    this.db.exec(`
+      CREATE TABLE IF NOT EXISTS schema_migrations (
+        version INTEGER PRIMARY KEY,
+        applied_at TEXT NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS folders (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        position REAL NOT NULL,
+        created_at TEXT NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS lists (
+        id TEXT PRIMARY KEY,
+        folder_id TEXT REFERENCES folders(id) ON DELETE SET NULL,
+        name TEXT NOT NULL,
+        color TEXT NOT NULL DEFAULT '#3974F6',
+        icon TEXT NOT NULL DEFAULT 'list',
+        system INTEGER NOT NULL DEFAULT 0,
+        position REAL NOT NULL,
+        created_at TEXT NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS tasks (
+        id TEXT PRIMARY KEY,
+        list_id TEXT NOT NULL REFERENCES lists(id) ON DELETE RESTRICT,
+        title TEXT NOT NULL,
+        description_json TEXT NOT NULL DEFAULT '{"type":"doc","content":[{"type":"paragraph"}]}',
+        description_text TEXT NOT NULL DEFAULT '',
+        status TEXT NOT NULL DEFAULT 'active' CHECK(status IN ('active','completed','deleted')),
+        priority TEXT NOT NULL DEFAULT 'none' CHECK(priority IN ('none','low','medium','high')),
+        pinned INTEGER NOT NULL DEFAULT 0,
+        start_at TEXT,
+        due_at TEXT,
+        all_day INTEGER NOT NULL DEFAULT 0,
+        local_date TEXT,
+        timezone TEXT NOT NULL,
+        repeat_rule TEXT,
+        position REAL NOT NULL,
+        revision INTEGER NOT NULL DEFAULT 1,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        completed_at TEXT,
+        deleted_at TEXT
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_tasks_list_status ON tasks(list_id, status, position);
+      CREATE INDEX IF NOT EXISTS idx_tasks_due ON tasks(status, due_at);
+
+      CREATE TABLE IF NOT EXISTS subtasks (
+        id TEXT PRIMARY KEY,
+        task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+        title TEXT NOT NULL,
+        completed INTEGER NOT NULL DEFAULT 0,
+        position REAL NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS notes (
+        id TEXT PRIMARY KEY,
+        list_id TEXT NOT NULL REFERENCES lists(id) ON DELETE RESTRICT,
+        title TEXT NOT NULL,
+        content_json TEXT NOT NULL DEFAULT '{"type":"doc","content":[{"type":"paragraph"}]}',
+        content_text TEXT NOT NULL DEFAULT '',
+        pinned INTEGER NOT NULL DEFAULT 0,
+        status TEXT NOT NULL DEFAULT 'active' CHECK(status IN ('active','deleted')),
+        position REAL NOT NULL,
+        revision INTEGER NOT NULL DEFAULT 1,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        deleted_at TEXT
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_notes_list_status ON notes(list_id, status, position);
+
+      CREATE TABLE IF NOT EXISTS tags (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL UNIQUE COLLATE NOCASE,
+        color TEXT NOT NULL DEFAULT '#64748B',
+        created_at TEXT NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS task_tags (
+        task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+        tag_id TEXT NOT NULL REFERENCES tags(id) ON DELETE CASCADE,
+        PRIMARY KEY(task_id, tag_id)
+      );
+
+      CREATE TABLE IF NOT EXISTS note_tags (
+        note_id TEXT NOT NULL REFERENCES notes(id) ON DELETE CASCADE,
+        tag_id TEXT NOT NULL REFERENCES tags(id) ON DELETE CASCADE,
+        PRIMARY KEY(note_id, tag_id)
+      );
+
+      CREATE TABLE IF NOT EXISTS reminders (
+        id TEXT PRIMARY KEY,
+        task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+        offset_minutes INTEGER,
+        trigger_at TEXT,
+        snoozed_until TEXT,
+        fired_at TEXT,
+        CHECK(offset_minutes IS NOT NULL OR trigger_at IS NOT NULL)
+      );
+
+      CREATE TABLE IF NOT EXISTS task_occurrences (
+        task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+        occurrence_key TEXT NOT NULL,
+        override_start_at TEXT,
+        override_due_at TEXT,
+        completed_at TEXT,
+        deleted_at TEXT,
+        PRIMARY KEY(task_id, occurrence_key)
+      );
+
+      CREATE TABLE IF NOT EXISTS settings (
+        key TEXT PRIMARY KEY,
+        value TEXT NOT NULL
+      );
+
+      CREATE VIRTUAL TABLE IF NOT EXISTS task_fts USING fts5(id UNINDEXED, title, content, tokenize='unicode61');
+      CREATE VIRTUAL TABLE IF NOT EXISTS note_fts USING fts5(id UNINDEXED, title, content, tokenize='unicode61');
+    `)
+
+    const now = new Date().toISOString()
+    this.db.prepare(`
+      INSERT OR IGNORE INTO lists (id, folder_id, name, color, icon, system, position, created_at)
+      VALUES ('inbox', NULL, '收集箱', '#3974F6', 'inbox', 1, 0, ?)
+    `).run(now)
+    this.db.prepare('INSERT OR IGNORE INTO schema_migrations(version, applied_at) VALUES (1, ?)').run(now)
+
+    const insertSetting = this.db.prepare('INSERT OR IGNORE INTO settings(key, value) VALUES (?, ?)')
+    for (const [key, value] of Object.entries(DEFAULT_SETTINGS)) insertSetting.run(key, JSON.stringify(value))
+  }
+
+  integrityCheck(): boolean {
+    return this.db.pragma('integrity_check', { simple: true }) === 'ok'
+  }
+
+  schemaVersion(): number {
+    const row = this.db.prepare('SELECT MAX(version) AS version FROM schema_migrations').get() as { version: number | null }
+    return row.version ?? 1
+  }
+
+  async backupTo(destination: string): Promise<void> {
+    await this.db.backup(destination)
+  }
+
+  close(): void {
+    this.db.close()
+  }
+
+  getLists(): { folders: FolderDTO[]; lists: ListDTO[] } {
+    const folders = this.db.prepare('SELECT id, name, position FROM folders ORDER BY position').all() as FolderDTO[]
+    const rows = this.db.prepare(`
+      SELECT l.id, l.folder_id, l.name, l.color, l.icon, l.system, l.position,
+             (SELECT COUNT(*) FROM tasks t WHERE t.list_id = l.id AND t.status = 'active') AS task_count
+      FROM lists l ORDER BY l.position
+    `).all() as Row[]
+    return {
+      folders,
+      lists: rows.map((row) => ({
+        id: String(row.id),
+        folderId: nullableString(row.folder_id),
+        name: String(row.name),
+        color: String(row.color),
+        icon: String(row.icon),
+        system: Boolean(row.system),
+        position: Number(row.position),
+        taskCount: Number(row.task_count)
+      }))
+    }
+  }
+
+  createList(name: string, folderId: string | null = null): ListDTO {
+    const id = randomUUID()
+    const position = Date.now()
+    this.db.prepare(`INSERT INTO lists(id, folder_id, name, color, icon, system, position, created_at) VALUES (?, ?, ?, '#3974F6', 'list', 0, ?, ?)`)
+      .run(id, folderId, name.trim(), position, new Date().toISOString())
+    return { id, folderId, name: name.trim(), color: '#3974F6', icon: 'list', system: false, position, taskCount: 0 }
+  }
+
+  createFolder(name: string): FolderDTO {
+    const folder = { id: randomUUID(), name: name.trim(), position: Date.now() }
+    this.db.prepare('INSERT INTO folders(id, name, position, created_at) VALUES (?, ?, ?, ?)')
+      .run(folder.id, folder.name, folder.position, new Date().toISOString())
+    return folder
+  }
+
+  removeList(id: string): void {
+    const row = this.db.prepare('SELECT system FROM lists WHERE id = ?').get(id) as { system: number } | undefined
+    if (!row) throw new AppException('NOT_FOUND', '清单不存在')
+    if (row.system) throw new AppException('VALIDATION_ERROR', '系统清单不能删除')
+    this.db.transaction(() => {
+      this.db.prepare(`UPDATE tasks SET list_id = 'inbox', revision = revision + 1, updated_at = ? WHERE list_id = ?`).run(new Date().toISOString(), id)
+      this.db.prepare(`UPDATE notes SET list_id = 'inbox', revision = revision + 1, updated_at = ? WHERE list_id = ?`).run(new Date().toISOString(), id)
+      this.db.prepare('DELETE FROM lists WHERE id = ?').run(id)
+    })()
+  }
+
+  getTags(): TagDTO[] {
+    return this.db.prepare('SELECT id, name, color FROM tags ORDER BY name COLLATE NOCASE').all() as TagDTO[]
+  }
+
+  createTag(name: string, color = '#64748B'): TagDTO {
+    const tag = { id: randomUUID(), name: name.trim(), color }
+    try {
+      this.db.prepare('INSERT INTO tags(id, name, color, created_at) VALUES (?, ?, ?, ?)')
+        .run(tag.id, tag.name, tag.color, new Date().toISOString())
+      return tag
+    } catch {
+      const existing = this.db.prepare('SELECT id, name, color FROM tags WHERE name = ? COLLATE NOCASE').get(tag.name) as TagDTO | undefined
+      if (existing) return existing
+      throw new AppException('DATABASE_ERROR', '标签创建失败')
+    }
+  }
+
+  listTasks(query: TaskQuery = {}): TaskDTO[] {
+    const where: string[] = []
+    const params: unknown[] = []
+    const view = query.view ?? 'all'
+
+    if (view === 'completed') where.push(`t.status = 'completed'`)
+    else if (view === 'trash') where.push(`t.status = 'deleted'`)
+    else where.push(`t.status = 'active'`)
+
+    if (view === 'inbox') where.push(`t.list_id = 'inbox'`)
+    if (view === 'today') where.push(`COALESCE(t.local_date, date(t.due_at, 'localtime'), date(t.start_at, 'localtime')) <= date('now', 'localtime')`)
+    if (view === 'next7') where.push(`COALESCE(t.local_date, date(t.due_at, 'localtime'), date(t.start_at, 'localtime')) BETWEEN date('now', 'localtime') AND date('now', '+7 days', 'localtime')`)
+    if (query.listId) { where.push('t.list_id = ?'); params.push(query.listId) }
+    if (query.tagId) { where.push('EXISTS (SELECT 1 FROM task_tags tt WHERE tt.task_id = t.id AND tt.tag_id = ?)'); params.push(query.tagId) }
+    if (query.search?.trim()) { where.push('(t.title LIKE ? OR t.description_text LIKE ?)'); params.push(`%${query.search.trim()}%`, `%${query.search.trim()}%`) }
+
+    const order = sortClause(query.sort ?? 'manual')
+    const limit = Math.min(Math.max(query.limit ?? 1000, 1), 10000)
+    const offset = Math.max(query.offset ?? 0, 0)
+    const rows = this.db.prepare(`SELECT t.* FROM tasks t WHERE ${where.join(' AND ')} ORDER BY t.pinned DESC, ${order} LIMIT ? OFFSET ?`)
+      .all(...params, limit, offset) as Row[]
+    return rows.map((row) => this.hydrateTask(row))
+  }
+
+  getTask(id: string): TaskDTO {
+    const row = this.db.prepare('SELECT * FROM tasks WHERE id = ?').get(id) as Row | undefined
+    if (!row) throw new AppException('NOT_FOUND', '任务不存在')
+    return this.hydrateTask(row)
+  }
+
+  createTask(input: CreateTaskInput): TaskDTO {
+    const id = randomUUID()
+    const now = new Date().toISOString()
+    const timezone = input.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone
+    this.db.transaction(() => {
+      this.db.prepare(`
+        INSERT INTO tasks(id, list_id, title, description_json, description_text, priority, start_at, due_at, all_day, local_date, timezone, repeat_rule, position, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `).run(
+        id,
+        input.listId ?? 'inbox',
+        input.title.trim(),
+        JSON.stringify(input.description ?? EMPTY_DOCUMENT),
+        input.descriptionText ?? '',
+        input.priority ?? 'none',
+        input.startAt ?? null,
+        input.dueAt ?? null,
+        input.allDay ? 1 : 0,
+        input.localDate ?? null,
+        timezone,
+        input.repeatRule ? JSON.stringify(input.repeatRule) : null,
+        Date.now(),
+        now,
+        now
+      )
+      this.replaceTaskRelations(id, input.tags, input.subtasks, input.reminders)
+      this.syncTaskFts(id, input.title.trim(), input.descriptionText ?? '')
+    })()
+    return this.getTask(id)
+  }
+
+  updateTask(id: string, patch: TaskPatchInput, expectedRevision: number): TaskDTO {
+    const current = this.db.prepare('SELECT revision FROM tasks WHERE id = ?').get(id) as { revision: number } | undefined
+    if (!current) throw new AppException('NOT_FOUND', '任务不存在')
+    if (current.revision !== expectedRevision) throw new AppException('CONFLICT', '任务已在其他操作中更新，请重试')
+
+    this.db.transaction(() => {
+      const values: unknown[] = []
+      const fields: string[] = []
+      const fieldMap: Array<[keyof TaskPatchInput, string, (value: unknown) => unknown]> = [
+        ['title', 'title', (value) => String(value).trim()],
+        ['listId', 'list_id', String],
+        ['description', 'description_json', JSON.stringify],
+        ['descriptionText', 'description_text', String],
+        ['priority', 'priority', String],
+        ['pinned', 'pinned', (value) => value ? 1 : 0],
+        ['startAt', 'start_at', identity],
+        ['dueAt', 'due_at', identity],
+        ['allDay', 'all_day', (value) => value ? 1 : 0],
+        ['localDate', 'local_date', identity],
+        ['timezone', 'timezone', String],
+        ['repeatRule', 'repeat_rule', (value) => value ? JSON.stringify(value) : null],
+        ['position', 'position', Number]
+      ]
+      for (const [key, column, transform] of fieldMap) {
+        if (patch[key] !== undefined) { fields.push(`${column} = ?`); values.push(transform(patch[key])) }
+      }
+      if (fields.length) {
+        fields.push('revision = revision + 1', 'updated_at = ?')
+        values.push(new Date().toISOString(), id, expectedRevision)
+        const result = this.db.prepare(`UPDATE tasks SET ${fields.join(', ')} WHERE id = ? AND revision = ?`).run(...values)
+        if (!result.changes) throw new AppException('CONFLICT', '任务更新冲突')
+      } else if (patch.tags !== undefined || patch.subtasks !== undefined || patch.reminders !== undefined) {
+        const result = this.db.prepare('UPDATE tasks SET revision = revision + 1, updated_at = ? WHERE id = ? AND revision = ?')
+          .run(new Date().toISOString(), id, expectedRevision)
+        if (!result.changes) throw new AppException('CONFLICT', '任务更新冲突')
+      }
+      this.replaceTaskRelations(id, patch.tags, patch.subtasks, patch.reminders)
+      const task = this.db.prepare('SELECT title, description_text FROM tasks WHERE id = ?').get(id) as { title: string; description_text: string }
+      this.syncTaskFts(id, task.title, task.description_text)
+    })()
+    return this.getTask(id)
+  }
+
+  completeTask(id: string, occurrenceKey?: string | null): TaskDTO {
+    const task = this.getTask(id)
+    const now = new Date().toISOString()
+    if (task.repeatRule) {
+      const key = occurrenceKey ?? task.startAt ?? task.dueAt ?? now
+      this.db.transaction(() => {
+        this.db.prepare(`
+          INSERT INTO task_occurrences(task_id, occurrence_key, completed_at)
+          VALUES (?, ?, ?) ON CONFLICT(task_id, occurrence_key) DO UPDATE SET completed_at = excluded.completed_at
+        `).run(id, key, now)
+        const anchor = new Date(task.startAt ?? task.dueAt ?? now)
+        const next = this.nextOccurrence(task.repeatRule!, task.repeatRule!.mode === 'completion' ? new Date(now) : anchor)
+        if (!next) {
+          this.db.prepare(`UPDATE tasks SET status = 'completed', completed_at = ?, revision = revision + 1, updated_at = ? WHERE id = ?`).run(now, now, id)
+        } else {
+          const duration = task.startAt && task.dueAt ? new Date(task.dueAt).getTime() - new Date(task.startAt).getTime() : 0
+          const nextStart = task.startAt ? next.toISOString() : null
+          const nextDue = task.dueAt ? new Date(next.getTime() + duration).toISOString() : next.toISOString()
+          this.db.prepare(`UPDATE tasks SET start_at = ?, due_at = ?, local_date = NULL, revision = revision + 1, updated_at = ? WHERE id = ?`)
+            .run(nextStart, nextDue, now, id)
+          this.db.prepare('UPDATE reminders SET fired_at = NULL, snoozed_until = NULL WHERE task_id = ?').run(id)
+        }
+      })()
+    } else {
+      this.db.prepare(`UPDATE tasks SET status = 'completed', completed_at = ?, revision = revision + 1, updated_at = ? WHERE id = ?`).run(now, now, id)
+    }
+    return this.getTask(id)
+  }
+
+  removeTask(id: string): void {
+    const now = new Date().toISOString()
+    const result = this.db.prepare(`UPDATE tasks SET status = 'deleted', deleted_at = ?, revision = revision + 1, updated_at = ? WHERE id = ?`).run(now, now, id)
+    if (!result.changes) throw new AppException('NOT_FOUND', '任务不存在')
+  }
+
+  restoreTask(id: string): TaskDTO {
+    const now = new Date().toISOString()
+    const result = this.db.prepare(`UPDATE tasks SET status = 'active', deleted_at = NULL, completed_at = NULL, revision = revision + 1, updated_at = ? WHERE id = ?`).run(now, id)
+    if (!result.changes) throw new AppException('NOT_FOUND', '任务不存在')
+    return this.getTask(id)
+  }
+
+  listNotes(listId?: string, status: 'active' | 'deleted' = 'active'): NoteDTO[] {
+    const rows = listId
+      ? this.db.prepare(`SELECT * FROM notes WHERE status = ? AND list_id = ? ORDER BY pinned DESC, position`).all(status, listId)
+      : this.db.prepare(`SELECT * FROM notes WHERE status = ? ORDER BY pinned DESC, position`).all(status)
+    return (rows as Row[]).map((row) => this.hydrateNote(row))
+  }
+
+  getNote(id: string): NoteDTO {
+    const row = this.db.prepare('SELECT * FROM notes WHERE id = ?').get(id) as Row | undefined
+    if (!row) throw new AppException('NOT_FOUND', '笔记不存在')
+    return this.hydrateNote(row)
+  }
+
+  createNote(input: CreateNoteInput): NoteDTO {
+    const id = randomUUID()
+    const now = new Date().toISOString()
+    this.db.transaction(() => {
+      this.db.prepare(`INSERT INTO notes(id, list_id, title, content_json, content_text, position, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
+        .run(id, input.listId ?? 'inbox', input.title.trim(), JSON.stringify(input.content ?? EMPTY_DOCUMENT), input.contentText ?? '', Date.now(), now, now)
+      this.replaceNoteTags(id, input.tags)
+      this.syncNoteFts(id, input.title.trim(), input.contentText ?? '')
+    })()
+    return this.getNote(id)
+  }
+
+  updateNote(id: string, patch: NotePatchInput, expectedRevision: number): NoteDTO {
+    const current = this.db.prepare('SELECT revision FROM notes WHERE id = ?').get(id) as { revision: number } | undefined
+    if (!current) throw new AppException('NOT_FOUND', '笔记不存在')
+    if (current.revision !== expectedRevision) throw new AppException('CONFLICT', '笔记已更新，请重试')
+    this.db.transaction(() => {
+      const fields: string[] = []
+      const values: unknown[] = []
+      const add = (condition: boolean, sql: string, value: unknown) => { if (condition) { fields.push(sql); values.push(value) } }
+      add(patch.title !== undefined, 'title = ?', patch.title?.trim())
+      add(patch.listId !== undefined, 'list_id = ?', patch.listId)
+      add(patch.content !== undefined, 'content_json = ?', patch.content ? JSON.stringify(patch.content) : null)
+      add(patch.contentText !== undefined, 'content_text = ?', patch.contentText)
+      add(patch.pinned !== undefined, 'pinned = ?', patch.pinned ? 1 : 0)
+      add(patch.position !== undefined, 'position = ?', patch.position)
+      if (fields.length) {
+        fields.push('revision = revision + 1', 'updated_at = ?')
+        values.push(new Date().toISOString(), id, expectedRevision)
+        this.db.prepare(`UPDATE notes SET ${fields.join(', ')} WHERE id = ? AND revision = ?`).run(...values)
+      } else if (patch.tags !== undefined) {
+        const result = this.db.prepare('UPDATE notes SET revision = revision + 1, updated_at = ? WHERE id = ? AND revision = ?')
+          .run(new Date().toISOString(), id, expectedRevision)
+        if (!result.changes) throw new AppException('CONFLICT', '笔记更新冲突')
+      }
+      this.replaceNoteTags(id, patch.tags)
+      const note = this.db.prepare('SELECT title, content_text FROM notes WHERE id = ?').get(id) as { title: string; content_text: string }
+      this.syncNoteFts(id, note.title, note.content_text)
+    })()
+    return this.getNote(id)
+  }
+
+  removeNote(id: string): void {
+    const now = new Date().toISOString()
+    const result = this.db.prepare(`UPDATE notes SET status = 'deleted', deleted_at = ?, revision = revision + 1, updated_at = ? WHERE id = ?`).run(now, now, id)
+    if (!result.changes) throw new AppException('NOT_FOUND', '笔记不存在')
+  }
+
+  restoreNote(id: string): NoteDTO {
+    const result = this.db.prepare(`UPDATE notes SET status = 'active', deleted_at = NULL, revision = revision + 1, updated_at = ? WHERE id = ?`).run(new Date().toISOString(), id)
+    if (!result.changes) throw new AppException('NOT_FOUND', '笔记不存在')
+    return this.getNote(id)
+  }
+
+  emptyTrash(): void {
+    this.db.transaction(() => {
+      const taskIds = this.db.prepare(`SELECT id FROM tasks WHERE status = 'deleted'`).all() as Array<{ id: string }>
+      const noteIds = this.db.prepare(`SELECT id FROM notes WHERE status = 'deleted'`).all() as Array<{ id: string }>
+      const deleteTaskFts = this.db.prepare('DELETE FROM task_fts WHERE id = ?')
+      const deleteNoteFts = this.db.prepare('DELETE FROM note_fts WHERE id = ?')
+      for (const { id } of taskIds) deleteTaskFts.run(id)
+      for (const { id } of noteIds) deleteNoteFts.run(id)
+      this.db.prepare(`DELETE FROM tasks WHERE status = 'deleted'`).run()
+      this.db.prepare(`DELETE FROM notes WHERE status = 'deleted'`).run()
+    })()
+  }
+
+  search(text: string): { tasks: TaskDTO[]; notes: NoteDTO[] } {
+    const query = text.trim()
+    if (!query) return { tasks: [], notes: [] }
+    let taskIds: string[] = []
+    let noteIds: string[] = []
+    try {
+      const match = query.split(/\s+/).map((part) => `"${part.replaceAll('"', '""')}"*`).join(' AND ')
+      taskIds = (this.db.prepare('SELECT id FROM task_fts WHERE task_fts MATCH ? LIMIT 100').all(match) as Array<{ id: string }>).map((row) => row.id)
+      noteIds = (this.db.prepare('SELECT id FROM note_fts WHERE note_fts MATCH ? LIMIT 100').all(match) as Array<{ id: string }>).map((row) => row.id)
+    } catch {
+      taskIds = (this.db.prepare(`SELECT id FROM tasks WHERE status != 'deleted' AND (title LIKE ? OR description_text LIKE ?) LIMIT 100`).all(`%${query}%`, `%${query}%`) as Array<{ id: string }>).map((row) => row.id)
+      noteIds = (this.db.prepare(`SELECT id FROM notes WHERE status != 'deleted' AND (title LIKE ? OR content_text LIKE ?) LIMIT 100`).all(`%${query}%`, `%${query}%`) as Array<{ id: string }>).map((row) => row.id)
+    }
+    return {
+      tasks: taskIds.map((id) => this.getTask(id)).filter((task) => task.status !== 'deleted'),
+      notes: noteIds.map((id) => this.getNote(id)).filter((note) => note.status !== 'deleted')
+    }
+  }
+
+  calendarRange(startIso: string, endIso: string): CalendarItemDTO[] {
+    const rangeStart = new Date(startIso)
+    const rangeEnd = new Date(endIso)
+    const rows = this.db.prepare(`
+      SELECT * FROM tasks WHERE status = 'active' AND (
+        repeat_rule IS NOT NULL OR due_at BETWEEN ? AND ? OR start_at BETWEEN ? AND ? OR local_date BETWEEN date(?) AND date(?)
+      )
+    `).all(startIso, endIso, startIso, endIso, startIso, endIso) as Row[]
+    const items: CalendarItemDTO[] = []
+    for (const row of rows) {
+      const task = this.hydrateTask(row)
+      const baseStart = task.startAt ?? task.dueAt
+      if (!baseStart && !task.localDate) continue
+      if (!task.repeatRule) {
+        items.push({ id: task.id, taskId: task.id, occurrenceKey: null, title: task.title, start: task.localDate ?? baseStart!, end: task.dueAt, allDay: task.allDay, priority: task.priority, completed: false })
+        continue
+      }
+      const anchor = new Date(baseStart ?? `${task.localDate}T00:00:00`)
+      const duration = task.startAt && task.dueAt ? new Date(task.dueAt).getTime() - new Date(task.startAt).getTime() : 0
+      let dates: Date[] = []
+      try { dates = rrulestr(task.repeatRule.rrule, { dtstart: anchor }).between(rangeStart, rangeEnd, true) } catch { dates = [anchor] }
+      for (const date of dates) {
+        const key = date.toISOString()
+        const occurrence = this.db.prepare('SELECT * FROM task_occurrences WHERE task_id = ? AND occurrence_key = ?').get(task.id, key) as Row | undefined
+        if (occurrence?.deleted_at) continue
+        const itemStart = nullableString(occurrence?.override_start_at) ?? date.toISOString()
+        const itemEnd = nullableString(occurrence?.override_due_at) ?? (duration ? new Date(date.getTime() + duration).toISOString() : task.dueAt ? date.toISOString() : null)
+        items.push({ id: `${task.id}:${key}`, taskId: task.id, occurrenceKey: key, title: task.title, start: itemStart, end: itemEnd, allDay: task.allDay, priority: task.priority, completed: Boolean(occurrence?.completed_at) })
+      }
+    }
+    return items
+  }
+
+  updateOccurrence(input: UpdateTaskOccurrenceInput): void {
+    if (input.scope === 'series' || !input.occurrenceKey) {
+      this.db.prepare(`UPDATE tasks SET start_at = ?, due_at = ?, local_date = ?, all_day = ?, revision = revision + 1, updated_at = ? WHERE id = ?`)
+        .run(input.startAt, input.dueAt, input.localDate, input.allDay ? 1 : 0, new Date().toISOString(), input.taskId)
+      return
+    }
+    this.db.prepare(`
+      INSERT INTO task_occurrences(task_id, occurrence_key, override_start_at, override_due_at)
+      VALUES (?, ?, ?, ?)
+      ON CONFLICT(task_id, occurrence_key) DO UPDATE SET override_start_at = excluded.override_start_at, override_due_at = excluded.override_due_at
+    `).run(input.taskId, input.occurrenceKey, input.startAt, input.dueAt)
+  }
+
+  getSettings(): SettingsDTO {
+    const result = { ...DEFAULT_SETTINGS }
+    const rows = this.db.prepare('SELECT key, value FROM settings').all() as Array<{ key: keyof SettingsDTO; value: string }>
+    for (const row of rows) {
+      if (row.key in result) (result as unknown as Record<string, unknown>)[row.key] = safeJson(row.value, result[row.key])
+    }
+    return result
+  }
+
+  updateSettings(patch: Partial<SettingsDTO>): SettingsDTO {
+    const statement = this.db.prepare(`INSERT INTO settings(key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`)
+    this.db.transaction(() => {
+      for (const [key, value] of Object.entries(patch)) statement.run(key, JSON.stringify(value))
+    })()
+    return this.getSettings()
+  }
+
+  reminderCandidates(): ReminderCandidate[] {
+    return this.db.prepare(`
+      SELECT r.id AS reminder_id, r.task_id, t.title, t.due_at, r.offset_minutes, r.trigger_at, r.snoozed_until, r.fired_at
+      FROM reminders r JOIN tasks t ON t.id = r.task_id
+      WHERE t.status = 'active'
+    `).all().map((row: any) => ({
+      reminderId: row.reminder_id,
+      taskId: row.task_id,
+      title: row.title,
+      dueAt: row.due_at,
+      offsetMinutes: row.offset_minutes,
+      triggerAt: row.trigger_at,
+      snoozedUntil: row.snoozed_until,
+      firedAt: row.fired_at
+    }))
+  }
+
+  markReminderFired(id: string): void {
+    this.db.prepare('UPDATE reminders SET fired_at = ?, snoozed_until = NULL WHERE id = ?').run(new Date().toISOString(), id)
+  }
+
+  snoozeReminder(id: string, minutes: number): void {
+    this.db.prepare('UPDATE reminders SET snoozed_until = ?, fired_at = NULL WHERE id = ?')
+      .run(new Date(Date.now() + minutes * 60_000).toISOString(), id)
+  }
+
+  private hydrateTask(row: Row): TaskDTO {
+    const id = String(row.id)
+    const tags = this.db.prepare(`SELECT g.id, g.name, g.color FROM tags g JOIN task_tags tt ON tt.tag_id = g.id WHERE tt.task_id = ? ORDER BY g.name`).all(id) as TagDTO[]
+    const subtasks = (this.db.prepare(`SELECT id, task_id, title, completed, position FROM subtasks WHERE task_id = ? ORDER BY position`).all(id) as Row[]).map((item) => ({
+      id: String(item.id), taskId: String(item.task_id), title: String(item.title), completed: Boolean(item.completed), position: Number(item.position)
+    }))
+    const reminders = (this.db.prepare(`SELECT id, task_id, offset_minutes, trigger_at, snoozed_until, fired_at FROM reminders WHERE task_id = ?`).all(id) as Row[]).map((item) => ({
+      id: String(item.id), taskId: String(item.task_id), offsetMinutes: nullableNumber(item.offset_minutes), triggerAt: nullableString(item.trigger_at), snoozedUntil: nullableString(item.snoozed_until), firedAt: nullableString(item.fired_at)
+    }))
+    return {
+      id,
+      listId: String(row.list_id),
+      title: String(row.title),
+      description: safeJson(String(row.description_json), EMPTY_DOCUMENT),
+      descriptionText: String(row.description_text ?? ''),
+      status: row.status as TaskDTO['status'],
+      priority: row.priority as Priority,
+      pinned: Boolean(row.pinned),
+      startAt: nullableString(row.start_at),
+      dueAt: nullableString(row.due_at),
+      allDay: Boolean(row.all_day),
+      localDate: nullableString(row.local_date),
+      timezone: String(row.timezone),
+      repeatRule: row.repeat_rule ? safeJson(String(row.repeat_rule), null as RepeatRuleDTO | null) : null,
+      position: Number(row.position),
+      revision: Number(row.revision),
+      createdAt: String(row.created_at),
+      updatedAt: String(row.updated_at),
+      completedAt: nullableString(row.completed_at),
+      deletedAt: nullableString(row.deleted_at),
+      tags,
+      subtasks,
+      reminders
+    }
+  }
+
+  private hydrateNote(row: Row): NoteDTO {
+    const id = String(row.id)
+    const tags = this.db.prepare(`SELECT g.id, g.name, g.color FROM tags g JOIN note_tags nt ON nt.tag_id = g.id WHERE nt.note_id = ? ORDER BY g.name`).all(id) as TagDTO[]
+    return {
+      id,
+      listId: String(row.list_id),
+      title: String(row.title),
+      content: safeJson(String(row.content_json), EMPTY_DOCUMENT),
+      contentText: String(row.content_text ?? ''),
+      pinned: Boolean(row.pinned),
+      status: row.status as NoteDTO['status'],
+      position: Number(row.position),
+      revision: Number(row.revision),
+      createdAt: String(row.created_at),
+      updatedAt: String(row.updated_at),
+      deletedAt: nullableString(row.deleted_at),
+      tags
+    }
+  }
+
+  private replaceTaskRelations(
+    taskId: string,
+    tags?: string[],
+    subtasks?: Array<Pick<SubtaskDTO, 'title' | 'completed' | 'position'>>,
+    reminders?: Array<Pick<ReminderDTO, 'offsetMinutes' | 'triggerAt'>>
+  ): void {
+    if (tags !== undefined) {
+      this.db.prepare('DELETE FROM task_tags WHERE task_id = ?').run(taskId)
+      const insert = this.db.prepare('INSERT OR IGNORE INTO task_tags(task_id, tag_id) VALUES (?, ?)')
+      for (const tagId of tags) insert.run(taskId, tagId)
+    }
+    if (subtasks !== undefined) {
+      this.db.prepare('DELETE FROM subtasks WHERE task_id = ?').run(taskId)
+      const insert = this.db.prepare('INSERT INTO subtasks(id, task_id, title, completed, position) VALUES (?, ?, ?, ?, ?)')
+      for (const item of subtasks) insert.run(randomUUID(), taskId, item.title.trim(), item.completed ? 1 : 0, item.position)
+    }
+    if (reminders !== undefined) {
+      this.db.prepare('DELETE FROM reminders WHERE task_id = ?').run(taskId)
+      const insert = this.db.prepare('INSERT INTO reminders(id, task_id, offset_minutes, trigger_at) VALUES (?, ?, ?, ?)')
+      for (const reminder of reminders) insert.run(randomUUID(), taskId, reminder.offsetMinutes, reminder.triggerAt)
+    }
+  }
+
+  private replaceNoteTags(noteId: string, tags?: string[]): void {
+    if (tags === undefined) return
+    this.db.prepare('DELETE FROM note_tags WHERE note_id = ?').run(noteId)
+    const insert = this.db.prepare('INSERT OR IGNORE INTO note_tags(note_id, tag_id) VALUES (?, ?)')
+    for (const tagId of tags) insert.run(noteId, tagId)
+  }
+
+  private syncTaskFts(id: string, title: string, content: string): void {
+    this.db.prepare('DELETE FROM task_fts WHERE id = ?').run(id)
+    this.db.prepare('INSERT INTO task_fts(id, title, content) VALUES (?, ?, ?)').run(id, title, content)
+  }
+
+  private syncNoteFts(id: string, title: string, content: string): void {
+    this.db.prepare('DELETE FROM note_fts WHERE id = ?').run(id)
+    this.db.prepare('INSERT INTO note_fts(id, title, content) VALUES (?, ?, ?)').run(id, title, content)
+  }
+
+  private nextOccurrence(rule: RepeatRuleDTO, anchor: Date): Date | null {
+    try { return rrulestr(rule.rrule, { dtstart: anchor }).after(anchor, false) } catch { return null }
+  }
+}
+
+function sortClause(sort: TaskQuery['sort']): string {
+  switch (sort) {
+    case 'due': return `CASE WHEN t.due_at IS NULL THEN 1 ELSE 0 END, t.due_at, t.position`
+    case 'priority': return `CASE t.priority WHEN 'high' THEN 0 WHEN 'medium' THEN 1 WHEN 'low' THEN 2 ELSE 3 END, t.position`
+    case 'title': return `t.title COLLATE NOCASE, t.position`
+    case 'created': return `t.created_at DESC`
+    default: return `t.position`
+  }
+}
+
+function safeJson<T>(value: string, fallback: T): T {
+  try { return JSON.parse(value) as T } catch { return fallback }
+}
+
+function nullableString(value: unknown): string | null {
+  return value === null || value === undefined ? null : String(value)
+}
+
+function nullableNumber(value: unknown): number | null {
+  return value === null || value === undefined ? null : Number(value)
+}
+
+function identity(value: unknown): unknown {
+  return value
+}
+
+export type { ReminderCandidate }

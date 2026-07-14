@@ -1,0 +1,30 @@
+appId: com.doit.desktop
+productName: Doit
+copyright: Copyright © 2026 Doit
+asar: true
+directories:
+  output: release
+files:
+  - out/**/*
+  - package.json
+extraResources:
+  - from: resources
+    to: resources
+win:
+  executableName: Doit
+  icon: resources/icon.ico
+  target:
+    - target: nsis
+      arch: [x64]
+    - target: portable
+      arch: [x64]
+  artifactName: ${productName}-${version}-${arch}-${target}.${ext}
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: Doit
+portable:
+  artifactName: ${productName}-${version}-${arch}-portable.${ext}
