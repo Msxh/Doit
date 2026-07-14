@@ -1,7 +1,7 @@
 # 四象限滴答式像素复刻设计
 
 **日期：** 2026-07-14  
-**状态：** 设计已由用户分段确认，待规格审查  
+**状态：** 设计已由用户分段确认，规格审查修订中
 **视觉依据：** 用户提供的滴答清单四象限截图  
 **选定方案：** A——四象限专属像素复刻
 
@@ -37,13 +37,25 @@
 
 ### 3.1 路由级外壳切换
 
-`App` 只在 `view === 'quadrant'` 时启用 `quadrant-mode`：
+`App` 只在 `view === 'quadrant'` 时启用 `quadrant-mode`，并显式传入标题栏变体：
+
+```ts
+<TitleBar
+  title={activeTitle}
+  onSearch={() => openSearch(true)}
+  variant={view === 'quadrant' ? 'immersive' : 'default'}
+/>
+```
+
+`TitleBar` 的接口新增 `variant?: 'default' | 'immersive'`，默认值为 `default`。沉浸变体的布局契约如下：
 
 1. 原宽 `Sidebar` 替换为新的 `QuadrantRail`。
 2. `QuadrantView` 占满图标轨右侧工作区。
-3. `TitleBar` 使用沉浸变体：品牌、上下文和搜索框在静态状态下不占布局；窗口控制以右上角覆盖层保留，并在 hover、focus-within 或键盘聚焦时显示。
-4. 四象限页面标题的非交互空白区提供 `-webkit-app-region: drag`；更多按钮、任务行和窗口按钮明确使用 `no-drag`。
-5. 离开四象限后恢复现有 `TitleBar + Sidebar + main` 结构以及当前应用状态。
+3. `quadrant-mode .workspace` 高度为整个视口；48px 图标轨从窗口顶部贯穿到底部。普通模式继续使用 `height: calc(100% - var(--titlebar-height))`。
+4. `TitleBar` 沉浸变体使用 `position: fixed; top: 0; right: 0; left: 48px; height: 32px`，脱离文档流、背景和边框透明、仅作为窗口控制覆盖层；品牌、上下文和搜索框 `display: none`。标题栏容器 `pointer-events: none`，`.window-controls` 恢复 `pointer-events: auto`；窗口控制在其热区 hover、`focus-within` 或按钮键盘聚焦时显示。
+5. `quadrant-mode` 下现有 `.modal-layer` 的顶部偏移改为 `0`，使搜索、设置和规则对话框遮罩覆盖完整视口；普通模式继续使用 `var(--titlebar-height)` 偏移。
+6. 四象限页面标题的非交互空白区提供 `-webkit-app-region: drag`；更多按钮、任务行、规则对话框和窗口按钮明确使用 `no-drag`。
+7. 离开四象限后恢复现有 `TitleBar + Sidebar + main` 结构以及当前应用状态。
 
 该切换集中在 `App`，不把“是否四象限”判断散落到普通清单组件。
 
@@ -58,12 +70,17 @@ interface QuadrantRailProps {
   onNavigate: (view: ViewId) => void
   onSearch: () => void
   onRefresh: () => Promise<void>
+  refreshing: boolean
   onSettings: () => void
-  onShowHelp: () => void
+  onShowRules: (trigger: HTMLElement) => void
 }
 ```
 
 可见入口全部绑定现有或本设计内的真实行为：任务、今天、最近 7 天、四象限、日历、搜索、刷新、设置和四象限规则说明。当前四象限入口使用品牌蓝；其余图标使用中性灰。每个按钮包含 `aria-label` 和 tooltip，不添加无行为装饰按钮。
+
+刷新按钮在 Promise pending 时设置 `disabled`、`aria-busy="true"` 并阻止重复触发。刷新同时重试任务和清单查询；失败由 App 显示 Toast，成功不额外打扰用户。
+
+`App` 持有唯一的 `rulesDialogOpen` 和 `rulesDialogReturnFocus` 状态。图标轨规则按钮与 `QuadrantView` 更多菜单都调用同一个 `onShowRules(trigger)`；App 打开共享的 `QuadrantRulesDialog`。对话框关闭后把焦点还给传入的触发元素，元素已卸载时回退到“四象限”标题。这样两个入口共享同一内容和状态，不各自维护不一致的 popover。
 
 ### 3.3 主工作区尺寸
 
@@ -95,8 +112,18 @@ interface QuadrantRailProps {
 ```ts
 export type QuadrantDateGroup = 'overdue' | 'today' | 'tomorrow' | 'later' | 'no-date'
 
+export interface ResolvedQuadrantDue {
+  dateKey: string
+  timestamp: number
+  allDay: boolean
+}
+
+export function resolveQuadrantDue(
+  task: Pick<TaskDTO, 'dueAt' | 'localDate' | 'allDay'>
+): ResolvedQuadrantDue | null
+
 export function getQuadrantDateGroup(
-  task: Pick<TaskDTO, 'dueAt' | 'localDate'>,
+  task: Pick<TaskDTO, 'dueAt' | 'localDate' | 'allDay'>,
   now?: Date
 ): QuadrantDateGroup
 ```
@@ -109,11 +136,20 @@ export function getQuadrantDateGroup(
 - 等于明天：`tomorrow`。
 - 晚于明天：`later`。
 
-面板固定按 `overdue → today → tomorrow → later → no-date` 排列，只渲染非空组。组标题分别为“过期、今天、明天、更远、无日期”。组内先按有效到期时刻升序，再按现有 `position` 升序，最后用 `id` 保证稳定顺序；无日期组按 `position`、`id` 排列。
+面板固定按 `overdue → today → tomorrow → later → no-date` 排列，只渲染非空组。组标题分别为“过期、今天、明天、更远、无日期”。有效到期时刻统一通过 `resolveQuadrantDue()` 取得：全天任务把 `localDate` 解释为本地日开始，定时任务使用 `dueAt` 的真实本地时刻；同一日期的全天任务排在定时任务之前。组内再按有效到期时刻、现有 `position`、`id` 依次排序；无日期组按 `position`、`id` 排列。字段组合异常时，`localDate` 只在 `allDay=true` 时优先，其他情况使用有效 `dueAt`；两者都无效时返回 `null` 并安全落入 `no-date`。
 
 ### 4.2 具体日期格式
 
-新增四象限专用格式函数，不能复用当前会把日期替换为“今天/明天”的 `formatDate()`：
+在新增的 `src/renderer/quadrantPresentation.ts` 中提供四象限专用纯函数，不能复用当前会把日期替换为“今天/明天”的 `formatDate()`：
+
+```ts
+export function formatQuadrantDueDate(
+  task: Pick<TaskDTO, 'dueAt' | 'localDate' | 'allDay'>,
+  now?: Date
+): string
+```
+
+该函数调用 `resolveQuadrantDue()`，无有效日期时返回空字符串；因此分组、排序和显示不会各自实现一套冲突的日期解析。
 
 - 当前年份全天任务：`8月20日`。
 - 跨年份全天任务：`2027年8月20日`。
@@ -127,7 +163,9 @@ export function getQuadrantDateGroup(
 
 ### 4.3 折叠状态
 
-每个 `quadrantId + dateGroup` 有独立本地折叠状态，首次出现默认展开，不写入数据库或设置。任务更新导致组消失时清理与否不影响行为；再次出现按默认展开处理。右上角更多菜单提供“全部展开”和“全部折叠”。
+每个 `quadrantId + dateGroup` 有独立本地折叠状态，首次出现默认展开，不写入数据库或设置。组件每次重新分组后必须从折叠集合中删除已不存在的组 key；因此组消失后再次出现时一定按默认展开处理。右上角更多菜单提供“全部展开”和“全部折叠”。
+
+`QuadrantView` 使用单一 `now` 快照完成一次渲染中的象限、分组、过期颜色和格式判断，避免跨毫秒读取产生不一致。未传入测试用 `now` 时，组件通过递归 `setTimeout` 安排到下一次本地午夜后的首次刷新；每次触发后重新计算下一次本地午夜，以正确跨越夏令时或系统时区变化。组件卸载时清除 timer。这样应用长时间运行且任务没有变化时，午夜后仍会自动更新象限和日期组。
 
 ## 5. 任务行与交互
 
@@ -168,7 +206,7 @@ export function getQuadrantDateGroup(
 - 全部折叠。
 - 四象限规则说明。
 
-规则说明内容固定为“高优先级代表重要，今天或逾期代表紧急”。菜单支持 Escape 关闭，关闭后焦点返回按钮。点击外部关闭；不得添加未实现的排序、筛选或同步动作。
+规则说明内容固定为“高优先级代表重要，今天或逾期代表紧急”。选择该菜单项后关闭菜单，并通过 `onShowRules(trigger)` 打开 App 级共享 `QuadrantRulesDialog`；关闭对话框后焦点返回原菜单按钮。菜单本身支持 Escape 关闭并把焦点返回更多按钮，点击外部关闭；不得添加未实现的排序、筛选或同步动作。
 
 ## 6. 组件与数据流
 
@@ -177,9 +215,12 @@ export function getQuadrantDateGroup(
 负责路由级结构和副作用回调：
 
 - 判断 `view === 'quadrant'` 并选择普通或沉浸外壳。
-- 向 `QuadrantView` 传入 `tasks`、`lists`、`onSelect`、`onUpdate` 和 `onToggleCompletion`。
-- 向 `QuadrantRail` 传入导航、搜索、刷新、设置和帮助回调。
+- 向 `QuadrantView` 传入 `tasks`、`lists`、`loading`、`taskError`、`listError`、`onRetry`、`onSelect`、`onUpdate`、`onToggleCompletion` 和 `onShowRules`。
+- 向 `QuadrantRail` 传入导航、搜索、刷新 pending 状态、设置和规则说明回调。
+- 持有共享 `QuadrantRulesDialog` 的打开状态和焦点返回目标。
 - 保留现有查询 key 和数据库 API，不创建四象限专用数据源。
+
+`onRetry` 同时调用 `tasksQuery.refetch()` 和 `listsQuery.refetch()`，并返回 Promise。App 使用本地 `refreshing` 状态对图标轨刷新和错误重试去重；若任一查询仍失败则显示 Toast。
 
 ### 6.2 `QuadrantView`
 
@@ -191,17 +232,42 @@ export function getQuadrantDateGroup(
 - 组合 `QuadrantColumn`、`QuadrantGroup`、`QuadrantTaskRow`。
 - 通过 props 把实体读取和写入交回 App。
 
+建议接口：
+
+```ts
+interface QuadrantViewProps {
+  tasks: TaskDTO[]
+  lists: ListDTO[]
+  loading: boolean
+  taskError: boolean
+  listError: boolean
+  onRetry: () => Promise<void>
+  onSelect: (id: string) => void
+  onUpdate: (id: string, patch: TaskPatchInput, revision: number) => Promise<TaskDTO>
+  onToggleCompletion: (task: TaskDTO) => Promise<void>
+  onShowRules: (trigger: HTMLElement) => void
+  now?: Date
+}
+```
+
+`now` 仅用于确定性测试；生产未传入时使用组件的本地午夜刷新时钟。
+
 ### 6.3 子组件边界
 
 - `QuadrantColumn`：一个 droppable 象限容器和独立滚动区。
 - `QuadrantGroup`：组标题、计数、折叠控制和该组任务列表。
 - `QuadrantTaskRow`：任务展示、选择、完成和 draggable 行。
 - `QuadrantRail`：页面外壳导航，不依赖 `QuadrantView` 内部状态。
+- `QuadrantRulesDialog`：App 级共享规则对话框，接受 `open`、`onClose` 和可访问标题；不读取任务数据。
 
 上述子组件可保留在 `QuadrantView.tsx`，但若文件超过可读范围，应拆出 `QuadrantTaskRow.tsx`；不为了形式提前拆出大量单行文件。
 
 ## 7. 错误、空状态与边界
 
+- 初次任务查询 pending 时保留四面板结构并显示低对比骨架行，不能先显示“空象限”。
+- 任务查询失败时用工作区级错误状态替代网格，显示“任务加载失败”和“重试”按钮；不能把错误数据当空数组呈现。
+- 清单查询失败但任务查询成功时仍渲染任务和日期，只隐藏所有清单名称，并在标题区显示一条紧凑、可关闭或重试的非阻塞提示。重试同时请求任务和清单。
+- `onRetry` pending 时重试按钮和图标轨刷新按钮均 disabled，并设置 `aria-busy`；失败使用 App Toast，成功后错误提示随 query 状态消失。
 - 象限无任务时保持白色空面板，不显示虚线大框；droppable 容器仍覆盖面板内容区。
 - 日期组为空时完全不渲染。
 - 无效或缺失清单映射只隐藏清单元信息。
@@ -232,6 +298,13 @@ export function getQuadrantDateGroup(
 - 月末、年末的明天判定。
 - 无日期任务。
 
+新增 `src/renderer/quadrantPresentation.test.ts`：
+
+- 当前年与跨年全天日期。
+- 当前年与跨年定时日期。
+- 异常 `localDate / dueAt / allDay` 组合的安全回退。
+- 同日全天任务排在定时任务之前。
+
 新增 `src/renderer/components/QuadrantView.test.tsx`：
 
 - 四象限标题与任务分配。
@@ -243,6 +316,11 @@ export function getQuadrantDateGroup(
 - 清单映射存在与缺失两种情况。
 - 跨象限更新回调及失败时不保留假位置。
 - 图标按钮和折叠状态的可访问名称。
+- 组消失后折叠 key 被清理，再次出现时默认展开。
+- 本地午夜 timer 触发后重新计算分组，卸载时清理 timer。
+- loading、任务错误、清单错误和 retry pending 状态。
+
+补充 `TitleBar` / App 结构测试：沉浸变体不占工作区文档流，图标轨贯穿窗口高度，模态层在四象限模式覆盖完整视口；离开四象限后恢复普通标题栏和侧栏。
 
 自动测试不得依赖真实系统时间；通过显式 `now` 或 fake timer 固定日期。
 
@@ -254,6 +332,8 @@ export function getQuadrantDateGroup(
 - 打开详情再关闭，确认四象限列表状态正常。
 - 完成任务、模拟更新失败和清单缺失，确认无视觉残留或假状态。
 - 检查窗口拖动、最小化、最大化和关闭仍可用。
+- 保持应用跨过本地午夜，确认不刷新页面也会重新划分过期、今天、明天和象限。
+- 模拟任务查询失败、清单查询失败和重试 pending，确认三种状态不会被误呈现为空象限，且刷新不会并发触发。
 
 按项目规则，本任务不运行编译、构建、打包、安装或应用启动命令；用户负责手动构建验证。
 
@@ -262,8 +342,11 @@ export function getQuadrantDateGroup(
 - `src/renderer/App.tsx`
 - `src/renderer/components/TitleBar.tsx`
 - `src/renderer/components/QuadrantRail.tsx`（新增）
+- `src/renderer/components/QuadrantRulesDialog.tsx`（新增）
 - `src/renderer/components/QuadrantView.tsx`
 - `src/renderer/components/QuadrantView.test.tsx`（新增）
+- `src/renderer/quadrantPresentation.ts`（新增）
+- `src/renderer/quadrantPresentation.test.ts`（新增）
 - `src/renderer/styles.css`
 - `src/shared/quadrant.ts`
 - `src/shared/quadrant.test.ts`
@@ -277,6 +360,8 @@ export function getQuadrantDateGroup(
 - 每个有日期的任务行始终显示具体日期；定时和跨年信息不会丢失。
 - 任务能打开详情、完成、折叠分组和跨象限移动。
 - 更新失败不会留下错误象限或错误完成状态。
+- 加载失败不会显示为空象限；任务失败可重试，清单失败时任务和日期仍可用。
+- 长时间运行跨过本地午夜后，象限、日期分组和过期颜色自动刷新。
 - 离开四象限后其他页面恢复现有外壳和行为。
 - 960px、键盘、深色主题和减少动态效果设置下可用。
 - 未增加虚假导航、静态假数据或无行为控件。
