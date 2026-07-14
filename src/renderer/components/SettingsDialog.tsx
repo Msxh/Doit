@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ArchiveRestore, Bell, DatabaseBackup, Download, Hash, Keyboard, Laptop, Moon, Palette, Plus, RotateCcw, Sun, Upload, X } from 'lucide-react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import type { SettingsDTO, ThemeMode } from '../../shared/types'
@@ -16,16 +16,38 @@ export default function SettingsDialog({ open, settings, onClose, onChanged }: P
   const [tab, setTab] = useState<'appearance' | 'general' | 'backup'>('appearance')
   const [shortcut, setShortcut] = useState(settings?.globalShortcut ?? 'CommandOrControl+Shift+A')
   const [tagName, setTagName] = useState('')
+  const dialogRef = useRef<HTMLDivElement>(null)
+  const closeRef = useRef<HTMLButtonElement>(null)
+  const settingsReady = Boolean(settings)
   const backups = useQuery({ queryKey: ['backups'], queryFn: async () => unwrap(await window.doit.backup.list()), enabled: open && tab === 'backup' })
   useEffect(() => { if (settings) setShortcut(settings.globalShortcut) }, [settings?.globalShortcut])
+  useEffect(() => {
+    if (!open || !settingsReady) return
+    const trigger = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    const frame = requestAnimationFrame(() => closeRef.current?.focus())
+    return () => {
+      cancelAnimationFrame(frame)
+      if (trigger?.isConnected) requestAnimationFrame(() => trigger.focus())
+    }
+  }, [open, settingsReady])
   if (!open || !settings) return null
 
   const update = async (patch: Partial<SettingsDTO>) => { unwrap(await window.doit.settings.update(patch)); await onChanged() }
   const createTag = async () => { if (!tagName.trim()) return; unwrap(await window.doit.tags.create(tagName.trim())); setTagName(''); await queryClient.invalidateQueries({ queryKey: ['tags'] }) }
+  const trapFocus = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); onClose(); return }
+    if (event.key !== 'Tab') return
+    const focusable = [...(dialogRef.current?.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), select:not(:disabled), [tabindex]:not([tabindex="-1"])') ?? [])]
+    if (!focusable.length) return
+    const first = focusable[0]
+    const last = focusable[focusable.length - 1]
+    if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus() }
+    else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus() }
+  }
 
   return (
     <div className="modal-layer" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose() }}>
-      <div className="settings-dialog" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+      <div ref={dialogRef} className="settings-dialog" role="dialog" aria-modal="true" aria-labelledby="settings-title" onKeyDown={trapFocus}>
         <aside className="settings-nav">
           <h2 id="settings-title">设置</h2>
           <button className={tab === 'appearance' ? 'active' : ''} onClick={() => setTab('appearance')}><Palette size={17} />外观</button>
@@ -33,7 +55,7 @@ export default function SettingsDialog({ open, settings, onClose, onChanged }: P
           <button className={tab === 'backup' ? 'active' : ''} onClick={() => setTab('backup')}><DatabaseBackup size={17} />备份与恢复</button>
         </aside>
         <section className="settings-content">
-          <button className="modal-close" onClick={onClose} aria-label="关闭设置"><X size={18} /></button>
+          <button ref={closeRef} className="modal-close" onClick={onClose} aria-label="关闭设置"><X size={18} /></button>
           {tab === 'appearance' && <Appearance settings={settings} update={update} />}
           {tab === 'general' && (
             <div className="settings-page"><header><h3>通用</h3><p>调整 Doit 在 Windows 中的行为。</p></header>
@@ -67,4 +89,3 @@ function SettingRow({ icon, title, description, children }: { icon: React.ReactN
 function Switch({ checked, onChange, label }: { checked: boolean; onChange: (checked: boolean) => void; label: string }) {
   return <button className={`switch${checked ? ' checked' : ''}`} role="switch" aria-checked={checked} aria-label={label} onClick={() => onChange(!checked)}><span /></button>
 }
-

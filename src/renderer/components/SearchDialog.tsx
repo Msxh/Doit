@@ -71,12 +71,23 @@ export default function SearchDialog({ open, lists, tags, initialQuery, onClose,
       if (first) onOpenList(first.id)
       return
     }
-    onOpenTask(deferredQuery, results?.tasks[0]?.id)
+    onOpenTask(deferredQuery)
+  }
+
+  const trapFocus = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (event.key === 'Escape') { event.preventDefault(); onClose(); return }
+    if (event.key !== 'Tab') return
+    const items = [...event.currentTarget.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), select:not(:disabled), [tabindex]:not([tabindex="-1"])')]
+    const first = items[0]
+    const last = items[items.length - 1]
+    if (!first || !last) return
+    if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus() }
+    else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus() }
   }
 
   return (
     <div className="modal-layer search-layer" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose() }}>
-      <div className="search-dialog" role="dialog" aria-modal="true" aria-label="搜索任务和清单">
+      <div className="search-dialog" role="dialog" aria-modal="true" aria-label="搜索任务和清单" onKeyDown={trapFocus}>
         <div className="search-input-wrap">
           <Search size={20} strokeWidth={1.7} aria-hidden="true" />
           <input

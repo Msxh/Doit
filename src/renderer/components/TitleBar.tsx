@@ -1,18 +1,25 @@
-import { Maximize2, Minus, Search, X } from 'lucide-react'
+import { Maximize2, Menu, Minus, Search, X } from 'lucide-react'
 
 interface Props {
   title: string
   onSearch: () => void
+  showNavigationToggle?: boolean
+  navigationOpen?: boolean
+  onToggleNavigation?: () => void
+  navigationButtonRef?: React.Ref<HTMLButtonElement>
+  variant?: 'default' | 'immersive'
 }
 
-export default function TitleBar({ title, onSearch }: Props) {
+export default function TitleBar({ onSearch, showNavigationToggle = false, navigationOpen = false, onToggleNavigation, navigationButtonRef, variant = 'default' }: Props) {
   return (
-    <header className="titlebar">
+    <header className={`titlebar${variant === 'immersive' ? ' titlebar-immersive' : ''}`}>
       <div className="titlebar-brand" aria-label="Doit">
         <span className="brand-mark" aria-hidden="true"><span /></span>
         <span className="brand-name">Doit</span>
       </div>
-      <div className="titlebar-context" aria-hidden="true">{title}</div>
+      <div className="titlebar-drag-space">
+        {showNavigationToggle && <button ref={navigationButtonRef} className="titlebar-nav-toggle" onClick={onToggleNavigation} aria-label={navigationOpen ? '关闭任务导航' : '打开任务导航'} aria-expanded={navigationOpen}><Menu size={17} /></button>}
+      </div>
       <button className="titlebar-search" onClick={onSearch} aria-label="搜索任务和清单，快捷键 Ctrl+K">
         <Search size={16} strokeWidth={1.8} />
         <span>搜索任务和清单</span>

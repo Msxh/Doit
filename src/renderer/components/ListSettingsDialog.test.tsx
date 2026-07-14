@@ -1,0 +1,47 @@
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { describe, expect, it, vi } from 'vitest'
+import type { CreateListInput, ListDTO, UpdateListInput } from '../../shared/types'
+import ListSettingsDialog from './ListSettingsDialog'
+
+const mixedList: ListDTO = {
+  id: 'legacy', folderId: null, name: '旧清单', color: '#3974F6', icon: 'list', system: false,
+  position: 1, itemCount: 2, viewType: 'list', contentType: 'mixed', smartVisibility: 'all'
+}
+
+describe('ListSettingsDialog', () => {
+  it('starts with task/list/all defaults and applies note constraints', () => {
+    render(<ListSettingsDialog open mode="create" list={null} folders={[]} saving={false} error={null} onClose={vi.fn()} onSubmit={vi.fn()} />)
+    expect(screen.getByRole('dialog', { name: '添加清单' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '普通清单' })).toHaveAttribute('aria-pressed', 'true')
+    fireEvent.change(screen.getByLabelText('清单类型'), { target: { value: 'note' } })
+    expect(screen.getByRole('button', { name: '看板视图' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: '时间线视图' })).toBeDisabled()
+    expect(screen.queryByLabelText('在智能清单中显示')).not.toBeInTheDocument()
+  })
+
+  it('submits and restores a semantic list icon', async () => {
+    const onSubmit = vi.fn(async (_input: CreateListInput | UpdateListInput) => undefined)
+    render(<ListSettingsDialog open mode="create" list={null} folders={[]} saving={false} error={null} onClose={vi.fn()} onSubmit={onSubmit} />)
+    fireEvent.change(screen.getByLabelText('清单名称'), { target: { value: '工作任务' } })
+    fireEvent.click(screen.getByRole('button', { name: '工作' }))
+    fireEvent.click(screen.getByRole('button', { name: '添加' }))
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ icon: 'work' })))
+  })
+
+  it('keeps mixed compatibility without submitting contentType', async () => {
+    const onSubmit = vi.fn(async (_input: CreateListInput | UpdateListInput) => undefined)
+    render(<ListSettingsDialog open mode="edit" list={mixedList} folders={[]} saving={false} error={null} onClose={vi.fn()} onSubmit={onSubmit} />)
+    expect(screen.getByLabelText('清单名称')).toHaveValue('旧清单')
+    fireEvent.change(screen.getByLabelText('清单名称'), { target: { value: '整理后的清单' } })
+    fireEvent.click(screen.getByRole('button', { name: '保存' }))
+    await waitFor(() => expect(onSubmit).toHaveBeenCalled())
+    expect(onSubmit.mock.calls[0][0]).not.toHaveProperty('contentType')
+  })
+
+  it('keeps form values visible when a save error is shown', () => {
+    render(<ListSettingsDialog open mode="create" list={null} folders={[]} saving={false} error="清单保存失败" onClose={vi.fn()} onSubmit={vi.fn()} />)
+    fireEvent.change(screen.getByLabelText('清单名称'), { target: { value: '工作清单' } })
+    expect(screen.getByRole('alert')).toHaveTextContent('清单保存失败')
+    expect(screen.getByLabelText('清单名称')).toHaveValue('工作清单')
+  })
+})

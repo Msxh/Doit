@@ -1,6 +1,8 @@
-import { BriefcaseBusiness, CalendarClock, Check, ChevronDown, FolderOpen, ListTodo, Square } from 'lucide-react'
+import { BriefcaseBusiness, CalendarClock, Check, ChevronDown, ListTodo, Square } from 'lucide-react'
 import type { ListDTO, SearchQuery, TagDTO, TaskDTO, TaskSearchQuery } from '../../shared/types'
+import { PRIORITY_META, PRIORITY_ORDER, priorityClass } from '../../shared/priority'
 import { formatDate } from '../api'
+import ListIcon from './ListIcon'
 
 interface TaskSearchFiltersProps {
   query: TaskSearchQuery
@@ -39,12 +41,7 @@ export function TaskSearchFilters({ query, lists, tags, onChange }: TaskSearchFi
       <SelectFilter
         label="优先级"
         value={query.priority ?? ''}
-        options={[
-          { value: 'high', label: '高优先级' },
-          { value: 'medium', label: '中优先级' },
-          { value: 'low', label: '低优先级' },
-          { value: 'none', label: '无优先级' }
-        ]}
+        options={PRIORITY_ORDER.map((priority) => ({ value: priority, label: PRIORITY_META[priority].label }))}
         onChange={(priority) => onChange({ ...query, priority: (priority || undefined) as TaskSearchQuery['priority'] })}
       />
       <SelectFilter
@@ -91,14 +88,14 @@ export function SearchTaskRow({ task, query, listName, selected, onSelect, onTog
     <article className={`search-result-row task-search-result${selected ? ' selected' : ''}`}>
       {onToggle ? (
         <button
-          className={`search-result-check status-${task.status} priority-${task.priority}`}
+          className={`search-result-check status-${task.status} ${priorityClass(task.priority)}`}
           onClick={onToggle}
-          aria-label={task.status === 'completed' ? `恢复任务：${task.title}` : `完成任务：${task.title}`}
+          aria-label={`${task.status === 'completed' ? `恢复任务：${task.title}` : `完成任务：${task.title}`}，${PRIORITY_META[task.priority].label}`}
         >
           {task.status === 'completed' ? <Check size={13} /> : <Square size={15} />}
         </button>
       ) : (
-        <span className={`search-result-check status-${task.status} priority-${task.priority}`} aria-hidden="true">
+        <span className={`search-result-check status-${task.status} ${priorityClass(task.priority)}`} role="img" aria-label={PRIORITY_META[task.priority].label}>
           {task.status === 'completed' ? <Check size={13} /> : <Square size={15} />}
         </span>
       )}
@@ -116,10 +113,10 @@ export function SearchTaskRow({ task, query, listName, selected, onSelect, onTog
 export function SearchListRow({ list, query, onSelect }: { list: ListDTO; query: string; onSelect: () => void }) {
   return (
     <button className="search-list-result" onClick={onSelect}>
-      <span className="search-list-icon" style={{ color: list.color }}><FolderOpen size={17} /></span>
+      <ListIcon icon={list.icon} decorative size={17} className="search-list-icon" />
       <span>
         <strong><HighlightText text={list.name} query={query} /></strong>
-        <small><ListTodo size={12} />{list.taskCount} 个任务</small>
+        <small><ListTodo size={12} />{list.itemCount} 项内容</small>
       </span>
     </button>
   )

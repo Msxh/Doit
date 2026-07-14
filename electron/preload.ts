@@ -21,7 +21,8 @@ const api: DoitAPI = {
   },
   lists: {
     all: () => ipcRenderer.invoke('doit:lists:all'),
-    create: (name, folderId) => ipcRenderer.invoke('doit:lists:create', name, folderId),
+    create: (input) => ipcRenderer.invoke('doit:lists:create', input),
+    update: (id, patch) => ipcRenderer.invoke('doit:lists:update', id, patch),
     createFolder: (name) => ipcRenderer.invoke('doit:lists:create-folder', name),
     remove: (id) => ipcRenderer.invoke('doit:lists:remove', id)
   },

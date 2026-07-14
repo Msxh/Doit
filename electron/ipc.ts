@@ -6,12 +6,14 @@ import { BackupManager } from './backup'
 import { DoitDatabase } from './database'
 import { log } from './logger'
 import { parseSearchQuery } from './search-schema'
+import { createListSchema, updateListSchema } from './listSchemas'
 
 const idSchema = z.string().min(1).max(128)
 const titleSchema = z.string().trim().min(1, '标题不能为空').max(500)
 const taskQuerySchema = z.object({
   view: z.enum(['inbox', 'today', 'next7', 'all', 'completed', 'trash', 'quadrant', 'calendar']).optional(),
   listId: idSchema.optional(), tagId: idSchema.optional(), search: z.string().max(500).optional(),
+  includeCompleted: z.boolean().optional(),
   sort: z.enum(['manual', 'due', 'priority', 'title', 'created']).optional(), limit: z.number().int().positive().max(10000).optional(), offset: z.number().int().nonnegative().optional()
 })
 const taskInputSchema = z.object({ title: titleSchema }).passthrough()
@@ -52,7 +54,7 @@ export function registerIpc(options: IpcOptions): void {
     onDataChanged({ entity: 'task', id: task.id })
     return task
   })
-  handle('doit:tasks:remove', (id) => { database.removeTask(idSchema.parse(id)); onDataChanged({ entity: 'task', id }); })
+  handle('doit:tasks:remove', (id) => { const parsedId = idSchema.parse(id); database.removeTask(parsedId); onDataChanged({ entity: 'task', id: parsedId }); })
   handle('doit:tasks:restore', (id) => { const task = database.restoreTask(idSchema.parse(id)); onDataChanged({ entity: 'task', id: task.id }); return task })
 
   handle('doit:notes:list', (listId, status) => database.listNotes(z.string().optional().parse(listId), z.enum(['active', 'deleted']).optional().parse(status)))
@@ -63,19 +65,20 @@ export function registerIpc(options: IpcOptions): void {
     onDataChanged({ entity: 'note', id: note.id })
     return note
   })
-  handle('doit:notes:remove', (id) => { database.removeNote(idSchema.parse(id)); onDataChanged({ entity: 'note', id }); })
+  handle('doit:notes:remove', (id) => { const parsedId = idSchema.parse(id); database.removeNote(parsedId); onDataChanged({ entity: 'note', id: parsedId }); })
   handle('doit:notes:restore', (id) => { const note = database.restoreNote(idSchema.parse(id)); onDataChanged({ entity: 'note', id: note.id }); return note })
 
   handle('doit:lists:all', () => database.getLists())
-  handle('doit:lists:create', (name, folderId) => { const list = database.createList(titleSchema.parse(name), z.string().nullable().optional().parse(folderId) ?? null); onDataChanged({ entity: 'list', id: list.id }); return list })
+  handle('doit:lists:create', (input) => { const list = database.createList(createListSchema.parse(input)); onDataChanged({ entity: 'list', id: list.id }); return list })
+  handle('doit:lists:update', (id, patch) => { const list = database.updateList(idSchema.parse(id), updateListSchema.parse(patch)); onDataChanged({ entity: 'list', id: list.id }); return list })
   handle('doit:lists:create-folder', (name) => { const folder = database.createFolder(titleSchema.parse(name)); onDataChanged({ entity: 'list', id: folder.id }); return folder })
-  handle('doit:lists:remove', (id) => { database.removeList(idSchema.parse(id)); onDataChanged({ entity: 'list', id }); })
+  handle('doit:lists:remove', (id) => { const parsedId = idSchema.parse(id); database.removeList(parsedId); onDataChanged({ entity: 'list', id: parsedId }); })
 
   handle('doit:tags:all', () => database.getTags())
   handle('doit:tags:create', (name, color) => { const tag = database.createTag(titleSchema.parse(name), z.string().regex(/^#[0-9A-Fa-f]{6}$/).optional().parse(color)); onDataChanged({ entity: 'tag', id: tag.id }); return tag })
 
   handle('doit:calendar:range', (start, end) => database.calendarRange(z.iso.datetime().parse(start), z.iso.datetime().parse(end)))
-  handle('doit:calendar:update', (input) => { database.updateOccurrence(occurrenceSchema.parse(input)); onDataChanged({ entity: 'task', id: input.taskId }); })
+  handle('doit:calendar:update', (input) => { const parsed = occurrenceSchema.parse(input); database.updateOccurrence(parsed); onDataChanged({ entity: 'task', id: parsed.taskId }); })
   handle('doit:search', (query) => database.search(parseSearchQuery(query)))
   handle('doit:trash:empty', () => { database.emptyTrash(); onDataChanged({ entity: 'task' }); onDataChanged({ entity: 'note' }); })
 

@@ -35,7 +35,7 @@ export class BackupManager {
       .filter((file) => file.endsWith('.db'))
       .map((file) => {
         const stats = statSync(join(this.backupDir, file))
-        const kind = file.startsWith('weekly-') ? 'weekly' : file.startsWith('protection-') ? 'protection' : 'daily'
+        const kind: BackupInfoDTO['kind'] = file.startsWith('weekly-') ? 'weekly' : file.startsWith('protection-') ? 'protection' : 'daily'
         return { fileName: file, createdAt: stats.birthtime.toISOString(), size: stats.size, kind }
       })
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt))

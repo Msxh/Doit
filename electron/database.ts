@@ -5,10 +5,13 @@ import Database from 'better-sqlite3'
 import rrule from 'rrule'
 import type {
   CalendarItemDTO,
+  CreateListInput,
   CreateNoteInput,
   CreateTaskInput,
   FolderDTO,
   ListDTO,
+  ListContentType,
+  ListViewType,
   NoteDTO,
   NotePatchInput,
   Priority,
@@ -22,9 +25,12 @@ import type {
   TaskDTO,
   TaskPatchInput,
   TaskQuery,
+  SmartVisibility,
+  UpdateListInput,
   UpdateTaskOccurrenceInput
 } from '../src/shared/types'
 import { EMPTY_DOCUMENT } from '../src/shared/types'
+import { isCustomListIcon, normalizeListIcon } from '../src/shared/listIcons'
 import { AppException } from './errors'
 
 const { rrulestr } = rrule
@@ -58,7 +64,7 @@ export class DoitDatabase {
   constructor(public readonly filePath: string) {
     mkdirSync(dirname(filePath), { recursive: true })
     this.db = new Database(filePath)
-    this.initialize()
+    try { this.initialize() } catch (error) { this.db.close(); throw error }
   }
 
   private initialize(): void {
@@ -195,8 +201,34 @@ export class DoitDatabase {
     `).run(now)
     this.db.prepare('INSERT OR IGNORE INTO schema_migrations(version, applied_at) VALUES (1, ?)').run(now)
 
+    this.migrate()
+
     const insertSetting = this.db.prepare('INSERT OR IGNORE INTO settings(key, value) VALUES (?, ?)')
     for (const [key, value] of Object.entries(DEFAULT_SETTINGS)) insertSetting.run(key, JSON.stringify(value))
+  }
+
+  private migrate(): void {
+    if (this.schemaVersion() >= 2) return
+    this.db.transaction(() => {
+      this.db.exec(`
+        ALTER TABLE lists ADD COLUMN view_type TEXT NOT NULL DEFAULT 'list';
+        ALTER TABLE lists ADD COLUMN content_type TEXT NOT NULL DEFAULT 'mixed';
+        ALTER TABLE lists ADD COLUMN smart_visibility TEXT NOT NULL DEFAULT 'all';
+      `)
+      this.db.exec(`
+        UPDATE lists
+        SET view_type = 'list',
+            smart_visibility = 'all',
+            content_type = CASE
+              WHEN system = 1 THEN 'mixed'
+              WHEN EXISTS (SELECT 1 FROM tasks t WHERE t.list_id = lists.id)
+               AND EXISTS (SELECT 1 FROM notes n WHERE n.list_id = lists.id) THEN 'mixed'
+              WHEN EXISTS (SELECT 1 FROM notes n WHERE n.list_id = lists.id) THEN 'note'
+              ELSE 'task'
+            END
+      `)
+      this.db.prepare('INSERT INTO schema_migrations(version, applied_at) VALUES (2, ?)').run(new Date().toISOString())
+    })()
   }
 
   integrityCheck(): boolean {
@@ -220,30 +252,102 @@ export class DoitDatabase {
     const folders = this.db.prepare('SELECT id, name, position FROM folders ORDER BY position').all() as FolderDTO[]
     const rows = this.db.prepare(`
       SELECT l.id, l.folder_id, l.name, l.color, l.icon, l.system, l.position,
-             (SELECT COUNT(*) FROM tasks t WHERE t.list_id = l.id AND t.status = 'active') AS task_count
+             l.view_type, l.content_type, l.smart_visibility,
+             CASE l.content_type
+               WHEN 'task' THEN (SELECT COUNT(*) FROM tasks t WHERE t.list_id = l.id AND t.status = 'active')
+               WHEN 'note' THEN (SELECT COUNT(*) FROM notes n WHERE n.list_id = l.id AND n.status = 'active')
+               ELSE (SELECT COUNT(*) FROM tasks t WHERE t.list_id = l.id AND t.status = 'active')
+                  + (SELECT COUNT(*) FROM notes n WHERE n.list_id = l.id AND n.status = 'active')
+             END AS item_count
       FROM lists l ORDER BY l.position
     `).all() as Row[]
     return {
       folders,
-      lists: rows.map((row) => ({
-        id: String(row.id),
-        folderId: nullableString(row.folder_id),
-        name: String(row.name),
-        color: String(row.color),
-        icon: String(row.icon),
-        system: Boolean(row.system),
-        position: Number(row.position),
-        taskCount: Number(row.task_count)
-      }))
+      lists: rows.map(hydrateList)
     }
   }
 
-  createList(name: string, folderId: string | null = null): ListDTO {
+  createList(input: CreateListInput): ListDTO {
+    const config = { ...input, name: input.name.trim() }
+    this.validateListConfiguration(config, false)
     const id = randomUUID()
     const position = Date.now()
-    this.db.prepare(`INSERT INTO lists(id, folder_id, name, color, icon, system, position, created_at) VALUES (?, ?, ?, '#3974F6', 'list', 0, ?, ?)`)
-      .run(id, folderId, name.trim(), position, new Date().toISOString())
-    return { id, folderId, name: name.trim(), color: '#3974F6', icon: 'list', system: false, position, taskCount: 0 }
+    this.db.prepare(`
+      INSERT INTO lists(id, folder_id, name, color, icon, system, position, created_at, view_type, content_type, smart_visibility)
+      VALUES (?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?)
+    `).run(id, config.folderId, config.name, config.color, config.icon, position, new Date().toISOString(), config.viewType, config.contentType, config.smartVisibility)
+    return this.getList(id)
+  }
+
+  updateList(id: string, patch: UpdateListInput): ListDTO {
+    const current = this.getList(id)
+    if (current.system) throw new AppException('VALIDATION_ERROR', '系统清单不能编辑')
+    const next = {
+      name: patch.name?.trim() ?? current.name,
+      folderId: patch.folderId === undefined ? current.folderId : patch.folderId,
+      color: patch.color ?? current.color,
+      icon: patch.icon ?? normalizeListIcon(current.icon),
+      viewType: patch.viewType ?? current.viewType,
+      contentType: patch.contentType ?? current.contentType,
+      smartVisibility: patch.smartVisibility ?? current.smartVisibility
+    }
+    this.validateListConfiguration(next, current.contentType === 'mixed' && next.contentType === 'mixed')
+    if (next.contentType !== current.contentType) this.assertListCanChangeType(id, next.contentType)
+    this.db.prepare(`
+      UPDATE lists
+      SET name = ?, folder_id = ?, color = ?, icon = ?, view_type = ?, content_type = ?, smart_visibility = ?
+      WHERE id = ?
+    `).run(next.name, next.folderId, next.color, next.icon, next.viewType, next.contentType, next.smartVisibility, id)
+    return this.getList(id)
+  }
+
+  private getList(id: string): ListDTO {
+    const row = this.db.prepare(`
+      SELECT l.id, l.folder_id, l.name, l.color, l.icon, l.system, l.position,
+             l.view_type, l.content_type, l.smart_visibility,
+             CASE l.content_type
+               WHEN 'task' THEN (SELECT COUNT(*) FROM tasks t WHERE t.list_id = l.id AND t.status = 'active')
+               WHEN 'note' THEN (SELECT COUNT(*) FROM notes n WHERE n.list_id = l.id AND n.status = 'active')
+               ELSE (SELECT COUNT(*) FROM tasks t WHERE t.list_id = l.id AND t.status = 'active')
+                  + (SELECT COUNT(*) FROM notes n WHERE n.list_id = l.id AND n.status = 'active')
+             END AS item_count
+      FROM lists l WHERE l.id = ?
+    `).get(id) as Row | undefined
+    if (!row) throw new AppException('NOT_FOUND', '清单不存在')
+    return hydrateList(row)
+  }
+
+  private validateListConfiguration(config: {
+    name: string
+    folderId: string | null
+    color: string
+    icon: unknown
+    viewType: ListViewType
+    contentType: ListContentType
+    smartVisibility: SmartVisibility
+  }, allowMixed: boolean): void {
+    if (!config.name) throw new AppException('VALIDATION_ERROR', '清单名称不能为空')
+    if (!/^#[0-9A-Fa-f]{6}$/.test(config.color)) throw new AppException('VALIDATION_ERROR', '清单颜色格式不正确')
+    if (!isCustomListIcon(config.icon)) throw new AppException('VALIDATION_ERROR', '清单图标不受支持')
+    if (config.folderId && !this.db.prepare('SELECT 1 FROM folders WHERE id = ?').get(config.folderId)) throw new AppException('NOT_FOUND', '文件夹不存在')
+    if (config.contentType === 'mixed' && !allowMixed) throw new AppException('VALIDATION_ERROR', '不能新建混合清单')
+    if (config.contentType !== 'task' && config.viewType !== 'list') throw new AppException('VALIDATION_ERROR', '笔记或兼容清单只能使用列表视图')
+    if (config.contentType === 'note' && config.smartVisibility !== 'all') throw new AppException('VALIDATION_ERROR', '笔记清单不能设置智能视图范围')
+  }
+
+  private assertListCanChangeType(id: string, contentType: ListContentType): void {
+    if (contentType === 'task' && this.db.prepare('SELECT 1 FROM notes WHERE list_id = ? LIMIT 1').get(id)) {
+      throw new AppException('VALIDATION_ERROR', '清单仍包含笔记，请先恢复并移动回收站内容，或清空回收站')
+    }
+    if (contentType === 'note' && this.db.prepare('SELECT 1 FROM tasks WHERE list_id = ? LIMIT 1').get(id)) {
+      throw new AppException('VALIDATION_ERROR', '清单仍包含任务，请先恢复并移动回收站内容，或清空回收站')
+    }
+  }
+
+  private assertListAccepts(id: string, kind: 'task' | 'note'): void {
+    const row = this.db.prepare('SELECT content_type FROM lists WHERE id = ?').get(id) as { content_type: ListContentType } | undefined
+    if (!row) throw new AppException('NOT_FOUND', '清单不存在')
+    if (row.content_type !== 'mixed' && row.content_type !== kind) throw new AppException('VALIDATION_ERROR', kind === 'task' ? '目标清单仅允许笔记' : '目标清单仅允许任务')
   }
 
   createFolder(name: string): FolderDTO {
@@ -285,22 +389,34 @@ export class DoitDatabase {
     const where: string[] = []
     const params: unknown[] = []
     const view = query.view ?? 'all'
+    const includeCompleted = query.includeCompleted === true && view !== 'completed' && view !== 'trash'
 
     if (view === 'completed') where.push(`t.status = 'completed'`)
     else if (view === 'trash') where.push(`t.status = 'deleted'`)
+    else if (includeCompleted) where.push(`t.status IN ('active', 'completed')`)
     else where.push(`t.status = 'active'`)
 
     if (view === 'inbox') where.push(`t.list_id = 'inbox'`)
     if (view === 'today') where.push(`COALESCE(t.local_date, date(t.due_at, 'localtime'), date(t.start_at, 'localtime')) <= date('now', 'localtime')`)
     if (view === 'next7') where.push(`COALESCE(t.local_date, date(t.due_at, 'localtime'), date(t.start_at, 'localtime')) BETWEEN date('now', 'localtime') AND date('now', '+7 days', 'localtime')`)
+    if (!query.listId && ['all', 'today', 'next7', 'quadrant'].includes(view)) {
+      where.push(`EXISTS (SELECT 1 FROM lists l WHERE l.id = t.list_id AND l.smart_visibility = 'all')`)
+    }
     if (query.listId) { where.push('t.list_id = ?'); params.push(query.listId) }
     if (query.tagId) { where.push('EXISTS (SELECT 1 FROM task_tags tt WHERE tt.task_id = t.id AND tt.tag_id = ?)'); params.push(query.tagId) }
     if (query.search?.trim()) { where.push('(t.title LIKE ? OR t.description_text LIKE ?)'); params.push(`%${query.search.trim()}%`, `%${query.search.trim()}%`) }
 
     const order = sortClause(query.sort ?? 'manual')
+    const ordered = includeCompleted
+      ? `CASE WHEN t.status = 'active' THEN 0 ELSE 1 END,
+         CASE WHEN t.status = 'completed' THEN t.completed_at END DESC,
+         CASE WHEN t.status = 'completed' THEN t.updated_at END DESC,
+         CASE WHEN t.status = 'completed' THEN t.id END ASC,
+         t.pinned DESC, ${order}`
+      : `t.pinned DESC, ${order}`
     const limit = Math.min(Math.max(query.limit ?? 1000, 1), 10000)
     const offset = Math.max(query.offset ?? 0, 0)
-    const rows = this.db.prepare(`SELECT t.* FROM tasks t WHERE ${where.join(' AND ')} ORDER BY t.pinned DESC, ${order} LIMIT ? OFFSET ?`)
+    const rows = this.db.prepare(`SELECT t.* FROM tasks t WHERE ${where.join(' AND ')} ORDER BY ${ordered} LIMIT ? OFFSET ?`)
       .all(...params, limit, offset) as Row[]
     return rows.map((row) => this.hydrateTask(row))
   }
@@ -315,13 +431,15 @@ export class DoitDatabase {
     const id = randomUUID()
     const now = new Date().toISOString()
     const timezone = input.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone
+    const listId = input.listId ?? 'inbox'
+    this.assertListAccepts(listId, 'task')
     this.db.transaction(() => {
       this.db.prepare(`
         INSERT INTO tasks(id, list_id, title, description_json, description_text, priority, start_at, due_at, all_day, local_date, timezone, repeat_rule, position, created_at, updated_at)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `).run(
         id,
-        input.listId ?? 'inbox',
+        listId,
         input.title.trim(),
         JSON.stringify(input.description ?? EMPTY_DOCUMENT),
         input.descriptionText ?? '',
@@ -346,6 +464,7 @@ export class DoitDatabase {
     const current = this.db.prepare('SELECT revision FROM tasks WHERE id = ?').get(id) as { revision: number } | undefined
     if (!current) throw new AppException('NOT_FOUND', '任务不存在')
     if (current.revision !== expectedRevision) throw new AppException('CONFLICT', '任务已在其他操作中更新，请重试')
+    if (patch.listId !== undefined) this.assertListAccepts(patch.listId, 'task')
 
     this.db.transaction(() => {
       const values: unknown[] = []
@@ -421,6 +540,9 @@ export class DoitDatabase {
   }
 
   restoreTask(id: string): TaskDTO {
+    const current = this.db.prepare('SELECT list_id FROM tasks WHERE id = ?').get(id) as { list_id: string } | undefined
+    if (!current) throw new AppException('NOT_FOUND', '任务不存在')
+    this.assertListAccepts(current.list_id, 'task')
     const now = new Date().toISOString()
     const result = this.db.prepare(`UPDATE tasks SET status = 'active', deleted_at = NULL, completed_at = NULL, revision = revision + 1, updated_at = ? WHERE id = ?`).run(now, id)
     if (!result.changes) throw new AppException('NOT_FOUND', '任务不存在')
@@ -443,9 +565,11 @@ export class DoitDatabase {
   createNote(input: CreateNoteInput): NoteDTO {
     const id = randomUUID()
     const now = new Date().toISOString()
+    const listId = input.listId ?? 'inbox'
+    this.assertListAccepts(listId, 'note')
     this.db.transaction(() => {
       this.db.prepare(`INSERT INTO notes(id, list_id, title, content_json, content_text, position, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
-        .run(id, input.listId ?? 'inbox', input.title.trim(), JSON.stringify(input.content ?? EMPTY_DOCUMENT), input.contentText ?? '', Date.now(), now, now)
+        .run(id, listId, input.title.trim(), JSON.stringify(input.content ?? EMPTY_DOCUMENT), input.contentText ?? '', Date.now(), now, now)
       this.replaceNoteTags(id, input.tags)
       this.syncNoteFts(id, input.title.trim(), input.contentText ?? '')
     })()
@@ -456,6 +580,7 @@ export class DoitDatabase {
     const current = this.db.prepare('SELECT revision FROM notes WHERE id = ?').get(id) as { revision: number } | undefined
     if (!current) throw new AppException('NOT_FOUND', '笔记不存在')
     if (current.revision !== expectedRevision) throw new AppException('CONFLICT', '笔记已更新，请重试')
+    if (patch.listId !== undefined) this.assertListAccepts(patch.listId, 'note')
     this.db.transaction(() => {
       const fields: string[] = []
       const values: unknown[] = []
@@ -489,6 +614,9 @@ export class DoitDatabase {
   }
 
   restoreNote(id: string): NoteDTO {
+    const current = this.db.prepare('SELECT list_id FROM notes WHERE id = ?').get(id) as { list_id: string } | undefined
+    if (!current) throw new AppException('NOT_FOUND', '笔记不存在')
+    this.assertListAccepts(current.list_id, 'note')
     const result = this.db.prepare(`UPDATE notes SET status = 'active', deleted_at = NULL, revision = revision + 1, updated_at = ? WHERE id = ?`).run(new Date().toISOString(), id)
     if (!result.changes) throw new AppException('NOT_FOUND', '笔记不存在')
     return this.getNote(id)
@@ -513,7 +641,13 @@ export class DoitDatabase {
       if (!text) return { tasks: [], lists: [] }
       const rows = this.db.prepare(`
         SELECT l.id, l.folder_id, l.name, l.color, l.icon, l.system, l.position,
-               (SELECT COUNT(*) FROM tasks t WHERE t.list_id = l.id AND t.status = 'active') AS task_count
+               l.view_type, l.content_type, l.smart_visibility,
+               CASE l.content_type
+                 WHEN 'task' THEN (SELECT COUNT(*) FROM tasks t WHERE t.list_id = l.id AND t.status = 'active')
+                 WHEN 'note' THEN (SELECT COUNT(*) FROM notes n WHERE n.list_id = l.id AND n.status = 'active')
+                 ELSE (SELECT COUNT(*) FROM tasks t WHERE t.list_id = l.id AND t.status = 'active')
+                    + (SELECT COUNT(*) FROM notes n WHERE n.list_id = l.id AND n.status = 'active')
+               END AS item_count
         FROM lists l
         WHERE l.name LIKE ? COLLATE NOCASE
         ORDER BY l.system DESC, l.position
@@ -521,16 +655,7 @@ export class DoitDatabase {
       `).all(`%${text}%`) as Row[]
       return {
         tasks: [],
-        lists: rows.map((row) => ({
-          id: String(row.id),
-          folderId: nullableString(row.folder_id),
-          name: String(row.name),
-          color: String(row.color),
-          icon: String(row.icon),
-          system: Boolean(row.system),
-          position: Number(row.position),
-          taskCount: Number(row.task_count)
-        }))
+        lists: rows.map(hydrateList)
       }
     }
 
@@ -587,30 +712,52 @@ export class DoitDatabase {
     const rangeStart = new Date(startIso)
     const rangeEnd = new Date(endIso)
     const rows = this.db.prepare(`
-      SELECT * FROM tasks WHERE status = 'active' AND (
-        repeat_rule IS NOT NULL OR due_at BETWEEN ? AND ? OR start_at BETWEEN ? AND ? OR local_date BETWEEN date(?) AND date(?)
+      SELECT t.*, l.color AS list_color FROM tasks t
+      JOIN lists l ON l.id = t.list_id
+      WHERE t.status = 'active' AND l.smart_visibility = 'all' AND (
+        t.repeat_rule IS NOT NULL
+        OR (t.start_at IS NOT NULL AND t.due_at IS NOT NULL AND t.start_at < ? AND t.due_at > ?)
+        OR (t.start_at IS NOT NULL AND t.due_at IS NULL AND t.start_at >= ? AND t.start_at < ?)
+        OR (t.start_at IS NULL AND t.due_at IS NOT NULL AND t.due_at >= ? AND t.due_at < ?)
+        OR (t.local_date IS NOT NULL AND t.local_date >= date(?) AND t.local_date < date(?))
       )
-    `).all(startIso, endIso, startIso, endIso, startIso, endIso) as Row[]
+    `).all(endIso, startIso, startIso, endIso, startIso, endIso, startIso, endIso) as Row[]
     const items: CalendarItemDTO[] = []
     for (const row of rows) {
       const task = this.hydrateTask(row)
+      const listColor = String(row.list_color ?? '#3974F6')
       const baseStart = task.startAt ?? task.dueAt
       if (!baseStart && !task.localDate) continue
       if (!task.repeatRule) {
-        items.push({ id: task.id, taskId: task.id, occurrenceKey: null, title: task.title, start: task.localDate ?? baseStart!, end: task.dueAt, allDay: task.allDay, priority: task.priority, completed: false })
+        items.push({ id: task.id, taskId: task.id, occurrenceKey: null, title: task.title, start: task.localDate ?? baseStart!, end: task.dueAt, allDay: task.allDay, priority: task.priority, completed: false, listColor })
         continue
       }
       const anchor = new Date(baseStart ?? `${task.localDate}T00:00:00`)
       const duration = task.startAt && task.dueAt ? new Date(task.dueAt).getTime() - new Date(task.startAt).getTime() : 0
       let dates: Date[] = []
       try { dates = rrulestr(task.repeatRule.rrule, { dtstart: anchor }).between(rangeStart, rangeEnd, true) } catch { dates = [anchor] }
+      const seenOccurrenceKeys = new Set<string>()
       for (const date of dates) {
         const key = date.toISOString()
+        seenOccurrenceKeys.add(key)
         const occurrence = this.db.prepare('SELECT * FROM task_occurrences WHERE task_id = ? AND occurrence_key = ?').get(task.id, key) as Row | undefined
         if (occurrence?.deleted_at) continue
         const itemStart = nullableString(occurrence?.override_start_at) ?? date.toISOString()
         const itemEnd = nullableString(occurrence?.override_due_at) ?? (duration ? new Date(date.getTime() + duration).toISOString() : task.dueAt ? date.toISOString() : null)
-        items.push({ id: `${task.id}:${key}`, taskId: task.id, occurrenceKey: key, title: task.title, start: itemStart, end: itemEnd, allDay: task.allDay, priority: task.priority, completed: Boolean(occurrence?.completed_at) })
+        items.push({ id: `${task.id}:${key}`, taskId: task.id, occurrenceKey: key, title: task.title, start: itemStart, end: itemEnd, allDay: task.allDay, priority: task.priority, completed: Boolean(occurrence?.completed_at), listColor })
+      }
+      const completedOccurrences = this.db.prepare(`
+        SELECT * FROM task_occurrences
+        WHERE task_id = ? AND completed_at IS NOT NULL AND deleted_at IS NULL
+          AND occurrence_key >= ? AND occurrence_key < ?
+      `).all(task.id, startIso, endIso) as Row[]
+      for (const occurrence of completedOccurrences) {
+        const key = String(occurrence.occurrence_key)
+        if (seenOccurrenceKeys.has(key)) continue
+        const occurrenceDate = new Date(key)
+        const itemStart = nullableString(occurrence.override_start_at) ?? key
+        const itemEnd = nullableString(occurrence.override_due_at) ?? (duration ? new Date(occurrenceDate.getTime() + duration).toISOString() : task.dueAt ? key : null)
+        items.push({ id: `${task.id}:${key}`, taskId: task.id, occurrenceKey: key, title: task.title, start: itemStart, end: itemEnd, allDay: task.allDay, priority: task.priority, completed: true, listColor })
       }
     }
     return items
@@ -780,6 +927,22 @@ function sortClause(sort: TaskQuery['sort']): string {
     case 'title': return `t.title COLLATE NOCASE, t.position`
     case 'created': return `t.created_at DESC`
     default: return `t.position`
+  }
+}
+
+function hydrateList(row: Row): ListDTO {
+  return {
+    id: String(row.id),
+    folderId: nullableString(row.folder_id),
+    name: String(row.name),
+    color: String(row.color),
+    icon: normalizeListIcon(row.icon, Boolean(row.system)),
+    system: Boolean(row.system),
+    position: Number(row.position),
+    itemCount: Number(row.item_count),
+    viewType: row.view_type as ListViewType,
+    contentType: row.content_type as ListContentType,
+    smartVisibility: row.smart_visibility as SmartVisibility
   }
 }
 

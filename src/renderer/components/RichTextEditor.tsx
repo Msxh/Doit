@@ -8,10 +8,11 @@ interface Props {
   content: RichTextDocument
   label: string
   placeholder?: string
+  readOnly?: boolean
   onChange: (document: RichTextDocument, text: string) => void
 }
 
-export default function RichTextEditor({ content, label, onChange }: Props) {
+export default function RichTextEditor({ content, label, onChange, readOnly = false }: Props) {
   const editor = useEditor({
     extensions: [StarterKit],
     content,
@@ -22,6 +23,8 @@ export default function RichTextEditor({ content, label, onChange }: Props) {
   useEffect(() => {
     if (editor && JSON.stringify(editor.getJSON()) !== JSON.stringify(content)) editor.commands.setContent(content, { emitUpdate: false })
   }, [content, editor])
+
+  useEffect(() => { editor?.setEditable(!readOnly) }, [editor, readOnly])
 
   if (!editor) return <div className="editor-skeleton" aria-label="正在加载编辑器" />
 
@@ -36,13 +39,12 @@ export default function RichTextEditor({ content, label, onChange }: Props) {
 
   return (
     <div className="rich-editor">
-      <div className="editor-toolbar" role="toolbar" aria-label={`${label}格式`}>
+      {!readOnly && <div className="editor-toolbar" role="toolbar" aria-label={`${label}格式`}>
         {controls.map(({ label: controlLabel, icon: Icon, active, run }) => (
           <button key={controlLabel} type="button" className={active ? 'active' : ''} onClick={run} aria-label={controlLabel} aria-pressed={active}><Icon size={16} /></button>
         ))}
-      </div>
+      </div>}
       <EditorContent editor={editor} />
     </div>
   )
 }
-

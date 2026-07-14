@@ -1,3 +1,7 @@
+import type { CustomListIconKey, ListIconKey } from './listIcons'
+
+export type { CustomListIconKey, ListIconKey, ListIconTone, SystemListIconKey } from './listIcons'
+
 export type ID = string
 
 export type AppErrorCode =
@@ -28,10 +32,21 @@ export type TaskListViewId = Exclude<ViewId, 'search'>
 export type SearchKind = 'task' | 'list'
 export type SearchDateFilter = 'overdue' | 'today' | 'tomorrow' | 'next7' | 'no-date'
 export type SearchTaskStatus = 'active' | 'completed' | 'all'
+export type ListViewType = 'list' | 'board' | 'timeline'
+export type ListContentType = 'task' | 'note' | 'mixed'
+export type SmartVisibility = 'all' | 'list-only'
 
-export interface RichTextDocument {
+export interface RichTextNode {
+  type?: string
+  attrs?: Record<string, unknown>
+  content?: RichTextNode[]
+  marks?: Array<{ type: string; attrs?: Record<string, unknown>; [key: string]: unknown }>
+  text?: string
+  [key: string]: unknown
+}
+
+export interface RichTextDocument extends RichTextNode {
   type: 'doc'
-  content?: unknown[]
 }
 
 export interface RepeatRuleDTO {
@@ -109,11 +124,26 @@ export interface ListDTO {
   folderId: ID | null
   name: string
   color: string
-  icon: string
+  icon: ListIconKey
   system: boolean
   position: number
-  taskCount: number
+  itemCount: number
+  viewType: ListViewType
+  contentType: ListContentType
+  smartVisibility: SmartVisibility
 }
+
+export interface CreateListInput {
+  name: string
+  folderId: ID | null
+  color: string
+  icon: CustomListIconKey
+  viewType: ListViewType
+  contentType: Exclude<ListContentType, 'mixed'>
+  smartVisibility: SmartVisibility
+}
+
+export type UpdateListInput = Partial<CreateListInput>
 
 export interface TagDTO {
   id: ID
@@ -126,6 +156,7 @@ export interface TaskQuery {
   listId?: ID
   tagId?: ID
   search?: string
+  includeCompleted?: boolean
   sort?: SortMode
   limit?: number
   offset?: number
@@ -141,6 +172,7 @@ export interface CalendarItemDTO {
   allDay: boolean
   priority: Priority
   completed: boolean
+  listColor: string
 }
 
 export type TaskSearchQuery = {
@@ -257,7 +289,8 @@ export interface DoitAPI {
   }
   lists: {
     all(): Promise<Result<{ folders: FolderDTO[]; lists: ListDTO[] }>>
-    create(name: string, folderId?: ID | null): Promise<Result<ListDTO>>
+    create(input: CreateListInput): Promise<Result<ListDTO>>
+    update(id: ID, patch: UpdateListInput): Promise<Result<ListDTO>>
     createFolder(name: string): Promise<Result<FolderDTO>>
     remove(id: ID): Promise<Result<void>>
   }

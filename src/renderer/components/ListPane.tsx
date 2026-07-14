@@ -3,12 +3,19 @@ import { DndContext, KeyboardSensor, PointerSensor, closestCenter, useSensor, us
 import { SortableContext, useSortable, sortableKeyboardCoordinates, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { useVirtualizer } from '@tanstack/react-virtual'
-import { CalendarClock, Check, Circle, FileText, GripVertical, ListFilter, Plus, SearchX, Trash2 } from 'lucide-react'
-import type { EntityKind, NoteDTO, Priority, TaskDTO, ViewId } from '../../shared/types'
+import { CalendarClock, Check, ChevronDown, ChevronRight, Circle, FileText, GripVertical, ListFilter, MoreHorizontal, Plus, SearchX, Trash2 } from 'lucide-react'
+import type { EntityKind, ListContentType, ListDTO, NoteDTO, TagDTO, TaskDTO, TaskPatchInput, ViewId } from '../../shared/types'
+import { PRIORITY_META, priorityClass } from '../../shared/priority'
 import { formatDate } from '../api'
 import { useAppStore } from '../store'
+import QuickAddBar from './QuickAddBar'
+import TaskActionsMenu from './TaskActionsMenu'
 
 type Selection = { kind: EntityKind; id: string } | null
+type ListItem =
+  | { key: string; kind: 'task'; task: TaskDTO }
+  | { key: string; kind: 'note'; note: NoteDTO }
+  | { key: 'completed-heading'; kind: 'completed-heading' }
 
 interface Props {
   title: string
@@ -16,60 +23,82 @@ interface Props {
   loading: boolean
   tasks: TaskDTO[]
   notes: NoteDTO[]
+  lists: ListDTO[]
+  tags: TagDTO[]
+  weekStartsOn: 0 | 1
+  timeZone: string
+  contentType: ListContentType
+  showCompletedSection: boolean
+  completedCollapsed: boolean
+  onToggleCompletedCollapsed: () => void
   selection: Selection
   onSelect: (selection: Selection) => void
   onCreateTask: (title: string) => Promise<unknown>
   onCreateNote: (title: string) => Promise<unknown>
   onToggleCompletion: (task: TaskDTO) => Promise<void>
+  onUpdateTask: (task: TaskDTO, patch: TaskPatchInput) => Promise<unknown>
+  onRemoveTask: (task: TaskDTO) => Promise<unknown>
+  onRestoreTask: (task: TaskDTO) => Promise<unknown>
+  onOpenSubtask: (task: TaskDTO) => void
   onReorder: (task: TaskDTO, position: number) => Promise<void>
   onEmptyTrash: () => Promise<void>
 }
 
 export default function ListPane(props: Props) {
-  const [title, setTitle] = useState('')
-  const [kind, setKind] = useState<EntityKind>('task')
-  const [submitting, setSubmitting] = useState(false)
   const [sort, setSort] = useState<'manual' | 'due' | 'priority' | 'title'>('manual')
   const quickAddSignal = useAppStore((state) => state.quickAddSignal)
-  const inputRef = useRef<HTMLInputElement>(null)
+  const focusQuickAdd = useAppStore((state) => state.focusQuickAdd)
   const scrollRef = useRef<HTMLDivElement>(null)
+  const [menuState, setMenuState] = useState<{ taskId: string; revision: number; anchor: HTMLButtonElement } | null>(null)
 
-  useEffect(() => { if (quickAddSignal) inputRef.current?.focus() }, [quickAddSignal])
+  useEffect(() => {
+    if (!menuState) return
+    const task = props.tasks.find((item) => item.id === menuState.taskId)
+    if (!task || task.revision !== menuState.revision) setMenuState(null)
+  }, [menuState, props.tasks])
 
-  const sortedTasks = useMemo(() => {
-    const items = [...props.tasks]
+  const primaryTasks = useMemo(
+    () => props.showCompletedSection ? props.tasks.filter((task) => task.status === 'active') : props.tasks,
+    [props.showCompletedSection, props.tasks]
+  )
+  const completedTasks = useMemo(() => {
+    if (!props.showCompletedSection) return []
+    return props.tasks
+      .filter((task) => task.status === 'completed')
+      .sort(compareCompletedTasks)
+  }, [props.showCompletedSection, props.tasks])
+  const sortedPrimaryTasks = useMemo(() => {
+    const items = [...primaryTasks]
     if (sort === 'due') items.sort((a, b) => (a.dueAt ?? '9999').localeCompare(b.dueAt ?? '9999'))
-    if (sort === 'priority') items.sort((a, b) => priorityRank(a.priority) - priorityRank(b.priority))
+    if (sort === 'priority') items.sort((a, b) => PRIORITY_META[a.priority].rank - PRIORITY_META[b.priority].rank)
     if (sort === 'title') items.sort((a, b) => a.title.localeCompare(b.title, 'zh-CN'))
     return items
-  }, [props.tasks, sort])
+  }, [primaryTasks, sort])
 
-  const items = useMemo(() => [
-    ...sortedTasks.map((task) => ({ key: `task:${task.id}`, kind: 'task' as const, task })),
-    ...props.notes.map((note) => ({ key: `note:${note.id}`, kind: 'note' as const, note }))
-  ], [sortedTasks, props.notes])
+  const items = useMemo(() => {
+    const next: ListItem[] = [
+      ...sortedPrimaryTasks.map((task): ListItem => ({ key: `task:${task.id}`, kind: 'task', task })),
+      ...props.notes.map((note): ListItem => ({ key: `note:${note.id}`, kind: 'note', note }))
+    ]
+    if (completedTasks.length > 0) {
+      next.push({ key: 'completed-heading', kind: 'completed-heading' })
+      if (!props.completedCollapsed) {
+        next.push(...completedTasks.map((task): ListItem => ({ key: `task:${task.id}`, kind: 'task', task })))
+      }
+    }
+    return next
+  }, [completedTasks, props.completedCollapsed, props.notes, sortedPrimaryTasks])
 
-  const virtualizer = useVirtualizer({ count: items.length, getScrollElement: () => scrollRef.current, estimateSize: () => 56, overscan: 12 })
+  const virtualizer = useVirtualizer({ count: items.length, getScrollElement: () => scrollRef.current, estimateSize: (index) => items[index]?.kind === 'completed-heading' ? 36 : 42, overscan: 12 })
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 8 } }), useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }))
-
-  const add = async () => {
-    if (!title.trim() || submitting) return
-    setSubmitting(true)
-    try {
-      if (kind === 'task') await props.onCreateTask(title.trim())
-      else await props.onCreateNote(title.trim())
-      setTitle('')
-      inputRef.current?.focus()
-    } finally { setSubmitting(false) }
-  }
 
   const dragEnd = (event: DragEndEvent) => {
     if (!event.over || event.active.id === event.over.id) return
-    const active = props.tasks.find((task) => `task:${task.id}` === event.active.id)
-    const target = props.tasks.find((task) => `task:${task.id}` === event.over!.id)
+    const active = sortedPrimaryTasks.find((task) => `task:${task.id}` === event.active.id)
+    const target = sortedPrimaryTasks.find((task) => `task:${task.id}` === event.over!.id)
     if (!active || !target) return
-    const from = props.tasks.indexOf(active)
-    const to = props.tasks.indexOf(target)
+    const from = sortedPrimaryTasks.indexOf(active)
+    const to = sortedPrimaryTasks.indexOf(target)
     props.onReorder(active, target.position + (from < to ? 0.5 : -0.5))
   }
 
@@ -77,8 +106,8 @@ export default function ListPane(props: Props) {
     <section className="list-pane" aria-labelledby="list-title">
       <header className="list-header">
         <div>
-          <h1 id="list-title">{props.title}</h1>
-          <span>{props.tasks.length + props.notes.length} 项</span>
+          <h1 id="list-title" data-detail-focus-fallback tabIndex={-1}>{props.title}</h1>
+          <span>{primaryTasks.length + props.notes.length} 项</span>
         </div>
         <div className="list-actions">
           {props.view === 'trash' && items.length > 0 && <button className="danger-button" onClick={() => { if (window.confirm('永久删除回收站中的全部内容？此操作无法撤销。')) props.onEmptyTrash() }}><Trash2 size={15} />清空</button>}
@@ -87,37 +116,26 @@ export default function ListPane(props: Props) {
       </header>
 
       {!['completed', 'trash'].includes(props.view) && (
-        <div className="quick-add">
-          <div className="quick-kind" role="group" aria-label="新增类型">
-            <button className={kind === 'task' ? 'active' : ''} onClick={() => setKind('task')}>任务</button>
-            <button className={kind === 'note' ? 'active' : ''} onClick={() => setKind('note')}>笔记</button>
-          </div>
-          <Plus size={17} aria-hidden="true" />
-          <input
-            ref={inputRef}
-            value={title}
-            onChange={(event) => setTitle(event.target.value)}
-            onKeyDown={(event) => { if (event.key === 'Enter') add() }}
-            placeholder={kind === 'task' ? '添加任务，按 Enter 保存' : '添加一条笔记'}
-            aria-label={kind === 'task' ? '新任务标题' : '新笔记标题'}
-          />
-          <button className="quick-submit" onClick={add} disabled={!title.trim() || submitting} aria-label="保存">
-            {submitting ? <span className="spinner" /> : <Check size={17} />}
-          </button>
-        </div>
+        <QuickAddBar contentType={props.contentType} focusSignal={quickAddSignal} onCreateTask={props.onCreateTask} onCreateNote={props.onCreateNote} />
       )}
 
-      {props.loading ? <ListSkeleton /> : items.length === 0 ? <EmptyState view={props.view} onAdd={() => inputRef.current?.focus()} /> : (
+      {props.loading ? <ListSkeleton /> : items.length === 0 ? <EmptyState view={props.view} onAdd={focusQuickAdd} /> : (
         <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={dragEnd}>
-          <SortableContext items={sortedTasks.map((task) => `task:${task.id}`)} strategy={verticalListSortingStrategy}>
+          <SortableContext items={sortedPrimaryTasks.filter((task) => task.status === 'active').map((task) => `task:${task.id}`)} strategy={verticalListSortingStrategy}>
             <div className="item-scroll" ref={scrollRef}>
               <div className="virtual-list" style={{ height: virtualizer.getTotalSize() }}>
                 {virtualizer.getVirtualItems().map((virtualRow) => {
                   const item = items[virtualRow.index]
                   return (
                     <div key={item.key} className="virtual-row" style={{ transform: `translateY(${virtualRow.start}px)`, height: virtualRow.size }}>
-                      {item.kind === 'task' ? (
-                        <TaskRow task={item.task} selected={props.selection?.kind === 'task' && props.selection.id === item.task.id} onSelect={() => props.onSelect({ kind: 'task', id: item.task.id })} onToggleCompletion={() => props.onToggleCompletion(item.task)} />
+                      {item.kind === 'completed-heading' ? (
+                        <button className="completed-section-heading" type="button" aria-expanded={!props.completedCollapsed} aria-label={props.completedCollapsed ? `展开已完成任务，共 ${completedTasks.length} 项` : `折叠已完成任务，共 ${completedTasks.length} 项`} onClick={props.onToggleCompletedCollapsed}>
+                          {props.completedCollapsed ? <ChevronRight size={14} /> : <ChevronDown size={14} />}
+                          <span>已完成</span>
+                          <small>{completedTasks.length}</small>
+                        </button>
+                      ) : item.kind === 'task' ? (
+                        <TaskRow task={item.task} selected={props.selection?.kind === 'task' && props.selection.id === item.task.id} menuOpen={menuState?.taskId === item.task.id} onSelect={() => props.onSelect({ kind: 'task', id: item.task.id })} onToggleCompletion={() => props.onToggleCompletion(item.task)} onOpenMenu={(anchor) => setMenuState({ taskId: item.task.id, revision: item.task.revision, anchor })} />
                       ) : (
                         <NoteRow note={item.note} selected={props.selection?.kind === 'note' && props.selection.id === item.note.id} onSelect={() => props.onSelect({ kind: 'note', id: item.note.id })} />
                       )}
@@ -129,31 +147,40 @@ export default function ListPane(props: Props) {
           </SortableContext>
         </DndContext>
       )}
+      {menuState && (() => {
+        const task = props.tasks.find((item) => item.id === menuState.taskId)
+        return task ? <TaskActionsMenu task={task} anchor={menuState.anchor} lists={props.lists} tags={props.tags} weekStartsOn={props.weekStartsOn} timeZone={props.timeZone} onClose={() => setMenuState(null)} onUpdate={(patch) => props.onUpdateTask(task, patch)} onComplete={() => props.onToggleCompletion(task)} onRestore={() => props.onRestoreTask(task)} onRemove={() => props.onRemoveTask(task)} onOpenSubtask={() => props.onOpenSubtask(task)} /> : null
+      })()}
     </section>
   )
 }
 
-function TaskRow({ task, selected, onSelect, onToggleCompletion }: { task: TaskDTO; selected: boolean; onSelect: () => void; onToggleCompletion: () => void }) {
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: `task:${task.id}` })
+function TaskRow({ task, selected, menuOpen, onSelect, onToggleCompletion, onOpenMenu }: { task: TaskDTO; selected: boolean; menuOpen: boolean; onSelect: () => void; onToggleCompletion: () => void; onOpenMenu: (anchor: HTMLButtonElement) => void }) {
+  const sortable = task.status === 'active'
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: `task:${task.id}`, disabled: !sortable })
   const completionLabel = task.status === 'active'
-    ? `完成任务：${task.title}`
+    ? `完成任务：${task.title}，${PRIORITY_META[task.priority].label}`
     : task.status === 'completed'
-      ? `恢复为未完成：${task.title}`
-      : '任务状态：已删除'
+      ? `恢复为未完成：${task.title}，${PRIORITY_META[task.priority].label}`
+      : `任务状态：已删除，${PRIORITY_META[task.priority].label}`
+  const overdue = isTaskOverdue(task)
   return (
-    <article ref={setNodeRef} style={{ transform: CSS.Transform.toString(transform), transition }} className={`item-row task-row status-${task.status}${selected ? ' selected' : ''}${isDragging ? ' dragging' : ''}`} onClick={onSelect} onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); onSelect() } }} role="button" tabIndex={0} aria-current={selected ? 'true' : undefined}>
-      <button disabled={task.status === 'deleted'} className={`task-check status-${task.status} priority-${task.priority}`} onClick={(event) => { event.stopPropagation(); onToggleCompletion() }} onKeyDown={(event) => event.stopPropagation()} aria-label={completionLabel} title={task.status === 'completed' ? '恢复为未完成' : undefined}>
+    <article ref={setNodeRef} style={{ transform: CSS.Transform.toString(transform), transition }} className={`item-row task-row status-${task.status}${selected ? ' selected' : ''}${isDragging ? ' dragging' : ''}${menuOpen ? ' menu-open' : ''}`} data-entity-id={task.id}>
+      <button disabled={task.status === 'deleted'} className={`task-check status-${task.status} ${priorityClass(task.priority)}`} onClick={(event) => { event.stopPropagation(); onToggleCompletion() }} onKeyDown={(event) => event.stopPropagation()} aria-label={completionLabel} title={task.status === 'completed' ? '恢复为未完成' : undefined}>
         {task.status === 'completed' ? <Check size={14} /> : <Circle size={16} />}
       </button>
+      <button className="item-row-main" onClick={onSelect} aria-current={selected ? 'true' : undefined}>
       <div className="item-body">
         <div className="item-title" title={task.title}>{task.title}</div>
         <div className="item-meta">
-          {(task.dueAt || task.localDate) && <span className="date-meta"><CalendarClock size={13} />{formatDate(task.dueAt, task.localDate)}</span>}
+          {(task.dueAt || task.localDate) && <span className={`date-meta${overdue ? ' overdue' : ''}`}><CalendarClock size={13} />{formatDate(task.dueAt, task.localDate)}</span>}
           {task.tags.slice(0, 2).map((tag) => <span className="tag-chip" key={tag.id}>{tag.name}</span>)}
           {task.subtasks.length > 0 && <span>{task.subtasks.filter((item) => item.completed).length}/{task.subtasks.length}</span>}
         </div>
       </div>
-      <button className="drag-handle" {...attributes} {...listeners} onClick={(event) => event.stopPropagation()} aria-label={`拖动排序：${task.title}`}><GripVertical size={16} /></button>
+      </button>
+      <button className="task-more" onClick={(event) => { event.stopPropagation(); onOpenMenu(event.currentTarget) }} aria-label={`更多操作：${task.title}`} aria-haspopup="menu" aria-expanded={menuOpen}><MoreHorizontal size={16} /></button>
+      {sortable && <button className="drag-handle" {...attributes} {...listeners} onClick={(event) => event.stopPropagation()} aria-label={`拖动排序：${task.title}`}><GripVertical size={16} /></button>}
     </article>
   )
 }
@@ -183,6 +210,14 @@ function ListSkeleton() {
   return <div className="list-skeleton" aria-label="正在加载">{Array.from({ length: 8 }, (_, index) => <div key={index}><span /><i /></div>)}</div>
 }
 
-function priorityRank(priority: Priority): number {
-  return ({ high: 0, medium: 1, low: 2, none: 3 })[priority]
+function compareCompletedTasks(a: TaskDTO, b: TaskDTO): number {
+  return (b.completedAt ?? '').localeCompare(a.completedAt ?? '')
+    || b.updatedAt.localeCompare(a.updatedAt)
+    || a.id.localeCompare(b.id)
+}
+
+function isTaskOverdue(task: TaskDTO, now = new Date()): boolean {
+  if (task.status !== 'active') return false
+  if (task.localDate) return task.localDate < now.toLocaleDateString('sv-SE')
+  return Boolean(task.dueAt && new Date(task.dueAt).getTime() < now.getTime())
 }

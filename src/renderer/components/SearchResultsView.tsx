@@ -31,7 +31,7 @@ export default function SearchResultsView(props: Props) {
         <div className="search-page-title-row">
           <button className="search-page-close" onClick={props.onClose} aria-label="关闭搜索结果"><X size={18} /></button>
           <Search size={19} aria-hidden="true" />
-          <h1 id="search-page-title">搜索</h1>
+          <h1 id="search-page-title" data-detail-focus-fallback tabIndex={-1}>搜索</h1>
           <input
             value={props.query.text ?? ''}
             onChange={(event) => props.onQueryChange({ ...props.query, text: event.target.value })}

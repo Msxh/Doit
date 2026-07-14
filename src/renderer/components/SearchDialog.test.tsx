@@ -1,0 +1,19 @@
+import { fireEvent, render, screen } from '@testing-library/react'
+import { describe, expect, it, vi } from 'vitest'
+import type { TaskDTO } from '../../shared/types'
+import { EMPTY_DOCUMENT } from '../../shared/types'
+import SearchDialog from './SearchDialog'
+
+vi.mock('@tanstack/react-query', () => ({ useQuery: () => ({ data: { tasks: [task], lists: [] }, isLoading: false, isError: false, refetch: vi.fn() }) }))
+const task: TaskDTO = { id: 't', listId: 'inbox', title: '搜索任务', description: EMPTY_DOCUMENT, descriptionText: '', status: 'active', priority: 'low', pinned: false, startAt: null, dueAt: null, allDay: false, localDate: null, timezone: 'Asia/Shanghai', repeatRule: null, position: 1, revision: 1, createdAt: '', updatedAt: '', completedAt: null, deletedAt: null, tags: [], subtasks: [], reminders: [] }
+
+describe('SearchDialog', () => {
+  it('uses Enter for full results and a row click for a precise entity hit', () => {
+    const onOpenTask = vi.fn()
+    render(<SearchDialog open lists={[]} tags={[]} initialQuery={{ kind: 'task', text: '搜索' }} onClose={vi.fn()} onOpenTask={onOpenTask} onOpenList={vi.fn()} />)
+    fireEvent.keyDown(screen.getByLabelText('搜索关键词'), { key: 'Enter' })
+    expect(onOpenTask).toHaveBeenCalledWith(expect.objectContaining({ kind: 'task', text: '搜索' }))
+    fireEvent.click(screen.getByRole('button', { name: /搜索任务/ }))
+    expect(onOpenTask).toHaveBeenCalledWith(expect.anything(), 't')
+  })
+})

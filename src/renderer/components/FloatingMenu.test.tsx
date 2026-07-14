@@ -1,0 +1,77 @@
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { beforeAll, describe, expect, it, vi } from 'vitest'
+import FloatingMenu from './FloatingMenu'
+
+beforeAll(() => {
+  class Observer {
+    observe() {}
+    disconnect() {}
+  }
+  Object.defineProperty(globalThis, 'ResizeObserver', { configurable: true, value: Observer })
+})
+
+describe('FloatingMenu', () => {
+  it('portals a keyboard menu and restores focus on Escape', async () => {
+    const anchor = document.createElement('button')
+    document.body.append(anchor)
+    anchor.focus()
+    const onClose = vi.fn()
+    render(<FloatingMenu anchor={anchor} treeId="test" label="操作" onClose={onClose}><button role="menuitem">第一项</button><button role="menuitem">第二项</button></FloatingMenu>)
+    await waitFor(() => expect(screen.getByRole('menuitem', { name: '第一项' })).toHaveFocus())
+    fireEvent.keyDown(screen.getByRole('menu'), { key: 'End' })
+    expect(screen.getByRole('menuitem', { name: '第二项' })).toHaveFocus()
+    fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' })
+    expect(onClose).toHaveBeenCalledWith('escape')
+    await waitFor(() => expect(anchor).toHaveFocus())
+    anchor.remove()
+  })
+
+  it('flips and shifts away from the viewport edges', async () => {
+    const anchor = document.createElement('button')
+    document.body.append(anchor)
+    const rect = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function () {
+      if (this === anchor) return { x: 990, y: 730, top: 730, right: 1020, bottom: 760, left: 990, width: 30, height: 30, toJSON: () => ({}) } as DOMRect
+      return { x: 0, y: 0, top: 0, right: 220, bottom: 300, left: 0, width: 220, height: 300, toJSON: () => ({}) } as DOMRect
+    })
+    render(<FloatingMenu anchor={anchor} treeId="edge" label="边缘菜单" onClose={vi.fn()}><button role="menuitem">操作</button></FloatingMenu>)
+    const menu = await screen.findByRole('menu', { name: '边缘菜单' })
+    await waitFor(() => expect(Number.parseFloat(menu.style.top)).toBeLessThan(730))
+    expect(Number.parseFloat(menu.style.left)).toBeLessThanOrEqual(window.innerWidth - 220 - 8)
+    rect.mockRestore(); anchor.remove()
+  })
+
+  it('repositions on scroll and closes when its anchor is removed', async () => {
+    const anchor = document.createElement('button')
+    document.body.append(anchor)
+    let top = 100
+    const rect = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function () {
+      if (this === anchor) return { x: 100, y: top, top, right: 140, bottom: top + 30, left: 100, width: 40, height: 30, toJSON: () => ({}) } as DOMRect
+      return { x: 0, y: 0, top: 0, right: 180, bottom: 160, left: 0, width: 180, height: 160, toJSON: () => ({}) } as DOMRect
+    })
+    const onClose = vi.fn()
+    render(<FloatingMenu anchor={anchor} treeId="moving" label="移动菜单" onClose={onClose}><button role="menuitem">操作</button></FloatingMenu>)
+    const menu = await screen.findByRole('menu', { name: '移动菜单' })
+    const initialTop = menu.style.top
+    top = 240
+    fireEvent.scroll(window)
+    await waitFor(() => expect(menu.style.top).not.toBe(initialTop))
+    anchor.remove()
+    await waitFor(() => expect(onClose).toHaveBeenCalledWith('anchor'))
+    rect.mockRestore()
+  })
+
+  it('supports submenu arrows and reports Tab dismissal', async () => {
+    const anchor = document.createElement('button')
+    document.body.append(anchor)
+    const openSubmenu = vi.fn()
+    const onClose = vi.fn()
+    render(<FloatingMenu anchor={anchor} treeId="tree" label="树菜单" onClose={onClose}><button role="menuitem" data-submenu-trigger="true" onClick={openSubmenu}>移动到</button></FloatingMenu>)
+    const menu = screen.getByRole('menu', { name: '树菜单' })
+    await waitFor(() => expect(screen.getByRole('menuitem', { name: '移动到' })).toHaveFocus())
+    fireEvent.keyDown(menu, { key: 'ArrowRight' })
+    expect(openSubmenu).toHaveBeenCalledOnce()
+    fireEvent.keyDown(menu, { key: 'Tab' })
+    expect(onClose).toHaveBeenCalledWith('tab')
+    anchor.remove()
+  })
+})

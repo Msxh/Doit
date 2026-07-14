@@ -1,0 +1,123 @@
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import App from './App'
+import { useAppStore } from './store'
+
+const appTestState = vi.hoisted(() => ({
+  tasks: [{
+    id: 'task', listId: 'inbox', title: '任务', description: { type: 'doc', content: [{ type: 'paragraph' }] }, descriptionText: '', status: 'active', priority: 'none', pinned: false,
+    startAt: null, dueAt: null, allDay: false, localDate: null, timezone: 'Asia/Shanghai', repeatRule: null, position: 1, revision: 1,
+    createdAt: '2026-07-14', updatedAt: '2026-07-14', completedAt: null, deletedAt: null, tags: [], subtasks: [], reminders: []
+  }],
+  openSettingsListener: null as null | (() => void)
+}))
+
+vi.mock('@tanstack/react-query', () => ({
+  useQuery: ({ queryKey }: { queryKey: unknown[] }) => {
+    const key = queryKey[0]
+    const data = key === 'lists' ? { folders: [], lists: [] }
+      : key === 'tags' ? []
+        : key === 'settings' ? { theme: 'light', globalShortcut: 'Ctrl+Shift+A', launchAtLogin: false, notificationsEnabled: true, defaultListId: 'inbox', weekStartsOn: 1 }
+          : key === 'database-health' ? true
+            : key === 'tasks' ? appTestState.tasks
+              : key === 'notes' ? []
+                : key === 'search' ? { tasks: [], lists: [] }
+                  : key === 'task-detail' ? appTestState.tasks[0] : undefined
+    return { data, isLoading: false, isFetching: false, isError: false, refetch: vi.fn(async () => ({ isError: false })) }
+  },
+  useMutation: () => ({ mutate: vi.fn(), mutateAsync: vi.fn() }),
+  useQueryClient: () => ({ invalidateQueries: vi.fn(async () => undefined), fetchQuery: vi.fn(), getQueryData: vi.fn(), setQueryData: vi.fn() })
+}))
+
+vi.mock('./components/TitleBar', () => ({ default: ({ onSearch, showNavigationToggle, navigationOpen, navigationButtonRef, onToggleNavigation }: any) => <div><button onClick={onSearch}>顶栏搜索</button>{showNavigationToggle && <button ref={navigationButtonRef} aria-label={navigationOpen ? '收起任务导航' : '展开任务导航'} onClick={onToggleNavigation}>导航</button>}</div> }))
+vi.mock('./components/ActivityRail', () => ({ default: ({ onTasks, onQuadrant, onCalendar, onSettings }: any) => <nav><button onClick={onTasks}>任务模块</button><button onClick={onQuadrant}>四象限模块</button><button onClick={onCalendar}>日历模块</button><button onClick={onSettings}>设置入口</button></nav> }))
+vi.mock('./components/Sidebar', () => ({ default: ({ onAddList, onNavigate }: any) => <aside className="sidebar"><button aria-current="page" onClick={() => onNavigate('today')}>今天导航</button><button onClick={onAddList}>添加清单</button></aside> }))
+vi.mock('./components/ListPane', () => ({ default: ({ tasks, onSelect }: any) => <div>列表视图{tasks.map((task: any) => <button key={task.id} onClick={() => onSelect({ kind: 'task', id: task.id })}>{task.title}</button>)}</div> }))
+vi.mock('./components/DetailPanel', () => ({ default: ({ open }: { open: boolean }) => open ? <div role="dialog" aria-label="任务详情">详情</div> : null }))
+vi.mock('./components/CalendarView', () => ({ default: ({ onModalOpenChange }: { onModalOpenChange: (open: boolean) => void }) => <button onClick={() => onModalOpenChange(true)}>打开日历模态</button> }))
+vi.mock('./components/SearchDialog', () => ({ default: ({ open }: { open: boolean }) => open ? <div role="dialog" aria-label="搜索">搜索</div> : null }))
+vi.mock('./components/SettingsDialog', () => ({ default: ({ open }: { open: boolean }) => open ? <div role="dialog" aria-label="设置">设置</div> : null }))
+vi.mock('./components/ListSettingsDialog', () => ({ default: ({ open }: { open: boolean }) => open ? <div role="dialog" aria-label="清单设置">清单设置</div> : null }))
+vi.mock('./components/QuadrantView', () => ({ default: () => <div>四象限视图</div> }))
+vi.mock('./components/QuadrantRulesDialog', () => ({ default: () => null }))
+vi.mock('./components/SearchResultsView', () => ({ default: () => <div>搜索结果</div> }))
+vi.mock('./components/BoardView', () => ({ default: () => <div>看板</div> }))
+vi.mock('./components/TimelineView', () => ({ default: () => <div>时间线</div> }))
+vi.mock('./components/Toast', () => ({ default: () => null }))
+vi.mock('./components/RecoveryScreen', () => ({ default: () => <div>恢复</div> }))
+
+beforeEach(() => {
+  appTestState.tasks = [{
+    id: 'task', listId: 'inbox', title: '任务', description: { type: 'doc', content: [{ type: 'paragraph' }] }, descriptionText: '', status: 'active', priority: 'none', pinned: false,
+    startAt: null, dueAt: null, allDay: false, localDate: null, timezone: 'Asia/Shanghai', repeatRule: null, position: 1, revision: 1,
+    createdAt: '2026-07-14', updatedAt: '2026-07-14', completedAt: null, deletedAt: null, tags: [], subtasks: [], reminders: []
+  }]
+  appTestState.openSettingsListener = null
+  useAppStore.setState({ view: 'today', listId: null, selection: null, detailOpen: false, searchOpen: false, settingsOpen: false, searchQuery: { kind: 'task', text: '' } })
+  setViewport(1280)
+  Object.defineProperty(window, 'doit', { configurable: true, value: { events: {
+    onEntityChanged: vi.fn(() => vi.fn()), onQuickAdd: vi.fn(() => vi.fn()), onOpenTask: vi.fn(() => vi.fn()),
+    onOpenSettings: vi.fn((listener: () => void) => { appTestState.openSettingsListener = listener; return vi.fn() })
+  } } })
+})
+
+function setViewport(width: number) {
+  Object.defineProperty(window, 'innerWidth', { configurable: true, value: width })
+  Object.defineProperty(window, 'matchMedia', { configurable: true, value: vi.fn(() => ({ matches: width <= 1179, addEventListener: vi.fn(), removeEventListener: vi.fn() })) })
+}
+
+describe('App overlay coordination', () => {
+  it('replaces list settings with search and marks the shell inert', () => {
+    const { container } = render(<App />)
+    fireEvent.click(screen.getByRole('button', { name: '添加清单' }))
+    expect(screen.getByRole('dialog', { name: '清单设置' })).toBeInTheDocument()
+    expect(container.querySelector('.app-shell-background')).toHaveAttribute('inert')
+    fireEvent.keyDown(window, { key: 'k', ctrlKey: true })
+    expect(screen.queryByRole('dialog', { name: '清单设置' })).not.toBeInTheDocument()
+    expect(screen.getByRole('dialog', { name: '搜索' })).toBeInTheDocument()
+  })
+
+  it('closes list settings before handling an external settings event', () => {
+    render(<App />)
+    fireEvent.click(screen.getByRole('button', { name: '添加清单' }))
+    act(() => appTestState.openSettingsListener?.())
+    expect(screen.queryByRole('dialog', { name: '清单设置' })).not.toBeInTheDocument()
+    expect(screen.getByRole('dialog', { name: '设置' })).toBeInTheDocument()
+  })
+
+  it('blocks global search while a calendar-owned modal is active', () => {
+    render(<App />)
+    fireEvent.click(screen.getByRole('button', { name: '日历模块' }))
+    fireEvent.click(screen.getByRole('button', { name: '打开日历模态' }))
+    fireEvent.keyDown(window, { key: 'k', ctrlKey: true })
+    expect(screen.queryByRole('dialog', { name: '搜索' })).not.toBeInTheDocument()
+  })
+
+  it('closes the drawer when its selected entity disappears', async () => {
+    const { rerender } = render(<App />)
+    fireEvent.click(screen.getByRole('button', { name: '任务' }))
+    expect(screen.getByRole('dialog', { name: '任务详情' })).toBeInTheDocument()
+    appTestState.tasks = []
+    rerender(<App />)
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: '任务详情' })).not.toBeInTheDocument())
+  })
+
+  it.each([960, 1179])('uses overlay navigation with focus return at %ipx', async (width) => {
+    setViewport(width)
+    render(<App />)
+    const toggle = screen.getByRole('button', { name: '展开任务导航' })
+    expect(screen.queryByRole('button', { name: '今天导航' })).not.toBeInTheDocument()
+    fireEvent.click(toggle)
+    const today = screen.getByRole('button', { name: '今天导航' })
+    await waitFor(() => expect(today).toHaveFocus())
+    fireEvent.click(today)
+    await waitFor(() => expect(toggle).toHaveFocus())
+  })
+
+  it('keeps task navigation persistent at 1180px', () => {
+    setViewport(1180)
+    render(<App />)
+    expect(screen.getByRole('button', { name: '今天导航' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '展开任务导航' })).not.toBeInTheDocument()
+  })
+})
