@@ -20,7 +20,7 @@
 | 主题、界面、密度、色板、背景与完成样式 | `AppearanceSettingsDTO`、settings | SettingsDialog 与 CSS 设计令牌 | `SettingsDialog.test.tsx`、`styles.test.ts` | 自动通过；深色/四宽度视觉待手验 |
 | Windows 字体与导入字体 | Asset/Font DTO、`font-list@2.1.0`、assets API | 字体枚举、导入/删除与回退 | 路径测试、设置组件测试 | 代码完成/手验待办 |
 | 附件/背景/字体资源安全 | assets/task_attachments、magic/hash/配额/引用计数 | DetailPanel、SettingsDialog | `pathSecurity.test.ts`；引用计数及清空回收站零引用回收在 `database.test.ts` | 路径自动通过；SQLite ABI 待手验 |
-| v1/v2 备份、保护备份与崩溃恢复 | BackupManifest v2、restore-state 状态机、恢复模式 IPC 白名单 | SettingsDialog 防重入及操作/列表错误反馈、RecoveryScreen；全部可用备份均可访问 | `SettingsDialog.test.tsx`、`pathSecurity.test.ts`、`RecoveryScreen.test.tsx`；数据库/归档集成待 ABI | 路径与 UI 自动通过；归档手验待办 |
+| v1/v2 备份、保护备份与崩溃恢复 | BackupManifest v2、restore-state 状态机、恢复模式 IPC 白名单；完整/保护归档在原子替换前重新打开并核对 manifest、payload 数量、大小及 SHA-256 | SettingsDialog 防重入及操作/列表错误反馈、RecoveryScreen；全部可用备份均可访问 | `SettingsDialog.test.tsx`、`pathSecurity.test.ts`、`RecoveryScreen.test.tsx`；数据库/归档集成待 ABI | 路径、写后自校验与 UI 自动通过；归档恢复手验待办 |
 | v4→v7 无损迁移与整段回滚 | schema_migrations、嵌套事务、迁移前 v2 保护包 | RecoveryScreen | `database.test.ts` 新增 v7 晚期失败整段回滚 | SQLite ABI 待手验 |
 | 滴答兼容导出 | Todoist CSV、ICS、manifest、unsupported；文件夹/布局/标签层级/过滤器/模板/occurrence 降级明示；空清单/空栏目、大小写标签冲突及每个跨分片父子关系均明确降级；任务、不会做和回收站查询逐页读取，不受单次 10,000 项数据库上限截断；manifest 列出每个任务/笔记分片、条目数、树降级及哈希 | 设置中的兼容导出 | `compatExport.test.ts` 8 项，含无截断分页、CSV/ICS 注入、跨时区、跨多日全天结束边界、标签唯一化、重复起始日期降级与任务树分片 | 自动通过；合成包导入滴答待手验 |
 | 日期时间、提醒通知与任务默认值 | Settings schema；时间格式/周首/农历/周数/时区；隐私/持续提醒/音量；持续时间/分类提醒/标签/位置默认值 | SettingsDialog、日历/日程/日期弹层、系统通知与本地合成完成音 | `timeFormat.test.ts`、`reminders.test.ts`、`feedbackSound.test.ts`、`SettingsDialog.test.tsx`；默认值 SQL 在 `database.test.ts` | 组件与契约自动通过；默认值 SQL 待 SQLite ABI |
@@ -28,7 +28,7 @@
 
 ## 当前自动验证结果
 
-- 非 SQLite 全量：57 个测试文件、243 个测试全部通过。
+- 非 SQLite 全量：57 个测试文件、244 个测试全部通过。
 - 数据库测试文件可完整编译收集：55 项；因本机 Node/Electron `better-sqlite3` ABI 不一致未执行。
 - 三种任务视图共享右键菜单、专注关联与完整月记录、四象限全量任务源、完整恢复备份列表、跨时区全天范围与 App 回归均已纳入上述全量测试。
 - 路径安全、兼容导出与 Renderer 原点隔离均包含在上述全量回归中。
