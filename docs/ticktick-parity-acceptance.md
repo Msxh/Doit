@@ -16,7 +16,7 @@
 | 日历任务/习惯/专注开关 | calendar.entries options | CalendarToolbar 三类开关 | `CalendarView.test.tsx` | 自动通过 |
 | 四象限规则、排序、创建及跨象限拖放 | `QuadrantRulesDTO`、settings、quadrantPatch；独立全任务查询 | QuadrantView、QuadrantRulesDialog、自定义名称/顺序、完成项显隐 | `quadrant.test.ts`、`QuadrantView.test.tsx`、`QuadrantRulesDialog.test.tsx` | 自动通过 |
 | 番茄/正计时、恢复、休息轮次与统计 | focus_sessions/focus_records、FocusScheduler、focus API；独立全任务查询 | FocusView、任务/习惯关联、编辑/补录、白噪声设置；当月记录不截断且均可编辑 | `focusTime.test.ts`、`FocusView.test.tsx` | 自动通过；睡眠/通知待启动手验 |
-| 习惯频率、三种打卡、日志/心情/补签/归档/统计 | habits/checkins/reminder_fires、habits API | HabitsView 创建、打卡、月历、年度热力图；今天/最近 7 天复用完整数量、日志与心情打卡弹层 | `habitSchedule.test.ts`、`HabitsView.test.tsx`、`smartHabits.test.ts`、`ListPane.test.tsx` | 自动通过 |
+| 习惯频率、三种打卡、日志/心情/补签/归档/统计 | habits/checkins/reminder_fires、habits API | HabitsView 创建、早晨/下午/晚上/其他分组、完成样式、可关闭日志弹层、打卡、月历、年度热力图；今天/最近 7 天复用完整数量、日志与心情打卡弹层 | `habitSchedule.test.ts`、`HabitsView.test.tsx`、`smartHabits.test.ts`、`ListPane.test.tsx` | 自动通过 |
 | 主题、界面、密度、色板、背景与完成样式 | `AppearanceSettingsDTO`、settings | SettingsDialog 与 CSS 设计令牌 | `SettingsDialog.test.tsx`、`styles.test.ts` | 自动通过；深色/四宽度视觉待手验 |
 | Windows 字体与导入字体 | Asset/Font DTO、`font-list@2.1.0`、assets API | 字体枚举、导入/删除与回退 | 路径测试、设置组件测试 | 代码完成/手验待办 |
 | 附件/背景/字体资源安全 | assets/task_attachments、magic/hash/配额/引用计数 | DetailPanel、SettingsDialog | `pathSecurity.test.ts`；引用计数及清空回收站零引用回收在 `database.test.ts` | 路径自动通过；SQLite ABI 待手验 |
@@ -28,7 +28,7 @@
 
 ## 当前自动验证结果
 
-- 非 SQLite 全量：57 个测试文件、234 个测试全部通过。
+- 非 SQLite 全量：57 个测试文件、235 个测试全部通过。
 - 数据库测试文件可完整编译收集：55 项；因本机 Node/Electron `better-sqlite3` ABI 不一致未执行。
 - 三种任务视图共享右键菜单、专注关联与完整月记录、四象限全量任务源、完整恢复备份列表、跨时区全天范围与 App 回归均已纳入上述全量测试。
 - 路径安全、兼容导出与 Renderer 原点隔离均包含在上述全量回归中。
