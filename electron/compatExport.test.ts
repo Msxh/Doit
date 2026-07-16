@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest'
 import { EMPTY_DOCUMENT, type TaskDTO } from '../src/shared/types'
-import { addIcsDay, chunkTasks, collectUnsupportedTask, createIcs, csvRow, escapeCsv, exportDate, foldIcsLine, orderTaskTree, safeSpreadsheetText, sanitizeFileName } from './compatExport'
+import { addIcsDay, chunkTasks, collectEmptySectionDowngrades, collectUnsupportedList, collectUnsupportedTask, createIcs, createTagNameMap, csvRow, escapeCsv, exportDate, foldIcsLine, layoutTaskChunk, orderTaskTree, safeSpreadsheetText, sanitizeFileName } from './compatExport'
 
 function task(id: string, parentTaskId: string | null = null, position = 0, parentPath: TaskDTO['parentPath'] = []): TaskDTO {
   return {
@@ -13,6 +13,27 @@ function task(id: string, parentTaskId: string | null = null, position = 0, pare
 }
 
 describe('TickTick compatible export helpers', () => {
+  it('reports list configuration and empty projects instead of silently dropping them', () => {
+    const items: Parameters<typeof collectUnsupportedList>[2] = []
+    collectUnsupportedList({ id: 'empty', folderId: 'folder', name: '空清单', color: '#3974F6', icon: 'list', system: false, position: 0, itemCount: 0, viewType: 'board', contentType: 'task', smartVisibility: 'all' }, false, items)
+    expect(items.map((item) => item.type)).toEqual(['list-configuration', 'empty-list'])
+    expect(items[1]).toMatchObject({ entityId: 'empty', details: { name: '空清单' } })
+    collectEmptySectionDowngrades([{ id: 'used', name: '进行中' }, { id: 'empty-section', name: '稍后' }], new Set(['used']), items)
+    expect(items.at(-1)).toMatchObject({ entityId: 'empty-section', type: 'empty-section', details: { name: '稍后' } })
+  })
+
+  it('keeps sanitized labels unique across case and short-id collisions', () => {
+    const warnings: string[] = []
+    const labels = createTagNameMap([
+      { id: 'same0000-a', name: 'Work', color: '#3974F6', parentTagId: null, position: 0, pinned: false },
+      { id: 'same0000-b', name: 'work', color: '#3974F6', parentTagId: null, position: 1, pinned: false },
+      { id: 'same0000-c', name: 'WORK', color: '#3974F6', parentTagId: null, position: 2, pinned: false }
+    ], warnings)
+    const normalized = [...labels.values()].map((value) => value.normalize('NFC').toLocaleLowerCase())
+    expect(new Set(normalized).size).toBe(3)
+    expect(warnings).toHaveLength(2)
+  })
+
   it('orders parent/child trees and keeps independent trees out of the same overflowing shard', () => {
     const unordered = [task('child-b', 'root', 2, [{ id: 'root', title: 'root' }]), task('root'), task('child-a', 'root', 1, [{ id: 'root', title: 'root' }])]
     expect(orderTaskTree(unordered).map((item) => item.id)).toEqual(['root', 'child-a', 'child-b'])
@@ -23,6 +44,15 @@ describe('TickTick compatible export helpers', () => {
 
     const oversized = [task('root'), ...Array.from({ length: 300 }, (_, index) => task(`child-${index}`, 'root', index, [{ id: 'root', title: 'root' }]))]
     expect(chunkTasks(oversized, 300)).toMatchObject([{ tasks: { length: 300 }, promoted: false }, { tasks: { length: 1 }, promoted: true }])
+
+    const splitLayout = layoutTaskChunk([
+      task('sibling-a', 'root', 0, [{ id: 'root', title: 'root' }]),
+      task('grandchild', 'sibling-a', 1, [{ id: 'root', title: 'root' }, { id: 'sibling-a', title: 'sibling-a' }]),
+      task('sibling-b', 'root', 2, [{ id: 'root', title: 'root' }])
+    ])
+    expect(splitLayout.map(({ task: item, indent, promoted }) => [item.id, indent, promoted])).toEqual([
+      ['sibling-a', 1, true], ['grandchild', 2, false], ['sibling-b', 1, true]
+    ])
   })
 
   it('writes quoted RFC 4180 cells and neutralizes spreadsheet formulas', () => {

@@ -4,7 +4,7 @@ import { basename, dirname, join } from 'node:path'
 import { dialog } from 'electron'
 import AdmZip from 'adm-zip'
 import rrule from 'rrule'
-import type { TaskDTO, TickTickCompatExportDTO } from '../src/shared/types'
+import type { ListDTO, TaskDTO, TickTickCompatExportDTO } from '../src/shared/types'
 import { addCalendarDays, allDayExclusiveEndDate, dateKeyInTimeZone } from '../src/shared/zonedDate'
 import { DoitDatabase } from './database'
 import { isWindowsReservedPathPart } from './windowsPaths'
@@ -45,28 +45,28 @@ export class TickTickCompatExporter {
     for (const list of lists) {
       const allTasks = this.tasksForList(list.id)
       const notes = this.database.getNotes(list.id, 'active')
+      const sections = this.database.getSections(list.id)
+      collectUnsupportedList(list, Boolean(allTasks.length || notes.length), unsupported)
+      collectEmptySectionDowngrades(sections, new Set([...allTasks, ...notes].flatMap((item) => item.sectionId ? [item.sectionId] : [])), unsupported)
       if (!allTasks.length && !notes.length) continue
       exportedListIds.add(list.id)
-      unsupported.push({ entityId: list.id, type: 'list-configuration', reason: 'CSV 项目不能保留 Doit 清单的文件夹、颜色、图标、视图、内容类型和智能显示设置', details: { folderId: list.folderId, color: list.color, icon: list.icon, viewType: list.viewType, contentType: list.contentType, smartVisibility: list.smartVisibility } })
       for (const task of allTasks) calendarTasks.set(task.id, task)
-      const sectionIds = [null, ...this.database.getSections(list.id).map((section) => section.id)]
+      const sectionIds = [null, ...sections.map((section) => section.id)]
       const ordered = sectionIds.flatMap((sectionId) => orderTaskTree(allTasks.filter((task) => task.sectionId === sectionId)))
       const chunks = ordered.length ? chunkTasks(ordered, 300) : []
       const safeListName = uniqueName(sanitizeFileName(list.name), list.id, usedListNames)
       chunks.forEach((chunk, index) => {
         const rows: string[][] = []
         const emittedSections = new Set<string>()
-        const chunkRootDepth = chunk.promoted ? chunk.tasks[0].parentPath.length : 0
         let lastSection: string | null | undefined
-        for (const task of chunk.tasks) {
+        for (const { task, indent, promoted } of layoutTaskChunk(chunk.tasks)) {
           if (task.sectionId !== lastSection) {
             lastSection = task.sectionId
             if (lastSection && !emittedSections.has(lastSection)) {
-              const section = this.database.getSections(list.id).find((item) => item.id === lastSection)
+              const section = sections.find((item) => item.id === lastSection)
               if (section) { rows.push(csvRow({ type: 'section', content: section.name })); emittedSections.add(lastSection) }
             }
           }
-          const promoted = chunk.promoted && task === chunk.tasks[0]
           const originalPath = task.parentPath.map((item) => item.title).join(' / ')
           const descriptionParts = [task.descriptionText]
           if (promoted) {
@@ -83,7 +83,7 @@ export class TickTickCompatExporter {
           const content = labels.length ? `${task.title} ${labels.join(' ')}` : task.title
           rows.push(csvRow({
             type: 'task', content, description: descriptionParts.filter(Boolean).join('\n\n'),
-            priority: priorityNumber(task), indent: Math.min(4, Math.max(1, task.parentPath.length + 1 - chunkRootDepth)),
+            priority: priorityNumber(task), indent,
             date: date.value, dateLang: date.language, timezone: task.timezone,
             duration: task.estimatedFocusMinutes && task.estimatedFocusMinutes > 0 ? String(task.estimatedFocusMinutes) : '',
             durationUnit: task.estimatedFocusMinutes && task.estimatedFocusMinutes > 0 ? 'minute' : 'None'
@@ -106,7 +106,7 @@ export class TickTickCompatExporter {
           if (note.sectionId !== lastSection) {
             lastSection = note.sectionId
             if (lastSection) {
-              const section = this.database.getSections(list.id).find((item) => item.id === lastSection)
+              const section = sections.find((item) => item.id === lastSection)
               if (section) rows.push(csvRow({ type: 'section', content: section.name }))
             }
           }
@@ -148,6 +148,17 @@ export class TickTickCompatExporter {
     const activeAndCompleted = this.database.listTasks({ scope: { kind: 'list', listId }, includeCompleted: true, limit: 10000 })
     const abandoned = this.database.listTasks({ scope: { kind: 'smart', view: 'abandoned' }, limit: 10000 }).filter((task) => task.listId === listId)
     return [...activeAndCompleted, ...abandoned]
+  }
+}
+
+export function collectUnsupportedList(list: ListDTO, hasContent: boolean, items: UnsupportedItem[]): void {
+  items.push({ entityId: list.id, type: 'list-configuration', reason: 'CSV 项目不能保留 Doit 清单的文件夹、颜色、图标、视图、内容类型和智能显示设置', details: { folderId: list.folderId, color: list.color, icon: list.icon, viewType: list.viewType, contentType: list.contentType, smartVisibility: list.smartVisibility } })
+  if (!hasContent) items.push({ entityId: list.id, type: 'empty-list', reason: '空清单没有可导入的 CSV 行，因此兼容包不会生成对应项目文件', details: { name: list.name } })
+}
+
+export function collectEmptySectionDowngrades(sections: Array<{ id: string; name: string }>, usedSectionIds: ReadonlySet<string>, items: UnsupportedItem[]): void {
+  for (const section of sections) if (!usedSectionIds.has(section.id)) {
+    items.push({ entityId: section.id, type: 'empty-section', reason: '空栏目没有可附着的 CSV 任务行，因此兼容包不会生成对应 section', details: { name: section.name } })
   }
 }
 
@@ -208,6 +219,17 @@ export function chunkTasks(tasks: TaskDTO[], limit: number): Array<{ tasks: Task
   }
   flush()
   return chunks
+}
+
+export function layoutTaskChunk(tasks: TaskDTO[]): Array<{ task: TaskDTO; indent: number; promoted: boolean }> {
+  const indentById = new Map<string, number>()
+  return tasks.map((task) => {
+    const parentIndent = task.parentTaskId ? indentById.get(task.parentTaskId) : undefined
+    const promoted = Boolean(task.parentTaskId && parentIndent === undefined)
+    const indent = parentIndent === undefined ? 1 : Math.min(4, parentIndent + 1)
+    indentById.set(task.id, indent)
+    return { task, indent, promoted }
+  })
 }
 
 function splitTrees(tasks: TaskDTO[]): TaskDTO[][] {
@@ -282,19 +304,30 @@ export function safeSpreadsheetText(value: string): string {
   return /^(?:[\t\r\n]|\s*[=+\-@])/.test(value) ? `'${value}` : value
 }
 
-function createTagNameMap(tags: ReturnType<DoitDatabase['getTags']>, warnings: string[]): Map<string, string> {
+export function createTagNameMap(tags: ReturnType<DoitDatabase['getTags']>, warnings: string[]): Map<string, string> {
   const result = new Map<string, string>()
   const used = new Map<string, string>()
   for (const tag of tags) {
     const base = sanitizeLabel(tag.name)
     let next = base
-    if (used.has(base) && used.get(base) !== tag.id) {
-      next = `${base}_${tag.id.slice(0, 8)}`
+    let key = normalizedNameKey(next)
+    if (used.has(key) && used.get(key) !== tag.id) {
+      const suffix = tag.id.slice(0, 8) || 'tag'
+      let counter = 1
+      do {
+        next = `${base}_${suffix}${counter === 1 ? '' : `_${counter}`}`
+        key = normalizedNameKey(next)
+        counter += 1
+      } while (used.has(key) && used.get(key) !== tag.id)
       warnings.push(`标签“${tag.name}”转义后重名，已映射为 ${next}`)
     }
-    used.set(next, tag.id); result.set(tag.id, next)
+    used.set(key, tag.id); result.set(tag.id, next)
   }
   return result
+}
+
+function normalizedNameKey(value: string): string {
+  return value.normalize('NFC').toLocaleLowerCase()
 }
 
 function sanitizeLabel(value: string): string {
