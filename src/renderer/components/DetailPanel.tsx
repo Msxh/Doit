@@ -105,9 +105,14 @@ function TaskDetail({ task, lists, sections, tags, weekStartsOn, timeFormat, sho
   const [selectedTagIds, setSelectedTagIds] = useState<string[]>(task.tags.map((tag) => tag.id))
   const [estimatedFocus, setEstimatedFocus] = useState(task.estimatedFocusMinutes?.toString() ?? '')
   const [resetVersion, setResetVersion] = useState(0)
+  const [templateOpen, setTemplateOpen] = useState(false)
+  const [templateName, setTemplateName] = useState(task.title)
+  const [templateSaving, setTemplateSaving] = useState(false)
+  const [templateError, setTemplateError] = useState('')
   const revision = useRef(task.revision)
   const queue = useRef(Promise.resolve())
   const editorTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const templateTrigger = useRef<HTMLButtonElement>(null)
 
   useEffect(() => {
     revision.current = task.revision
@@ -213,10 +218,12 @@ function TaskDetail({ task, lists, sections, tags, weekStartsOn, timeFormat, sho
     catch (error) { onError(operationError('打开附件', error)) }
   }
   const saveTemplate = async () => {
-    const name = window.prompt('模板名称', task.title)?.trim()
+    const name = templateName.trim()
     if (!name) return
-    try { unwrap(await window.doit.templates.create(name, task.id)) }
-    catch (error) { onError(operationError('保存模板', error)) }
+    setTemplateSaving(true); setTemplateError('')
+    try { unwrap(await window.doit.templates.create(name, task.id)); setTemplateOpen(false) }
+    catch (error) { const message = operationError('保存模板', error); setTemplateName(name); setTemplateError(message); onError(message) }
+    finally { setTemplateSaving(false) }
   }
   const runParentAction = async (action: () => Promise<unknown>) => {
     try { await action() } catch { /* App already owns toast feedback and rollback. */ }
@@ -298,8 +305,9 @@ function TaskDetail({ task, lists, sections, tags, weekStartsOn, timeFormat, sho
         <section className="attachment-section" aria-labelledby="attachment-title"><h3 id="attachment-title">附件 <span>{task.attachments?.length ?? 0}/20</span></h3><div className="attachment-list">{task.attachments?.map((attachment) => <article key={attachment.id}><Paperclip size={15} /><button className="attachment-open" type="button" onClick={() => void openAttachment(attachment.assetId)}><strong>{attachment.name}</strong><span>{formatFileSize(attachment.size)}</span></button>{task.status === 'active' && <button type="button" aria-label={`删除附件：${attachment.name}`} onClick={() => void removeAttachment(attachment.id)}><X size={14} /></button>}</article>)}</div>{task.status === 'active' && <button className="secondary-button" type="button" onClick={() => void importAttachment()}><Paperclip size={15} />添加附件</button>}</section>
       </div>
       <footer className="detail-footer">
-        {task.status === 'deleted' ? <button className="primary-button" onClick={() => void runParentAction(() => onRestore(task.id))}><RotateCcw size={16} />恢复任务</button> : <>{(task.status === 'completed' || task.status === 'abandoned') && <button className="secondary-button" onClick={() => void runParentAction(() => onRestore(task.id))}><RotateCcw size={16} />恢复任务</button>}{task.status === 'active' && <button className="secondary-button" onClick={() => void saveTemplate()}><FileText size={16} />保存模板</button>}{task.status === 'active' && <button className="secondary-button" onClick={() => void runParentAction(() => onStartFocus(task))}><Timer size={16} />开始专注</button>}{task.status === 'active' && <button className="secondary-button" onClick={() => void runParentAction(() => onAbandon(task))}><Ban size={16} />不会做</button>}<button className="danger-button" onClick={() => { if (window.confirm('将此任务移至回收站？')) void runParentAction(() => onRemove(task.id)) }}><Trash2 size={16} />移至回收站</button></>}
+        {task.status === 'deleted' ? <button className="primary-button" onClick={() => void runParentAction(() => onRestore(task.id))}><RotateCcw size={16} />恢复任务</button> : <>{(task.status === 'completed' || task.status === 'abandoned') && <button className="secondary-button" onClick={() => void runParentAction(() => onRestore(task.id))}><RotateCcw size={16} />恢复任务</button>}{task.status === 'active' && <button ref={templateTrigger} className="secondary-button" aria-haspopup="dialog" aria-expanded={templateOpen} onClick={() => { setTemplateName(task.title); setTemplateError(''); setTemplateOpen(true) }}><FileText size={16} />保存模板</button>}{task.status === 'active' && <button className="secondary-button" onClick={() => void runParentAction(() => onStartFocus(task))}><Timer size={16} />开始专注</button>}{task.status === 'active' && <button className="secondary-button" onClick={() => void runParentAction(() => onAbandon(task))}><Ban size={16} />不会做</button>}<button className="danger-button" onClick={() => { if (window.confirm('将此任务移至回收站？')) void runParentAction(() => onRemove(task.id)) }}><Trash2 size={16} />移至回收站</button></>}
       </footer>
+      {templateOpen && templateTrigger.current && <FloatingMenu anchor={templateTrigger.current} treeId={`task-template-${task.id}`} className="template-save-menu" label="保存任务模板" role="dialog" onClose={() => { if (!templateSaving) { setTemplateOpen(false); setTemplateError('') } }}><form onSubmit={(event) => { event.preventDefault(); void saveTemplate() }}><label htmlFor={`template-name-${task.id}`}>模板名称</label><input id={`template-name-${task.id}`} autoFocus value={templateName} maxLength={500} disabled={templateSaving} onChange={(event) => setTemplateName(event.target.value)} /><div><button type="button" disabled={templateSaving} onClick={() => { setTemplateOpen(false); setTemplateError('') }}>取消</button><button className="primary-button" type="submit" disabled={templateSaving || !templateName.trim()}>{templateSaving ? '保存中…' : '保存'}</button></div>{templateError && <p role="alert">{templateError}</p>}</form></FloatingMenu>}
     </div>
   )
 }

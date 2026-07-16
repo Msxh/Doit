@@ -50,6 +50,7 @@
 .folder-heading.active { color: var(--primary); background: var(--primary-soft); border-radius: 7px; }
 .folder-heading .folder-toggle { width: 24px; height: 28px; display: grid; place-items: center; flex: 0 0 auto; border: 0; background: transparent; color: inherit; }
 .folder-heading .folder-name { min-width: 0; flex: 1; height: 28px; padding: 0; border: 0; background: transparent; color: inherit; text-align: left; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.folder-heading .folder-name-input { min-width: 0; flex: 1; height: 28px; padding: 0 6px; border: 1px solid var(--primary); border-radius: 6px; background: var(--surface); color: var(--text); }
 .folder-heading .list-more { flex: 0 0 auto; }
 .view-preference-bar { min-height: 38px; margin: 0 0 8px; padding: 5px 10px; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; border: 1px solid var(--border); border-radius: 9px; background: var(--surface); }
 .main-content.structured-view { display: flex; flex-direction: column; }
@@ -96,8 +97,10 @@
 .tag-admin-list > div.child { padding-left: 22px; }
 .tag-admin-list input[type='color'] { width: 24px; height: 24px; padding: 0; border: 0; background: transparent; }
 .tag-admin-name { min-width: 0; flex: 1; text-align: left; }
+.tag-admin-name-input { min-width: 0; width: 100%; height: 28px; padding: 0 7px; border: 1px solid var(--primary); border-radius: 6px; background: var(--surface); color: var(--text); }
 .tag-admin-list select { max-width: 112px; height: 28px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--text-secondary); }
 .tag-admin-list button, .saved-filter-list button { border: 0; background: transparent; color: var(--text-muted); }
+.organization-inline-error { margin: 7px 0 0; color: var(--danger); font-size: 11px; }
 .filter-condition-list { display: grid; gap: 6px; margin: 10px 0; }
 .filter-condition-row { display: grid; grid-template-columns: auto minmax(90px, .8fr) minmax(85px, .7fr) minmax(120px, 1.3fr) auto; gap: 6px; }
 .filter-condition-row select, .filter-condition-row input, .filter-save-row input, .inline-setting-form select { min-width: 0; height: 32px; border: 1px solid var(--border); border-radius: 6px; padding: 0 7px; background: var(--surface); color: var(--text); }
@@ -209,6 +212,8 @@ kbd { min-width: 22px; padding: 1px 5px; border: 1px solid var(--border-strong);
 .folder-heading span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .inline-creator { height: 38px; display: flex; align-items: center; gap: 2px; padding: 3px; margin-bottom: 4px; border: 1px solid var(--primary); border-radius: 7px; background: var(--surface); }
 .inline-creator input { width: 100%; min-width: 0; height: 28px; border: 0; padding: 0 6px; background: transparent; color: var(--text); }
+.folder-pair-creator { margin-top: 3px; }
+.sidebar-inline-error { margin: -1px 8px 5px 34px; color: var(--danger); font-size: 11px; line-height: 1.35; }
 .sidebar-settings { height: 45px; flex: 0 0 auto; margin: 0 8px 8px; padding: 0 10px; border: 0; border-top: 1px solid var(--border); display: flex; align-items: center; gap: 10px; background: transparent; color: var(--text-secondary); }
 .sidebar-settings:hover { color: var(--text); background: var(--surface-hover); border-radius: 7px; }
 
@@ -424,6 +429,11 @@ button.search-result-check:hover { color: var(--primary); }
 .search-page-title-row h1 { margin: 0; font-size: 20px; letter-spacing: -.35px; }
 .search-page-title-row input { min-width: 100px; flex: 1; height: 34px; border: 0; padding: 0 5px; background: transparent; color: var(--primary); font-size: 18px; }
 .search-page-title-row input::placeholder { color: var(--text-muted); }
+.search-save-filter-form { display: flex; align-items: center; gap: 5px; }
+.search-page-title-row .search-save-filter-form input { width: 150px; flex: none; }
+.search-save-filter-form button { min-height: 30px; }
+.search-save-filter-form > button:last-child { width: 30px; padding: 0; display: grid; place-items: center; border: 0; background: transparent; color: var(--text-muted); }
+.search-save-filter-error { margin: 5px 0 0 45px; color: var(--danger); font-size: 11px; }
 .search-page-close { width: 32px; height: 32px; border: 0; border-radius: 7px; display: grid; place-items: center; background: transparent; color: var(--text-muted); }
 .search-page-close:hover { background: var(--surface-hover); color: var(--text); }
 .search-page-count { color: var(--text-muted); font-size: 12px; font-variant-numeric: tabular-nums; }
@@ -788,6 +798,13 @@ button.search-result-check:hover { color: var(--primary); }
 .task-row .drag-handle { width: 24px; }
 
 .floating-menu { z-index: var(--z-modal); width: 224px; max-width: calc(100vw - 16px); overflow: auto; padding: 5px; border: 1px solid color-mix(in srgb, var(--border) 72%, transparent); border-radius: 10px; background: var(--surface-raised); box-shadow: 0 14px 38px rgb(15 23 42 / 18%); color: var(--text); }
+.floating-menu.template-save-menu { width: 260px; padding: 12px; }
+.template-save-menu form { display: grid; gap: 8px; }
+.template-save-menu label { color: var(--text-muted); font-size: 11px; }
+.template-save-menu input { width: 100%; height: 34px; border: 1px solid var(--border); border-radius: 7px; padding: 0 9px; background: var(--surface); color: var(--text); }
+.template-save-menu form > div { display: flex; justify-content: flex-end; gap: 7px; }
+.template-save-menu form > div button { min-height: 30px; }
+.template-save-menu p { margin: 0; color: var(--danger); font-size: 11px; }
 .task-actions-menu { width: 200px; padding: 7px 6px; }
 .task-menu-section { padding: 4px 0; border-bottom: 1px solid color-mix(in srgb, var(--border) 58%, transparent); }
 .task-menu-section:last-child { border-bottom: 0; }

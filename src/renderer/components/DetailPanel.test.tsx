@@ -217,6 +217,29 @@ describe('DetailPanel list compatibility', () => {
     expect(onError).toHaveBeenCalledWith('重命名检查事项失败：写入失败')
   })
 
+  it('names task templates in an anchored dialog and keeps failures retryable', async () => {
+    const create = vi.fn().mockResolvedValueOnce({ ok: true, data: { id: 'template' } }).mockResolvedValueOnce({ ok: false, error: { code: 'DATABASE_ERROR', message: '写入失败' } })
+    Object.defineProperty(window, 'doit', { configurable: true, value: { templates: { create } } })
+    const onClose = vi.fn()
+    const onError = vi.fn()
+    render(<DetailPanel open task={task} note={null} lists={lists} tags={[]} {...callbacks} onClose={onClose} onError={onError} />)
+
+    fireEvent.click(screen.getByRole('button', { name: '保存模板' }))
+    const input = screen.getByLabelText('模板名称')
+    fireEvent.change(input, { target: { value: ' 每周复盘 ' } })
+    fireEvent.submit(input.closest('form')!)
+    await waitFor(() => expect(create).toHaveBeenCalledWith('每周复盘', 'task'))
+    expect(screen.queryByRole('dialog', { name: '保存任务模板' })).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: '保存模板' }))
+    fireEvent.change(screen.getByLabelText('模板名称'), { target: { value: '待重试模板' } })
+    fireEvent.click(screen.getByRole('button', { name: '保存' }))
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('保存模板失败：写入失败'))
+    expect(screen.getByLabelText('模板名称')).toHaveValue('待重试模板')
+    expect(onError).toHaveBeenCalledWith('保存模板失败：写入失败')
+    expect(onClose).not.toHaveBeenCalled()
+  })
+
   it('reports direct relation failures instead of leaving an unhandled rejection', async () => {
     const onError = vi.fn()
     Object.defineProperty(window, 'doit', { configurable: true, value: { checkItems: {

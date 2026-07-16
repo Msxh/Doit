@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
-  Ban, Briefcase, CalendarCheck2, CalendarDays, CheckCircle2, ChevronDown, ChevronRight, Filter,
+  Ban, Briefcase, CalendarCheck2, CalendarDays, Check, CheckCircle2, ChevronDown, ChevronRight, Filter,
   Folder, Hash, MoreHorizontal, Plus, Sunrise, Trash2, X
 } from 'lucide-react'
 import type { FilterDTO, FolderDTO, ListDTO, SidebarCountMode, SmartListCountsDTO, SmartListKey, SmartListSettingsDTO, TagDTO, TaskListViewId, TaskScope, ViewId } from '../../shared/types'
@@ -24,7 +24,7 @@ interface Props {
   onDissolveFolder?: (folder: FolderDTO) => Promise<void>
   onReorderFolders?: (ids: string[]) => Promise<void>
   onMoveList?: (list: ListDTO, folderId: string | null, before?: ListDTO) => Promise<void>
-  onCreateFolderFromLists?: (source: ListDTO, target: ListDTO) => Promise<void>
+  onCreateFolderFromLists?: (source: ListDTO, target: ListDTO, name: string) => Promise<void>
   smartLists?: SmartListSettingsDTO
   smartCounts?: SmartListCountsDTO
   countMode?: SidebarCountMode
@@ -46,8 +46,17 @@ export default function Sidebar(props: Props) {
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({})
   const [creatingFolder, setCreatingFolder] = useState(false)
   const [name, setName] = useState('')
+  const [renamingFolderId, setRenamingFolderId] = useState<string | null>(null)
+  const [folderRename, setFolderRename] = useState('')
+  const [folderRenameError, setFolderRenameError] = useState<string | null>(null)
+  const [pendingFolderPair, setPendingFolderPair] = useState<{ source: ListDTO; target: ListDTO } | null>(null)
+  const [pairFolderName, setPairFolderName] = useState('新文件夹')
+  const [pairFolderError, setPairFolderError] = useState<string | null>(null)
   const [menuId, setMenuId] = useState<string | null>(null)
   const menuTriggers = useRef<Record<string, HTMLButtonElement | null>>({})
+  const folderRenameSubmitting = useRef(false)
+  const folderRenameCancelled = useRef(false)
+  const pairFolderSubmitting = useRef(false)
   const inbox = props.lists.find((list) => list.id === 'inbox')
   const visible = props.smartLists ?? { inbox: 'show', today: 'show', tomorrow: 'show', next7: 'show', all: 'show', completed: 'show', abandoned: 'nonempty', trash: 'show' }
   const smartCounts = props.smartCounts ?? { inbox: inbox?.itemCount ?? 0, today: 0, tomorrow: 0, next7: 0, all: 0, completed: 0, abandoned: 0, trash: 0 }
@@ -76,6 +85,62 @@ export default function Sidebar(props: Props) {
     setName('')
     setCreatingFolder(false)
   }
+  const startFolderRename = (folder: FolderDTO) => {
+    folderRenameCancelled.current = false
+    setMenuId(null)
+    setRenamingFolderId(folder.id)
+    setFolderRename(folder.name)
+    setFolderRenameError(null)
+  }
+  const cancelFolderRename = () => {
+    folderRenameCancelled.current = true
+    setRenamingFolderId(null)
+    setFolderRename('')
+    setFolderRenameError(null)
+  }
+  const submitFolderRename = async (folder: FolderDTO) => {
+    if (folderRenameCancelled.current || folderRenameSubmitting.current) return
+    const nextName = folderRename.trim()
+    if (!nextName) {
+      setFolderRenameError('文件夹名称不能为空')
+      return
+    }
+    if (nextName === folder.name) {
+      setRenamingFolderId(null)
+      setFolderRenameError(null)
+      return
+    }
+    folderRenameSubmitting.current = true
+    try {
+      await props.onUpdateFolder?.(folder, nextName)
+      setRenamingFolderId(null)
+      setFolderRename('')
+      setFolderRenameError(null)
+    } catch {
+      setFolderRenameError('重命名文件夹失败，请重试')
+    } finally {
+      folderRenameSubmitting.current = false
+    }
+  }
+  const submitPairFolder = async () => {
+    if (!pendingFolderPair || pairFolderSubmitting.current) return
+    const nextName = pairFolderName.trim()
+    if (!nextName) {
+      setPairFolderError('文件夹名称不能为空')
+      return
+    }
+    pairFolderSubmitting.current = true
+    try {
+      await props.onCreateFolderFromLists?.(pendingFolderPair.source, pendingFolderPair.target, nextName)
+      setPendingFolderPair(null)
+      setPairFolderName('新文件夹')
+      setPairFolderError(null)
+    } catch {
+      setPairFolderError('创建文件夹失败，请重试')
+    } finally {
+      pairFolderSubmitting.current = false
+    }
+  }
   const draggedList = (event: React.DragEvent) => customLists.find((list) => list.id === event.dataTransfer.getData('application/x-doit-list'))
   const dropInto = (event: React.DragEvent, folderId: string | null, before?: ListDTO) => {
     event.preventDefault()
@@ -96,6 +161,14 @@ export default function Sidebar(props: Props) {
           <span>清单</span><div className="sidebar-heading-actions"><button onClick={() => setCreatingFolder(true)} aria-label="新建文件夹"><Folder size={15} /></button><button onClick={() => props.onAddList()} aria-label="新建清单"><Plus size={16} /></button></div>
         </div>
         {creatingFolder && <div className="inline-creator"><input autoFocus value={name} onChange={(event) => setName(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') void submitFolder(); if (event.key === 'Escape') setCreatingFolder(false) }} placeholder="文件夹名称" aria-label="文件夹名称" /><button onClick={() => setCreatingFolder(false)} aria-label="取消"><X size={15} /></button></div>}
+        {pendingFolderPair && <>
+          <div className="inline-creator folder-pair-creator">
+            <input autoFocus value={pairFolderName} onChange={(event) => { setPairFolderName(event.target.value); setPairFolderError(null) }} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); void submitPairFolder() } else if (event.key === 'Escape') { setPendingFolderPair(null); setPairFolderError(null) } }} aria-label={`为“${pendingFolderPair.source.name}”和“${pendingFolderPair.target.name}”创建文件夹`} />
+            <button onClick={() => void submitPairFolder()} aria-label="创建文件夹"><Check size={15} /></button>
+            <button onClick={() => { setPendingFolderPair(null); setPairFolderError(null) }} aria-label="取消创建文件夹"><X size={15} /></button>
+          </div>
+          {pairFolderError && <p className="sidebar-inline-error" role="alert">{pairFolderError}</p>}
+        </>}
 
         {ungrouped.map((list) => <ListNavRow key={list.id} {...listRowProps(list, false)} />)}
         {folders.map((folder) => (
@@ -108,12 +181,15 @@ export default function Sidebar(props: Props) {
               void props.onReorderFolders?.(ids)
             } else dropInto(event, folder.id)
           }}>
-            <div draggable onDragStart={(event) => { event.dataTransfer.effectAllowed = 'move'; event.dataTransfer.setData('application/x-doit-folder', folder.id) }} className={`folder-heading${scope.kind === 'folder' && scope.folderId === folder.id ? ' active' : ''}`}>
+            <div draggable={renamingFolderId !== folder.id} onDragStart={(event) => { event.dataTransfer.effectAllowed = 'move'; event.dataTransfer.setData('application/x-doit-folder', folder.id) }} className={`folder-heading${scope.kind === 'folder' && scope.folderId === folder.id ? ' active' : ''}`}>
               <button className="folder-toggle" onClick={() => setCollapsed((state) => ({ ...state, [folder.id]: !state[folder.id] }))} aria-label={`${collapsed[folder.id] ? '展开' : '折叠'}${folder.name}`} aria-expanded={!collapsed[folder.id]}>{collapsed[folder.id] ? <ChevronRight size={15} /> : <ChevronDown size={15} />}</button>
-              <button className="folder-name" onClick={() => navigateScope({ kind: 'folder', folderId: folder.id })}>{folder.name}</button>
+              {renamingFolderId === folder.id
+                ? <input className="folder-name-input" autoFocus value={folderRename} onChange={(event) => { setFolderRename(event.target.value); setFolderRenameError(null) }} onBlur={() => void submitFolderRename(folder)} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); void submitFolderRename(folder) } else if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); cancelFolderRename() } }} aria-label={`文件夹名称：${folder.name}`} aria-invalid={Boolean(folderRenameError)} />
+                : <button className="folder-name" onClick={() => navigateScope({ kind: 'folder', folderId: folder.id })}>{folder.name}</button>}
               <button ref={(node) => { menuTriggers.current[`folder:${folder.id}`] = node }} className="list-more" onClick={() => setMenuId((value) => value === `folder:${folder.id}` ? null : `folder:${folder.id}`)} aria-label={`管理文件夹：${folder.name}`}><MoreHorizontal size={15} /></button>
-              {menuId === `folder:${folder.id}` && <div className="list-menu" role="menu" data-sidebar-menu><button role="menuitem" onClick={() => { const next = window.prompt('文件夹名称', folder.name); setMenuId(null); if (next?.trim()) void props.onUpdateFolder?.(folder, next.trim()) }}>重命名</button><button role="menuitem" onClick={() => { setMenuId(null); props.onAddList(folder.id) }}>添加清单</button><button role="menuitem" className="danger" onClick={() => { setMenuId(null); if (window.confirm(`解散“${folder.name}”？清单会保留。`)) void props.onDissolveFolder?.(folder) }}>解散文件夹</button></div>}
+              {menuId === `folder:${folder.id}` && <div className="list-menu" role="menu" data-sidebar-menu><button role="menuitem" onClick={() => startFolderRename(folder)}>重命名</button><button role="menuitem" onClick={() => { setMenuId(null); props.onAddList(folder.id) }}>添加清单</button><button role="menuitem" className="danger" onClick={() => { setMenuId(null); if (window.confirm(`解散“${folder.name}”？清单会保留。`)) void props.onDissolveFolder?.(folder) }}>解散文件夹</button></div>}
             </div>
+            {renamingFolderId === folder.id && folderRenameError && <p className="sidebar-inline-error" role="alert">{folderRenameError}</p>}
             {!collapsed[folder.id] && folder.lists.map((list) => <ListNavRow key={list.id} {...listRowProps(list, true)} />)}
           </div>
         ))}
@@ -144,7 +220,11 @@ export default function Sidebar(props: Props) {
         event.preventDefault(); event.stopPropagation()
         const source = draggedList(event)
         if (!source || source.id === list.id) return
-        if (!source.folderId && !list.folderId) void props.onCreateFolderFromLists?.(source, list)
+        if (!source.folderId && !list.folderId) {
+          setPendingFolderPair({ source, target: list })
+          setPairFolderName('新文件夹')
+          setPairFolderError(null)
+        }
         else void props.onMoveList?.(source, list.folderId, list)
       }
     }

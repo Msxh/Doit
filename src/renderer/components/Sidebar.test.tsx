@@ -69,4 +69,49 @@ describe('Sidebar', () => {
     fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' })
     await waitFor(() => expect(trigger).toHaveFocus())
   })
+
+  it('renames folders inline and keeps failed names available for retry', async () => {
+    const folder = { id: 'folder-1', name: '旧文件夹', position: 0 }
+    const onUpdateFolder = vi.fn().mockRejectedValueOnce(new Error('写入失败')).mockResolvedValueOnce(undefined)
+    render(<Sidebar {...baseProps} folders={[folder]} onUpdateFolder={onUpdateFolder} />)
+
+    fireEvent.click(screen.getByRole('button', { name: '管理文件夹：旧文件夹' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: '重命名' }))
+    const input = screen.getByRole('textbox', { name: '文件夹名称：旧文件夹' })
+    fireEvent.change(input, { target: { value: '新文件夹' } })
+    fireEvent.blur(input)
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('重命名文件夹失败，请重试')
+    expect(screen.getByRole('textbox', { name: '文件夹名称：旧文件夹' })).toHaveValue('新文件夹')
+    fireEvent.keyDown(screen.getByRole('textbox', { name: '文件夹名称：旧文件夹' }), { key: 'Enter' })
+    await waitFor(() => expect(screen.queryByRole('textbox', { name: '文件夹名称：旧文件夹' })).not.toBeInTheDocument())
+    expect(onUpdateFolder).toHaveBeenNthCalledWith(1, expect.objectContaining(folder), '新文件夹')
+    expect(onUpdateFolder).toHaveBeenNthCalledWith(2, expect.objectContaining(folder), '新文件夹')
+  })
+
+  it('names a folder inside the app after two ungrouped lists are dropped together', async () => {
+    const first = { id: 'first', folderId: null, name: '清单一', color: '#2563EB', icon: 'list' as const, system: false, position: 1, itemCount: 0, viewType: 'list' as const, contentType: 'task' as const, smartVisibility: 'all' as const }
+    const second = { ...first, id: 'second', name: '清单二', position: 2 }
+    const onCreateFolderFromLists = vi.fn().mockRejectedValueOnce(new Error('写入失败')).mockResolvedValueOnce(undefined)
+    render(<Sidebar {...baseProps} lists={[...baseProps.lists, first, second]} onCreateFolderFromLists={onCreateFolderFromLists} />)
+    const values = new Map<string, string>()
+    const dataTransfer = {
+      effectAllowed: 'move',
+      setData: (type: string, value: string) => values.set(type, value),
+      getData: (type: string) => values.get(type) ?? ''
+    }
+
+    fireEvent.dragStart(screen.getByRole('button', { name: '清单一' }).closest('.list-nav-row')!, { dataTransfer })
+    fireEvent.drop(screen.getByRole('button', { name: '清单二' }).closest('.list-nav-row')!, { dataTransfer })
+    const input = screen.getByRole('textbox', { name: '为“清单一”和“清单二”创建文件夹' })
+    fireEvent.change(input, { target: { value: '联合项目' } })
+    fireEvent.click(screen.getByRole('button', { name: '创建文件夹' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('创建文件夹失败，请重试')
+    expect(input).toHaveValue('联合项目')
+    fireEvent.click(screen.getByRole('button', { name: '创建文件夹' }))
+    await waitFor(() => expect(screen.queryByRole('textbox', { name: '为“清单一”和“清单二”创建文件夹' })).not.toBeInTheDocument())
+    expect(onCreateFolderFromLists).toHaveBeenNthCalledWith(1, first, second, '联合项目')
+    expect(onCreateFolderFromLists).toHaveBeenNthCalledWith(2, first, second, '联合项目')
+  })
 })

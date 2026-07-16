@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowDown, ArrowUp, FileText, Filter, Hash, Pin, PinOff, Plus, Trash2 } from 'lucide-react'
 import type { FilterCondition, FilterExpression, FilterRelativeDate, Priority, TagDTO } from '../../shared/types'
@@ -18,6 +18,11 @@ export default function OrganizationSettings({ onError }: Props) {
   const [tagName, setTagName] = useState('')
   const [tagParent, setTagParent] = useState<string>('')
   const [draggedTagId, setDraggedTagId] = useState<string | null>(null)
+  const [editingTagId, setEditingTagId] = useState<string | null>(null)
+  const [tagRename, setTagRename] = useState('')
+  const [tagRenameError, setTagRenameError] = useState<string | null>(null)
+  const tagRenameSubmitting = useRef(false)
+  const tagRenameCancelled = useRef(false)
   const [filterName, setFilterName] = useState('')
   const [editingFilterId, setEditingFilterId] = useState<string | null>(null)
   const [advanced, setAdvanced] = useState(false)
@@ -54,6 +59,45 @@ export default function OrganizationSettings({ onError }: Props) {
     await refresh()
   }
   const updateTag = async (tag: TagDTO, patch: Parameters<typeof window.doit.tags.update>[1]) => { unwrap(await window.doit.tags.update(tag.id, patch)); await refresh() }
+  const startTagRename = (tag: TagDTO) => {
+    tagRenameCancelled.current = false
+    setEditingTagId(tag.id)
+    setTagRename(tag.name)
+    setTagRenameError(null)
+  }
+  const cancelTagRename = () => {
+    tagRenameCancelled.current = true
+    setEditingTagId(null)
+    setTagRename('')
+    setTagRenameError(null)
+  }
+  const submitTagRename = async (tag: TagDTO) => {
+    if (tagRenameCancelled.current || tagRenameSubmitting.current) return
+    const name = tagRename.trim()
+    if (!name) {
+      setTagRenameError('标签名称不能为空')
+      return
+    }
+    if (name === tag.name) {
+      setEditingTagId(null)
+      setTagRenameError(null)
+      return
+    }
+    tagRenameSubmitting.current = true
+    try {
+      await updateTag(tag, { name })
+      setEditingTagId(null)
+      setTagRename('')
+      setTagRenameError(null)
+      onError?.(null)
+    } catch (reason) {
+      const message = reason instanceof Error ? reason.message : '请重试'
+      setTagRenameError(`重命名标签失败：${message}`)
+      onError?.(`重命名标签失败：${message}`)
+    } finally {
+      tagRenameSubmitting.current = false
+    }
+  }
   const moveTag = async (tag: TagDTO, delta: -1 | 1) => {
     const siblings = (tags.data ?? []).filter((item) => item.parentTagId === tag.parentTagId)
     const index = siblings.findIndex((item) => item.id === tag.id)
@@ -85,7 +129,8 @@ export default function OrganizationSettings({ onError }: Props) {
   return <div className="organization-settings">
     <section className="settings-card organization-card"><header><span className="setting-icon"><Hash size={18} /></span><div><strong>两级标签</strong><p>支持颜色、置顶、父子关系和顺序。</p></div></header>
       <div className="inline-setting-form"><input value={tagName} onChange={(event) => setTagName(event.target.value)} placeholder="新标签名称" aria-label="新标签名称" /><select value={tagParent} onChange={(event) => setTagParent(event.target.value)} aria-label="父标签"><option value="">根标签</option>{(tags.data ?? []).filter((tag) => !tag.parentTagId).map((tag) => <option key={tag.id} value={tag.id}>{tag.name} 的子标签</option>)}</select><button onClick={() => void run('新建标签', createTag)} disabled={!tagName.trim()} aria-label="新建标签"><Plus size={16} /></button></div>
-      <div className="tag-admin-list">{(tags.data ?? []).map((tag) => <div key={tag.id} className={tag.parentTagId ? 'child' : ''} draggable onDragStart={() => setDraggedTagId(tag.id)} onDragOver={(event) => event.preventDefault()} onDrop={() => void run('排序标签', () => dropTagBefore(tag))}><input type="color" value={tag.color} onChange={(event) => void run('更新标签颜色', () => updateTag(tag, { color: event.target.value }))} aria-label={`${tag.name}颜色`} /><button className="tag-admin-name" onClick={() => { const name = window.prompt('标签名称', tag.name)?.trim(); if (name) void run('重命名标签', () => updateTag(tag, { name })) }}>{tag.name}</button><select value={tag.parentTagId ?? ''} onChange={(event) => void run('更新标签层级', () => updateTag(tag, { parentTagId: event.target.value || null }))} aria-label={`父标签：${tag.name}`}><option value="">根层级</option>{(tags.data ?? []).filter((candidate) => !candidate.parentTagId && candidate.id !== tag.id).map((candidate) => <option key={candidate.id} value={candidate.id}>{candidate.name}</option>)}</select><button onClick={() => void run('更新标签置顶', () => updateTag(tag, { pinned: !tag.pinned }))} aria-label={tag.pinned ? '取消置顶' : '置顶'}>{tag.pinned ? <PinOff size={14} /> : <Pin size={14} />}</button><button onClick={() => void run('排序标签', () => moveTag(tag, -1))} aria-label="上移"><ArrowUp size={14} /></button><button onClick={() => void run('排序标签', () => moveTag(tag, 1))} aria-label="下移"><ArrowDown size={14} /></button><button onClick={() => { if (window.confirm(`删除标签“${tag.name}”？`)) void run('删除标签', async () => { unwrap(await window.doit.tags.remove(tag.id)); await refresh() }) }} aria-label="删除标签"><Trash2 size={14} /></button></div>)}</div>
+      <div className="tag-admin-list">{(tags.data ?? []).map((tag) => <div key={tag.id} className={tag.parentTagId ? 'child' : ''} draggable={editingTagId !== tag.id} onDragStart={() => setDraggedTagId(tag.id)} onDragOver={(event) => event.preventDefault()} onDrop={() => void run('排序标签', () => dropTagBefore(tag))}><input type="color" value={tag.color} onChange={(event) => void run('更新标签颜色', () => updateTag(tag, { color: event.target.value }))} aria-label={`${tag.name}颜色`} />{editingTagId === tag.id ? <input className="tag-admin-name-input" autoFocus value={tagRename} onChange={(event) => { setTagRename(event.target.value); setTagRenameError(null) }} onBlur={() => void submitTagRename(tag)} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); void submitTagRename(tag) } else if (event.key === 'Escape') { event.preventDefault(); cancelTagRename() } }} aria-label={`标签名称：${tag.name}`} aria-invalid={Boolean(tagRenameError)} /> : <button className="tag-admin-name" onClick={() => startTagRename(tag)}>{tag.name}</button>}<select value={tag.parentTagId ?? ''} onChange={(event) => void run('更新标签层级', () => updateTag(tag, { parentTagId: event.target.value || null }))} aria-label={`父标签：${tag.name}`}><option value="">根层级</option>{(tags.data ?? []).filter((candidate) => !candidate.parentTagId && candidate.id !== tag.id).map((candidate) => <option key={candidate.id} value={candidate.id}>{candidate.name}</option>)}</select><button onClick={() => void run('更新标签置顶', () => updateTag(tag, { pinned: !tag.pinned }))} aria-label={tag.pinned ? '取消置顶' : '置顶'}>{tag.pinned ? <PinOff size={14} /> : <Pin size={14} />}</button><button onClick={() => void run('排序标签', () => moveTag(tag, -1))} aria-label="上移"><ArrowUp size={14} /></button><button onClick={() => void run('排序标签', () => moveTag(tag, 1))} aria-label="下移"><ArrowDown size={14} /></button><button onClick={() => { if (window.confirm(`删除标签“${tag.name}”？`)) void run('删除标签', async () => { unwrap(await window.doit.tags.remove(tag.id)); await refresh() }) }} aria-label="删除标签"><Trash2 size={14} /></button></div>)}</div>
+      {tagRenameError && <p className="organization-inline-error" role="alert">{tagRenameError}</p>}
     </section>
 
     <section className="settings-card organization-card filter-builder"><header><span className="setting-icon"><Filter size={18} /></span><div><strong>保存过滤器</strong><p>不同字段默认“且”，同字段多选默认“或”；高级模式可使用两层分组。</p></div></header>

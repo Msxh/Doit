@@ -77,6 +77,29 @@ describe('OrganizationSettings', () => {
     await waitFor(() => expect(onError).toHaveBeenCalledWith('新建标签失败：标签已存在'))
   })
 
+  it('renames tags inline and preserves a failed name for retry', async () => {
+    const tag = { id: 'tag-1', name: '旧标签', color: '#2563EB', parentTagId: null, pinned: false, position: 0, createdAt: '2026-07-16T00:00:00.000Z', updatedAt: '2026-07-16T00:00:00.000Z' }
+    vi.mocked(window.doit.tags.all).mockResolvedValue({ ok: true, data: [tag] })
+    vi.mocked(window.doit.tags.update)
+      .mockResolvedValueOnce({ ok: false, error: { code: 'IO_ERROR', message: '写入失败' } })
+      .mockResolvedValueOnce({ ok: true, data: { ...tag, name: '新标签' } })
+    const onError = vi.fn()
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(<QueryClientProvider client={client}><OrganizationSettings onError={onError} /></QueryClientProvider>)
+
+    fireEvent.click(await screen.findByRole('button', { name: '旧标签' }))
+    const input = screen.getByRole('textbox', { name: '标签名称：旧标签' })
+    fireEvent.change(input, { target: { value: '新标签' } })
+    fireEvent.keyDown(input, { key: 'Enter' })
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('重命名标签失败：写入失败')
+    expect(screen.getByRole('textbox', { name: '标签名称：旧标签' })).toHaveValue('新标签')
+    expect(onError).toHaveBeenCalledWith('重命名标签失败：写入失败')
+    fireEvent.keyDown(screen.getByRole('textbox', { name: '标签名称：旧标签' }), { key: 'Enter' })
+    await waitFor(() => expect(screen.queryByRole('textbox', { name: '标签名称：旧标签' })).not.toBeInTheDocument())
+    expect(window.doit.tags.update).toHaveBeenCalledTimes(2)
+  })
+
   it('lists saved task templates in settings so they can be managed', async () => {
     vi.mocked(window.doit.templates.list).mockResolvedValue({ ok: true, data: [{
       id: 'template-1', name: '发布模板', snapshot: { title: '发布版本' }, createdAt: '2026-07-16T00:00:00.000Z', updatedAt: '2026-07-16T00:00:00.000Z'

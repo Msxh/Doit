@@ -743,9 +743,7 @@ export default function App() {
               onDissolveFolder={async (folder) => { unwrap(await window.doit.folders.dissolve(folder.id)); if (scope.kind === 'folder' && scope.folderId === folder.id) setView('all'); await invalidate() }}
               onReorderFolders={async (ids) => { unwrap(await window.doit.folders.reorder(ids)); await invalidate() }}
               onMoveList={async (list, folderId, before) => { unwrap(await window.doit.lists.update(list.id, { folderId, position: before ? before.position - 0.5 : Date.now() })); await invalidate() }}
-              onCreateFolderFromLists={async (source, target) => {
-                const name = window.prompt('为这两个清单创建文件夹', '新文件夹')?.trim()
-                if (!name) return
+              onCreateFolderFromLists={async (source, target, name) => {
                 const folder = unwrap(await window.doit.folders.create(name))
                 unwrap(await window.doit.lists.update(source.id, { folderId: folder.id, position: 0 }))
                 unwrap(await window.doit.lists.update(target.id, { folderId: folder.id, position: 1 }))
