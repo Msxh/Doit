@@ -83,6 +83,9 @@
 .section-manager span { display: flex; }
 .section-manager span button:first-child { flex: 1; text-align: left; }
 .section-manager button { min-height: 28px; border: 0; background: transparent; color: var(--text); }
+.section-manager span input { min-width: 0; height: 28px; flex: 1; padding: 0 5px; border: 0; border-bottom: 1px solid var(--primary); outline: 0; background: transparent; color: var(--text); font: inherit; }
+.section-manager .section-create-row { align-items: center; gap: 6px; color: var(--primary); }
+.section-manager-error { margin: 5px 4px 0; color: var(--danger); font-size: 11px; }
 .timeline-group-label { min-height: 30px; padding: 6px 10px; display: flex; justify-content: space-between; background: var(--surface-muted); color: var(--text-muted); font-size: 12px; font-weight: 700; }
 .organization-settings { display: grid; gap: 12px; }
 .organization-card { display: block; padding: 14px; border: 1px solid var(--border); border-radius: 10px; }
