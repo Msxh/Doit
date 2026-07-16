@@ -59,6 +59,9 @@ describe('TickTick compatible export helpers', () => {
     const multiDayIcs = createIcs([multiDay], { taskOccurrenceExceptions: () => [] })
     expect(multiDayIcs).toContain('DTSTART;VALUE=DATE:20260307')
     expect(multiDayIcs).toContain('DTEND;VALUE=DATE:20260310')
+    const multiDayUnsupported: Parameters<typeof collectUnsupportedTask>[1] = []
+    collectUnsupportedTask(multiDay, multiDayUnsupported)
+    expect(multiDayUnsupported).toContainEqual(expect.objectContaining({ entityId: 'multi-day', type: 'scheduled-range' }))
   })
 
   it('maps only lossless recurrence rules and formats timed dates in the task timezone', () => {

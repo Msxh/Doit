@@ -5,7 +5,7 @@ import { dialog } from 'electron'
 import AdmZip from 'adm-zip'
 import rrule from 'rrule'
 import type { TaskDTO, TickTickCompatExportDTO } from '../src/shared/types'
-import { allDayExclusiveEndDate, dateKeyInTimeZone } from '../src/shared/zonedDate'
+import { addCalendarDays, allDayExclusiveEndDate, dateKeyInTimeZone } from '../src/shared/zonedDate'
 import { DoitDatabase } from './database'
 import { isWindowsReservedPathPart } from './windowsPaths'
 
@@ -162,7 +162,9 @@ export function collectUnsupportedTask(
   if (task.checkItems.length) items.push({ entityId: task.id, type: 'check-items', reason: '公开 CSV 格式没有 Doit 检查项字段', details: { count: task.checkItems.length, scheduled: task.checkItems.filter((item) => item.dueAt || item.reminderAt).length } })
   if (task.reminders.length) items.push({ entityId: task.id, type: 'reminders', reason: '公开 CSV 导入列不支持任务提醒集合', details: { count: task.reminders.length } })
   if (task.pinned) items.push({ entityId: task.id, type: 'pinned', reason: '公开 CSV 格式不能保留置顶状态' })
-  if (task.startAt && task.dueAt && task.startAt !== task.dueAt) items.push({ entityId: task.id, type: 'scheduled-range', reason: 'CSV DATE 只能保留一个调度时间，完整起止区间仅保留在 ICS' })
+  const multiDayAllDay = Boolean(task.allDay && task.localDate
+    && allDayExclusiveEndDate(task.localDate, task.dueAt, task.timezone) !== addCalendarDays(task.localDate, 1))
+  if (multiDayAllDay || task.startAt && task.dueAt && task.startAt !== task.dueAt) items.push({ entityId: task.id, type: 'scheduled-range', reason: 'CSV DATE 只能保留一个调度时间，完整起止区间仅保留在 ICS' })
   if (task.repeatRule?.mode === 'completion') items.push({ entityId: task.id, type: 'repeat-mode', reason: '公开导入格式不能表达“完成后重复”语义' })
   if (repeatDegradedReason) items.push({ entityId: task.id, type: 'repeat-rule', reason: repeatDegradedReason, details: { rrule: task.repeatRule?.rrule } })
   for (const occurrence of occurrences) {
