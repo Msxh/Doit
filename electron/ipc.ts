@@ -11,7 +11,7 @@ import { log } from './logger'
 import { parseSearchQuery } from './search-schema'
 import { createListSchema, updateListSchema } from './listSchemas'
 
-const idSchema = z.string().min(1).max(128)
+export const idSchema = z.string().min(1).max(128)
 const titleSchema = z.string().trim().min(1, '标题不能为空').max(500)
 const { rrulestr } = rrule
 const localDateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(isRealLocalDate, { message: '日期无效' })
@@ -32,6 +32,14 @@ const taskQuerySchema = z.object({
   sort: z.enum(['manual', 'due', 'priority', 'title', 'created']).optional(), direction: z.enum(['asc', 'desc']).optional(),
   limit: z.number().int().positive().max(10000).optional(), offset: z.number().int().nonnegative().optional()
 })
+export const orderedIdsSchema = z.array(idSchema).max(10_000).refine((ids) => new Set(ids).size === ids.length, { message: '排序内容不能重复' })
+export const occurrenceKeySchema = z.iso.datetime().nullable().optional()
+export const calendarRangeInputSchema = z.object({ start: z.iso.datetime(), end: z.iso.datetime() })
+  .refine(({ start, end }) => Date.parse(end) > Date.parse(start), { message: '日历结束时间必须晚于开始时间' })
+  .refine(({ start, end }) => Date.parse(end) - Date.parse(start) <= 400 * 86_400_000, { message: '单次日历范围不能超过 400 天' })
+export const habitStatsRangeInputSchema = z.object({ start: localDateSchema, end: localDateSchema })
+  .refine(({ start, end }) => end > start, { message: '习惯统计结束日期必须晚于开始日期' })
+  .refine(({ start, end }) => Date.parse(`${end}T00:00:00.000Z`) - Date.parse(`${start}T00:00:00.000Z`) <= 370 * 86_400_000, { message: '单次习惯统计范围不能超过 370 天' })
 const richTextSchema = z.object({ type: z.literal('doc') }).passthrough().refine((value) => {
   try { return JSON.stringify(value).length <= 1_000_000 }
   catch { return false }
@@ -65,7 +73,7 @@ const notePatchSchema = noteInputSchema.partial().extend({ pinned: z.boolean().o
 export const occurrenceSchema = z.object({ taskId: idSchema, occurrenceKey: z.iso.datetime().nullable(), startAt: z.iso.datetime(), dueAt: z.iso.datetime().nullable(), allDay: z.boolean(), localDate: localDateSchema.nullable(), scope: z.enum(['occurrence', 'series']) })
   .refine((value) => value.scope === 'series' || Boolean(value.occurrenceKey), { message: '单次编辑需要 occurrenceKey' })
   .refine((value) => value.allDay === Boolean(value.localDate), { message: '全天事件需要有效的本地日期' })
-  .refine((value) => !value.dueAt || value.dueAt >= value.startAt, { message: '结束时间不能早于开始时间' })
+  .refine((value) => !value.dueAt || Date.parse(value.dueAt) >= Date.parse(value.startAt), { message: '结束时间不能早于开始时间' })
 const colorSchema = z.string().regex(/^#[0-9A-Fa-f]{6}$/)
 const positionSchema = z.number().finite()
 const namedPositionPatchSchema = z.object({ name: titleSchema.optional(), position: positionSchema.optional() })
@@ -156,10 +164,10 @@ const focusRecordFields = z.object({
   mode: z.enum(['pomodoro', 'stopwatch']), linkedKind: z.enum(['task', 'habit']).nullable().optional(), linkedId: idSchema.nullable().optional(), linkedTitle: z.string().max(500).nullable().optional(),
   startedAt: z.iso.datetime(), endedAt: z.iso.datetime(), durationSeconds: z.number().int().positive().max(604800), note: z.string().max(5000).optional()
 })
-export const focusRecordSchema = focusRecordFields.refine((value) => value.endedAt > value.startedAt, { message: '专注结束时间必须晚于开始时间' })
+export const focusRecordSchema = focusRecordFields.refine((value) => Date.parse(value.endedAt) > Date.parse(value.startedAt), { message: '专注结束时间必须晚于开始时间' })
   .refine((value) => Boolean(value.linkedKind) === Boolean(value.linkedId), { message: '专注关联类型与对象必须同时提供' })
 const focusRecordPatchSchema = focusRecordFields.partial()
-  .refine((value) => !value.startedAt || !value.endedAt || value.endedAt > value.startedAt, { message: '专注结束时间必须晚于开始时间' })
+  .refine((value) => !value.startedAt || !value.endedAt || Date.parse(value.endedAt) > Date.parse(value.startedAt), { message: '专注结束时间必须晚于开始时间' })
   .refine((value) => {
     const kindProvided = Object.prototype.hasOwnProperty.call(value, 'linkedKind')
     const idProvided = Object.prototype.hasOwnProperty.call(value, 'linkedId')
@@ -253,7 +261,7 @@ export function registerIpc(options: IpcOptions): void {
     return task
   })
   handle('doit:tasks:complete', (id, occurrenceKey, includeDescendants) => {
-    const task = database.completeTask(idSchema.parse(id), z.string().nullable().optional().parse(occurrenceKey), z.boolean().optional().parse(includeDescendants))
+    const task = database.completeTask(idSchema.parse(id), occurrenceKeySchema.parse(occurrenceKey), z.boolean().optional().parse(includeDescendants))
     onDataChanged({ entity: 'task', id: task.id })
     return task
   })
@@ -270,7 +278,7 @@ export function registerIpc(options: IpcOptions): void {
   handle('doit:tasks:remove', (id) => { const parsedId = idSchema.parse(id); database.removeTask(parsedId); onDataChanged({ entity: 'task', id: parsedId }); })
   handle('doit:tasks:restore', (id) => { const task = database.restoreTask(idSchema.parse(id)); onDataChanged({ entity: 'task', id: task.id }); return task })
 
-  handle('doit:notes:list', (listId, status) => database.listNotes(z.string().optional().parse(listId), z.enum(['active', 'deleted']).optional().parse(status)))
+  handle('doit:notes:list', (listId, status) => database.listNotes(idSchema.optional().parse(listId), z.enum(['active', 'deleted']).optional().parse(status)))
   handle('doit:notes:get', (id) => database.getNote(idSchema.parse(id)))
   handle('doit:notes:create', (input) => { const note = database.createNote(noteInputSchema.parse(input)); onDataChanged({ entity: 'note', id: note.id }); return note })
   handle('doit:notes:update', (id, patch, revision) => {
@@ -289,18 +297,18 @@ export function registerIpc(options: IpcOptions): void {
   handle('doit:folders:create', (name) => { const folder = database.createFolder(titleSchema.parse(name)); onDataChanged({ entity: 'folder', id: folder.id }); return folder })
   handle('doit:folders:update', (id, patch) => { const folder = database.updateFolder(idSchema.parse(id), namedPositionPatchSchema.parse(patch)); onDataChanged({ entity: 'folder', id: folder.id }); return folder })
   handle('doit:folders:dissolve', (id) => { const parsedId = idSchema.parse(id); database.dissolveFolder(parsedId); onDataChanged({ entity: 'folder', id: parsedId }); })
-  handle('doit:folders:reorder', (ids) => { const folders = database.reorderFolders(z.array(idSchema).parse(ids)); onDataChanged({ entity: 'folder' }); return folders })
+  handle('doit:folders:reorder', (ids) => { const folders = database.reorderFolders(orderedIdsSchema.parse(ids)); onDataChanged({ entity: 'folder' }); return folders })
 
   handle('doit:sections:list', (listId) => database.getSections(idSchema.parse(listId)))
   handle('doit:sections:create', (listId, name) => { const section = database.createSection(idSchema.parse(listId), titleSchema.parse(name)); onDataChanged({ entity: 'section', id: section.id }); return section })
   handle('doit:sections:update', (id, patch) => { const section = database.updateSection(idSchema.parse(id), namedPositionPatchSchema.parse(patch)); onDataChanged({ entity: 'section', id: section.id }); return section })
   handle('doit:sections:remove', (id) => { const parsedId = idSchema.parse(id); database.removeSection(parsedId); onDataChanged({ entity: 'section', id: parsedId }); })
-  handle('doit:sections:reorder', (listId, ids) => { const sections = database.reorderSections(idSchema.parse(listId), z.array(idSchema).parse(ids)); onDataChanged({ entity: 'section' }); return sections })
+  handle('doit:sections:reorder', (listId, ids) => { const sections = database.reorderSections(idSchema.parse(listId), orderedIdsSchema.parse(ids)); onDataChanged({ entity: 'section' }); return sections })
 
   handle('doit:check-items:create', (taskId, title) => { const item = database.createCheckItem(idSchema.parse(taskId), titleSchema.parse(title)); onDataChanged({ entity: 'task', id: item.taskId }); return item })
   handle('doit:check-items:update', (id, patch) => { const item = database.updateCheckItem(idSchema.parse(id), checkItemPatchSchema.parse(patch)); onDataChanged({ entity: 'task', id: item.taskId }); return item })
   handle('doit:check-items:remove', (id) => { const parsedId = idSchema.parse(id); database.removeCheckItem(parsedId); onDataChanged({ entity: 'task' }); })
-  handle('doit:check-items:reorder', (taskId, ids) => { const items = database.reorderCheckItems(idSchema.parse(taskId), z.array(idSchema).parse(ids)); onDataChanged({ entity: 'task', id: taskId as string }); return items })
+  handle('doit:check-items:reorder', (taskId, ids) => { const parsedTaskId = idSchema.parse(taskId); const items = database.reorderCheckItems(parsedTaskId, orderedIdsSchema.parse(ids)); onDataChanged({ entity: 'task', id: parsedTaskId }); return items })
 
   handle('doit:templates:list', () => database.listTemplates())
   handle('doit:templates:create', (name, taskId) => { const template = database.createTemplate(titleSchema.parse(name), idSchema.parse(taskId)); onDataChanged({ entity: 'template', id: template.id, action: 'created' }); return template })
@@ -311,7 +319,7 @@ export function registerIpc(options: IpcOptions): void {
   handle('doit:tags:create', (name, color, parentTagId) => { const tag = database.createTag(titleSchema.parse(name), colorSchema.optional().parse(color), idSchema.nullable().optional().parse(parentTagId)); onDataChanged({ entity: 'tag', id: tag.id }); return tag })
   handle('doit:tags:update', (id, patch) => { const tag = database.updateTag(idSchema.parse(id), tagPatchSchema.parse(patch)); onDataChanged({ entity: 'tag', id: tag.id }); return tag })
   handle('doit:tags:remove', (id) => { const parsedId = idSchema.parse(id); database.removeTag(parsedId); onDataChanged({ entity: 'tag', id: parsedId }); })
-  handle('doit:tags:reorder', (parentTagId, ids) => { const tags = database.reorderTags(idSchema.nullable().parse(parentTagId), z.array(idSchema).parse(ids)); onDataChanged({ entity: 'tag' }); return tags })
+  handle('doit:tags:reorder', (parentTagId, ids) => { const tags = database.reorderTags(idSchema.nullable().parse(parentTagId), orderedIdsSchema.parse(ids)); onDataChanged({ entity: 'tag' }); return tags })
 
   handle('doit:filters:list', () => database.getFilters())
   handle('doit:filters:create', (name, expression) => { const filter = database.createFilter(titleSchema.parse(name), filterExpressionSchema.parse(expression) as FilterExpression); onDataChanged({ entity: 'filter', id: filter.id }); return filter })
@@ -327,8 +335,8 @@ export function registerIpc(options: IpcOptions): void {
   handle('doit:samples:remove', () => { database.removeSampleWorkspace(); onDataChanged({ entity: 'sample' }); })
   handle('doit:samples:dismiss', () => { database.dismissSamplePrompt(); onDataChanged({ entity: 'sample' }); })
 
-  handle('doit:calendar:range', (start, end) => database.calendarRange(z.iso.datetime().parse(start), z.iso.datetime().parse(end)))
-  handle('doit:calendar:entries', (start, end, entryOptions) => database.calendarEntries(z.iso.datetime().parse(start), z.iso.datetime().parse(end), calendarEntryOptionsSchema.parse(entryOptions)))
+  handle('doit:calendar:range', (start, end) => { const range = calendarRangeInputSchema.parse({ start, end }); return database.calendarRange(range.start, range.end) })
+  handle('doit:calendar:entries', (start, end, entryOptions) => { const range = calendarRangeInputSchema.parse({ start, end }); return database.calendarEntries(range.start, range.end, calendarEntryOptionsSchema.parse(entryOptions)) })
   handle('doit:calendar:update', (input) => { const parsed = occurrenceSchema.parse(input); database.updateOccurrence(parsed); onDataChanged({ entity: 'task', id: parsed.taskId }); })
 
   handle('doit:focus:current', () => database.currentFocus())
@@ -351,7 +359,8 @@ export function registerIpc(options: IpcOptions): void {
   handle('doit:habits:remove', (id) => { const parsedId = idSchema.parse(id); database.removeHabit(parsedId); onDataChanged({ entity: 'habit', id: parsedId, action: 'deleted' }) })
   handle('doit:habits:stats', (id, start, end) => {
     const year = new Date().getFullYear()
-    return database.habitStats(idSchema.parse(id), localDateSchema.optional().parse(start) ?? `${year}-01-01`, localDateSchema.optional().parse(end) ?? `${year + 1}-01-01`)
+    const range = habitStatsRangeInputSchema.parse({ start: localDateSchema.optional().parse(start) ?? `${year}-01-01`, end: localDateSchema.optional().parse(end) ?? `${year + 1}-01-01` })
+    return database.habitStats(idSchema.parse(id), range.start, range.end)
   })
   handle('doit:habit-checkins:list', (habitId, start, end) => database.listHabitCheckIns(idSchema.parse(habitId), localDateSchema.optional().parse(start), localDateSchema.optional().parse(end)))
   handle('doit:habit-checkins:set', (habitId, localDate, amount, note, mood) => { const item = database.setHabitCheckIn(idSchema.parse(habitId), localDateSchema.parse(localDate), z.number().nonnegative().max(1000000).parse(amount), z.string().max(5000).optional().parse(note), z.enum(['great', 'good', 'neutral', 'bad']).nullable().optional().parse(mood)); onDataChanged({ entity: 'habit', id: item.habitId, action: 'updated' }); return item })

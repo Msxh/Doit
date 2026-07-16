@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest'
-import { conditionSchema, focusRecordSchema, focusSessionSchema, habitFrequencySchema, occurrenceSchema, settingsPatchSchema, taskInputSchema } from './ipc'
+import { calendarRangeInputSchema, conditionSchema, focusRecordSchema, focusSessionSchema, habitFrequencySchema, habitStatsRangeInputSchema, idSchema, occurrenceKeySchema, occurrenceSchema, orderedIdsSchema, settingsPatchSchema, taskInputSchema } from './ipc'
 
 describe('IPC validation boundaries', () => {
   it('accepts valid task schedules and rejects impossible dates or timezones', () => {
@@ -22,6 +22,25 @@ describe('IPC validation boundaries', () => {
     expect(taskInputSchema.safeParse({ title: '任务', reminders: [{ offsetMinutes: null, triggerAt: null }] }).success).toBe(false)
     expect(taskInputSchema.safeParse({ title: '任务', reminders: [{ offsetMinutes: -10, triggerAt: absolute.triggerAt }] }).success).toBe(false)
     expect(taskInputSchema.safeParse({ title: '任务', reminders: Array.from({ length: 21 }, () => relative) }).success).toBe(false)
+  })
+
+  it('bounds entity identifiers, occurrence keys, and reorder payloads', () => {
+    expect(idSchema.safeParse('list-one').success).toBe(true)
+    expect(idSchema.safeParse('').success).toBe(false)
+    expect(idSchema.safeParse('x'.repeat(129)).success).toBe(false)
+    expect(occurrenceKeySchema.safeParse('2026-07-16T10:00:00.000Z').success).toBe(true)
+    expect(occurrenceKeySchema.safeParse('not-a-date').success).toBe(false)
+    expect(orderedIdsSchema.safeParse(['one', 'two']).success).toBe(true)
+    expect(orderedIdsSchema.safeParse(['one', 'one']).success).toBe(false)
+  })
+
+  it('bounds calendar expansion and habit day-by-day statistics ranges', () => {
+    expect(calendarRangeInputSchema.safeParse({ start: '2026-01-01T00:00:00.000Z', end: '2027-01-01T00:00:00.000Z' }).success).toBe(true)
+    expect(calendarRangeInputSchema.safeParse({ start: '2026-01-01T00:00:00Z', end: '2026-01-01T00:00:00.500Z' }).success).toBe(true)
+    expect(calendarRangeInputSchema.safeParse({ start: '2026-01-01T00:00:00.000Z', end: '2025-12-31T00:00:00.000Z' }).success).toBe(false)
+    expect(calendarRangeInputSchema.safeParse({ start: '2026-01-01T00:00:00.000Z', end: '2028-01-01T00:00:00.000Z' }).success).toBe(false)
+    expect(habitStatsRangeInputSchema.safeParse({ start: '2026-01-01', end: '2027-01-01' }).success).toBe(true)
+    expect(habitStatsRangeInputSchema.safeParse({ start: '2026-01-01', end: '2028-01-01' }).success).toBe(false)
   })
 
   it('accepts the abandoned smart-filter status', () => {

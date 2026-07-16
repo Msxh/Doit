@@ -56,8 +56,8 @@ export class ReminderScheduler {
 
     const next = candidates.find((item) => item.trigger > now + 1000)
     const nextHabit = habitCandidates.find((item) => item.trigger > now + 1000)
-    const nextTrigger = [next?.trigger, nextHabit?.trigger].filter((value): value is number => value !== undefined).sort((a, b) => a - b)[0]
-    if (nextTrigger) this.timer = setTimeout(() => this.refresh(), Math.min(Math.max(nextTrigger - now, 500), MAX_TIMEOUT))
+    const nextRefresh = nextReminderRefreshAt(now, [next?.trigger, nextHabit?.trigger].filter((value): value is number => value !== undefined))
+    this.timer = setTimeout(() => this.refresh(), Math.min(Math.max(nextRefresh - now, 500), MAX_TIMEOUT))
   }
 
   private fire(candidates: ReminderCandidate[], aggregate: boolean): void {
@@ -94,17 +94,26 @@ export class ReminderScheduler {
       })
       notification.on('click', () => this.openTask(candidate.taskId))
       notification.on('action', (actionDetails) => {
-        const index = (actionDetails as unknown as { actionIndex: number }).actionIndex
-        if (index === 0) {
-          if (candidate.kind === 'check-item' && candidate.checkItemId) this.database.updateCheckItem(candidate.checkItemId, { completed: true })
-          else this.database.completeTask(candidate.taskId)
-          this.onChanged({ entity: 'task', id: candidate.taskId, action: 'updated' })
+        try {
+          const index = (actionDetails as unknown as { actionIndex: number }).actionIndex
+          if (index === 0) {
+            if (candidate.kind === 'check-item' && candidate.checkItemId) this.database.updateCheckItem(candidate.checkItemId, { completed: true })
+            else this.database.completeTask(candidate.taskId)
+            this.onChanged({ entity: 'task', id: candidate.taskId, action: 'updated' })
+          }
+          if (index === 1) {
+            this.database.snoozeReminder(candidate.reminderId, 10)
+            this.onChanged({ entity: 'task', id: candidate.taskId, action: 'updated' })
+          }
+        } catch (error) {
+          log.warn('Reminder notification action failed', {
+            reminderId: candidate.reminderId,
+            name: error instanceof Error ? error.name : 'Unknown',
+            message: error instanceof Error ? error.message : String(error)
+          })
+        } finally {
+          this.refresh()
         }
-        if (index === 1) {
-          this.database.snoozeReminder(candidate.reminderId, 10)
-          this.onChanged({ entity: 'task', id: candidate.taskId, action: 'updated' })
-        }
-        this.refresh()
       })
       notification.on('failed', (_event, error) => log.warn('Notification failed', { error }))
       notification.on('close', () => this.notifications.delete(candidate.reminderId))
@@ -155,4 +164,11 @@ export function reminderNotificationCopy(candidate: Pick<ReminderCandidate, 'tit
   if (mode === 'private') return { title: 'Doit 提醒', body: '有一项任务到期' }
   if (mode === 'title-only') return { title: candidate.title, body: '' }
   return { title: candidate.title, body: candidate.kind === 'check-item' ? '检查事项时间到了' : '任务时间到了' }
+}
+
+export function nextReminderRefreshAt(now: number, futureTriggers: number[]): number {
+  const nextDay = new Date(now)
+  nextDay.setHours(24, 0, 0, 100)
+  const nextTrigger = futureTriggers.filter((value) => Number.isFinite(value) && value > now).sort((left, right) => left - right)[0]
+  return Math.min(nextTrigger ?? Number.POSITIVE_INFINITY, nextDay.getTime())
 }

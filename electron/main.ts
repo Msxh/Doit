@@ -22,6 +22,7 @@ let reminders: ReminderScheduler
 let focusScheduler: FocusScheduler
 let quitting = false
 let pendingTaskLink = taskIdFromArguments(process.argv)
+let trayRefreshTimer: NodeJS.Timeout | null = null
 
 protocol.registerSchemesAsPrivileged([{ scheme: 'doit-asset', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true } }])
 
@@ -72,11 +73,25 @@ app.whenReady().then(async () => {
   }
 
   mainWindow = createWindow()
+  let automaticBackupInFlight: Promise<void> | null = null
+  let automaticBackupPending = false
+  const ensureAutomaticBackup = (): void => {
+    if (database.requiresRecovery()) return
+    if (automaticBackupInFlight) { automaticBackupPending = true; return }
+    automaticBackupPending = false
+    automaticBackupInFlight = backups.runAutomaticBackup()
+      .catch((error) => log.error('Automatic backup failed', { name: error instanceof Error ? error.name : 'Unknown', message: error instanceof Error ? error.message : String(error) }))
+      .finally(() => {
+        automaticBackupInFlight = null
+        if (automaticBackupPending) ensureAutomaticBackup()
+      })
+  }
   const onDataChanged = (event: EntityChangedEvent) => {
     broadcast(event)
     if (!database.requiresRecovery()) reminders?.refresh()
     if (!database.requiresRecovery() && (event.entity === 'focus' || event.entity === 'settings')) focusScheduler?.refresh()
-    if (event.entity === 'task') updateTrayMenu()
+    if (event.entity === 'task' || event.entity === 'list' || event.entity === 'settings') updateTrayMenu()
+    ensureAutomaticBackup()
   }
 
   reminders = new ReminderScheduler(database, () => mainWindow, onDataChanged)
@@ -102,6 +117,7 @@ app.whenReady().then(async () => {
   if (!database.requiresRecovery()) applySettings(database.getSettings())
   try {
     createTray()
+    scheduleTrayRefresh()
   } catch (error) {
     log.error('Tray initialization failed during startup', {
       name: error instanceof Error ? error.name : 'Unknown',
@@ -115,7 +131,7 @@ app.whenReady().then(async () => {
   if (!database.requiresRecovery()) focusScheduler.start()
 
   if (database.requiresRecovery() || !database.integrityCheck()) mainWindow.webContents.once('did-finish-load', () => mainWindow?.webContents.send('doit:recovery-required'))
-  if (!database.requiresRecovery()) backups.runAutomaticBackup().catch((error) => log.error('Automatic backup failed', { name: error instanceof Error ? error.name : 'Unknown' }))
+  ensureAutomaticBackup()
 })
 
 app.on('second-instance', (_event, commandLine) => {
@@ -126,7 +142,7 @@ app.on('second-instance', (_event, commandLine) => {
   else pendingTaskLink = taskId
 })
 app.on('activate', () => showWindow())
-app.on('before-quit', () => { quitting = true; reminders?.stop(); focusScheduler?.stop(); globalShortcut.unregisterAll(); stickyWindows.clear() })
+app.on('before-quit', () => { quitting = true; if (trayRefreshTimer) clearTimeout(trayRefreshTimer); trayRefreshTimer = null; reminders?.stop(); focusScheduler?.stop(); globalShortcut.unregisterAll(); stickyWindows.clear() })
 app.on('window-all-closed', () => { /* Tray owns the lifecycle on Windows. */ })
 
 function resolveResourcePath(fileName: string): string {
@@ -271,7 +287,7 @@ function updateTrayMenu(): void {
     ]))
     return
   }
-  const todayCount = database.listTasks({ scope: { kind: 'smart', view: 'today' }, limit: 10000 }).length
+  const todayCount = database.getLists().smartCounts.today
   tray.setContextMenu(Menu.buildFromTemplate([
     { label: `今天 · ${todayCount} 项`, enabled: false },
     { label: '打开 Doit', click: showWindow },
@@ -280,6 +296,16 @@ function updateTrayMenu(): void {
     { label: '设置', click: () => { showWindow(); mainWindow?.webContents.send('doit:open-settings') } },
     { label: '退出', click: () => { quitting = true; app.quit() } }
   ]))
+}
+
+function scheduleTrayRefresh(): void {
+  if (trayRefreshTimer) clearTimeout(trayRefreshTimer)
+  const nextDay = new Date()
+  nextDay.setHours(24, 0, 0, 100)
+  trayRefreshTimer = setTimeout(() => {
+    updateTrayMenu()
+    scheduleTrayRefresh()
+  }, Math.max(500, nextDay.getTime() - Date.now()))
 }
 
 function showWindow(): void {

@@ -2,6 +2,7 @@ import { Notification, powerMonitor, type BrowserWindow } from 'electron'
 import type { EntityChangedEvent, FocusPhase, FocusSessionDTO } from '../src/shared/types'
 import { focusRemainingMilliseconds, focusTargetEndAt } from '../src/shared/focusTime'
 import { DoitDatabase } from './database'
+import { AppException } from './errors'
 import { log } from './logger'
 
 const MAX_TIMEOUT = 2_147_000_000
@@ -59,27 +60,61 @@ export class FocusScheduler {
   private async complete(snapshot: FocusSessionDTO): Promise<void> {
     if (this.completing) return
     this.completing = true
+    let completed: FocusSessionDTO | null = null
+    let changedId: string | undefined
     try {
       const current = this.database.currentFocus()
       if (!current || current.id !== snapshot.id || current.status !== 'running') return
       const endedAt = focusTargetEndAt(current)
       const record = this.database.finishFocus(undefined, endedAt && current.targetSeconds !== null ? { endedAt, durationSeconds: current.targetSeconds } : undefined)
+      completed = current
+      changedId = record?.id ?? current.id
       const settings = this.database.getSettings().focus!
       let next: FocusSessionDTO | null = null
       if (current.mode === 'pomodoro' && current.phase === 'focus' && settings.autoStartBreak) {
         const rounds = this.database.listFocusRecords(startOfLocalDay(), startOfNextLocalDay()).filter((record) => record.mode === 'pomodoro').length
         const phase: FocusPhase = rounds > 0 && rounds % settings.longBreakEvery === 0 ? 'long-break' : 'short-break'
-        next = this.database.startFocus({ mode: 'pomodoro', phase, linkKind: current.linkedKind ?? undefined, linkId: current.linkedId ?? undefined })
+        next = this.startAutomaticPhase(current, phase)
       } else if (current.mode === 'pomodoro' && current.phase !== 'focus' && settings.autoStartFocus) {
-        next = this.database.startFocus({ mode: 'pomodoro', phase: 'focus', linkKind: current.linkedKind ?? undefined, linkId: current.linkedId ?? undefined })
+        next = this.startAutomaticPhase(current, 'focus')
       }
+      changedId = next?.id ?? changedId
       this.notify(current, next)
-      this.onChanged({ entity: 'focus', id: next?.id ?? record?.id ?? current.id, action: 'updated' })
     } catch (error) {
       log.error('Focus timer completion failed', { name: error instanceof Error ? error.name : 'Unknown', message: error instanceof Error ? error.message : String(error) })
     } finally {
       this.completing = false
+      if (completed) {
+        try { this.onChanged({ entity: 'focus', id: changedId ?? completed.id, action: 'updated' }) }
+        catch (error) { log.warn('Focus completion broadcast failed', { name: error instanceof Error ? error.name : 'Unknown', message: error instanceof Error ? error.message : String(error) }) }
+      }
       this.refresh()
+    }
+  }
+
+  private startAutomaticPhase(previous: FocusSessionDTO, phase: FocusPhase): FocusSessionDTO | null {
+    const linked = previous.linkedKind && previous.linkedId
+      ? { linkKind: previous.linkedKind, linkId: previous.linkedId }
+      : {}
+    try {
+      return this.database.startFocus({ mode: 'pomodoro', phase, ...linked })
+    } catch (error) {
+      if (!previous.linkedKind || !previous.linkedId || !(error instanceof AppException) || error.code !== 'NOT_FOUND') {
+        log.warn('Automatic focus phase could not start', { phase, name: error instanceof Error ? error.name : 'Unknown', message: error instanceof Error ? error.message : String(error) })
+        return null
+      }
+      log.warn('Automatic focus phase lost its linked entity; retrying without a link', {
+        phase,
+        linkKind: previous.linkedKind,
+        linkId: previous.linkedId,
+        name: error instanceof Error ? error.name : 'Unknown',
+        message: error instanceof Error ? error.message : String(error)
+      })
+      try { return this.database.startFocus({ mode: 'pomodoro', phase }) }
+      catch (fallbackError) {
+        log.warn('Unlinked automatic focus phase could not start', { phase, name: fallbackError instanceof Error ? fallbackError.name : 'Unknown', message: fallbackError instanceof Error ? fallbackError.message : String(fallbackError) })
+        return null
+      }
     }
   }
 
