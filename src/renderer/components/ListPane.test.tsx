@@ -32,6 +32,21 @@ describe('ListPane task rows', () => {
     expect(container.querySelector('.date-meta')).toHaveClass('overdue')
   })
 
+  it('uses the configured timezone when marking a local date overdue', () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-07-16T16:30:00.000Z'))
+    try {
+      const losAngeles = renderCompletedList({ tasks: [{ ...task, localDate: '2026-07-16' }], timeZone: 'America/Los_Angeles', showCompletedSection: false })
+      expect(losAngeles.container.querySelector('.date-meta')).not.toHaveClass('overdue')
+      losAngeles.unmount()
+
+      const shanghai = renderCompletedList({ tasks: [{ ...task, localDate: '2026-07-16' }], timeZone: 'Asia/Shanghai', showCompletedSection: false })
+      expect(shanghai.container.querySelector('.date-meta')).toHaveClass('overdue')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('opens the task action menu from the row context-menu gesture', async () => {
     render(<ListPane title="今天" view="today" loading={false} tasks={[task]} notes={[]} lists={[]} tags={[]} sections={[]} groupMode="none" weekStartsOn={1} timeZone="Asia/Shanghai" contentType="task" showCompletedSection={false} completedCollapsed={false} onToggleCompletedCollapsed={vi.fn()} selection={null} onSelect={vi.fn()} onCreateTask={vi.fn()} onCreateNote={vi.fn()} onToggleCompletion={vi.fn()} onUpdateTask={vi.fn()} onRemoveTask={vi.fn()} onRestoreTask={vi.fn()} onOpenSubtask={vi.fn()} onReorder={vi.fn()} onRelocate={vi.fn()} onCreateSection={vi.fn()} onUpdateSection={vi.fn()} onRemoveSection={vi.fn()} onEmptyTrash={vi.fn()} />)
     const row = screen.getByRole('button', { name: '任务 A' }).parentElement
@@ -85,7 +100,7 @@ function renderCompletedList(overrides: Partial<ComponentProps<typeof ListPane>>
     onEmptyTrash: vi.fn(),
     ...overrides
   }
-  render(<ListPane {...props} />)
+  return render(<ListPane {...props} />)
 }
 
 describe('ListPane completed section', () => {

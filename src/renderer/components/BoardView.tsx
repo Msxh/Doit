@@ -51,7 +51,7 @@ export default function BoardView({ title, tasks, lists = [], sections = [], tag
   const [menuState, setMenuState] = useState<TaskViewMenuState | null>(null)
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 8 } }), useSensor(KeyboardSensor))
   const effectiveGroup: GroupMode = groupMode
-  const groups = useMemo(() => groupTasks(tasks, effectiveGroup, sections, lists, tags), [effectiveGroup, lists, sections, tags, tasks])
+  const groups = useMemo(() => groupTasks(tasks, effectiveGroup, sections, lists, tags, timeZone), [effectiveGroup, lists, sections, tags, tasks, timeZone])
   const mutable = effectiveGroup !== 'none'
 
   const move = async (task: TaskDTO, group: TaskGroup) => {

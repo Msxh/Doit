@@ -1,5 +1,6 @@
 import type { GroupMode, ListDTO, SectionDTO, TagDTO, TaskDTO } from '../shared/types'
 import { PRIORITY_META, PRIORITY_ORDER } from '../shared/priority'
+import { addCalendarDays, dateKeyInTimeZone } from '../shared/zonedDate'
 
 export interface TaskGroup {
   id: string
@@ -8,7 +9,7 @@ export interface TaskGroup {
   value: string | null
 }
 
-export function groupTasks(tasks: TaskDTO[], mode: GroupMode, sections: SectionDTO[], lists: ListDTO[], tags: TagDTO[] = []): TaskGroup[] {
+export function groupTasks(tasks: TaskDTO[], mode: GroupMode, sections: SectionDTO[], lists: ListDTO[], tags: TagDTO[] = [], timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC', now = new Date()): TaskGroup[] {
   if (mode === 'none') return ordered([{ id: 'all', title: '', tasks, value: null }])
   if (mode === 'custom') return ordered(withUngrouped(sections.map((section) => ({ id: `section:${section.id}`, title: section.name, value: section.id, tasks: tasks.filter((task) => task.sectionId === section.id) })), tasks.filter((task) => !task.sectionId)))
   if (mode === 'list') return ordered(withUngrouped(lists.map((list) => ({ id: `list:${list.id}`, title: list.name, value: list.id, tasks: tasks.filter((task) => task.listId === list.id) })), tasks.filter((task) => !lists.some((list) => list.id === task.listId))))
@@ -25,9 +26,9 @@ export function groupTasks(tasks: TaskDTO[], mode: GroupMode, sections: SectionD
     })
     return ordered(withUngrouped(groups, tasks.filter((task) => !task.tags.length)))
   }
-  const today = new Date().toLocaleDateString('sv-SE')
-  const tomorrow = addDays(today, 1)
-  const next7 = addDays(today, 7)
+  const today = dateKeyInTimeZone(now, timeZone)
+  const tomorrow = addCalendarDays(today, 1)
+  const next7 = addCalendarDays(today, 7)
   const buckets = [
     { id: 'time:overdue', title: '已逾期', value: 'overdue', accepts: (date: string | null) => Boolean(date && date < today) },
     { id: 'time:today', title: '今天', value: 'today', accepts: (date: string | null) => date === today },
@@ -66,10 +67,4 @@ function ordered(groups: TaskGroup[]): TaskGroup[] {
 
 function taskDate(task: TaskDTO): string | null {
   return task.localDate ?? task.dueAt?.slice(0, 10) ?? task.startAt?.slice(0, 10) ?? null
-}
-
-function addDays(date: string, days: number): string {
-  const value = new Date(`${date}T12:00:00`)
-  value.setDate(value.getDate() + days)
-  return value.toLocaleDateString('sv-SE')
 }

@@ -6,6 +6,7 @@ import { useVirtualizer } from '@tanstack/react-virtual'
 import { Ban, CalendarDays, Check, CheckCircle2, ChevronDown, ChevronRight, CircleDotDashed, FileText, Flag, FolderInput, GripVertical, Inbox, ListTodo, MoreHorizontal, Plus, SearchX, Sunrise, Tags, Trash2, X } from 'lucide-react'
 import type { CreateTaskInput, EntityKind, GroupMode, ListContentType, ListDTO, NoteDTO, RelocateTaskInput, SectionDTO, SettingsDTO, SortDirection, SortMode, TagDTO, TaskDTO, TaskPatchInput, ViewId } from '../../shared/types'
 import { priorityClass } from '../../shared/priority'
+import { dateKeyInTimeZone } from '../../shared/zonedDate'
 import { formatDate } from '../api'
 import { buildAllDayPatch } from '../taskDates'
 import { useAppStore } from '../store'
@@ -107,7 +108,7 @@ export default function ListPane(props: Props) {
   const orderedNotes = useMemo(() => sortNotes(props.notes, props.sortMode ?? 'manual', props.sortDirection ?? 'asc'), [props.notes, props.sortDirection, props.sortMode])
   const items = useMemo(() => {
     const next: ListItem[] = []
-    const taskGroups = groupTasks(primaryTasks, props.groupMode, props.sections, props.groupingLists ?? props.lists, props.tags)
+    const taskGroups = groupTasks(primaryTasks, props.groupMode, props.sections, props.groupingLists ?? props.lists, props.tags, props.timeZone)
     const groups = props.groupMode === 'tag' ? addNoteTagGroups(taskGroups, orderedNotes, props.tags) : taskGroups
     for (const group of groups) {
       const notes = orderedNotes.filter((note) => noteMatchesGroup(note, group.value, props.groupMode))
@@ -126,7 +127,7 @@ export default function ListPane(props: Props) {
       }
     }
     return next
-  }, [collapsedTasks, completedTasks, orderedNotes, primaryTasks, props.completedCollapsed, props.groupMode, props.groupingLists, props.lists, props.sections, props.tags])
+  }, [collapsedTasks, completedTasks, orderedNotes, primaryTasks, props.completedCollapsed, props.groupMode, props.groupingLists, props.lists, props.sections, props.tags, props.timeZone])
 
   const virtualizer = useVirtualizer({ count: items.length, getScrollElement: () => scrollRef.current, estimateSize: (index) => ['completed-heading', 'group-heading'].includes(items[index]?.kind) ? 40 : 44, overscan: 12 })
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 8 } }), useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }))
@@ -224,7 +225,7 @@ export default function ListPane(props: Props) {
                       ) : item.kind === 'group-heading' ? (
                         <div className="task-group-heading"><span>{item.title}</span><small>{item.count}</small></div>
                       ) : item.kind === 'task' ? (
-                        <TaskRow task={item.task} listName={props.lists.find((list) => list.id === item.task.listId)?.name ?? null} depth={item.depth} hasChildren={item.hasChildren} expanded={!collapsedTasks.has(item.task.id)} indentTargetId={findPreviousTask(items, virtualRow.index)?.id ?? null} selected={batchSelected.has(item.task.id) || (batchSelected.size === 0 && props.selection?.kind === 'task' && props.selection.id === item.task.id)} batchMode={batchSelected.size > 0} menuOpen={menuState?.taskId === item.task.id} onToggleExpanded={() => setCollapsedTasks((current) => { const next = new Set(current); if (next.has(item.task.id)) next.delete(item.task.id); else next.add(item.task.id); return next })} onRelocate={(patch) => props.onRelocate(item.task, patch)} onSelect={(event) => selectTask(item.task, event)} onToggleCompletion={() => props.onToggleCompletion(item.task)} onOpenMenu={(anchor, anchorPoint = null) => setMenuState({ taskId: item.task.id, revision: item.task.revision, anchor, anchorPoint })} />
+                        <TaskRow task={item.task} listName={props.lists.find((list) => list.id === item.task.listId)?.name ?? null} depth={item.depth} hasChildren={item.hasChildren} expanded={!collapsedTasks.has(item.task.id)} indentTargetId={findPreviousTask(items, virtualRow.index)?.id ?? null} selected={batchSelected.has(item.task.id) || (batchSelected.size === 0 && props.selection?.kind === 'task' && props.selection.id === item.task.id)} batchMode={batchSelected.size > 0} menuOpen={menuState?.taskId === item.task.id} timeZone={props.timeZone} onToggleExpanded={() => setCollapsedTasks((current) => { const next = new Set(current); if (next.has(item.task.id)) next.delete(item.task.id); else next.add(item.task.id); return next })} onRelocate={(patch) => props.onRelocate(item.task, patch)} onSelect={(event) => selectTask(item.task, event)} onToggleCompletion={() => props.onToggleCompletion(item.task)} onOpenMenu={(anchor, anchorPoint = null) => setMenuState({ taskId: item.task.id, revision: item.task.revision, anchor, anchorPoint })} />
                       ) : (
                         <NoteRow note={item.note} showTags={props.groupMode !== 'tag'} selected={props.selection?.kind === 'note' && props.selection.id === item.note.id} onSelect={() => props.onSelect({ kind: 'note', id: item.note.id })} />
                       )}
@@ -256,8 +257,8 @@ function ListHeaderIcon({ view, list }: { view: ViewId; list?: ListDTO | null })
   return <ListTodo size={20} strokeWidth={1.7} />
 }
 
-function TaskRow({ task, listName, depth, hasChildren, expanded, indentTargetId, selected, batchMode, menuOpen, onToggleExpanded, onRelocate, onSelect, onToggleCompletion, onOpenMenu }: {
-  task: TaskDTO; listName: string | null; depth: number; hasChildren: boolean; expanded: boolean; indentTargetId: string | null; selected: boolean; batchMode: boolean; menuOpen: boolean
+function TaskRow({ task, listName, depth, hasChildren, expanded, indentTargetId, selected, batchMode, menuOpen, timeZone, onToggleExpanded, onRelocate, onSelect, onToggleCompletion, onOpenMenu }: {
+  task: TaskDTO; listName: string | null; depth: number; hasChildren: boolean; expanded: boolean; indentTargetId: string | null; selected: boolean; batchMode: boolean; menuOpen: boolean; timeZone: string
   onToggleExpanded: () => void
   onRelocate: (patch: Omit<RelocateTaskInput, 'taskId' | 'expectedRevision'>) => Promise<void>
   onSelect: (event: React.MouseEvent<HTMLButtonElement>) => void; onToggleCompletion: () => void; onOpenMenu: (anchor: HTMLButtonElement, anchorPoint?: { x: number; y: number } | null) => void
@@ -271,7 +272,7 @@ function TaskRow({ task, listName, depth, hasChildren, expanded, indentTargetId,
       : task.status === 'abandoned'
         ? `恢复不会做任务：${task.title}`
       : `任务状态：已删除`
-  const overdue = isTaskOverdue(task)
+  const overdue = isTaskOverdue(task, timeZone)
   return (
     <article ref={setNodeRef} style={{ transform: CSS.Transform.toString(transform), transition, paddingInlineStart: `${depth * 24}px` }} className={`item-row task-row status-${task.status}${selected ? ' selected' : ''}${isDragging ? ' dragging' : ''}${menuOpen ? ' menu-open' : ''}`} data-entity-id={task.id} onContextMenu={(event) => {
       const anchor = event.currentTarget.querySelector<HTMLButtonElement>('.task-more')
@@ -341,9 +342,9 @@ function compareCompletedTasks(a: TaskDTO, b: TaskDTO): number {
     || a.id.localeCompare(b.id)
 }
 
-function isTaskOverdue(task: TaskDTO, now = new Date()): boolean {
+function isTaskOverdue(task: TaskDTO, timeZone: string, now = new Date()): boolean {
   if (task.status !== 'active') return false
-  if (task.localDate) return task.localDate < now.toLocaleDateString('sv-SE')
+  if (task.localDate) return task.localDate < dateKeyInTimeZone(now, timeZone)
   return Boolean(task.dueAt && new Date(task.dueAt).getTime() < now.getTime())
 }
 

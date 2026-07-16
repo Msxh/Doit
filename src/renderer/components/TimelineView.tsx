@@ -47,7 +47,7 @@ export default function TimelineView({ title, tasks, lists = [], sections = [], 
   const model = buildTimelineModel(tasks)
   const dayIndex = new Map(model.days.map((day, index) => [day, index]))
   const tableStyle = { '--timeline-columns': model.days.length, '--timeline-width': `${Math.max(model.days.length * 38, 760)}px` } as React.CSSProperties
-  const groups = groupTasks(tasks, groupMode === 'time' ? 'none' : groupMode, sections, lists, tags)
+  const groups = groupTasks(tasks, groupMode === 'time' ? 'none' : groupMode, sections, lists, tags, timeZone)
   const openPointerMenu = (task: TaskDTO, event: React.MouseEvent<HTMLButtonElement>) => {
     event.preventDefault()
     setMenuState(contextMenuState(task, event.currentTarget, { x: event.clientX, y: event.clientY }))
