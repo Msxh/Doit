@@ -54,6 +54,11 @@ describe('TickTick compatible export helpers', () => {
     const dateLineTask = { ...event, id: 'date-line', localDate: '2027-01-02', timezone: 'Pacific/Kiritimati' }
     const dateLineIcs = createIcs([dateLineTask], { taskOccurrenceExceptions: () => [{ occurrenceKey: '2027-01-01T10:00:00.000Z', completedAt: null, deletedAt: '2027-01-01T00:00:00.000Z' }] })
     expect(dateLineIcs).toContain('EXDATE;VALUE=DATE:20270102')
+
+    const multiDay = { ...task('multi-day'), localDate: '2026-03-07', dueAt: '2026-03-10T03:59:59.999Z', allDay: true, timezone: 'America/New_York' }
+    const multiDayIcs = createIcs([multiDay], { taskOccurrenceExceptions: () => [] })
+    expect(multiDayIcs).toContain('DTSTART;VALUE=DATE:20260307')
+    expect(multiDayIcs).toContain('DTEND;VALUE=DATE:20260310')
   })
 
   it('maps only lossless recurrence rules and formats timed dates in the task timezone', () => {

@@ -5,7 +5,7 @@ import { dialog } from 'electron'
 import AdmZip from 'adm-zip'
 import rrule from 'rrule'
 import type { TaskDTO, TickTickCompatExportDTO } from '../src/shared/types'
-import { dateKeyInTimeZone } from '../src/shared/zonedDate'
+import { allDayExclusiveEndDate, dateKeyInTimeZone } from '../src/shared/zonedDate'
 import { DoitDatabase } from './database'
 import { isWindowsReservedPathPart } from './windowsPaths'
 
@@ -327,7 +327,10 @@ export function createIcs(tasks: TaskDTO[], database: Pick<DoitDatabase, 'taskOc
     if (task.allDay || task.localDate) {
       const date = (task.localDate ?? start).slice(0, 10).replace(/-/g, '')
       lines.push(`DTSTART;VALUE=DATE:${date}`)
-      lines.push(`DTEND;VALUE=DATE:${addIcsDay(date)}`)
+      const exclusiveEnd = task.localDate
+        ? allDayExclusiveEndDate(task.localDate, task.dueAt, task.timezone).replace(/-/g, '')
+        : addIcsDay(date)
+      lines.push(`DTEND;VALUE=DATE:${exclusiveEnd}`)
     } else {
       const zone = validTimeZone(task.timezone) ? task.timezone : null
       lines.push(zone
