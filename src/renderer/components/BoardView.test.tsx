@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import type { TaskDTO } from '../../shared/types'
 import { EMPTY_DOCUMENT } from '../../shared/types'
-import BoardView, { boardGroupTaskDefaults } from './BoardView'
+import BoardView, { boardGroupTaskDefaults, boardGroupTaskPatch } from './BoardView'
 
 function task(id: string, title: string, priority: TaskDTO['priority'], position: number, pinned = false): TaskDTO {
   return {
@@ -53,6 +53,17 @@ describe('BoardView', () => {
     expect(boardGroupTaskDefaults('tag', 'tag-1', null, 'Asia/Shanghai')).toEqual({ tags: ['tag-1'] })
     expect(boardGroupTaskDefaults('time', null, '2026-07-20', 'Asia/Shanghai')).toMatchObject({ startAt: null, dueAt: null, localDate: null, allDay: false })
     expect(boardGroupTaskDefaults('time', 'tomorrow', null, 'Asia/Shanghai', new Date('2026-07-16T04:00:00.000Z'))).toMatchObject({ localDate: '2026-07-17', allDay: true, timezone: 'Asia/Shanghai' })
+    const tagged = { ...task('tagged', '标签任务', 'none', 1), tags: [
+      { id: 'tag-1', name: '当前', color: '#3974F6', parentTagId: null, position: 0, pinned: false },
+      { id: 'tag-2', name: '目标', color: '#16A085', parentTagId: null, position: 1, pinned: false }
+    ] }
+    expect(boardGroupTaskPatch('tag', 'tag-2', tagged, 'Asia/Shanghai')).toEqual({ tags: ['tag-2', 'tag-1'] })
+    expect(boardGroupTaskPatch('time', null, tagged, 'Asia/Shanghai')).toMatchObject({ startAt: null, dueAt: null, localDate: null, allDay: false })
+  })
+
+  it('enables cross-column dragging for time grouping', () => {
+    render(<BoardView title="工作任务" loading={false} tasks={[task('move', '移动日期', 'none', 1)]} groupMode="time" onSelect={vi.fn()} onCreateTask={vi.fn()} onUpdate={vi.fn()} onRefresh={vi.fn()} />)
+    expect(screen.getByRole('button', { name: '拖动任务：移动日期' })).toBeInTheDocument()
   })
 
   it('keeps an inline board draft when creation fails', async () => {

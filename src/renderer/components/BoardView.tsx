@@ -52,13 +52,15 @@ export default function BoardView({ title, tasks, lists = [], sections = [], tag
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 8 } }), useSensor(KeyboardSensor))
   const effectiveGroup: GroupMode = groupMode
   const groups = useMemo(() => groupTasks(tasks, effectiveGroup, sections, lists, tags), [effectiveGroup, lists, sections, tags, tasks])
-  const mutable = ['custom', 'list', 'priority'].includes(effectiveGroup)
+  const mutable = effectiveGroup !== 'none'
 
   const move = async (task: TaskDTO, group: TaskGroup) => {
     try {
       if (effectiveGroup === 'priority') await onUpdate(task.id, { priority: group.value as TaskDTO['priority'] }, task.revision)
       if (effectiveGroup === 'custom') await onRelocate(task, { sectionId: group.value, ...(task.parentTaskId ? { parentTaskId: null } : {}) })
       if (effectiveGroup === 'list' && group.value) await onRelocate(task, { listId: group.value, sectionId: null, parentTaskId: null })
+      const patch = boardGroupTaskPatch(effectiveGroup, group.value, task, timeZone)
+      if (patch) await onUpdate(task.id, patch, task.revision)
     } catch { await onRefresh() }
   }
 
@@ -98,6 +100,17 @@ export function boardGroupTaskDefaults(mode: GroupMode, value: string | null, de
     }
   }
   return result
+}
+
+export function boardGroupTaskPatch(mode: GroupMode, value: string | null, task: TaskDTO, timeZone: string, now = new Date()): TaskPatchInput | null {
+  if (mode === 'tag') return { tags: value ? [value, ...task.tags.map((tag) => tag.id).filter((id) => id !== value)] : [] }
+  if (mode === 'time') {
+    const defaults = boardGroupTaskDefaults(mode, value, null, timeZone, now)
+    if (!defaults) return null
+    const { allDay, localDate, startAt, dueAt, timezone } = defaults
+    return { allDay, localDate, startAt, dueAt, timezone }
+  }
+  return null
 }
 
 function BoardColumn({ group, mutable, onSelect, onCreate, onOpenMenu }: { group: TaskGroup; mutable: boolean; onSelect: (id: string) => void; onCreate?: (title: string) => Promise<unknown>; onOpenMenu: (task: TaskDTO, anchor: HTMLButtonElement, anchorPoint: { x: number; y: number } | null) => void }) {
