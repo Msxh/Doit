@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type { ComponentProps } from 'react'
 import { describe, expect, it, vi } from 'vitest'
-import type { NoteDTO, TaskDTO } from '../../shared/types'
+import type { HabitDTO, NoteDTO, TaskDTO } from '../../shared/types'
 import { EMPTY_DOCUMENT } from '../../shared/types'
 import ListPane from './ListPane'
 
@@ -175,5 +175,33 @@ describe('ListPane note grouping', () => {
     renderCompletedList({ tasks: [], notes: [note], tags: [tag], groupMode: 'tag', contentType: 'note', showCompletedSection: false })
     expect(screen.getByText('电脑前')).toBeInTheDocument()
     expect(screen.getByText('资料笔记')).toBeInTheDocument()
+  })
+})
+
+describe('ListPane smart habits', () => {
+  it('shows habits enabled for a smart list and completes their check-in flow', async () => {
+    const habit: HabitDTO = {
+      id: 'read', name: '阅读', encouragement: '', icon: '📖', color: '#5B8FF9', section: 'evening',
+      frequency: { type: 'daily', target: 1, daysOfWeek: [], startDate: '2026-07-16', endDate: null }, checkInMode: 'manual', targetAmount: 20, unit: '分钟',
+      reminderTimes: [], showInToday: true, showInNext7: true, logsEnabled: true, checkedStyle: 'check', position: 1, archivedAt: null,
+      createdAt: '', updatedAt: ''
+    }
+    const onSetHabitCheckIn = vi.fn(async () => undefined)
+    renderCompletedList({
+      tasks: [], showCompletedSection: false,
+      habitEntries: [{ id: 'read:2026-07-16', habit, localDate: '2026-07-16', checkIn: null }],
+      onSetHabitCheckIn
+    })
+
+    expect(screen.getByText('习惯')).toBeInTheDocument()
+    expect(screen.getByText('阅读')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '打卡 阅读 2026-07-16' }))
+    expect(screen.getByRole('dialog', { name: '打卡 阅读' })).toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText(/^记录数量/), { target: { value: '30' } })
+    fireEvent.change(screen.getByLabelText('打卡日志'), { target: { value: '读完一章' } })
+    fireEvent.click(screen.getByRole('button', { name: /很好/ }))
+    fireEvent.click(screen.getByRole('button', { name: '保存' }))
+
+    await waitFor(() => expect(onSetHabitCheckIn).toHaveBeenCalledWith('read', '2026-07-16', 30, '读完一章', 'great'))
   })
 })

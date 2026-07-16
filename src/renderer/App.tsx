@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { AlignJustify, ArrowDownUp, Check, Columns3, Eye, EyeOff, GanttChartSquare, MoreHorizontal } from 'lucide-react'
-import type { CreateListInput, CreateTaskInput, EntityKind, FilterCondition, FilterExpression, GroupMode, ListContentType, ListDTO, ListViewType, NotePatchInput, QuadrantId, QuadrantRulesDTO, RelocateTaskInput, SortDirection, SortMode, TaskDTO, TaskPatchInput, TaskScope, TaskSearchQuery, UpdateListInput, ViewId, ViewPreferenceDTO } from '../shared/types'
+import type { CreateListInput, CreateTaskInput, EntityKind, FilterCondition, FilterExpression, GroupMode, HabitCheckInDTO, ListContentType, ListDTO, ListViewType, NotePatchInput, QuadrantId, QuadrantRulesDTO, RelocateTaskInput, SortDirection, SortMode, TaskDTO, TaskPatchInput, TaskScope, TaskSearchQuery, UpdateListInput, ViewId, ViewPreferenceDTO } from '../shared/types'
 import { assignTaskToQuadrant, createDefaultQuadrantRules, quadrantPatch } from '../shared/quadrant'
 import { unwrap } from './api'
 import { shouldShowCompletedSection, taskListQueryKey } from './completedSection'
@@ -28,6 +28,8 @@ import FocusView from './components/FocusView'
 import HabitsView from './components/HabitsView'
 import { buildDateShortcutPatch, runtimeTimeZone, todayDateKey } from './taskDates'
 import { playCompletionSound } from './feedbackSound'
+import { addCalendarDays } from '../shared/zonedDate'
+import { buildSmartHabitEntries } from './smartHabits'
 
 const VIEW_TITLES: Record<ViewId, string> = {
   inbox: '收集箱', today: '今天', tomorrow: '明天', next7: '最近 7 天', all: '任务', completed: '已完成', abandoned: '不会做', trash: '回收站', quadrant: '四象限', calendar: '日历', focus: '专注', habits: '习惯', search: '搜索'
@@ -55,6 +57,19 @@ export default function App() {
   const samplesQuery = useQuery({ queryKey: ['samples'], queryFn: async () => unwrap(await window.doit.samples.status()), enabled: databaseHealthy })
   const settingsQuery = useQuery({ queryKey: ['settings'], queryFn: async () => unwrap(await window.doit.settings.get()), enabled: databaseHealthy })
   const moduleHabitsQuery = useQuery({ queryKey: ['habits', 'module-links'], queryFn: async () => unwrap(await window.doit.habits.list(false)), enabled: databaseHealthy && view === 'focus' })
+  const smartHabitScope = view === 'today' ? 'today' : view === 'next7' ? 'next7' : null
+  const smartHabitStart = todayDateKey()
+  const smartHabitEnd = addCalendarDays(smartHabitStart, smartHabitScope === 'today' ? 1 : 7)
+  const smartHabitsQuery = useQuery({ queryKey: ['habits', 'smart-lists'], queryFn: async () => unwrap(await window.doit.habits.list(false)), enabled: databaseHealthy && Boolean(smartHabitScope) })
+  const smartHabitIds = (smartHabitsQuery.data ?? []).map((habit) => habit.id)
+  const smartHabitCheckInsQuery = useQuery({
+    queryKey: ['habit-checkins', 'smart-lists', smartHabitStart, smartHabitEnd, smartHabitIds],
+    queryFn: async () => (await Promise.all((smartHabitsQuery.data ?? []).map(async (habit) => unwrap(await window.doit.habitCheckIns.list(habit.id, smartHabitStart, smartHabitEnd))))).flat(),
+    enabled: databaseHealthy && Boolean(smartHabitScope) && smartHabitIds.length > 0
+  })
+  const smartHabitEntries = useMemo(() => smartHabitScope
+    ? buildSmartHabitEntries(smartHabitsQuery.data ?? [], smartHabitCheckInsQuery.data ?? [], smartHabitScope, smartHabitStart)
+    : [], [smartHabitCheckInsQuery.data, smartHabitScope, smartHabitStart, smartHabitsQuery.data])
   const [listDialog, setListDialog] = useState<{ mode: 'create' | 'edit'; list: ListDTO | null; defaultFolderId: string | null } | null>(null)
   const [listSaving, setListSaving] = useState(false)
   const [listError, setListError] = useState<string | null>(null)
@@ -652,6 +667,14 @@ export default function App() {
     try { unwrap(await window.doit.tasks.restore(id)); if (selection?.kind === 'task' && selection.id === id) closeDetail(); await invalidate() }
     catch (error) { showToast({ message: `恢复任务失败：${error instanceof Error ? error.message : '请重试'}` }); throw error }
   }
+  const setSmartHabitCheckIn = async (habitId: string, localDate: string, amount: number, note: string, mood: HabitCheckInDTO['mood']) => {
+    try { unwrap(await window.doit.habitCheckIns.set(habitId, localDate, amount, note, mood)); await invalidate() }
+    catch (error) { showToast({ message: `习惯打卡失败：${error instanceof Error ? error.message : '请重试'}` }); throw error }
+  }
+  const removeSmartHabitCheckIn = async (habitId: string, localDate: string) => {
+    try { unwrap(await window.doit.habitCheckIns.remove(habitId, localDate)); await invalidate() }
+    catch (error) { showToast({ message: `取消习惯打卡失败：${error instanceof Error ? error.message : '请重试'}` }); throw error }
+  }
   const abandonTask = async (task: TaskDTO) => {
     try { unwrap(await window.doit.tasks.abandon(task.id)); if (selection?.kind === 'task' && selection.id === task.id) closeDetail(); await invalidate() }
     catch (error) { showToast({ message: `设为不会做失败：${error instanceof Error ? error.message : '请重试'}` }); throw error }
@@ -663,7 +686,7 @@ export default function App() {
 
   if (healthQuery.data === false || healthQuery.isError) return <RecoveryScreen />
 
-  const loading = healthQuery.isLoading || listsQuery.isLoading || tagsQuery.isLoading || tasksQuery.isLoading || notesQuery.isLoading
+  const loading = healthQuery.isLoading || listsQuery.isLoading || tagsQuery.isLoading || tasksQuery.isLoading || notesQuery.isLoading || smartHabitsQuery.isLoading || smartHabitCheckInsQuery.isLoading
 
   // TickTick keeps the task list interactive while the details drawer is open.
   const shellModalOpen = rulesOpen || Boolean(listDialog) || searchOpen || settingsOpen
@@ -779,6 +802,7 @@ export default function App() {
               loading={loading}
               tasks={tasksQuery.data ?? []}
               notes={notesQuery.data ?? []}
+              habitEntries={smartHabitEntries}
               lists={lists}
               tags={tagsQuery.data ?? []}
               sections={sectionsQuery.data ?? []}
@@ -798,6 +822,8 @@ export default function App() {
               onCreateTask={(input) => createTask.mutateAsync(input)}
               onCreateFromTemplate={createTaskFromTemplate}
               onCreateNote={(title) => createNote.mutateAsync(title)}
+              onSetHabitCheckIn={setSmartHabitCheckIn}
+              onRemoveHabitCheckIn={removeSmartHabitCheckIn}
               onToggleCompletion={toggleTaskCompletion}
               onAbandonTask={abandonTask}
               onStartTaskFocus={startTaskFocus}

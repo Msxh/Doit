@@ -8,14 +8,14 @@ import { trapModalKeyDown } from '../dialogFocus'
 
 interface HabitsViewProps { onError: (message: string) => void }
 type HabitFormTarget = { mode: 'create' } | { mode: 'edit'; habit: HabitDTO }
-type CheckInTarget = { habit: HabitDTO; localDate: string; existing: HabitCheckInDTO | null }
+export type HabitCheckInTarget = { habit: HabitDTO; localDate: string; existing: HabitCheckInDTO | null }
 
 export default function HabitsView({ onError }: HabitsViewProps) {
   const queryClient = useQueryClient()
   const [showArchived, setShowArchived] = useState(false)
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [formTarget, setFormTarget] = useState<HabitFormTarget | null>(null)
-  const [checkInTarget, setCheckInTarget] = useState<CheckInTarget | null>(null)
+  const [checkInTarget, setCheckInTarget] = useState<HabitCheckInTarget | null>(null)
   const [month, setMonth] = useState(() => new Date())
   const habitsQuery = useQuery({ queryKey: ['habits', showArchived], queryFn: async () => unwrap(await window.doit.habits.list(showArchived)) })
   const habits = habitsQuery.data ?? []
@@ -149,7 +149,7 @@ function HabitForm({ initial, onClose, onSave }: { initial: HabitDTO | null; onC
   </form></div>
 }
 
-function HabitCheckInDialog({ target, onClose, onSave, onRemove }: { target: CheckInTarget; onClose: () => void; onSave: (amount: number, note: string, mood: HabitCheckInDTO['mood']) => Promise<void>; onRemove?: () => Promise<void> }) {
+export function HabitCheckInDialog({ target, onClose, onSave, onRemove }: { target: HabitCheckInTarget; onClose: () => void; onSave: (amount: number, note: string, mood: HabitCheckInDTO['mood']) => Promise<void>; onRemove?: () => Promise<void> }) {
   const { habit, localDate, existing } = target
   const [amount, setAmount] = useState(() => habit.checkInMode === 'auto'
     ? (existing?.amount ?? 0) + 1

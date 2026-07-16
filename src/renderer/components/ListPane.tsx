@@ -4,7 +4,7 @@ import { SortableContext, useSortable, sortableKeyboardCoordinates, verticalList
 import { CSS } from '@dnd-kit/utilities'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { Ban, CalendarDays, Check, CheckCircle2, ChevronDown, ChevronRight, CircleDotDashed, FileText, Flag, FolderInput, GripVertical, Inbox, ListTodo, MoreHorizontal, Plus, SearchX, Sunrise, Tags, Trash2, X } from 'lucide-react'
-import type { CreateTaskInput, EntityKind, GroupMode, ListContentType, ListDTO, NoteDTO, RelocateTaskInput, SectionDTO, SettingsDTO, SortDirection, SortMode, TagDTO, TaskDTO, TaskPatchInput, ViewId } from '../../shared/types'
+import type { CreateTaskInput, EntityKind, GroupMode, HabitCheckInDTO, ListContentType, ListDTO, NoteDTO, RelocateTaskInput, SectionDTO, SettingsDTO, SortDirection, SortMode, TagDTO, TaskDTO, TaskPatchInput, ViewId } from '../../shared/types'
 import { priorityClass } from '../../shared/priority'
 import { dateKeyInTimeZone } from '../../shared/zonedDate'
 import { formatDate } from '../api'
@@ -15,11 +15,15 @@ import TaskActionsMenu from './TaskActionsMenu'
 import SectionManager from './SectionManager'
 import ListIcon from './ListIcon'
 import { flattenTaskTree, groupTasks } from '../taskGrouping'
+import type { SmartHabitEntry } from '../smartHabits'
+import { HabitCheckInDialog, type HabitCheckInTarget } from './HabitsView'
 
 type Selection = { kind: EntityKind; id: string } | null
+const EMPTY_SMART_HABIT_ENTRIES: SmartHabitEntry[] = []
 type ListItem =
   | { key: string; kind: 'task'; task: TaskDTO; depth: number; hasChildren: boolean }
   | { key: string; kind: 'note'; note: NoteDTO }
+  | { key: string; kind: 'habit'; entry: SmartHabitEntry }
   | { key: string; kind: 'group-heading'; title: string; count: number }
   | { key: 'completed-heading'; kind: 'completed-heading' }
 
@@ -30,6 +34,7 @@ interface Props {
   loading: boolean
   tasks: TaskDTO[]
   notes: NoteDTO[]
+  habitEntries?: SmartHabitEntry[]
   lists: ListDTO[]
   groupingLists?: ListDTO[]
   tags: TagDTO[]
@@ -50,6 +55,8 @@ interface Props {
   onCreateTask: (input: CreateTaskInput) => Promise<unknown>
   onCreateFromTemplate?: (templateId: string, overrides: Partial<CreateTaskInput>) => Promise<unknown>
   onCreateNote: (title: string) => Promise<unknown>
+  onSetHabitCheckIn?: (habitId: string, localDate: string, amount: number, note: string, mood: HabitCheckInDTO['mood']) => Promise<unknown>
+  onRemoveHabitCheckIn?: (habitId: string, localDate: string) => Promise<unknown>
   onToggleCompletion: (task: TaskDTO) => Promise<void>
   onAbandonTask?: (task: TaskDTO) => Promise<void>
   onStartTaskFocus?: (task: TaskDTO, mode: 'pomodoro' | 'stopwatch') => Promise<void>
@@ -79,6 +86,8 @@ export default function ListPane(props: Props) {
   const focusQuickAdd = useAppStore((state) => state.focusQuickAdd)
   const scrollRef = useRef<HTMLDivElement>(null)
   const [menuState, setMenuState] = useState<{ taskId: string; revision: number; anchor: HTMLButtonElement; anchorPoint: { x: number; y: number } | null } | null>(null)
+  const [habitCheckInTarget, setHabitCheckInTarget] = useState<HabitCheckInTarget | null>(null)
+  const habitEntries = props.habitEntries ?? EMPTY_SMART_HABIT_ENTRIES
 
   useEffect(() => {
     if (!menuState) return
@@ -120,6 +129,10 @@ export default function ListPane(props: Props) {
       }
       next.push(...notes.map((note): ListItem => ({ key: `note:${note.id}`, kind: 'note', note })))
     }
+    if (habitEntries.length > 0) {
+      next.push({ key: 'group:habits', kind: 'group-heading', title: '习惯', count: habitEntries.length })
+      next.push(...habitEntries.map((entry): ListItem => ({ key: `habit:${entry.id}`, kind: 'habit', entry })))
+    }
     if (completedTasks.length > 0) {
       next.push({ key: 'completed-heading', kind: 'completed-heading' })
       if (!props.completedCollapsed) {
@@ -127,7 +140,7 @@ export default function ListPane(props: Props) {
       }
     }
     return next
-  }, [collapsedTasks, completedTasks, orderedNotes, primaryTasks, props.completedCollapsed, props.groupMode, props.groupingLists, props.lists, props.sections, props.tags, props.timeZone])
+  }, [collapsedTasks, completedTasks, habitEntries, orderedNotes, primaryTasks, props.completedCollapsed, props.groupMode, props.groupingLists, props.lists, props.sections, props.tags, props.timeZone])
 
   const virtualizer = useVirtualizer({ count: items.length, getScrollElement: () => scrollRef.current, estimateSize: (index) => ['completed-heading', 'group-heading'].includes(items[index]?.kind) ? 40 : 44, overscan: 12 })
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 8 } }), useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }))
@@ -183,7 +196,7 @@ export default function ListPane(props: Props) {
         <div className="list-header-copy">
           <span className="list-header-mark" aria-hidden="true"><ListHeaderIcon view={props.view} list={props.activeList} /></span>
           <h1 id="list-title" data-detail-focus-fallback tabIndex={-1}>{props.title}</h1>
-          <span className="list-header-count">{primaryTasks.length + props.notes.length} 项</span>
+          <span className="list-header-count">{primaryTasks.length + props.notes.length + habitEntries.length} 项</span>
         </div>
         <div className="list-actions">
           {props.view === 'trash' && items.length > 0 && <button className="danger-button" onClick={() => { if (window.confirm('永久删除回收站中的全部内容？此操作无法撤销。')) props.onEmptyTrash() }}><Trash2 size={15} />清空</button>}
@@ -226,6 +239,8 @@ export default function ListPane(props: Props) {
                         <div className="task-group-heading"><span>{item.title}</span><small>{item.count}</small></div>
                       ) : item.kind === 'task' ? (
                         <TaskRow task={item.task} listName={props.lists.find((list) => list.id === item.task.listId)?.name ?? null} depth={item.depth} hasChildren={item.hasChildren} expanded={!collapsedTasks.has(item.task.id)} indentTargetId={findPreviousTask(items, virtualRow.index)?.id ?? null} selected={batchSelected.has(item.task.id) || (batchSelected.size === 0 && props.selection?.kind === 'task' && props.selection.id === item.task.id)} batchMode={batchSelected.size > 0} menuOpen={menuState?.taskId === item.task.id} timeZone={props.timeZone} onToggleExpanded={() => setCollapsedTasks((current) => { const next = new Set(current); if (next.has(item.task.id)) next.delete(item.task.id); else next.add(item.task.id); return next })} onRelocate={(patch) => props.onRelocate(item.task, patch)} onSelect={(event) => selectTask(item.task, event)} onToggleCompletion={() => props.onToggleCompletion(item.task)} onOpenMenu={(anchor, anchorPoint = null) => setMenuState({ taskId: item.task.id, revision: item.task.revision, anchor, anchorPoint })} />
+                      ) : item.kind === 'habit' ? (
+                        <SmartHabitRow entry={item.entry} showDate={props.view === 'next7'} onCheckIn={() => setHabitCheckInTarget({ habit: item.entry.habit, localDate: item.entry.localDate, existing: item.entry.checkIn })} />
                       ) : (
                         <NoteRow note={item.note} showTags={props.groupMode !== 'tag'} selected={props.selection?.kind === 'note' && props.selection.id === item.note.id} onSelect={() => props.onSelect({ kind: 'note', id: item.note.id })} />
                       )}
@@ -241,8 +256,24 @@ export default function ListPane(props: Props) {
         const task = props.tasks.find((item) => item.id === menuState.taskId)
         return task ? <TaskActionsMenu task={task} anchor={menuState.anchor} anchorPoint={menuState.anchorPoint} lists={props.lists} tags={props.tags} weekStartsOn={props.weekStartsOn} timeZone={props.timeZone} onClose={() => setMenuState(null)} onUpdate={(patch) => props.onUpdateTask(task, patch)} onRelocate={(patch) => props.onRelocate(task, patch)} onComplete={() => props.onToggleCompletion(task)} onAbandon={props.onAbandonTask ? () => props.onAbandonTask!(task) : undefined} onRestore={() => props.onRestoreTask(task)} onRemove={() => props.onRemoveTask(task)} onOpenSubtask={() => props.onOpenSubtask(task)} onStartFocus={props.onStartTaskFocus ? (mode) => props.onStartTaskFocus!(task, mode) : undefined} onDuplicate={props.onDuplicateTask ? () => props.onDuplicateTask!(task) : undefined} onCopyLink={props.onCopyTaskLink ? () => props.onCopyTaskLink!(task) : undefined} onOpenStickyNote={() => props.onOpenTaskStickyNote ? props.onOpenTaskStickyNote(task) : Promise.resolve(props.onSelect({ kind: 'task', id: task.id }))} onConvertToNote={props.onConvertTaskToNote ? () => props.onConvertTaskToNote!(task) : undefined} /> : null
       })()}
+      {habitCheckInTarget && props.onSetHabitCheckIn && <HabitCheckInDialog target={habitCheckInTarget} onClose={() => setHabitCheckInTarget(null)} onSave={async (amount, note, mood) => {
+        try { await props.onSetHabitCheckIn!(habitCheckInTarget.habit.id, habitCheckInTarget.localDate, amount, note, mood); setHabitCheckInTarget(null) }
+        catch { /* App-level feedback keeps the dialog available for retry. */ }
+      }} onRemove={habitCheckInTarget.existing && props.onRemoveHabitCheckIn ? async () => {
+        try { await props.onRemoveHabitCheckIn!(habitCheckInTarget.habit.id, habitCheckInTarget.localDate); setHabitCheckInTarget(null) }
+        catch { /* App-level feedback keeps the dialog available for retry. */ }
+      } : undefined} />}
     </section>
   )
+}
+
+function SmartHabitRow({ entry, showDate, onCheckIn }: { entry: SmartHabitEntry; showDate: boolean; onCheckIn: () => void }) {
+  const completed = Boolean(entry.checkIn?.completed)
+  const completion = completed && entry.habit.checkedStyle === 'icon' ? entry.habit.icon : completed ? <Check size={12} strokeWidth={2.4} /> : null
+  return <article className={`item-row habit-smart-row${completed ? ' completed' : ''}`}>
+    <button type="button" className={`task-check habit-smart-check${completed ? ' completed' : ''}`} style={{ '--habit-color': entry.habit.color } as React.CSSProperties} aria-label={`打卡 ${entry.habit.name} ${entry.localDate}`} onClick={onCheckIn}>{completion}</button>
+    <button type="button" className="item-row-main" onClick={onCheckIn}><span className="habit-smart-icon" style={{ '--habit-color': entry.habit.color } as React.CSSProperties}>{entry.habit.icon}</span><span className="item-body"><span className="item-title">{entry.habit.name}</span><span className="item-meta"><span>目标 {entry.habit.targetAmount}{entry.habit.unit}</span>{showDate && <span className="date-meta">{formatDate(null, entry.localDate)}</span>}{entry.checkIn && <span>{entry.checkIn.amount}{entry.habit.unit}</span>}</span></span></button>
+  </article>
 }
 
 function ListHeaderIcon({ view, list }: { view: ViewId; list?: ListDTO | null }) {
