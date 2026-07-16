@@ -79,4 +79,14 @@ describe('FocusView', () => {
       linkedKind: 'task', linkedId: 'completed-task', linkedTitle: '已完成旧任务'
     })))
   })
+
+  it('keeps every monthly focus record accessible for editing', async () => {
+    window.doit.focus.records = vi.fn().mockResolvedValue({ ok: true, data: Array.from({ length: 9 }, (_, index) => ({
+      ...record, id: `record-${index + 1}`, linkedTitle: `会话 ${index + 1}`
+    })) })
+    renderView()
+
+    expect(await screen.findByRole('button', { name: '编辑专注记录：会话 9' })).toBeInTheDocument()
+    expect(screen.getAllByRole('button', { name: /编辑专注记录/ })).toHaveLength(9)
+  })
 })
