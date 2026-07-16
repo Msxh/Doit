@@ -20,9 +20,16 @@ describe('quadrant rules', () => {
   })
 
   it('moves urgent targets to today', () => {
-    const patch = quadrantPatch('not-important-urgent', now)
+    const patch = quadrantPatch('not-important-urgent', now, 'Asia/Shanghai')
     expect(patch.localDate).toBe('2026-07-14')
     expect(patch.allDay).toBe(true)
+    expect(patch.timezone).toBe('Asia/Shanghai')
+    expect(patch.dueAt).toBe('2026-07-14T15:59:59.999Z')
+  })
+
+  it('keeps quadrant date, due instant and timezone aligned across DST', () => {
+    const patch = quadrantPatch('important-urgent', new Date('2026-03-08T12:00:00.000Z'), 'America/New_York')
+    expect(patch).toMatchObject({ localDate: '2026-03-08', timezone: 'America/New_York', dueAt: '2026-03-09T03:59:59.999Z' })
   })
 
   it('groups overdue, today, tomorrow, later and undated tasks', () => {

@@ -1,4 +1,5 @@
 import type { Priority, QuadrantId, QuadrantRuleDTO, QuadrantRulesDTO, TaskDTO } from './types'
+import { addCalendarDays, dateKeyInTimeZone, localDateToEndIso } from './zonedDate'
 
 export type { QuadrantId } from './types'
 export type QuadrantDateGroup = 'overdue' | 'today' | 'tomorrow' | 'later' | 'no-date'
@@ -128,16 +129,17 @@ export function getQuadrantDateGroup(task: QuadrantDateFields, now = new Date())
   return 'later'
 }
 
-export function quadrantPatch(target: QuadrantId, now = new Date()): { priority: Priority; dueAt: string | null; localDate: string | null; allDay: boolean } {
+export function quadrantPatch(target: QuadrantId, now = new Date(), timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'): { priority: Priority; dueAt: string; localDate: string; allDay: true; timezone: string } {
   const important = target.startsWith('important-')
   const urgent = target === 'important-urgent' || target === 'not-important-urgent'
-  const date = urgent ? now : addDays(now, 1)
-  const key = localDateKey(date)
+  const today = dateKeyInTimeZone(now, timeZone)
+  const localDate = urgent ? today : addCalendarDays(today, 1)
   return {
     priority: important ? 'high' : 'none',
-    dueAt: endOfLocalDay(date).toISOString(),
-    localDate: key,
-    allDay: true
+    dueAt: localDateToEndIso(localDate, timeZone),
+    localDate,
+    allDay: true,
+    timezone: timeZone
   }
 }
 
@@ -176,12 +178,6 @@ function addDays(date: Date, days: number): Date {
   const next = new Date(date)
   next.setDate(next.getDate() + days)
   return next
-}
-
-function endOfLocalDay(date: Date): Date {
-  const result = new Date(date)
-  result.setHours(23, 59, 59, 999)
-  return result
 }
 
 function isValidLocalDate(value: string): boolean {
