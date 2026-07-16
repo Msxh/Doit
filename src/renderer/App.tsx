@@ -30,6 +30,7 @@ import { buildDateShortcutPatch, runtimeTimeZone, todayDateKey } from './taskDat
 import { playCompletionSound } from './feedbackSound'
 import { addCalendarDays } from '../shared/zonedDate'
 import { buildSmartHabitEntries, countSmartHabitEntries } from './smartHabits'
+import { listAllTasks } from './taskPages'
 
 const VIEW_TITLES: Record<ViewId, string> = {
   inbox: '收集箱', today: '今天', tomorrow: '明天', next7: '最近 7 天', all: '任务', completed: '已完成', abandoned: '不会做', trash: '回收站', quadrant: '四象限', calendar: '日历', focus: '专注', habits: '习惯', search: '搜索'
@@ -99,17 +100,17 @@ export default function App() {
     : ['tasks', 'scope', scope, showCompletedSection, preferenceQuery.data?.sortMode, preferenceQuery.data?.sortDirection]
   const tasksQuery = useQuery({
     queryKey: currentTaskQueryKey,
-    queryFn: async () => unwrap(await window.doit.tasks.list({ scope, includeCompleted: showCompletedSection, sort: preferenceQuery.data?.sortMode ?? 'manual', direction: preferenceQuery.data?.sortDirection ?? 'asc', limit: 10000 })),
+    queryFn: async () => listAllTasks({ scope, includeCompleted: showCompletedSection, sort: preferenceQuery.data?.sortMode ?? 'manual', direction: preferenceQuery.data?.sortDirection ?? 'asc' }),
     enabled: databaseHealthy && activeModule === 'tasks' && view !== 'search' && activeContentType !== 'note' && (!listId || Boolean(activeList))
   })
   const quadrantTasksQuery = useQuery({
     queryKey: ['tasks', 'quadrant-module'],
-    queryFn: async () => unwrap(await window.doit.tasks.list({ scope: { kind: 'smart', view: 'all' }, includeCompleted: true, sort: 'manual', limit: 10000 })),
+    queryFn: async () => listAllTasks({ scope: { kind: 'smart', view: 'all' }, includeCompleted: true, sort: 'manual' }),
     enabled: databaseHealthy && view === 'quadrant'
   })
   const focusTasksQuery = useQuery({
     queryKey: ['tasks', 'focus-links'],
-    queryFn: async () => unwrap(await window.doit.tasks.list({ scope: { kind: 'smart', view: 'all' }, includeCompleted: false, sort: 'manual', limit: 10000 })),
+    queryFn: async () => listAllTasks({ scope: { kind: 'smart', view: 'all' }, includeCompleted: false, sort: 'manual' }),
     enabled: databaseHealthy && view === 'focus'
   })
   const notesQuery = useQuery({
@@ -461,7 +462,7 @@ export default function App() {
         setView(targetView, targetListId)
         await queryClient.fetchQuery({
           queryKey: taskListQueryKey(targetView, targetListId, targetShowCompleted),
-          queryFn: async () => unwrap(await window.doit.tasks.list({ scope: targetScope, includeCompleted: targetShowCompleted, sort: 'manual', limit: 10000 }))
+          queryFn: async () => listAllTasks({ scope: targetScope, includeCompleted: targetShowCompleted, sort: 'manual' })
         })
       } else {
         const note = unwrap(await window.doit.notes.get(target.id))
@@ -653,7 +654,7 @@ export default function App() {
       } else {
         const scopeTasks = scope.kind === 'list' && scope.listId === task.listId
           ? tasksQuery.data ?? []
-          : unwrap(await window.doit.tasks.list({ scope: { kind: 'list', listId: task.listId }, limit: 10000 }))
+          : await listAllTasks({ scope: { kind: 'list', listId: task.listId } })
         const hasUnfinishedDescendants = scopeTasks.some((item) => item.status === 'active' && item.parentPath.some((parent) => parent.id === task.id))
         if (hasUnfinishedDescendants && !window.confirm('该任务还有未完成的子任务。完成整棵任务树？')) return
         updatedTask = unwrap(await window.doit.tasks.complete(task.id, null, true))

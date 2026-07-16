@@ -9,6 +9,7 @@ import { X } from 'lucide-react'
 import { PRIORITY_META } from '../../shared/priority'
 import type { CalendarEntryDTO, CalendarItemDTO, CreateTaskInput, ListDTO, Priority, TaskDTO, TimeFormat, UpdateTaskOccurrenceInput } from '../../shared/types'
 import { unwrap } from '../api'
+import { listAllTasks } from '../taskPages'
 import { buildAllDayPatch } from '../taskDates'
 import { calendarEventStyle, calendarEventTime } from '../calendarEvents'
 import { calendarRange, calendarTitle, createDraftFromSelection, FULL_CALENDAR_VIEW, localDateKey, moveCalendarAnchor, type CalendarCreateDraft, type CalendarViewId } from '../calendarDates'
@@ -110,7 +111,7 @@ export default function CalendarView({ onSelectTask, onCreateTask, onError, week
   })
   const unscheduledQuery = useQuery({
     queryKey: ['calendar-unscheduled'],
-    queryFn: async () => unwrap(await window.doit.tasks.list({ scope: { kind: 'smart', view: 'all' }, includeCompleted: false, sort: 'manual', limit: 10000 })),
+    queryFn: async () => listAllTasks({ scope: { kind: 'smart', view: 'all' }, includeCompleted: false, sort: 'manual' }),
     enabled: arranging
   })
   const items = useMemo(() => (calendarQuery.data ?? []).filter((item) => !isTaskEntry(item) || !hiddenListIds.has(item.listId)), [calendarQuery.data, hiddenListIds])
