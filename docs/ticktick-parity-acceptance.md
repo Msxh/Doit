@@ -7,7 +7,7 @@
 | 今天、明天、最近 7 天、收集箱、全部及状态清单 | `TaskScope`、`listTasks()`、本地日期 SQL | `Sidebar`、`ListPane`、完成分组 | `database.test.ts`、`completedSection.test.ts` | 代码完成；SQLite ABI 待手验 |
 | 文件夹→清单→栏目→任务→子任务 | folders/lists/sections、`parent_task_id`、relocate API | Sidebar 拖放、SectionManager、任务树缩进/展开 | `Sidebar.test.tsx`、`ListPane.test.tsx` | 自动通过 |
 | 标签、过滤器、智能清单显隐与计数 | tags/filters/settings、严格 IPC schema；完成/不会做过滤与搜索 SQL 分离；智能清单三态及任务/笔记分项计数 | Sidebar、OrganizationSettings、可逆简单/高级表达式编辑、直接操作失败反馈、搜索筛选、SettingsDialog | `OrganizationSettings.test.tsx`、`SearchControls.test.tsx`、`search-schema.test.ts`、`Sidebar.test.tsx`、`ipcValidation.test.ts` | 组件与契约自动通过；计数/状态 SQL 待 SQLite ABI |
-| 列表/看板/时间线与按作用域偏好 | `ViewPreferenceDTO`、view_preferences | ViewPreferenceBar、BoardView、TimelineView | `BoardView.test.tsx`、`TimelineView.test.tsx` | 自动通过 |
+| 列表/看板/时间线与按作用域偏好 | `ViewPreferenceDTO`、view_preferences；显式无日期可覆盖全局默认日期 | ViewPreferenceBar、BoardView、TimelineView；看板每列内联新增并写入对应优先级/栏目/清单/标签/日期，失败保留草稿 | `BoardView.test.tsx`、`TimelineView.test.tsx`；默认日期覆盖在 `database.test.ts` | 组件自动通过；默认日期 SQL 待 SQLite ABI |
 | 快速添加、日期识别、模板与默认值 | `TaskTemplateDTO`、templates API、Settings 默认值 | QuickAddBar、解析器、模板选择；设置中查看来源任务并确认删除模板 | `quickAddParser.test.ts`、`QuickAddBar.test.tsx`、`OrganizationSettings.test.tsx` | 自动通过 |
 | 任务详情完整属性 | Task/CheckItem/Attachment/Reminder DTO，v4/v7 表 | DetailPanel、原子日期草稿、多提醒、到期/完成重复、BYDAY/COUNT/UNTIL、高级 RRULE 保留、附件与专注入口 | `TaskSchedulePicker.test.tsx`、`DetailPanel.test.tsx`；`database.test.ts` 覆盖全天 DST、COUNT、跳过及检查项重置 | 组件自动通过；SQLite 重复边界待 ABI |
 | 任务右键菜单 | duplicate/convert/deep-link/sticky-window IPC | 列表、看板、时间线共享光标定位菜单；支持鼠标右键及 Shift+F10/菜单键；日期/优先级/移动/标签/专注/副本/链接/便签/笔记/删除 | `TaskActionsMenu.test.tsx`、`ListPane.test.tsx`、`BoardView.test.tsx`、`TimelineView.test.tsx`、`StickyTaskWindow.test.tsx`、用户 1118×763 截图 | 自动通过；主窗口视觉待手验 |
@@ -28,7 +28,7 @@
 
 ## 当前自动验证结果
 
-- 非 SQLite 全量：55 个测试文件、224 个测试全部通过。
+- 非 SQLite 全量：55 个测试文件、227 个测试全部通过。
 - 数据库测试文件可完整编译收集：55 项；因本机 Node/Electron `better-sqlite3` ABI 不一致未执行。
 - 三种任务视图共享右键菜单、专注关联与完整月记录、四象限全量任务源、完整恢复备份列表、跨时区全天范围与 App 回归均已纳入上述全量测试。
 - 路径安全、兼容导出与 Renderer 原点隔离均包含在上述全量回归中。
