@@ -53,11 +53,13 @@ export default function HabitsView({ onError }: HabitsViewProps) {
   }
 
   return <section className="habits-view" aria-labelledby="habits-title">
-    <header className="module-header"><div><h1 id="habits-title">习惯</h1><span>小步重复，形成自己的节奏</span></div><div><button className={showArchived ? 'secondary-button active' : 'secondary-button'} type="button" onClick={() => setShowArchived((value) => !value)}><Archive size={15} />已归档</button><button className="primary-button" type="button" onClick={() => setFormTarget({ mode: 'create' })}><Plus size={16} />新习惯</button></div></header>
+    <header className="module-header"><div><h1 id="habits-title">习惯</h1><span>小步重复，形成自己的节奏</span></div><div><button className={showArchived ? 'secondary-button active' : 'secondary-button'} type="button" disabled={habitsQuery.isLoading} onClick={() => setShowArchived((value) => !value)}><Archive size={15} />已归档</button><button className="primary-button" type="button" disabled={habitsQuery.isLoading || habitsQuery.isError} onClick={() => setFormTarget({ mode: 'create' })}><Plus size={16} />新习惯</button></div></header>
     <div className="habits-layout">
       <div className="habit-list-card">
-        <div className="habit-section-title"><strong>今日习惯</strong><span>{habits.filter((habit) => !habit.archivedAt && isHabitScheduledOn(habit.frequency, today)).length} 项</span></div>
-        {HABIT_SECTIONS.map(([section, label]) => {
+        <div className="habit-section-title"><strong>今日习惯</strong><span>{habitsQuery.isError ? '—' : `${habits.filter((habit) => !habit.archivedAt && isHabitScheduledOn(habit.frequency, today)).length} 项`}</span></div>
+        {habitsQuery.isLoading && <div className="habit-query-state"><span className="spinner" />正在读取习惯</div>}
+        {habitsQuery.isError && <div className="habit-query-state error" role="alert"><span>习惯读取失败</span><button type="button" onClick={() => void habitsQuery.refetch()}>重试</button></div>}
+        {!habitsQuery.isLoading && !habitsQuery.isError && HABIT_SECTIONS.map(([section, label]) => {
           const sectionHabits = habits.filter((habit) => habit.section === section)
           if (!sectionHabits.length) return null
           return <div className="habit-section-group" key={section}><div className="habit-subsection-title"><span>{label}</span><small>{sectionHabits.length}</small></div>{sectionHabits.map((habit) => {
@@ -73,7 +75,7 @@ export default function HabitsView({ onError }: HabitsViewProps) {
             </article>
           })}</div>
         })}
-        {!habitsQuery.isLoading && habits.length === 0 && <div className="habit-empty"><SmilePlus size={32} /><strong>从一个小习惯开始</strong><span>每天打卡，Doit 会为你保存连续记录。</span><button className="primary-button" onClick={() => setFormTarget({ mode: 'create' })}>创建习惯</button></div>}
+        {!habitsQuery.isLoading && !habitsQuery.isError && habits.length === 0 && <div className="habit-empty"><SmilePlus size={32} /><strong>从一个小习惯开始</strong><span>每天打卡，Doit 会为你保存连续记录。</span><button className="primary-button" onClick={() => setFormTarget({ mode: 'create' })}>创建习惯</button></div>}
       </div>
 
       <div className="habit-detail-card">

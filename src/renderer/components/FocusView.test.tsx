@@ -35,6 +35,21 @@ describe('FocusView', () => {
     expect(formatFocusSeconds(3661)).toBe('01:01:01')
   })
 
+  it('does not start a competing session when current-session recovery fails', async () => {
+    vi.mocked(window.doit.focus.current)
+      .mockResolvedValueOnce({ ok: false, error: { code: 'READ_FAILED', message: '数据库暂不可用' } })
+      .mockResolvedValueOnce({ ok: true, data: null })
+    renderView()
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('无法恢复当前计时')
+    const start = screen.getByRole('button', { name: '开始' })
+    expect(start).toBeDisabled()
+    fireEvent.click(screen.getByRole('button', { name: '重试' }))
+    await waitFor(() => expect(start).toBeEnabled())
+    expect(window.doit.focus.current).toHaveBeenCalledTimes(2)
+    expect(window.doit.focus.start).not.toHaveBeenCalled()
+  })
+
   it('shows the configured duration before a pomodoro starts', async () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     render(<QueryClientProvider client={client}><FocusView tasks={[]} habits={[]} settings={{

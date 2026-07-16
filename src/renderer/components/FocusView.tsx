@@ -76,7 +76,7 @@ export default function FocusView({ tasks, habits, settings, timeFormat = 'syste
             <div className="focus-running-copy"><strong>{session.linkedTitle ?? '未关联任务'}</strong><span>{session.status === 'paused' ? '已暂停' : session.targetSeconds && elapsed >= session.targetSeconds ? '本轮已完成' : '专注中'}</span></div>
           ) : null}
           <div className="focus-controls">
-            {!session ? <button className="primary-button focus-start" type="button" onClick={() => void start()}><CirclePlay size={19} />开始</button> : <>
+            {!session ? <div className="focus-start-state"><button className="primary-button focus-start" type="button" disabled={currentQuery.isLoading || currentQuery.isError} onClick={() => void start()}><CirclePlay size={19} />{currentQuery.isLoading ? '正在恢复…' : '开始'}</button>{currentQuery.isError && <p className="focus-recovery-error" role="alert">无法恢复当前计时<button type="button" onClick={() => void currentQuery.refetch()}>重试</button></p>}</div> : <>
               <button className="focus-control" type="button" aria-label={session.status === 'paused' ? '继续' : '暂停'} onClick={() => void run(async () => unwrap(await (session.status === 'paused' ? window.doit.focus.resume() : window.doit.focus.pause())))}>{session.status === 'paused' ? <CirclePlay /> : <CirclePause />}</button>
               <button className="focus-control primary" type="button" aria-label="完成本轮" onClick={() => void run(async () => unwrap(await window.doit.focus.finish()))}><Square /></button>
               <button className="focus-control" type="button" aria-label="放弃本轮" onClick={() => void run(async () => unwrap(await window.doit.focus.cancel()))}><RotateCcw /></button>

@@ -38,6 +38,20 @@ beforeEach(() => {
 })
 
 describe('HabitsView', () => {
+  it('does not mistake a failed habits query for an empty workspace', async () => {
+    vi.mocked(window.doit.habits.list)
+      .mockResolvedValueOnce({ ok: false, error: { code: 'READ_FAILED', message: '数据库暂不可用' } })
+      .mockResolvedValueOnce({ ok: true, data: [habit] })
+    renderView()
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('习惯读取失败')
+    expect(screen.queryByText('从一个小习惯开始')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '新习惯' })).toBeDisabled()
+    fireEvent.click(screen.getByRole('button', { name: '重试' }))
+    expect(await screen.findByRole('button', { name: '打卡 阅读' }, { timeout: 5_000 })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '新习惯' })).toBeEnabled()
+  })
+
   it('matches the TickTick add-habit fields and persists a bounded schedule', async () => {
     renderView()
     await screen.findByRole('button', { name: '打卡 阅读' }, { timeout: 5_000 })

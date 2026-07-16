@@ -4,18 +4,24 @@ import RecoveryScreen from './RecoveryScreen'
 
 const restore = vi.fn()
 const backupData = vi.hoisted(() => ({
-  value: [{ fileName: 'protection.doIt-backup', kind: 'protection', createdAt: '2026-07-16T08:00:00.000Z', size: 1024 }]
+  value: [{ fileName: 'protection.doIt-backup', kind: 'protection', createdAt: '2026-07-16T08:00:00.000Z', size: 1024 }],
+  isError: false,
+  refetch: vi.fn()
 }))
 
 vi.mock('@tanstack/react-query', () => ({
   useQuery: () => ({
     isLoading: false,
-    data: backupData.value
+    isError: backupData.isError,
+    data: backupData.value,
+    refetch: backupData.refetch
   })
 }))
 
 beforeEach(() => {
   restore.mockReset()
+  backupData.isError = false
+  backupData.refetch.mockReset()
   backupData.value = [{ fileName: 'protection.doIt-backup', kind: 'protection', createdAt: '2026-07-16T08:00:00.000Z', size: 1024 }]
   vi.spyOn(window, 'confirm').mockReturnValue(true)
   Object.defineProperty(window, 'doit', { configurable: true, value: { backup: { list: vi.fn(), restore }, window: { close: vi.fn() } } })
@@ -28,6 +34,17 @@ describe('RecoveryScreen', () => {
     fireEvent.click(screen.getByRole('button', { name: /保护备份/ }))
     expect(await screen.findByRole('alert')).toHaveTextContent('备份校验失败')
     expect(screen.getByRole('button', { name: /保护备份/ })).not.toBeDisabled()
+  })
+
+  it('distinguishes a backup read failure from an empty backup directory', () => {
+    backupData.isError = true
+    backupData.value = []
+    render(<RecoveryScreen />)
+
+    expect(screen.getByRole('alert')).toHaveTextContent('读取备份失败')
+    expect(screen.queryByText('没有可用的自动备份')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '重新读取' }))
+    expect(backupData.refetch).toHaveBeenCalledOnce()
   })
 
   it('locks restore choices while the application is relaunching', async () => {

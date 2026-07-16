@@ -129,4 +129,30 @@ describe('SettingsDialog', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('导出完整备份失败：磁盘空间不足')
     expect(exportButton).toBeEnabled()
   })
+
+  it('reports font and background import failures inside the settings dialog', async () => {
+    const importFont = vi.fn(async () => ({ ok: false as const, error: { code: 'INVALID_FONT', message: '字体文件损坏' } }))
+    const importBackground = vi.fn(async () => ({ ok: false as const, error: { code: 'FILE_TOO_LARGE', message: '图片超过 50 MB' } }))
+    Object.defineProperty(window, 'doit', { configurable: true, value: {
+      fonts: {
+        system: vi.fn(async () => ({ ok: true as const, data: [] })),
+        imported: vi.fn(async () => ({ ok: true as const, data: [] })),
+        import: importFont
+      },
+      assets: { importBackground, remove: vi.fn() },
+      settings: { update: vi.fn(async () => ({ ok: true as const, data: settings })) }
+    } })
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(<QueryClientProvider client={queryClient}><SettingsDialog open settings={settings} onClose={vi.fn()} onChanged={vi.fn()} /></QueryClientProvider>)
+
+    fireEvent.click(screen.getByRole('button', { name: '导入 TTF/OTF' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('导入字体失败：字体文件损坏')
+    expect(screen.getByRole('button', { name: '导入 TTF/OTF' })).toBeEnabled()
+    const backgroundButton = screen.getByRole('button', { name: '选择图片' })
+    fireEvent.click(backgroundButton)
+    expect(await screen.findByRole('alert')).toHaveTextContent('导入背景图片失败：图片超过 50 MB')
+    expect(backgroundButton).toBeEnabled()
+    expect(importFont).toHaveBeenCalledOnce()
+    expect(importBackground).toHaveBeenCalledOnce()
+  })
 })
