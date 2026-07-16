@@ -8,29 +8,29 @@
 | 文件夹→清单→栏目→任务→子任务 | folders/lists/sections、`parent_task_id`、relocate API | Sidebar 拖放、SectionManager、任务树缩进/展开 | `Sidebar.test.tsx`、`ListPane.test.tsx` | 自动通过 |
 | 标签、过滤器、智能清单显隐与计数 | tags/filters/settings、严格 IPC schema；完成/不会做过滤与搜索 SQL 分离；智能清单三态及任务/笔记分项计数 | Sidebar、OrganizationSettings、可逆简单/高级表达式编辑、直接操作失败反馈、搜索筛选、SettingsDialog | `OrganizationSettings.test.tsx`、`SearchControls.test.tsx`、`search-schema.test.ts`、`Sidebar.test.tsx`、`ipcValidation.test.ts` | 组件与契约自动通过；计数/状态 SQL 待 SQLite ABI |
 | 列表/看板/时间线与按作用域偏好 | `ViewPreferenceDTO`、view_preferences | ViewPreferenceBar、BoardView、TimelineView | `BoardView.test.tsx`、`TimelineView.test.tsx` | 自动通过 |
-| 快速添加、日期识别、模板与默认值 | `TaskTemplateDTO`、templates API、Settings 默认值 | QuickAddBar、解析器、模板选择 | `quickAddParser.test.ts`、`QuickAddBar.test.tsx` | 自动通过 |
+| 快速添加、日期识别、模板与默认值 | `TaskTemplateDTO`、templates API、Settings 默认值 | QuickAddBar、解析器、模板选择；设置中查看来源任务并确认删除模板 | `quickAddParser.test.ts`、`QuickAddBar.test.tsx`、`OrganizationSettings.test.tsx` | 自动通过 |
 | 任务详情完整属性 | Task/CheckItem/Attachment/Reminder DTO，v4/v7 表 | DetailPanel、原子日期草稿、多提醒、到期/完成重复、BYDAY/COUNT/UNTIL、高级 RRULE 保留、附件与专注入口 | `TaskSchedulePicker.test.tsx`、`DetailPanel.test.tsx`；`database.test.ts` 覆盖全天 DST、COUNT、跳过及检查项重置 | 组件自动通过；SQLite 重复边界待 ABI |
-| 任务右键菜单 | duplicate/convert/deep-link/sticky-window IPC | 光标定位菜单、日期/优先级/移动/标签/专注/副本/链接/便签/笔记/删除 | `TaskActionsMenu.test.tsx`、`ListPane.test.tsx`、`StickyTaskWindow.test.tsx`、用户 1118×763 截图 | 自动通过；主窗口视觉待手验 |
+| 任务右键菜单 | duplicate/convert/deep-link/sticky-window IPC | 列表、看板、时间线共享光标定位菜单；支持鼠标右键及 Shift+F10/菜单键；日期/优先级/移动/标签/专注/副本/链接/便签/笔记/删除 | `TaskActionsMenu.test.tsx`、`ListPane.test.tsx`、`BoardView.test.tsx`、`TimelineView.test.tsx`、`StickyTaskWindow.test.tsx`、用户 1118×763 截图 | 自动通过；主窗口视觉待手验 |
 | 批量任务操作 | 复用 tasks.update/relocate/complete/remove | Ctrl/Meta、Shift 范围选择及批量工具栏 | `ListPane.test.tsx` | 自动通过 |
-| 日历年/月/周/日/多日/日程与待安排 | 真正可辨识的 `CalendarEntryDTO = task | habit | focus`、occurrence API；v7 occurrence 全天/本地日期覆盖 | FullCalendar、Year/Agenda、ArrangePanel、拖选/移动/缩放/多选/复制 | `calendarEvents.test.ts`、`CalendarView.test.tsx`、`zonedDate.test.ts`；数据库测试覆盖跨系统/任务时区的全天跨度、跨越视窗的普通/重复任务、DST、移出原范围的单次 occurrence、习惯 `[start,end)` 边界 | 组件自动通过；SQLite occurrence 边界待 ABI |
+| 日历年/月/周/日/多日/日程与待安排 | 真正可辨识的 `CalendarEntryDTO = task | habit | focus`、occurrence API；v7 occurrence 全天/本地日期覆盖 | FullCalendar、Year/Agenda、ArrangePanel、拖选/移动/缩放/多选/复制；重复实例调整在写入前明确选择“仅本次/整个系列” | `calendarEvents.test.ts`、`CalendarView.test.tsx`、`zonedDate.test.ts`；数据库测试覆盖跨系统/任务时区的全天跨度、跨越视窗的普通/重复任务、DST、移出原范围的单次 occurrence、习惯 `[start,end)` 边界 | 组件自动通过；SQLite occurrence 边界待 ABI |
 | 日历任务/习惯/专注开关 | calendar.entries options | CalendarToolbar 三类开关 | `CalendarView.test.tsx` | 自动通过 |
 | 四象限规则、排序、创建及跨象限拖放 | `QuadrantRulesDTO`、settings、quadrantPatch；独立全任务查询 | QuadrantView、QuadrantRulesDialog、自定义名称/顺序、完成项显隐 | `quadrant.test.ts`、`QuadrantView.test.tsx`、`QuadrantRulesDialog.test.tsx` | 自动通过 |
-| 番茄/正计时、恢复、休息轮次与统计 | focus_sessions/focus_records、FocusScheduler、focus API；独立全任务查询 | FocusView、任务/习惯关联、编辑/补录、白噪声设置 | `focusTime.test.ts`、`FocusView.test.tsx` | 自动通过；睡眠/通知待启动手验 |
+| 番茄/正计时、恢复、休息轮次与统计 | focus_sessions/focus_records、FocusScheduler、focus API；独立全任务查询 | FocusView、任务/习惯关联、编辑/补录、白噪声设置；当月记录不截断且均可编辑 | `focusTime.test.ts`、`FocusView.test.tsx` | 自动通过；睡眠/通知待启动手验 |
 | 习惯频率、三种打卡、日志/心情/补签/归档/统计 | habits/checkins/reminder_fires、habits API | HabitsView 创建、打卡、月历、年度热力图 | `habitSchedule.test.ts`、`HabitsView.test.tsx` | 自动通过 |
 | 主题、界面、密度、色板、背景与完成样式 | `AppearanceSettingsDTO`、settings | SettingsDialog 与 CSS 设计令牌 | `SettingsDialog.test.tsx`、`styles.test.ts` | 自动通过；深色/四宽度视觉待手验 |
 | Windows 字体与导入字体 | Asset/Font DTO、`font-list@2.1.0`、assets API | 字体枚举、导入/删除与回退 | 路径测试、设置组件测试 | 代码完成/手验待办 |
 | 附件/背景/字体资源安全 | assets/task_attachments、magic/hash/配额/引用计数 | DetailPanel、SettingsDialog | `pathSecurity.test.ts`；引用计数及清空回收站零引用回收在 `database.test.ts` | 路径自动通过；SQLite ABI 待手验 |
-| v1/v2 备份、保护备份与崩溃恢复 | BackupManifest v2、restore-state 状态机、恢复模式 IPC 白名单 | SettingsDialog 防重入及操作/列表错误反馈、RecoveryScreen | `SettingsDialog.test.tsx`、`pathSecurity.test.ts`、`RecoveryScreen.test.tsx`；数据库/归档集成待 ABI | 路径与 UI 自动通过；归档手验待办 |
+| v1/v2 备份、保护备份与崩溃恢复 | BackupManifest v2、restore-state 状态机、恢复模式 IPC 白名单 | SettingsDialog 防重入及操作/列表错误反馈、RecoveryScreen；全部可用备份均可访问 | `SettingsDialog.test.tsx`、`pathSecurity.test.ts`、`RecoveryScreen.test.tsx`；数据库/归档集成待 ABI | 路径与 UI 自动通过；归档手验待办 |
 | v4→v7 无损迁移与整段回滚 | schema_migrations、嵌套事务、迁移前 v2 保护包 | RecoveryScreen | `database.test.ts` 新增 v7 晚期失败整段回滚 | SQLite ABI 待手验 |
-| 滴答兼容导出 | Todoist CSV、ICS、manifest、unsupported；文件夹/布局/标签层级/过滤器/模板/occurrence 降级明示 | 设置中的兼容导出 | `compatExport.test.ts` 5 项，含 CSV/ICS 注入与时区边界 | 自动通过；合成包导入滴答待手验 |
+| 滴答兼容导出 | Todoist CSV、ICS、manifest、unsupported；文件夹/布局/标签层级/过滤器/模板/occurrence 降级明示 | 设置中的兼容导出 | `compatExport.test.ts` 5 项，含 CSV/ICS 注入、跨时区及跨多日全天结束边界 | 自动通过；合成包导入滴答待手验 |
 | 日期时间、提醒通知与任务默认值 | Settings schema；时间格式/周首/农历/周数/时区；隐私/持续提醒/音量；持续时间/分类提醒/标签/位置默认值 | SettingsDialog、日历/日程/日期弹层、系统通知与本地合成完成音 | `timeFormat.test.ts`、`reminders.test.ts`、`feedbackSound.test.ts`、`SettingsDialog.test.tsx`；默认值 SQL 在 `database.test.ts` | 组件与契约自动通过；默认值 SQL 待 SQLite ABI |
 | IPC、深链与窗口隔离 | Zod schema、恢复模式白名单、真实日期/时区/RRULE/体积校验、拥有窗口/顶层 frame/精确本地 Renderer 原点校验、`doit://task/` | 主窗口、便签窗口、首次启动握手 | `ipcValidation.test.ts`、`trustedRenderer.test.ts`、`deepLinks.test.ts`、App/便签测试 | 自动通过 |
 
 ## 当前自动验证结果
 
-- 非 SQLite 全量：55 个测试文件、216 个测试全部通过。
+- 非 SQLite 全量：55 个测试文件、222 个测试全部通过。
 - 数据库测试文件可完整编译收集：55 项；因本机 Node/Electron `better-sqlite3` ABI 不一致未执行。
-- 右键菜单、专注关联、四象限全量任务源、跨时区全天范围与 App 回归均已纳入上述全量测试。
+- 三种任务视图共享右键菜单、专注关联与完整月记录、四象限全量任务源、完整恢复备份列表、跨时区全天范围与 App 回归均已纳入上述全量测试。
 - 路径安全、兼容导出与 Renderer 原点隔离均包含在上述全量回归中。
 - `git diff --check`：无补丁空白错误；仅 Git 的既有 CRLF 提示。
 - 未运行 `typecheck`、build、package、install 或 launch，遵守仓库的用户手动构建政策。
