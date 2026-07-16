@@ -3391,6 +3391,8 @@ body { font-size: var(--app-font-size); }
 .habit-list-card, .habit-detail-card { overflow: auto; }
 .habit-section-title { height: 48px; display: flex; align-items: center; justify-content: space-between; padding: 0 16px; border-bottom: 1px solid var(--border); }
 .habit-section-title span { color: var(--text-muted); font-size: 12px; }
+.habit-subsection-title { height: 30px; display: flex; align-items: center; justify-content: space-between; padding: 0 14px; background: color-mix(in srgb, var(--surface-muted) 70%, transparent); color: var(--text-muted); font-size: 11px; }
+.habit-subsection-title small { font-size: 10px; }
 .habit-row { min-height: 62px; display: flex; align-items: center; gap: 11px; padding: 8px 12px; border-bottom: 1px solid var(--border); cursor: pointer; }
 .habit-row:hover, .habit-row.selected { background: var(--surface-hover); }.habit-row.selected { box-shadow: inset 3px 0 var(--primary); }.habit-row.archived { opacity: .6; }
 .habit-icon { --habit-color: var(--primary); width: 37px; height: 37px; display: grid; place-items: center; flex: 0 0 auto; border: 0; border-radius: 10px; background: color-mix(in srgb, var(--habit-color) 18%, var(--surface)); color: var(--habit-color); font-size: 17px; }

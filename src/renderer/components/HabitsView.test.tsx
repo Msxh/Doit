@@ -76,11 +76,19 @@ describe('HabitsView', () => {
 
     await screen.findByRole('button', { name: '打卡 阅读' }, { timeout: 5_000 })
     fireEvent.click(screen.getByRole('button', { name: '打卡 阅读' }))
-    expect(screen.getByText('本次打卡将累计 +1 杯')).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: '保存' }))
-
     await waitFor(() => expect(window.doit.habitCheckIns.set).toHaveBeenCalledWith(
       'read', expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/), 1, '', null
     ))
+    expect(screen.queryByRole('dialog', { name: '打卡 阅读' })).not.toBeInTheDocument()
+  }, 10_000)
+
+  it('groups habits by their configured section and uses the selected completion style', async () => {
+    vi.mocked(window.doit.habits.list).mockResolvedValue({ ok: true, data: [{ ...habit, checkedStyle: 'icon' }] })
+    vi.mocked(window.doit.habitCheckIns.list).mockResolvedValue({ ok: true, data: [{ id: 'check', habitId: habit.id, localDate: '2026-07-16', amount: 20, completed: true, mood: null, note: '', createdAt: '', updatedAt: '' }] })
+    renderView()
+
+    const check = await screen.findByRole('button', { name: '打卡 阅读' }, { timeout: 5_000 })
+    expect(screen.getByText('晚上')).toBeInTheDocument()
+    await waitFor(() => expect(check).toHaveTextContent('📖'))
   }, 10_000)
 })
