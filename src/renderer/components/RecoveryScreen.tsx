@@ -25,7 +25,7 @@ export default function RecoveryScreen() {
         <h1>本地数据库需要恢复</h1>
         <p className="recovery-copy">Doit 检测到数据库升级失败或完整性异常，因此没有继续写入。请选择一个最近的保护/自动备份恢复，现有文件不会被静默修改。</p>
         <div className="recovery-list">
-          {backups.isLoading ? <div className="search-loading"><span className="spinner" />正在读取备份</div> : backups.data?.length ? backups.data.slice(0, 6).map((backup) => (
+          {backups.isLoading ? <div className="search-loading"><span className="spinner" />正在读取备份</div> : backups.data?.length ? backups.data.map((backup) => (
             <button key={backup.fileName} disabled={Boolean(restoring)} onClick={() => void restore(backup.fileName)}>
               <ArchiveRestore size={18} />
               <span><strong>{backup.kind === 'daily' ? '每日备份' : backup.kind === 'weekly' ? '每周备份' : '保护备份'}</strong><small>{new Intl.DateTimeFormat('zh-CN', { dateStyle: 'long', timeStyle: 'short' }).format(new Date(backup.createdAt))}</small></span>
