@@ -129,6 +129,7 @@ describe('DoitDatabase', () => {
     const tag = database.createTag('默认标签')
     const first = database.createTask({ title: '原任务' })
     database.updateSettings({
+      defaultDate: 'today',
       defaultDurationMinutes: 45,
       defaultTimedReminderMinutes: -10,
       defaultAllDayReminderMinutes: -540,
@@ -138,12 +139,16 @@ describe('DoitDatabase', () => {
     const startAt = '2026-07-16T01:00:00.000Z'
     const timed = database.createTask({ title: '定时默认值', startAt })
     const allDay = database.createTask({ title: '全天默认值', localDate: '2026-07-17', timezone: 'Asia/Shanghai' })
+    const defaultDated = database.createTask({ title: '默认日期' })
+    const explicitUndated = database.createTask({ title: '明确无日期', startAt: null, dueAt: null, localDate: null, allDay: false })
 
     expect(timed).toMatchObject({ dueAt: '2026-07-16T01:45:00.000Z' })
     expect(timed.reminders).toEqual([expect.objectContaining({ offsetMinutes: -10 })])
     expect(timed.tags.map((item) => item.id)).toEqual([tag.id])
     expect(timed.position).toBeLessThan(first.position)
     expect(allDay.reminders).toEqual([expect.objectContaining({ offsetMinutes: -540 })])
+    expect(defaultDated.localDate).toBe(new Date().toLocaleDateString('sv-SE'))
+    expect(explicitUndated).toMatchObject({ startAt: null, dueAt: null, localDate: null, allDay: false })
     database.removeTag(tag.id)
     expect(database.getSettings().defaultTagIds).toEqual([])
     database.close()

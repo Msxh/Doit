@@ -1,11 +1,13 @@
 import { useMemo, useState } from 'react'
 import { DndContext, KeyboardSensor, PointerSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core'
 import { CSS } from '@dnd-kit/utilities'
-import { CalendarClock, Flag, GripVertical, MoreHorizontal } from 'lucide-react'
+import { CalendarClock, Check, Flag, GripVertical, MoreHorizontal, Plus, X } from 'lucide-react'
 import type { CreateTaskInput, GroupMode, ListDTO, RelocateTaskInput, SectionDTO, SettingsDTO, TagDTO, TaskDTO, TaskPatchInput } from '../../shared/types'
+import { addCalendarDays } from '../../shared/zonedDate'
 import { formatDate } from '../api'
 import { useAppStore } from '../store'
 import { groupTasks, type TaskGroup } from '../taskGrouping'
+import { buildAllDayPatch, clearTaskDatePatch, todayDateKey } from '../taskDates'
 import QuickAddBar from './QuickAddBar'
 import SectionManager from './SectionManager'
 import TaskViewActionsMenu, { contextMenuState, type TaskViewMenuState } from './TaskViewActionsMenu'
@@ -70,16 +72,53 @@ export default function BoardView({ title, tasks, lists = [], sections = [], tag
   return <section className="board-view" aria-labelledby="board-title">
     <header className="list-header"><div><h1 id="board-title" data-detail-focus-fallback tabIndex={-1}>{title}</h1><span>{tasks.length} 项</span></div>{effectiveGroup === 'custom' && onCreateSection && onUpdateSection && onRemoveSection && onReorderSections && <SectionManager sections={sections} onCreate={onCreateSection} onUpdate={onUpdateSection} onRemove={onRemoveSection} onReorder={onReorderSections} />}</header>
     <QuickAddBar contentType="task" focusSignal={quickAddSignal} defaultTaskDate={defaultTaskDate} lists={lists} tags={tags} settings={settings} onCreateTask={onCreateTask} onCreateFromTemplate={onCreateFromTemplate} onCreateNote={async () => undefined} />
-    {loading ? <div className="board-loading" aria-label="正在加载" /> : <DndContext sensors={sensors} onDragEnd={dragEnd}><div className="board-columns">{groups.map((group) => <BoardColumn key={group.id} group={group} mutable={mutable} onSelect={onSelect} onOpenMenu={(task, anchor, anchorPoint) => setMenuState(contextMenuState(task, anchor, anchorPoint))} />)}</div></DndContext>}
+    {loading ? <div className="board-loading" aria-label="正在加载" /> : <DndContext sensors={sensors} onDragEnd={dragEnd}><div className="board-columns">{groups.map((group) => {
+      const defaults = boardGroupTaskDefaults(effectiveGroup, group.value, defaultTaskDate, timeZone)
+      return <BoardColumn key={group.id} group={group} mutable={mutable} onSelect={onSelect} onCreate={defaults ? (taskTitle) => onCreateTask({ title: taskTitle, ...defaults }) : undefined} onOpenMenu={(task, anchor, anchorPoint) => setMenuState(contextMenuState(task, anchor, anchorPoint))} />
+    })}</div></DndContext>}
     <TaskViewActionsMenu state={menuState} tasks={tasks} lists={lists} tags={tags} weekStartsOn={weekStartsOn} timeZone={timeZone} onClose={() => setMenuState(null)} onSelect={onSelect} onUpdate={(task, patch) => onUpdate(task.id, patch, task.revision)} onRelocate={onRelocate} onToggleCompletion={onToggleCompletion} onAbandonTask={onAbandonTask} onRestoreTask={onRestoreTask} onRemoveTask={onRemoveTask} onOpenSubtask={onOpenSubtask} onStartTaskFocus={onStartTaskFocus} onDuplicateTask={onDuplicateTask} onCopyTaskLink={onCopyTaskLink} onOpenTaskStickyNote={onOpenTaskStickyNote} onConvertTaskToNote={onConvertTaskToNote} />
   </section>
 }
 
-function BoardColumn({ group, mutable, onSelect, onOpenMenu }: { group: TaskGroup; mutable: boolean; onSelect: (id: string) => void; onOpenMenu: (task: TaskDTO, anchor: HTMLButtonElement, anchorPoint: { x: number; y: number } | null) => void }) {
+export function boardGroupTaskDefaults(mode: GroupMode, value: string | null, defaultTaskDate: string | null | undefined, timeZone: string, now = new Date()): Partial<CreateTaskInput> | null {
+  let result: Partial<CreateTaskInput> = defaultTaskDate ? { ...buildAllDayPatch(defaultTaskDate, timeZone), timezone: timeZone } : {}
+  if (mode === 'custom') result.sectionId = value
+  if (mode === 'list') {
+    if (!value) return null
+    result.listId = value
+  }
+  if (mode === 'priority' && value) result.priority = value as TaskDTO['priority']
+  if (mode === 'tag' && value) result.tags = [value]
+  if (mode === 'time') {
+    if (value === null) result = { ...clearTaskDatePatch(), timezone: timeZone }
+    else {
+      const today = todayDateKey(now, timeZone)
+      const offset = value === 'overdue' ? -1 : value === 'tomorrow' ? 1 : value === 'next7' ? 2 : value === 'future' ? 8 : 0
+      result = { ...buildAllDayPatch(addCalendarDays(today, offset), timeZone), timezone: timeZone }
+    }
+  }
+  return result
+}
+
+function BoardColumn({ group, mutable, onSelect, onCreate, onOpenMenu }: { group: TaskGroup; mutable: boolean; onSelect: (id: string) => void; onCreate?: (title: string) => Promise<unknown>; onOpenMenu: (task: TaskDTO, anchor: HTMLButtonElement, anchorPoint: { x: number; y: number } | null) => void }) {
   const { setNodeRef, isOver } = useDroppable({ id: `board-column:${group.id}`, disabled: !mutable })
+  const [adding, setAdding] = useState(false)
+  const [title, setTitle] = useState('')
+  const [saving, setSaving] = useState(false)
+  const label = group.title || '任务'
+  const submit = async () => {
+    if (!onCreate || !title.trim() || saving) return
+    setSaving(true)
+    try { await onCreate(title.trim()); setTitle(''); setAdding(false) }
+    catch { /* The app-level mutation reports the error; keep the draft for retry. */ }
+    finally { setSaving(false) }
+  }
   return <section ref={setNodeRef} className={`board-column${isOver ? ' over' : ''}`} aria-labelledby={`board-${group.id}`}>
-    <header><Flag size={15} aria-hidden="true" /><div><h2 id={`board-${group.id}`}>{group.title || '任务'}</h2><p>{mutable ? '可拖动任务调整分组' : '此分组通过任务属性修改'}</p></div><span>{group.tasks.length}</span></header>
-    <div className="board-items">{group.tasks.map((task) => <BoardCard key={task.id} task={task} draggable={mutable} onSelect={() => onSelect(task.id)} onOpenMenu={onOpenMenu} />)}{group.tasks.length === 0 && <div className="board-empty">{mutable ? '拖动任务到这里' : '暂无任务'}</div>}</div>
+    <header><Flag size={15} aria-hidden="true" /><div><h2 id={`board-${group.id}`}>{label}</h2><p>{mutable ? '可拖动任务调整分组' : '此分组通过任务属性修改'}</p></div>{onCreate && <button className="board-column-add" type="button" aria-label={`在${label}中添加任务`} onClick={() => setAdding(true)}><Plus size={15} /></button>}<span>{group.tasks.length}</span></header>
+    <div className="board-items">
+      {adding && <form className="board-column-composer" onSubmit={(event) => { event.preventDefault(); void submit() }}><input autoFocus aria-label={`在${label}中添加任务`} value={title} disabled={saving} onChange={(event) => setTitle(event.target.value)} onKeyDown={(event) => { if (event.key === 'Escape') { event.preventDefault(); setTitle(''); setAdding(false) } }} placeholder="任务名称" /><button type="submit" disabled={saving || !title.trim()} aria-label="保存任务"><Check size={14} /></button><button type="button" disabled={saving} aria-label="取消添加" onClick={() => { setTitle(''); setAdding(false) }}><X size={14} /></button></form>}
+      {group.tasks.map((task) => <BoardCard key={task.id} task={task} draggable={mutable} onSelect={() => onSelect(task.id)} onOpenMenu={onOpenMenu} />)}{group.tasks.length === 0 && !adding && <div className="board-empty">{mutable ? '拖动任务到这里' : '暂无任务'}</div>}
+    </div>
   </section>
 }
 

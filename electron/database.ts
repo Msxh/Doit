@@ -947,7 +947,8 @@ export class DoitDatabase {
     const now = new Date().toISOString()
     const settings = this.getSettings()
     const timezone = input.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone
-    const defaultDay = !input.startAt && !input.dueAt && !input.localDate
+    const scheduleSpecified = ['startAt', 'dueAt', 'localDate', 'allDay'].some((key) => Object.prototype.hasOwnProperty.call(input, key))
+    const defaultDay = !scheduleSpecified && !input.startAt && !input.dueAt && !input.localDate
       ? settings.defaultDate === 'today' ? dateToLocalKey(new Date())
         : settings.defaultDate === 'tomorrow' ? addLocalDays(dateToLocalKey(new Date()), 1) : null
       : null
