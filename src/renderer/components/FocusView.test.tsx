@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { FocusRecordDTO, HabitDTO, TaskDTO } from '../../shared/types'
-import FocusView from './FocusView'
+import FocusView, { formatFocusSeconds } from './FocusView'
 
 const record: FocusRecordDTO = {
   id: 'record-1', mode: 'pomodoro', linkedKind: null, linkedId: null, linkedTitle: null,
@@ -31,6 +31,26 @@ beforeEach(() => {
 })
 
 describe('FocusView', () => {
+  it('uses an hour segment for long stopwatch sessions', () => {
+    expect(formatFocusSeconds(3661)).toBe('01:01:01')
+  })
+
+  it('shows the configured duration before a pomodoro starts', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(<QueryClientProvider client={client}><FocusView tasks={[]} habits={[]} settings={{
+      focusMinutes: 30, shortBreakMinutes: 7, longBreakMinutes: 20, longBreakEvery: 4,
+      autoStartBreak: false, autoStartFocus: false, notificationSound: true,
+      whiteNoise: 'none', whiteNoiseVolume: 35
+    }} onError={vi.fn()} /></QueryClientProvider>)
+
+    expect(document.querySelector('.focus-clock strong')).toHaveTextContent('30:00')
+    fireEvent.click(screen.getByText('专注', { selector: 'summary' }))
+    fireEvent.click(screen.getByRole('button', { name: '短休息' }))
+    expect(document.querySelector('.focus-clock strong')).toHaveTextContent('07:00')
+    fireEvent.click(screen.getByRole('tab', { name: '正计时' }))
+    expect(document.querySelector('.focus-clock strong')).toHaveTextContent('00:00')
+  })
+
   it('exposes real tabs and edits an existing focus record', async () => {
     renderView()
     expect(screen.getByRole('tab', { name: '番茄计时' })).toHaveAttribute('aria-selected', 'true')

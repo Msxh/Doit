@@ -36,7 +36,12 @@ export default function FocusView({ tasks, habits, settings, timeFormat = 'syste
   useWhiteNoise(session?.status === 'running' ? settings?.whiteNoise ?? 'none' : 'none', settings?.whiteNoiseVolume ?? 35)
 
   const elapsed = session ? focusElapsedSeconds(session, now) : 0
-  const remaining = session?.targetSeconds ? Math.max(0, session.targetSeconds - elapsed) : elapsed
+  const idleTargetSeconds = mode === 'pomodoro'
+    ? (phase === 'focus' ? settings?.focusMinutes ?? 25 : phase === 'long-break' ? settings?.longBreakMinutes ?? 15 : settings?.shortBreakMinutes ?? 5) * 60
+    : 0
+  const remaining = session
+    ? session.targetSeconds === null ? elapsed : Math.max(0, session.targetSeconds - elapsed)
+    : idleTargetSeconds
   const progress = session?.targetSeconds ? Math.min(1, elapsed / session.targetSeconds) : 0
   const todayKey = localDateKey(new Date())
   const todayStats = statsQuery.data?.daily.find((day) => day.date === todayKey)
@@ -65,7 +70,7 @@ export default function FocusView({ tasks, habits, settings, timeFormat = 'syste
             <div className="focus-setup"><label><span>关联</span><select value={link} onChange={(event) => setLink(event.target.value)}><option value="">不关联</option><optgroup label="任务">{tasks.filter((task) => task.status === 'active').map((task) => <option key={task.id} value={`task:${task.id}`}>{task.title}</option>)}</optgroup><optgroup label="习惯">{habits.filter((habit) => !habit.archivedAt).map((habit) => <option key={habit.id} value={`habit:${habit.id}`}>{habit.name}</option>)}</optgroup></select></label><label><span>专注笔记</span><input value={note} onChange={(event) => setNote(event.target.value)} maxLength={5000} placeholder="这一轮准备完成什么？" /></label></div>
           </div></details>}
           <div className="focus-clock" style={{ '--focus-progress': `${progress * 360}deg` } as React.CSSProperties}>
-            <div><strong>{formatSeconds(remaining)}</strong><span>{session ? phaseLabel(session.phase) : mode === 'pomodoro' ? phaseLabel(phase) : '准备开始'}</span></div>
+            <div><strong>{formatFocusSeconds(remaining)}</strong><span>{session ? phaseLabel(session.phase) : mode === 'pomodoro' ? phaseLabel(phase) : '准备开始'}</span></div>
           </div>
           {session ? (
             <div className="focus-running-copy"><strong>{session.linkedTitle ?? '未关联任务'}</strong><span>{session.status === 'paused' ? '已暂停' : session.targetSeconds && elapsed >= session.targetSeconds ? '本轮已完成' : '专注中'}</span></div>
@@ -119,7 +124,13 @@ function ManualFocusForm({ initial, tasks, habits, onClose, onSave }: { initial:
 }
 
 function Stat({ value, label }: { value: string; label: string }) { return <div><strong>{value}</strong><span>{label}</span></div> }
-function formatSeconds(seconds: number): string { const value = Math.max(0, seconds); return `${String(Math.floor(value / 60)).padStart(2, '0')}:${String(value % 60).padStart(2, '0')}` }
+export function formatFocusSeconds(seconds: number): string {
+  const value = Math.max(0, seconds)
+  const hours = Math.floor(value / 3600)
+  const minutes = Math.floor((value % 3600) / 60)
+  const clock = `${String(minutes).padStart(2, '0')}:${String(value % 60).padStart(2, '0')}`
+  return hours > 0 ? `${String(hours).padStart(2, '0')}:${clock}` : clock
+}
 function formatDuration(seconds: number): string { const minutes = Math.round(seconds / 60); return minutes >= 60 ? `${Math.floor(minutes / 60)}小时${minutes % 60 ? `${minutes % 60}分` : ''}` : `${minutes}分钟` }
 function formatCompactDuration(seconds: number): string { const minutes = Math.round(seconds / 60); return minutes >= 60 ? `${Math.floor(minutes / 60)}h ${minutes % 60}m` : `${minutes}m` }
 function phaseLabel(phase: FocusPhase): string { return phase === 'focus' ? '专注' : phase === 'short-break' ? '短休息' : '长休息' }
