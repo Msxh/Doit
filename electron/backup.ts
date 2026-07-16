@@ -491,7 +491,7 @@ function writeZipAtomically(destination: string, payload: Array<{ path: string; 
   let movedPrevious = false
   let committed = false
   try {
-    zip.writeZip(temporary); fsyncFile(temporary)
+    zip.writeZip(temporary); fsyncFile(temporary); validateV2ArchiveFile(temporary, manifest)
     if (existsSync(destination)) { renameSync(destination, previous); movedPrevious = true }
     try {
       renameSync(temporary, destination)
@@ -504,5 +504,26 @@ function writeZipAtomically(destination: string, payload: Array<{ path: string; 
   } finally {
     rmSync(temporary, { force: true })
     if (committed) rmSync(previous, { force: true })
+  }
+}
+
+export function validateV2ArchiveFile(source: string, expected: BackupManifest): void {
+  if (expected.version !== 2 || !expected.files?.length) throw new AppException('BACKUP_ERROR', 'v2 备份缺少文件清单')
+  assertPayloadQuota(expected.files)
+  const zip = new AdmZip(source)
+  const entries = zip.getEntries()
+  const fileEntries = entries.filter((entry) => !entry.isDirectory)
+  const names = new Set(fileEntries.map((entry) => entry.entryName))
+  if (names.size !== fileEntries.length || names.size !== expected.files.length + 1 || !names.has('manifest.json')) throw new AppException('BACKUP_ERROR', '写入后的备份文件清单不一致')
+  const manifestEntry = zip.getEntry('manifest.json')
+  if (!manifestEntry || manifestEntry.isDirectory || manifestEntry.header.size > 5 * 1024 * 1024) throw new AppException('BACKUP_ERROR', '写入后的备份清单无效')
+  const actual = JSON.parse(manifestEntry.getData().toString('utf8')) as BackupManifest
+  if (actual.format !== expected.format || actual.version !== expected.version || actual.appVersion !== expected.appVersion || actual.schemaVersion !== expected.schemaVersion || actual.createdAt !== expected.createdAt || JSON.stringify(actual.files) !== JSON.stringify(expected.files)) throw new AppException('BACKUP_ERROR', '写入后的备份清单校验失败')
+  for (const file of expected.files) {
+    validatePayloadPath(file.path)
+    const entry = zip.getEntry(file.path)
+    if (!entry || entry.isDirectory || entry.header.size !== file.size) throw new AppException('BACKUP_ERROR', `写入后的备份文件 ${file.path} 大小不一致`)
+    const data = entry.getData()
+    if (data.byteLength !== file.size || sha256(data) !== file.sha256) throw new AppException('BACKUP_ERROR', `写入后的备份文件 ${file.path} 校验失败`)
   }
 }

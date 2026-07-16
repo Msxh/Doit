@@ -1,10 +1,13 @@
 // @vitest-environment node
+import { createHash } from 'node:crypto'
 import { existsSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
+import AdmZip from 'adm-zip'
+import type { BackupManifest } from '../src/shared/types'
 import { AssetManager, validateAssetRelativePath } from './assets'
-import { BackupManager, safeChild, validatePayloadPath } from './backup'
+import { BackupManager, safeChild, validatePayloadPath, validateV2ArchiveFile } from './backup'
 
 const directories: string[] = []
 
@@ -35,6 +38,23 @@ describe('resource and backup path security', () => {
     expect(() => validatePayloadPath('assets/background/image.png')).not.toThrow()
     for (const value of ['outside.txt', 'assets/../outside', 'assets//file', 'assets/file.txt:stream', 'assets/background/NUL.png', 'assets\\file']) expect(() => validatePayloadPath(value), value).toThrow('不安全资源路径')
     expect(() => safeChild(root, 'assets/COM1.txt')).toThrow('路径越界')
+  })
+
+  it('reopens a written v2 archive and verifies its manifest payload', () => {
+    const root = mkdtempSync(join(tmpdir(), 'doit-backup-verify-'))
+    directories.push(root)
+    const archive = join(root, 'backup.doit-backup')
+    const database = Buffer.from('sqlite snapshot')
+    const manifest: BackupManifest = {
+      format: 'doit-backup', version: 2, appVersion: 'test', schemaVersion: 7, createdAt: '2026-07-16T00:00:00.000Z',
+      files: [{ path: 'doit.db', size: database.byteLength, sha256: createHash('sha256').update(database).digest('hex') }]
+    }
+    const zip = new AdmZip()
+    zip.addFile('doit.db', database)
+    zip.addFile('manifest.json', Buffer.from(JSON.stringify(manifest), 'utf8'))
+    zip.writeZip(archive)
+    expect(() => validateV2ArchiveFile(archive, manifest)).not.toThrow()
+    expect(() => validateV2ArchiveFile(archive, { ...manifest, createdAt: '2026-07-17T00:00:00.000Z' })).toThrow('清单校验失败')
   })
 
   it('rejects a restore journal that aliases the whole data directory as assets', () => {
