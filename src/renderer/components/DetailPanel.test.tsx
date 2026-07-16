@@ -177,6 +177,46 @@ describe('DetailPanel list compatibility', () => {
     expect(noteTitle).toHaveValue('笔记')
   })
 
+  it('renames check items inline and cancels without closing the detail panel', async () => {
+    const checkItem = { id: 'check', taskId: 'task', title: '核对版本', completed: false, position: 0 }
+    const update = vi.fn().mockResolvedValue({ ok: true, data: { ...checkItem, title: '核对发布版本' } })
+    Object.defineProperty(window, 'doit', { configurable: true, value: { checkItems: { update } } })
+    const onRelationsChanged = vi.fn(async () => undefined)
+    const onClose = vi.fn()
+    render(<DetailPanel open task={{ ...task, checkItems: [checkItem] }} note={null} lists={lists} tags={[]} {...callbacks} onClose={onClose} onRelationsChanged={onRelationsChanged} />)
+
+    fireEvent.click(screen.getByRole('button', { name: '核对版本' }))
+    const editor = screen.getByLabelText('编辑检查事项：核对版本')
+    fireEvent.change(editor, { target: { value: ' 核对发布版本 ' } })
+    fireEvent.keyDown(editor, { key: 'Enter' })
+    await waitFor(() => expect(update).toHaveBeenCalledWith('check', { title: '核对发布版本' }))
+    expect(await screen.findByRole('button', { name: '核对发布版本' })).toBeInTheDocument()
+    expect(onRelationsChanged).toHaveBeenCalledOnce()
+
+    fireEvent.click(screen.getByRole('button', { name: '核对发布版本' }))
+    const cancelEditor = screen.getByLabelText('编辑检查事项：核对发布版本')
+    fireEvent.change(cancelEditor, { target: { value: '不应保存' } })
+    fireEvent.keyDown(cancelEditor, { key: 'Escape' })
+    expect(screen.getByRole('button', { name: '核对发布版本' })).toBeInTheDocument()
+    expect(update).toHaveBeenCalledOnce()
+    expect(onClose).not.toHaveBeenCalled()
+  })
+
+  it('rolls an inline check-item rename back after a service failure', async () => {
+    const checkItem = { id: 'check-failed', taskId: 'task', title: '保留原标题', completed: false, position: 0 }
+    const update = vi.fn().mockResolvedValue({ ok: false, error: { code: 'DATABASE_ERROR', message: '写入失败' } })
+    Object.defineProperty(window, 'doit', { configurable: true, value: { checkItems: { update } } })
+    const onError = vi.fn()
+    render(<DetailPanel open task={{ ...task, checkItems: [checkItem] }} note={null} lists={lists} tags={[]} {...callbacks} onError={onError} />)
+
+    fireEvent.click(screen.getByRole('button', { name: '保留原标题' }))
+    const editor = screen.getByLabelText('编辑检查事项：保留原标题')
+    fireEvent.change(editor, { target: { value: '失败的新标题' } })
+    fireEvent.keyDown(editor, { key: 'Enter' })
+    await waitFor(() => expect(screen.getByRole('button', { name: '保留原标题' })).toBeInTheDocument())
+    expect(onError).toHaveBeenCalledWith('重命名检查事项失败：写入失败')
+  })
+
   it('reports direct relation failures instead of leaving an unhandled rejection', async () => {
     const onError = vi.fn()
     Object.defineProperty(window, 'doit', { configurable: true, value: { checkItems: {

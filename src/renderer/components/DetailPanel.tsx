@@ -100,6 +100,8 @@ function TaskDetail({ task, lists, sections, tags, weekStartsOn, timeFormat, sho
   const [newCheckItem, setNewCheckItem] = useState('')
   const [saving, setSaving] = useState(false)
   const [checkItems, setCheckItems] = useState<CheckItemDTO[]>(task.checkItems)
+  const [editingCheckItemId, setEditingCheckItemId] = useState<string | null>(null)
+  const [checkItemDraft, setCheckItemDraft] = useState('')
   const [selectedTagIds, setSelectedTagIds] = useState<string[]>(task.tags.map((tag) => tag.id))
   const [estimatedFocus, setEstimatedFocus] = useState(task.estimatedFocusMinutes?.toString() ?? '')
   const [resetVersion, setResetVersion] = useState(0)
@@ -160,9 +162,12 @@ function TaskDetail({ task, lists, sections, tags, weekStartsOn, timeFormat, sho
       await onRelationsChanged()
     } catch (error) { setCheckItems(task.checkItems); onError(operationError('更新检查事项', error)) }
   }
-  const renameCheckItem = async (item: CheckItemDTO) => {
-    const title = window.prompt('检查事项', item.title)?.trim()
+  const renameCheckItem = async (item: CheckItemDTO, draft: string) => {
+    const title = draft.trim()
+    setEditingCheckItemId(null)
+    setCheckItemDraft('')
     if (!title || title === item.title) return
+    setCheckItems((current) => current.map((value) => value.id === item.id ? { ...value, title } : value))
     try {
       const updated = unwrap(await window.doit.checkItems.update(item.id, { title }))
       setCheckItems((current) => current.map((value) => value.id === item.id ? updated : value))
@@ -282,7 +287,7 @@ function TaskDetail({ task, lists, sections, tags, weekStartsOn, timeFormat, sho
 
         <section className="subtask-section" aria-labelledby="check-item-title">
           <h3 id="check-item-title">检查事项 <span>{checkItems.filter((item) => item.completed).length}/{checkItems.length}</span></h3>
-          {checkItems.map((item, index) => <div className="subtask-row check-item-row" key={item.id}><input type="checkbox" aria-label={item.title} disabled={task.status !== 'active'} checked={item.completed} onChange={() => void toggleCheckItem(item)} /><button type="button" className="check-item-title" disabled={task.status !== 'active'} onClick={() => void renameCheckItem(item)}>{item.title}</button>{task.status === 'active' && <span className="check-item-schedule"><input className="check-item-date" type="datetime-local" aria-label={`检查事项日期：${item.title}`} value={toLocalDateTimeInput(item.dueAt)} onChange={(event) => void scheduleCheckItem(item, 'dueAt', event.target.value)} /><input className="check-item-date" type="datetime-local" aria-label={`检查事项提醒：${item.title}`} value={toLocalDateTimeInput(item.reminderAt)} onChange={(event) => void scheduleCheckItem(item, 'reminderAt', event.target.value)} /></span>}{task.status === 'active' && <span className="check-item-actions"><button disabled={index === 0} onClick={() => void moveCheckItem(index, index - 1)} aria-label={`上移检查事项：${item.title}`}>↑</button><button disabled={index === checkItems.length - 1} onClick={() => void moveCheckItem(index, index + 1)} aria-label={`下移检查事项：${item.title}`}>↓</button><button onClick={() => void removeCheckItem(item)} aria-label={`删除检查事项：${item.title}`}><X size={13} /></button></span>}</div>)}
+          {checkItems.map((item, index) => <div className="subtask-row check-item-row" key={item.id}><input type="checkbox" aria-label={item.title} disabled={task.status !== 'active'} checked={item.completed} onChange={() => void toggleCheckItem(item)} />{editingCheckItemId === item.id ? <input className="check-item-title-input" autoFocus aria-label={`编辑检查事项：${item.title}`} value={checkItemDraft} onChange={(event) => setCheckItemDraft(event.target.value)} onBlur={() => void renameCheckItem(item, checkItemDraft)} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); event.stopPropagation(); void renameCheckItem(item, checkItemDraft) } else if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); setEditingCheckItemId(null); setCheckItemDraft('') } }} /> : <button type="button" className="check-item-title" disabled={task.status !== 'active'} onClick={() => { setEditingCheckItemId(item.id); setCheckItemDraft(item.title) }}>{item.title}</button>}{task.status === 'active' && <span className="check-item-schedule"><input className="check-item-date" type="datetime-local" aria-label={`检查事项日期：${item.title}`} value={toLocalDateTimeInput(item.dueAt)} onChange={(event) => void scheduleCheckItem(item, 'dueAt', event.target.value)} /><input className="check-item-date" type="datetime-local" aria-label={`检查事项提醒：${item.title}`} value={toLocalDateTimeInput(item.reminderAt)} onChange={(event) => void scheduleCheckItem(item, 'reminderAt', event.target.value)} /></span>}{task.status === 'active' && <span className="check-item-actions"><button disabled={index === 0} onClick={() => void moveCheckItem(index, index - 1)} aria-label={`上移检查事项：${item.title}`}>↑</button><button disabled={index === checkItems.length - 1} onClick={() => void moveCheckItem(index, index + 1)} aria-label={`下移检查事项：${item.title}`}>↓</button><button onClick={() => void removeCheckItem(item)} aria-label={`删除检查事项：${item.title}`}><X size={13} /></button></span>}</div>)}
           {task.status === 'active' && <div className="subtask-add"><Plus size={16} /><input data-check-item-focus value={newCheckItem} onChange={(event) => setNewCheckItem(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') void addCheckItem() }} placeholder="添加检查事项" aria-label="新检查事项标题" /></div>}
         </section>
 

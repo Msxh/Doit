@@ -68,6 +68,7 @@
 .check-item-actions { display: inline-flex; align-items: center; gap: 2px; }
 .check-item-actions button { width: 24px; height: 26px; display: grid; place-items: center; border: 0; background: transparent; color: var(--text-muted); }
 .check-item-title { min-width: 0; flex: 1; padding: 0; border: 0; background: transparent; color: var(--text); text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.check-item-title-input { min-width: 0; height: 30px; flex: 1; padding: 0 2px; border: 0; border-bottom: 1px solid var(--primary); outline: 0; background: transparent; color: var(--text); font: inherit; }
 .check-item-title:disabled { color: var(--text-muted); }
 .check-item-actions button:disabled, .section-manager button:disabled { opacity: .35; cursor: default; }
 .detail-parent-path { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 8px; }
