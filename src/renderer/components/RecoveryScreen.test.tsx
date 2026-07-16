@@ -3,16 +3,20 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import RecoveryScreen from './RecoveryScreen'
 
 const restore = vi.fn()
+const backupData = vi.hoisted(() => ({
+  value: [{ fileName: 'protection.doIt-backup', kind: 'protection', createdAt: '2026-07-16T08:00:00.000Z', size: 1024 }]
+}))
 
 vi.mock('@tanstack/react-query', () => ({
   useQuery: () => ({
     isLoading: false,
-    data: [{ fileName: 'protection.doIt-backup', kind: 'protection', createdAt: '2026-07-16T08:00:00.000Z', size: 1024 }]
+    data: backupData.value
   })
 }))
 
 beforeEach(() => {
   restore.mockReset()
+  backupData.value = [{ fileName: 'protection.doIt-backup', kind: 'protection', createdAt: '2026-07-16T08:00:00.000Z', size: 1024 }]
   vi.spyOn(window, 'confirm').mockReturnValue(true)
   Object.defineProperty(window, 'doit', { configurable: true, value: { backup: { list: vi.fn(), restore }, window: { close: vi.fn() } } })
 })
@@ -33,5 +37,16 @@ describe('RecoveryScreen', () => {
     fireEvent.click(button)
     await waitFor(() => expect(button).toBeDisabled())
     expect(screen.getByLabelText('正在恢复')).toBeInTheDocument()
+  })
+
+  it('keeps every available backup accessible', () => {
+    backupData.value = Array.from({ length: 7 }, (_, index) => ({
+      fileName: `protection-${index}.doIt-backup`,
+      kind: 'protection',
+      createdAt: `2026-07-${String(16 - index).padStart(2, '0')}T08:00:00.000Z`,
+      size: 1024
+    }))
+    render(<RecoveryScreen />)
+    expect(screen.getAllByRole('button', { name: /保护备份/ })).toHaveLength(7)
   })
 })
