@@ -52,14 +52,20 @@ export class TickTickCompatExporter {
       const notes = this.database.getNotes(list.id, 'active')
       const sections = this.database.getSections(list.id)
       collectUnsupportedList(list, Boolean(allTasks.length || notes.length), unsupported)
-      collectEmptySectionDowngrades(sections, new Set([...allTasks, ...notes].flatMap((item) => item.sectionId ? [item.sectionId] : [])), unsupported)
-      if (!allTasks.length && !notes.length) continue
+      const representedSectionIds = new Set([...allTasks, ...notes].flatMap((item) => item.sectionId ? [item.sectionId] : []))
+      const unrepresentedSectionRows = sectionRows(sections, representedSectionIds)
+      const safeListName = uniqueName(sanitizeFileName(list.name), list.id, usedListNames)
       exportedListIds.add(list.id)
+      if (!allTasks.length && !notes.length) {
+        const path = `lists/${safeListName}.csv`
+        files.push({ path, data: createCsv(unrepresentedSectionRows) })
+        shards.push({ listId: list.id, path, kind: 'tasks', index: 1, itemCount: 0 })
+        continue
+      }
       for (const task of allTasks) calendarTasks.set(task.id, task)
       const sectionIds = [null, ...sections.map((section) => section.id)]
       const ordered = sectionIds.flatMap((sectionId) => orderTaskTree(allTasks.filter((task) => task.sectionId === sectionId)))
       const chunks = ordered.length ? chunkTasks(ordered, 300) : []
-      const safeListName = uniqueName(sanitizeFileName(list.name), list.id, usedListNames)
       chunks.forEach((chunk, index) => {
         const rows: string[][] = []
         const emittedSections = new Set<string>()
@@ -98,10 +104,10 @@ export class TickTickCompatExporter {
           exportedTasks += 1
           collectUnsupportedTask(task, unsupported, date.degradedReason, this.database.taskOccurrenceExceptions(task.id), date.recurrenceStartLost)
         }
+        if (index === 0) rows.push(...unrepresentedSectionRows)
         const suffix = chunks.length > 1 ? `-${String(index + 1).padStart(3, '0')}` : ''
         const path = `lists/${safeListName}${suffix}.csv`
-        const csv = `\uFEFF${[CSV_HEADER, ...rows].map((row) => row.map(escapeCsv).join(',')).join('\r\n')}\r\n`
-        files.push({ path, data: Buffer.from(csv, 'utf8') })
+        files.push({ path, data: createCsv(rows) })
         shards.push({ listId: list.id, path, kind: 'tasks', index: index + 1, itemCount: chunk.tasks.length })
       })
 
@@ -124,10 +130,10 @@ export class TickTickCompatExporter {
           unsupported.push({ entityId: note.id, type: 'note-converted-to-task', reason: 'Todoist CSV 的 note 行表示上一任务的评论；独立 Doit 笔记已降级为普通任务，富文本仅保留纯文本', details: { pinned: note.pinned } })
           exportedNotes += 1
         }
+        if (!chunks.length && index === 0) rows.push(...unrepresentedSectionRows)
         const suffix = noteChunks.length > 1 ? `-${String(index + 1).padStart(3, '0')}` : ''
         const path = `lists/${noteBase}${suffix}.csv`
-        const csv = `\uFEFF${[CSV_HEADER, ...rows].map((row) => row.map(escapeCsv).join(',')).join('\r\n')}\r\n`
-        files.push({ path, data: Buffer.from(csv, 'utf8') })
+        files.push({ path, data: createCsv(rows) })
         shards.push({ listId: list.id, path, kind: 'notes', index: index + 1, itemCount: chunk.length })
       })
     }
@@ -174,13 +180,16 @@ export function listAllTaskPages(database: Pick<DoitDatabase, 'listTasks'>, quer
 
 export function collectUnsupportedList(list: ListDTO, hasContent: boolean, items: UnsupportedItem[]): void {
   items.push({ entityId: list.id, type: 'list-configuration', reason: 'CSV 项目不能保留 Doit 清单的文件夹、颜色、图标、视图、内容类型和智能显示设置', details: { folderId: list.folderId, color: list.color, icon: list.icon, viewType: list.viewType, contentType: list.contentType, smartVisibility: list.smartVisibility } })
-  if (!hasContent) items.push({ entityId: list.id, type: 'empty-list', reason: '空清单没有可导入的 CSV 行，因此兼容包不会生成对应项目文件', details: { name: list.name } })
+  if (!hasContent) items.push({ entityId: list.id, type: 'empty-list', reason: '空清单会生成仅含表头和栏目结构的 CSV；导入前仍需在目标应用中创建对应项目', details: { name: list.name } })
 }
 
-export function collectEmptySectionDowngrades(sections: Array<{ id: string; name: string }>, usedSectionIds: ReadonlySet<string>, items: UnsupportedItem[]): void {
-  for (const section of sections) if (!usedSectionIds.has(section.id)) {
-    items.push({ entityId: section.id, type: 'empty-section', reason: '空栏目没有可附着的 CSV 任务行，因此兼容包不会生成对应 section', details: { name: section.name } })
-  }
+export function sectionRows(sections: Array<{ id: string; name: string }>, representedSectionIds: ReadonlySet<string>): string[][] {
+  return sections.filter((section) => !representedSectionIds.has(section.id)).map((section) => csvRow({ type: 'section', content: section.name }))
+}
+
+function createCsv(rows: string[][]): Buffer {
+  const csv = `\uFEFF${[CSV_HEADER, ...rows].map((row) => row.map(escapeCsv).join(',')).join('\r\n')}\r\n`
+  return Buffer.from(csv, 'utf8')
 }
 
 export function collectUnsupportedTask(

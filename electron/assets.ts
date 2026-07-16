@@ -14,9 +14,9 @@ const MAX_ATTACHMENT_BYTES = 20 * 1024 * 1024
 const MAX_FONT_BYTES = 20 * 1024 * 1024
 const MAX_BACKGROUND_BYTES = 50 * 1024 * 1024
 
-type ImportKind = 'attachment' | 'font' | 'background'
+export type ImportKind = 'attachment' | 'font' | 'background'
 
-interface InspectedFile {
+export interface InspectedFile {
   extension: string
   mimeType: string
   size: number
@@ -128,7 +128,7 @@ export class AssetManager {
   }
 
   private importFile(source: string, kind: ImportKind, metadata: Record<string, unknown> = {}): AssetDTO {
-    const inspected = inspectFile(source, kind)
+    const inspected = inspectAssetFile(source, kind)
     this.assertQuota(inspected.size)
     const directory = join(this.assetDir, kind)
     mkdirSync(directory, { recursive: true })
@@ -140,7 +140,7 @@ export class AssetManager {
     try {
       copyFileSync(source, temporary)
       fsyncFile(temporary)
-      const copied = inspectFile(temporary, kind)
+      const copied = inspectAssetFile(temporary, kind)
       if (copied.size !== inspected.size || copied.sha256 !== inspected.sha256) throw new AppException('PERMISSION_ERROR', '资源复制校验失败')
       renameSync(temporary, destination)
       const asset = this.database.createAsset({ kind, relativePath, originalName: basename(source), mimeType: inspected.mimeType, size: inspected.size, sha256: inspected.sha256 }, metadata)
@@ -189,7 +189,7 @@ function assertRealPathInside(root: string, target: string): void {
   if (resolvedTarget !== resolvedRoot && !resolvedTarget.startsWith(`${resolvedRoot}${sep}`)) throw new AppException('PERMISSION_ERROR', '资源路径越界')
 }
 
-function inspectFile(file: string, kind: ImportKind): InspectedFile {
+export function inspectAssetFile(file: string, kind: ImportKind): InspectedFile {
   const stats = statSync(file)
   if (!stats.isFile()) throw new AppException('VALIDATION_ERROR', '请选择普通文件')
   const max = kind === 'background' ? MAX_BACKGROUND_BYTES : kind === 'font' ? MAX_FONT_BYTES : MAX_ATTACHMENT_BYTES

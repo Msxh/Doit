@@ -7,6 +7,7 @@ import Database from 'better-sqlite3'
 import type { BackupInfoDTO, BackupManifest } from '../src/shared/types'
 import { AppException } from './errors'
 import { DoitDatabase } from './database'
+import { inspectAssetFile, validateAssetRelativePath } from './assets'
 import { isWindowsReservedPathPart } from './windowsPaths'
 
 const MAX_PAYLOAD_FILES = 999
@@ -100,11 +101,10 @@ export class BackupManager {
   async runAutomaticBackup(): Promise<void> {
     const today = dateKey(new Date())
     const existing = readdirSync(this.backupDir).some((file) => file.startsWith(`daily-${today}`))
-    if (!existing) await this.createDatabaseBackup('daily')
-    if (new Date().getDay() === 0) {
-      const weeklyExists = readdirSync(this.backupDir).some((file) => file.startsWith(`weekly-${today}`))
-      if (!weeklyExists) await this.createDatabaseBackup('weekly')
-    }
+    if (!existing) await this.createAutomaticBackup('daily', today)
+    const week = localWeekStartKey(new Date())
+    const weeklyExists = readdirSync(this.backupDir).some((file) => file.startsWith(`weekly-${week}`))
+    if (!weeklyExists) await this.createAutomaticBackup('weekly', week)
     this.prune('daily', 7)
     this.prune('weekly', 4)
   }
@@ -177,9 +177,16 @@ export class BackupManager {
     try {
       await this.database.backupTo(temporary)
       const payload: Array<{ path: string; data: Buffer }> = [{ path: 'doit.db', data: readFileSync(temporary) }]
-      for (const file of listFiles(this.assetDir)) {
-        const assetPath = relative(this.assetDir, file).split(sep).join('/')
-        payload.push({ path: `assets/${assetPath}`, data: readFileSync(file) })
+      const availableAssets = new Map(listFiles(this.assetDir).map((file) => [relative(this.assetDir, file).split(sep).join('/'), file]))
+      for (const asset of snapshotAssets(temporary)) {
+        const file = availableAssets.get(asset.relativePath)
+        if (!file) throw new AppException('BACKUP_ERROR', `资源 ${asset.relativePath} 在备份期间发生变化，请重试`)
+        const inspected = inspectAssetFile(file, asset.kind)
+        const data = readFileSync(file)
+        if (inspected.mimeType !== asset.mimeType || data.byteLength !== asset.size || sha256(data) !== asset.sha256) {
+          throw new AppException('BACKUP_ERROR', `资源 ${asset.relativePath} 与数据库快照不一致，请重新导入或重试`)
+        }
+        payload.push({ path: `assets/${asset.relativePath}`, data })
       }
       assertPayloadQuota(payload.map((item) => ({ path: item.path, size: item.data.byteLength })))
       const manifest: BackupManifest = {
@@ -295,10 +302,9 @@ export class BackupManager {
     return destination
   }
 
-  private async createDatabaseBackup(kind: BackupInfoDTO['kind']): Promise<string> {
-    const suffix = kind === 'protection' ? `${dateKey(new Date())}-${Date.now()}` : dateKey(new Date())
-    const destination = join(this.backupDir, `${kind}-${suffix}.db`)
-    await this.database.backupTo(destination)
+  private async createAutomaticBackup(kind: 'daily' | 'weekly', key: string): Promise<string> {
+    const destination = join(this.backupDir, `${kind}-${key}.doit-backup`)
+    await this.writeV2Archive(destination)
     return destination
   }
 
@@ -313,7 +319,7 @@ export class BackupManager {
   }
 
   private prune(kind: 'daily' | 'weekly', keep: number): void {
-    const files = readdirSync(this.backupDir).filter((file) => file.startsWith(`${kind}-`) && file.endsWith('.db'))
+    const files = readdirSync(this.backupDir).filter((file) => file.startsWith(`${kind}-`) && (file.endsWith('.db') || file.endsWith('.doit-backup')))
       .map((file) => ({ file, time: statSync(join(this.backupDir, file)).mtimeMs })).sort((a, b) => b.time - a.time)
     for (const item of files.slice(keep)) rmSync(join(this.backupDir, item.file), { force: true })
   }
@@ -328,8 +334,15 @@ function validateInstalledData(databasePath: string, assetsPath: string): boolea
     if ((candidate.pragma('foreign_key_check') as unknown[]).length) return false
     const hasAssets = candidate.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'assets'").get()
     if (hasAssets) {
-      const rows = candidate.prepare('SELECT relative_path FROM assets').all() as Array<{ relative_path: string }>
-      for (const row of rows) if (!existsSync(safeChild(assetsPath, row.relative_path))) return false
+      const rows = candidate.prepare('SELECT kind, relative_path, mime_type, size, sha256 FROM assets').all() as Array<{ kind: 'attachment' | 'font' | 'background'; relative_path: string; mime_type: string; size: number; sha256: string }>
+      for (const row of rows) {
+        validateAssetRelativePath(row.relative_path)
+        if (!row.relative_path.startsWith(`${row.kind}/`)) return false
+        const file = safeChild(assetsPath, row.relative_path)
+        if (!existsSync(file)) return false
+        const inspected = inspectAssetFile(file, row.kind)
+        if (inspected.mimeType !== row.mime_type || inspected.size !== row.size || inspected.sha256 !== row.sha256) return false
+      }
     }
     return true
   } catch { return false } finally { candidate?.close() }
@@ -341,6 +354,22 @@ function readSchemaVersion(databasePath: string): number {
     const hasMigrations = candidate.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'schema_migrations'").get()
     if (!hasMigrations) return 0
     return Number((candidate.prepare('SELECT MAX(version) AS version FROM schema_migrations').get() as { version?: number }).version ?? 0)
+  } finally { candidate.close() }
+}
+
+function snapshotAssets(databasePath: string): Array<{ kind: 'attachment' | 'font' | 'background'; relativePath: string; mimeType: string; size: number; sha256: string }> {
+  const candidate = new Database(databasePath, { readonly: true, fileMustExist: true })
+  try {
+    const hasAssets = candidate.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'assets'").get()
+    if (!hasAssets) return []
+    const rows = candidate.prepare('SELECT kind, relative_path, mime_type, size, sha256 FROM assets ORDER BY relative_path').all() as Array<{ kind: 'attachment' | 'font' | 'background'; relative_path: string; mime_type: string; size: number; sha256: string }>
+    for (const row of rows) {
+      validateAssetRelativePath(row.relative_path)
+      validatePayloadPath(`assets/${row.relative_path}`)
+      if (!row.relative_path.startsWith(`${row.kind}/`) || !Number.isSafeInteger(row.size) || row.size <= 0 || !/^[a-f0-9]{64}$/.test(row.sha256)) throw new AppException('BACKUP_ERROR', '数据库资源清单无效')
+    }
+    if (new Set(rows.map((row) => row.relative_path)).size !== rows.length) throw new AppException('BACKUP_ERROR', '资源清单包含重复路径')
+    return rows.map((row) => ({ kind: row.kind, relativePath: row.relative_path, mimeType: row.mime_type, size: row.size, sha256: row.sha256 }))
   } finally { candidate.close() }
 }
 
@@ -477,6 +506,12 @@ function fsyncFile(file: string): void { const descriptor = openSync(file, 'r');
 function fsyncDirectory(directory: string): void { try { const descriptor = openSync(directory, 'r'); try { fsyncSync(descriptor) } finally { closeSync(descriptor) } } catch { /* Windows may reject directory fsync. */ } }
 function sha256(value: Buffer): string { return createHash('sha256').update(value).digest('hex') }
 function dateKey(date: Date): string { return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}` }
+export function localWeekStartKey(date: Date): string {
+  const start = new Date(date)
+  start.setHours(12, 0, 0, 0)
+  start.setDate(start.getDate() - ((start.getDay() + 6) % 7))
+  return dateKey(start)
+}
 
 function isZipSymbolicLink(attributes: number): boolean {
   return ((attributes >>> 16) & 0xf000) === 0xa000

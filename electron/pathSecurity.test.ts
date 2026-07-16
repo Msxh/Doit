@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import AdmZip from 'adm-zip'
 import type { BackupManifest } from '../src/shared/types'
 import { AssetManager, validateAssetRelativePath } from './assets'
-import { BackupManager, safeChild, validatePayloadPath, validateV2ArchiveFile } from './backup'
+import { BackupManager, localWeekStartKey, safeChild, validatePayloadPath, validateV2ArchiveFile } from './backup'
 
 const directories: string[] = []
 
@@ -16,6 +16,13 @@ afterEach(() => {
 })
 
 describe('resource and backup path security', () => {
+  it('uses the local Monday as a stable weekly backup key', () => {
+    const sunday = new Date(2026, 6, 19, 23, 30)
+    expect(localWeekStartKey(sunday)).toBe('2026-07-13')
+    expect(localWeekStartKey(new Date(2026, 6, 20, 0, 30))).toBe('2026-07-20')
+    expect(sunday.getDate()).toBe(19)
+  })
+
   it('accepts generated asset paths and rejects absolute, nested, and traversal paths', () => {
     expect(() => validateAssetRelativePath('attachment/6f5d23ef.pdf')).not.toThrow()
     for (const value of ['../outside', 'attachment/../outside', 'C:/outside.txt', '/outside.txt', 'attachment//file.txt', 'attachment/nested/file.txt', 'attachment/file.txt:stream', 'attachment/CON.txt', 'unknown/file.txt', 'font\\file.ttf']) {

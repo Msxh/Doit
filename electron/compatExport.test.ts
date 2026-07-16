@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from 'vitest'
 import { EMPTY_DOCUMENT, type TaskDTO } from '../src/shared/types'
-import { addIcsDay, chunkTasks, collectEmptySectionDowngrades, collectUnsupportedList, collectUnsupportedTask, createIcs, createTagNameMap, csvRow, escapeCsv, exportDate, foldIcsLine, layoutTaskChunk, listAllTaskPages, orderTaskTree, safeSpreadsheetText, sanitizeFileName } from './compatExport'
+import { addIcsDay, chunkTasks, collectUnsupportedList, collectUnsupportedTask, createIcs, createTagNameMap, csvRow, escapeCsv, exportDate, foldIcsLine, layoutTaskChunk, listAllTaskPages, orderTaskTree, safeSpreadsheetText, sanitizeFileName, sectionRows } from './compatExport'
 
 function task(id: string, parentTaskId: string | null = null, position = 0, parentPath: TaskDTO['parentPath'] = []): TaskDTO {
   return {
@@ -20,13 +20,14 @@ describe('TickTick compatible export helpers', () => {
     expect(listTasks.mock.calls.map(([query]) => query.offset)).toEqual([0, 2, 4])
   })
 
-  it('reports list configuration and empty projects instead of silently dropping them', () => {
+  it('reports empty projects while preserving their empty sections as CSV rows', () => {
     const items: Parameters<typeof collectUnsupportedList>[2] = []
     collectUnsupportedList({ id: 'empty', folderId: 'folder', name: '空清单', color: '#3974F6', icon: 'list', system: false, position: 0, itemCount: 0, viewType: 'board', contentType: 'task', smartVisibility: 'all' }, false, items)
     expect(items.map((item) => item.type)).toEqual(['list-configuration', 'empty-list'])
-    expect(items[1]).toMatchObject({ entityId: 'empty', details: { name: '空清单' } })
-    collectEmptySectionDowngrades([{ id: 'used', name: '进行中' }, { id: 'empty-section', name: '稍后' }], new Set(['used']), items)
-    expect(items.at(-1)).toMatchObject({ entityId: 'empty-section', type: 'empty-section', details: { name: '稍后' } })
+    expect(items[1]).toMatchObject({ entityId: 'empty', reason: expect.stringContaining('生成'), details: { name: '空清单' } })
+    expect(sectionRows([{ id: 'used', name: '进行中' }, { id: 'empty-section', name: '稍后' }], new Set(['used']))).toEqual([
+      csvRow({ type: 'section', content: '稍后' })
+    ])
   })
 
   it('keeps sanitized labels unique across case and short-id collisions', () => {
