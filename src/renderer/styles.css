@@ -791,6 +791,8 @@ button.search-result-check:hover { color: var(--primary); }
 .task-menu-dates > div { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; }
 .task-menu-dates > div > button, .task-menu-date-picker { position: relative; min-width: 0; height: 34px; padding: 0; border: 0; border-radius: 7px; display: grid; place-items: center; background: transparent; color: var(--text-secondary); cursor: pointer; }
 .task-menu-dates > div > button:hover, .task-menu-dates > div > button:focus-visible, .task-menu-date-picker:hover, .task-menu-date-picker:focus-within { background: var(--surface-hover); color: var(--text); }
+.task-menu-next-week-icon { position: relative; width: 20px; height: 20px; display: grid; place-items: center; }
+.task-menu-next-week-icon > small { position: absolute; top: 7px; left: 0; width: 20px; color: currentColor; font-size: 7px; font-weight: 700; line-height: 8px; text-align: center; }
 .task-menu-date-picker input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }
 .task-menu-dates > .task-menu-clear-date { min-height: 30px; margin-top: 3px; padding: 0 2px; }
 .priority-menu-section { padding: 7px 8px 8px; }

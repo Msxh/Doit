@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import {
-  Ban, CalendarDays, CalendarPlus, CalendarX, Check, ChevronRight, Copy, CornerUpLeft, FileText, Flag,
+  Ban, CalendarDays, CalendarX, Check, ChevronRight, Copy, CornerUpLeft, FileText, Flag,
   FolderInput, Link2, ListPlus, Pin, PinOff, RotateCcw, StickyNote, Sun, Sunrise, Tags, Timer, TimerReset, Trash2
 } from 'lucide-react'
 import type { ListDTO, RelocateTaskInput, TagDTO, TaskDTO, TaskPatchInput } from '../../shared/types'
@@ -52,7 +52,7 @@ export default function TaskActionsMenu(props: Props) {
             <div>
               <button role="menuitem" aria-label="今天" title="今天" onClick={() => void update(buildDateShortcutPatch('today', new Date(), props.weekStartsOn, props.timeZone))}><Sun size={20} /></button>
               <button role="menuitem" aria-label="明天" title="明天" onClick={() => void update(buildDateShortcutPatch('tomorrow', new Date(), props.weekStartsOn, props.timeZone))}><Sunrise size={20} /></button>
-              <button role="menuitem" aria-label="下周" title="下周" onClick={() => void update(buildDateShortcutPatch('next-week', new Date(), props.weekStartsOn, props.timeZone))}><CalendarPlus size={20} /></button>
+              <button role="menuitem" aria-label="下周" title="下周" onClick={() => void update(buildDateShortcutPatch('next-week', new Date(), props.weekStartsOn, props.timeZone))}><span className="task-menu-next-week-icon"><CalendarDays size={20} /><small>7</small></span></button>
               <label className="task-menu-date-picker" title="选择日期"><CalendarDays size={20} /><span className="sr-only">选择日期</span><input type="date" aria-label="选择任务日期" onChange={(event) => { if (event.target.value) void update(buildAllDayPatch(event.target.value, props.timeZone)) }} /></label>
             </div>
             {(props.task.startAt || props.task.dueAt || props.task.localDate) && <button className="task-menu-clear-date" role="menuitem" onClick={() => void update(clearTaskDatePatch())}><CalendarX size={15} />清除日期</button>}

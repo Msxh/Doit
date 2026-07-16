@@ -28,6 +28,7 @@ describe('TaskActionsMenu', () => {
   it('sends all-day date and colored priority patches', async () => {
     const value = props()
     render(<TaskActionsMenu {...value} />)
+    expect(screen.getByRole('menuitem', { name: '下周' })).toHaveTextContent('7')
     fireEvent.change(screen.getByLabelText('选择任务日期'), { target: { value: '2026-08-20' } })
     await waitFor(() => expect(value.onUpdate).toHaveBeenCalledWith(expect.objectContaining({ allDay: true, localDate: '2026-08-20', startAt: null })))
     fireEvent.click(screen.getByRole('menuitemradio', { name: '高优先级' }))
