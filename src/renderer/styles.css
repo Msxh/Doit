@@ -749,6 +749,7 @@ button.search-result-check:hover { color: var(--primary); }
 .property-menu-trigger { min-width: 0; max-width: 190px; height: 30px; padding: 0 5px 0 8px; border: 0; border-radius: 6px; display: inline-flex; align-items: center; justify-content: flex-end; gap: 4px; background: transparent; color: var(--text-secondary); font-size: 12px; font-weight: 500; }
 .property-menu-trigger > span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .property-menu-trigger:hover, .property-menu-trigger[aria-expanded="true"] { background: var(--surface-hover); color: var(--text); }
+.property-menu-trigger.active { background: var(--primary-soft); color: var(--primary); }
 .property-menu-trigger:disabled { opacity: .58; cursor: default; }
 .property-menu-trigger.priority-high { color: var(--priority-high); }
 .property-menu-trigger.priority-medium { color: var(--priority-medium); }

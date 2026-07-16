@@ -50,6 +50,18 @@ describe('DetailPanel list compatibility', () => {
     await waitFor(() => expect(onUpdateTask).toHaveBeenCalledWith('task', { priority: 'high' }, 1))
   })
 
+  it('updates the task pin state from the detail properties', async () => {
+    const onUpdateTask = vi.fn(async (_id, patch, revision) => ({ ...task, ...patch, revision: revision + 1 }))
+    const { rerender } = render(<DetailPanel open task={task} note={null} lists={lists} tags={[]} {...callbacks} onUpdateTask={onUpdateTask} />)
+    const toggle = screen.getByRole('switch', { name: '置顶任务' })
+    expect(toggle).toHaveAttribute('aria-checked', 'false')
+    fireEvent.click(toggle)
+    await waitFor(() => expect(onUpdateTask).toHaveBeenCalledWith('task', { pinned: true }, 1))
+    rerender(<DetailPanel open task={{ ...task, pinned: true, revision: 2 }} note={null} lists={lists} tags={[]} {...callbacks} onUpdateTask={onUpdateTask} />)
+    expect(screen.getByRole('switch', { name: '置顶任务' })).toHaveAttribute('aria-checked', 'true')
+    expect(screen.getByText('已置顶')).toBeInTheDocument()
+  })
+
   it('enforces completed and deleted task action matrices', () => {
     const { rerender } = render(<DetailPanel open task={{ ...task, status: 'completed' }} note={null} lists={lists} tags={[]} {...callbacks} />)
     expect(screen.getByLabelText('任务标题')).toBeDisabled()
@@ -114,6 +126,11 @@ describe('DetailPanel list compatibility', () => {
     fireEvent.blur(title)
     await waitFor(() => expect(title).toHaveValue('任务'))
 
+    const estimatedFocus = screen.getByLabelText('预计专注分钟')
+    fireEvent.change(estimatedFocus, { target: { value: '45' } })
+    fireEvent.blur(estimatedFocus)
+    await waitFor(() => expect(estimatedFocus).toHaveValue(null))
+
     fireEvent.click(screen.getByRole('button', { name: '标签：无' }))
     const tag = screen.getByRole('menuitemcheckbox', { name: '标签 A' })
     fireEvent.click(tag)
@@ -144,6 +161,20 @@ describe('DetailPanel list compatibility', () => {
     const tag = screen.getByRole('menuitemcheckbox', { name: '标签 A' })
     fireEvent.click(tag)
     await waitFor(() => expect(tag).toHaveAttribute('aria-checked', 'false'))
+  })
+
+  it('restores empty task and note titles without sending invalid updates', () => {
+    const { rerender } = render(<DetailPanel open task={task} note={null} lists={lists} tags={[]} {...callbacks} />)
+    const taskTitle = screen.getByLabelText('任务标题')
+    fireEvent.change(taskTitle, { target: { value: '   ' } })
+    fireEvent.blur(taskTitle)
+    expect(taskTitle).toHaveValue('任务')
+
+    rerender(<DetailPanel open task={null} note={note} lists={lists} tags={[]} {...callbacks} />)
+    const noteTitle = screen.getByLabelText('笔记标题')
+    fireEvent.change(noteTitle, { target: { value: '' } })
+    fireEvent.blur(noteTitle)
+    expect(noteTitle).toHaveValue('笔记')
   })
 
   it('reports direct relation failures instead of leaving an unhandled rejection', async () => {

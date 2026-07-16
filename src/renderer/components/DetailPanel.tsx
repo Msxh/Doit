@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import {
   Ban, CalendarClock, Check, ChevronDown, Circle, FileText, Flag, FolderOpen,
-  Hash, Paperclip, Plus, RotateCcw, Timer, Trash2, X
+  Hash, Paperclip, Pin, Plus, RotateCcw, Timer, Trash2, X
 } from 'lucide-react'
 import type {
   CheckItemDTO, ListDTO, NoteDTO, NotePatchInput, RelocateTaskInput, RichTextDocument,
@@ -101,6 +101,7 @@ function TaskDetail({ task, lists, sections, tags, weekStartsOn, timeFormat, sho
   const [saving, setSaving] = useState(false)
   const [checkItems, setCheckItems] = useState<CheckItemDTO[]>(task.checkItems)
   const [selectedTagIds, setSelectedTagIds] = useState<string[]>(task.tags.map((tag) => tag.id))
+  const [estimatedFocus, setEstimatedFocus] = useState(task.estimatedFocusMinutes?.toString() ?? '')
   const [resetVersion, setResetVersion] = useState(0)
   const revision = useRef(task.revision)
   const queue = useRef(Promise.resolve())
@@ -111,7 +112,8 @@ function TaskDetail({ task, lists, sections, tags, weekStartsOn, timeFormat, sho
     setTitle(task.title)
     setCheckItems(task.checkItems)
     setSelectedTagIds(task.tags.map((tag) => tag.id))
-  }, [task.revision, task.title, task.checkItems, task.tags])
+    setEstimatedFocus(task.estimatedFocusMinutes?.toString() ?? '')
+  }, [task.revision, task.title, task.checkItems, task.tags, task.estimatedFocusMinutes])
 
   const save = (patch: TaskPatchInput) => {
     setSaving(true)
@@ -123,6 +125,7 @@ function TaskDetail({ task, lists, sections, tags, weekStartsOn, timeFormat, sho
       setTitle(task.title)
       setCheckItems(task.checkItems)
       setSelectedTagIds(task.tags.map((tag) => tag.id))
+      setEstimatedFocus(task.estimatedFocusMinutes?.toString() ?? '')
       setNewSubtask('')
       setResetVersion((version) => version + 1)
     }).finally(() => setSaving(false))
@@ -237,13 +240,17 @@ function TaskDetail({ task, lists, sections, tags, weekStartsOn, timeFormat, sho
           rows={2}
           disabled={task.status !== 'active'}
           onChange={(event) => setTitle(event.target.value)}
-          onBlur={() => { if (title.trim() && title.trim() !== task.title) save({ title: title.trim() }) }}
+          onBlur={() => { const next = title.trim(); if (!next) setTitle(task.title); else if (next !== task.title) save({ title: next }); else if (title !== next) setTitle(next) }}
           aria-label="任务标题"
         />
 
         <div className="detail-properties">
           <DateEditor task={task} weekStartsOn={weekStartsOn} timeFormat={timeFormat} showTimeZone={showTimeZone} save={save} readOnly={task.status !== 'active'} />
           <PriorityProperty task={task} save={save} />
+          <div className="property-row">
+            <span className="property-label"><Pin size={17} />置顶</span>
+            <button type="button" className={`property-menu-trigger${task.pinned ? ' active' : ''}`} role="switch" aria-checked={task.pinned} aria-label="置顶任务" disabled={task.status !== 'active'} onClick={() => save({ pinned: !task.pinned })}><Pin size={14} fill={task.pinned ? 'currentColor' : 'none'} aria-hidden="true" /><span>{task.pinned ? '已置顶' : '未置顶'}</span></button>
+          </div>
           <PropertyMenu
             icon={<FolderOpen size={17} />}
             label="清单"
@@ -264,7 +271,7 @@ function TaskDetail({ task, lists, sections, tags, weekStartsOn, timeFormat, sho
             selectedValue={task.sectionId ?? ''}
             onSelect={(sectionId) => onRelocate(task, { sectionId: sectionId || null })}
           />
-          <Property icon={<Timer size={17} />} label="预计专注"><input className="property-number-input" type="number" min="0" max="10080" disabled={task.status !== 'active'} defaultValue={task.estimatedFocusMinutes ?? ''} placeholder="分钟" aria-label="预计专注分钟" onBlur={(event) => save({ estimatedFocusMinutes: event.target.value ? Number(event.target.value) : null })} /></Property>
+          <Property icon={<Timer size={17} />} label="预计专注"><input className="property-number-input" type="number" min="0" max="10080" disabled={task.status !== 'active'} value={estimatedFocus} placeholder="分钟" aria-label="预计专注分钟" onChange={(event) => setEstimatedFocus(event.target.value)} onBlur={() => { const next = estimatedFocus ? Number(estimatedFocus) : null; if (next !== (task.estimatedFocusMinutes ?? null)) save({ estimatedFocusMinutes: next }) }} /></Property>
           <TagProperty selectedTagIds={selectedTagIds} tags={tags} disabled={task.status === 'deleted'} onToggle={toggleTag} />
         </div>
 
@@ -326,7 +333,7 @@ function NoteDetail({ note, lists, sections, tags, onClose, onUpdate, onRemove, 
     <div className="detail-inner note-detail">
       <header className="detail-header"><span className="detail-type"><FileText size={15} />笔记</span><span className={`save-status${saving ? ' saving' : ''}`}>{saving ? '保存中…' : '已保存'}</span><button data-detail-initial onClick={onClose} aria-label="关闭详情"><X size={18} /></button></header>
       <div className="detail-scroll">
-        <textarea className="detail-title-input" disabled={note.status === 'deleted'} value={title} rows={2} onChange={(event) => setTitle(event.target.value)} onBlur={() => { if (title.trim() && title.trim() !== note.title) save({ title: title.trim() }) }} aria-label="笔记标题" />
+        <textarea className="detail-title-input" disabled={note.status === 'deleted'} value={title} rows={2} onChange={(event) => setTitle(event.target.value)} onBlur={() => { const next = title.trim(); if (!next) setTitle(note.title); else if (next !== note.title) save({ title: next }); else if (title !== next) setTitle(next) }} aria-label="笔记标题" />
         <div className="detail-properties">
           <PropertyMenu
             icon={<FolderOpen size={17} />}
