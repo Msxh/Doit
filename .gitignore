@@ -3,6 +3,8 @@ out/
 dist/
 release/
 coverage/
+.playwright-cli/
+output/
 .electron-vite/
 *.log
 .DS_Store

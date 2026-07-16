@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import type { CreateListInput, CreateTaskInput, EntityKind, ListContentType, ListDTO, ListViewType, NotePatchInput, TaskDTO, TaskListViewId, TaskPatchInput, UpdateListInput, ViewId } from '../shared/types'
+import { AlignJustify, ArrowDownUp, Check, Columns3, Eye, EyeOff, GanttChartSquare, MoreHorizontal } from 'lucide-react'
+import type { CreateListInput, CreateTaskInput, EntityKind, FilterCondition, FilterExpression, GroupMode, ListContentType, ListDTO, ListViewType, NotePatchInput, QuadrantId, QuadrantRulesDTO, RelocateTaskInput, SortDirection, SortMode, TaskDTO, TaskPatchInput, TaskScope, TaskSearchQuery, UpdateListInput, ViewId, ViewPreferenceDTO } from '../shared/types'
+import { assignTaskToQuadrant, createDefaultQuadrantRules, quadrantPatch } from '../shared/quadrant'
 import { unwrap } from './api'
 import { shouldShowCompletedSection, taskListQueryKey } from './completedSection'
 import { resolveEntityRoute } from './entityRouting'
@@ -22,15 +24,18 @@ import RecoveryScreen from './components/RecoveryScreen'
 import ListSettingsDialog from './components/ListSettingsDialog'
 import BoardView from './components/BoardView'
 import TimelineView from './components/TimelineView'
-import { runtimeTimeZone } from './taskDates'
+import FocusView from './components/FocusView'
+import HabitsView from './components/HabitsView'
+import { buildDateShortcutPatch, runtimeTimeZone, todayDateKey } from './taskDates'
+import { playCompletionSound } from './feedbackSound'
 
 const VIEW_TITLES: Record<ViewId, string> = {
-  inbox: '收集箱', today: '今天', next7: '最近 7 天', all: '任务', completed: '已完成', trash: '回收站', quadrant: '四象限', calendar: '日历', search: '搜索'
+  inbox: '收集箱', today: '今天', tomorrow: '明天', next7: '最近 7 天', all: '任务', completed: '已完成', abandoned: '不会做', trash: '回收站', quadrant: '四象限', calendar: '日历', focus: '专注', habits: '习惯', search: '搜索'
 }
 export default function App() {
   const queryClient = useQueryClient()
-  const { view, listId, searchReturnView, selection, detailOpen, searchOpen, settingsOpen, searchQuery, setView, openTaskModule, closeSearchResults, select, openSearch, showSearchResults, setSearchQuery, openSettings, focusQuickAdd, showToast } = useAppStore()
-  const [narrowNavigation, setNarrowNavigation] = useState(() => window.matchMedia('(max-width: 1179px)').matches)
+  const { view, listId, scope, searchReturnView, selection, detailOpen, searchOpen, settingsOpen, searchQuery, setView, setScope, openTaskModule, closeSearchResults, select, openSearch, showSearchResults, setSearchQuery, openSettings, focusQuickAdd, showToast } = useAppStore()
+  const [narrowNavigation, setNarrowNavigation] = useState(() => window.matchMedia('(max-width: 959px)').matches)
   const [navigationOpen, setNavigationOpen] = useState(false)
   const [detailIntent, setDetailIntent] = useState<'default' | 'subtask'>('default')
   const [quadrantRefreshing, setQuadrantRefreshing] = useState(false)
@@ -40,39 +45,64 @@ export default function App() {
   const detailReturnFocus = useRef<HTMLElement | null>(null)
   const rulesReturnFocus = useRef<HTMLElement | null>(null)
   const navigationToggleRef = useRef<HTMLButtonElement>(null)
+  const samplePromptHandled = useRef(false)
 
-  const listsQuery = useQuery({ queryKey: ['lists'], queryFn: async () => unwrap(await window.doit.lists.all()) })
-  const tagsQuery = useQuery({ queryKey: ['tags'], queryFn: async () => unwrap(await window.doit.tags.all()) })
-  const settingsQuery = useQuery({ queryKey: ['settings'], queryFn: async () => unwrap(await window.doit.settings.get()) })
   const healthQuery = useQuery({ queryKey: ['database-health'], queryFn: async () => unwrap(await window.doit.backup.health()), retry: false })
-  const [listDialog, setListDialog] = useState<{ mode: 'create' | 'edit'; list: ListDTO | null } | null>(null)
+  const databaseHealthy = healthQuery.data === true
+  const listsQuery = useQuery({ queryKey: ['lists'], queryFn: async () => unwrap(await window.doit.lists.all()), enabled: databaseHealthy })
+  const tagsQuery = useQuery({ queryKey: ['tags'], queryFn: async () => unwrap(await window.doit.tags.all()), enabled: databaseHealthy })
+  const filtersQuery = useQuery({ queryKey: ['filters'], queryFn: async () => unwrap(await window.doit.filters.list()), enabled: databaseHealthy })
+  const samplesQuery = useQuery({ queryKey: ['samples'], queryFn: async () => unwrap(await window.doit.samples.status()), enabled: databaseHealthy })
+  const settingsQuery = useQuery({ queryKey: ['settings'], queryFn: async () => unwrap(await window.doit.settings.get()), enabled: databaseHealthy })
+  const moduleHabitsQuery = useQuery({ queryKey: ['habits', 'module-links'], queryFn: async () => unwrap(await window.doit.habits.list(false)), enabled: databaseHealthy && view === 'focus' })
+  const [listDialog, setListDialog] = useState<{ mode: 'create' | 'edit'; list: ListDTO | null; defaultFolderId: string | null } | null>(null)
   const [listSaving, setListSaving] = useState(false)
   const [listError, setListError] = useState<string | null>(null)
   const [completedCollapsedByScope, setCompletedCollapsedByScope] = useState<Record<string, boolean>>({})
   const lists = listsQuery.data?.lists ?? []
+  const quadrantRules = useMemo(() => settingsQuery.data?.quadrantRules ?? createDefaultQuadrantRules(), [settingsQuery.data?.quadrantRules])
   const activeList = listId ? lists.find((list) => list.id === listId) ?? null : null
   const activeContentType: ListContentType = activeList?.contentType ?? (view === 'inbox' || view === 'trash' ? 'mixed' : 'task')
-  const activeListView = resolveListView(activeList)
+  const preferenceQuery = useQuery({ queryKey: ['view-preference', scope], queryFn: async () => unwrap(await window.doit.viewPreferences.get(scope)), enabled: databaseHealthy && view !== 'search' })
+  const sectionsQuery = useQuery({ queryKey: ['sections', listId], queryFn: async () => unwrap(await window.doit.sections.list(listId!)), enabled: databaseHealthy && Boolean(listId) })
+  const activeListView = preferenceQuery.data?.layout ?? resolveListView(activeList)
   const moduleView = view === 'search' ? searchReturnView : view
-  const activeModule: ActivityModule = moduleView === 'quadrant' ? 'quadrant' : moduleView === 'calendar' ? 'calendar' : 'tasks'
+  const activeModule: ActivityModule = moduleView === 'quadrant' ? 'quadrant' : moduleView === 'calendar' ? 'calendar' : moduleView === 'focus' ? 'focus' : moduleView === 'habits' ? 'habits' : 'tasks'
   const showTaskNavigation = activeModule === 'tasks' && view !== 'search'
-  const taskListView: TaskListViewId = view === 'quadrant' || view === 'calendar' || view === 'search' ? 'all' : view
-  const showCompletedSection = shouldShowCompletedSection(view, activeListView, activeContentType)
+  const showCompletedSection = view === 'quadrant' || shouldShowCompletedSection(view, activeListView, activeContentType) || Boolean(preferenceQuery.data?.showCompleted)
   const completedScopeKey = listId ?? view
+  const currentTaskQueryKey = scope.kind === 'smart' || scope.kind === 'list'
+    ? taskListQueryKey(view, listId, showCompletedSection)
+    : ['tasks', 'scope', scope, showCompletedSection, preferenceQuery.data?.sortMode, preferenceQuery.data?.sortDirection]
   const tasksQuery = useQuery({
-    queryKey: taskListQueryKey(view, listId, showCompletedSection),
-    queryFn: async () => unwrap(await window.doit.tasks.list({ view: taskListView, listId: listId ?? undefined, includeCompleted: showCompletedSection, sort: 'manual', limit: 10000 })),
-    enabled: view !== 'calendar' && view !== 'search' && activeContentType !== 'note' && (!listId || Boolean(activeList))
+    queryKey: currentTaskQueryKey,
+    queryFn: async () => unwrap(await window.doit.tasks.list({ scope, includeCompleted: showCompletedSection, sort: preferenceQuery.data?.sortMode ?? 'manual', direction: preferenceQuery.data?.sortDirection ?? 'asc', limit: 10000 })),
+    enabled: databaseHealthy && activeModule === 'tasks' && view !== 'search' && activeContentType !== 'note' && (!listId || Boolean(activeList))
+  })
+  const quadrantTasksQuery = useQuery({
+    queryKey: ['tasks', 'quadrant-module'],
+    queryFn: async () => unwrap(await window.doit.tasks.list({ scope: { kind: 'smart', view: 'all' }, includeCompleted: true, sort: 'manual', limit: 10000 })),
+    enabled: databaseHealthy && view === 'quadrant'
+  })
+  const focusTasksQuery = useQuery({
+    queryKey: ['tasks', 'focus-links'],
+    queryFn: async () => unwrap(await window.doit.tasks.list({ scope: { kind: 'smart', view: 'all' }, includeCompleted: false, sort: 'manual', limit: 10000 })),
+    enabled: databaseHealthy && view === 'focus'
   })
   const notesQuery = useQuery({
     queryKey: ['notes', view, listId],
     queryFn: async () => unwrap(await window.doit.notes.list(view === 'inbox' ? 'inbox' : view === 'trash' ? undefined : listId ?? undefined, view === 'trash' ? 'deleted' : 'active')),
-    enabled: view === 'inbox' || view === 'trash' || Boolean(listId && activeContentType !== 'task')
+    enabled: databaseHealthy && (view === 'inbox' || view === 'trash' || Boolean(listId && activeContentType !== 'task'))
   })
+  const groupingLists = scope.kind === 'folder'
+    ? lists.filter((list) => list.folderId === scope.folderId)
+    : scope.kind === 'list'
+      ? lists.filter((list) => list.id === scope.listId)
+      : lists.filter((list) => (tasksQuery.data ?? []).some((task) => task.listId === list.id))
   const searchResultsQuery = useQuery({
     queryKey: ['search', 'view', searchQuery],
     queryFn: async () => unwrap(await window.doit.search.query(searchQuery)),
-    enabled: view === 'search' && hasSearchCriteria(searchQuery),
+    enabled: databaseHealthy && view === 'search' && hasSearchCriteria(searchQuery),
     staleTime: 10_000
   })
   const selectedCalendarTaskQuery = useQuery({
@@ -81,17 +111,21 @@ export default function App() {
       if (selection?.kind !== 'task') throw new Error('未选择任务')
       return unwrap(await window.doit.tasks.get(selection.id))
     },
-    enabled: view === 'calendar' && selection?.kind === 'task'
+    enabled: databaseHealthy && view === 'calendar' && selection?.kind === 'task'
   })
 
-  const activeTitle = listId ? lists.find((list) => list.id === listId)?.name ?? '清单' : VIEW_TITLES[view]
+  const activeTitle = scope.kind === 'list' ? lists.find((list) => list.id === scope.listId)?.name ?? '清单'
+    : scope.kind === 'folder' ? listsQuery.data?.folders.find((folder) => folder.id === scope.folderId)?.name ?? '文件夹'
+      : scope.kind === 'tag' ? tagsQuery.data?.find((tag) => tag.id === scope.tagId)?.name ?? '标签'
+        : scope.kind === 'filter' ? filtersQuery.data?.find((filter) => filter.id === scope.filterId)?.name ?? '过滤器'
+          : VIEW_TITLES[view]
 
   const selectedTask = useMemo(() => {
     if (selection?.kind !== 'task') return null
     if (view === 'calendar') return selectedCalendarTaskQuery.data ?? null
-    const tasks = view === 'search' ? searchResultsQuery.data?.tasks : tasksQuery.data
+    const tasks = view === 'search' ? searchResultsQuery.data?.tasks : view === 'quadrant' ? quadrantTasksQuery.data : tasksQuery.data
     return tasks?.find((task) => task.id === selection.id) ?? null
-  }, [selection, tasksQuery.data, searchResultsQuery.data, selectedCalendarTaskQuery.data, view])
+  }, [selection, tasksQuery.data, quadrantTasksQuery.data, searchResultsQuery.data, selectedCalendarTaskQuery.data, view])
   const selectedNote = useMemo(() => selection?.kind === 'note' ? notesQuery.data?.find((note) => note.id === selection.id) ?? null : null, [selection, notesQuery.data])
 
   const invalidate = async () => {
@@ -100,8 +134,18 @@ export default function App() {
       queryClient.invalidateQueries({ queryKey: ['notes'] }),
       queryClient.invalidateQueries({ queryKey: ['lists'] }),
       queryClient.invalidateQueries({ queryKey: ['tags'] }),
+      queryClient.invalidateQueries({ queryKey: ['filters'] }),
+      queryClient.invalidateQueries({ queryKey: ['sections'] }),
+      queryClient.invalidateQueries({ queryKey: ['view-preference'] }),
+      queryClient.invalidateQueries({ queryKey: ['samples'] }),
       queryClient.invalidateQueries({ queryKey: ['settings'] }),
       queryClient.invalidateQueries({ queryKey: ['calendar'] }),
+      queryClient.invalidateQueries({ queryKey: ['focus'] }),
+      queryClient.invalidateQueries({ queryKey: ['habits'] }),
+      queryClient.invalidateQueries({ queryKey: ['habit-checkins'] }),
+      queryClient.invalidateQueries({ queryKey: ['assets'] }),
+      queryClient.invalidateQueries({ queryKey: ['fonts'] }),
+      queryClient.invalidateQueries({ queryKey: ['backups'] }),
       queryClient.invalidateQueries({ queryKey: ['task-detail'] }),
       queryClient.invalidateQueries({ queryKey: ['search'] })
     ])
@@ -136,7 +180,7 @@ export default function App() {
     quadrantRefreshInFlight.current = true
     setQuadrantRefreshing(true)
     try {
-      const [tasksResult, listsResult] = await Promise.all([tasksQuery.refetch(), listsQuery.refetch()])
+      const [tasksResult, listsResult] = await Promise.all([quadrantTasksQuery.refetch(), listsQuery.refetch()])
       if (tasksResult.isError || listsResult.isError) throw tasksResult.error ?? listsResult.error ?? new Error('刷新失败')
     } catch (error) {
       showToast({ message: `四象限刷新失败：${error instanceof Error ? error.message : '请重试'}` })
@@ -166,12 +210,52 @@ export default function App() {
   const openSearchModal = () => { if (calendarModalOpen) return; setListDialog(null); if (rulesOpen) setRulesOpen(false); if (detailOpen) closeDetail(); openSettings(false); openSearch(true) }
   const openSettingsModal = () => { if (calendarModalOpen) return; setListDialog(null); if (rulesOpen) setRulesOpen(false); if (detailOpen) closeDetail(); openSearch(false); openSettings(true) }
 
-  const createTask = useMutation({ mutationFn: async (title: string) => unwrap(await window.doit.tasks.create({ title, listId: listId ?? undefined })), onSuccess: async (task) => { await invalidate(); openDetail({ kind: 'task', id: task.id }) }, onError: (error) => showToast({ message: `任务创建失败：${error.message}` }) })
+  const defaultTaskListId = scope.kind === 'list' ? scope.listId : scope.kind === 'folder' ? lists.find((list) => list.folderId === scope.folderId && list.contentType !== 'note')?.id : undefined
+  const quickAddDefaultDate = scope.kind === 'smart' && scope.view === 'today'
+    ? todayDateKey()
+    : scope.kind === 'smart' && scope.view === 'tomorrow'
+      ? buildDateShortcutPatch('tomorrow', new Date(), settingsQuery.data?.weekStartsOn ?? 1).localDate ?? null
+      : null
+  const createTask = useMutation({ mutationFn: async (input: CreateTaskInput) => unwrap(await window.doit.tasks.create({ ...input, listId: input.listId ?? defaultTaskListId })), onSuccess: async (task) => { await invalidate(); openDetail({ kind: 'task', id: task.id }) }, onError: (error) => showToast({ message: `任务创建失败：${error.message}` }) })
+  const createTaskFromTemplate = async (templateId: string, overrides: Partial<CreateTaskInput>) => {
+    const task = unwrap(await window.doit.templates.createTask(templateId, { ...overrides, listId: overrides.listId ?? defaultTaskListId }))
+    await invalidate(); openDetail({ kind: 'task', id: task.id }); return task
+  }
   const createNote = useMutation({ mutationFn: async (title: string) => unwrap(await window.doit.notes.create({ title, listId: listId ?? undefined })), onSuccess: async (note) => { await invalidate(); openDetail({ kind: 'note', id: note.id }) }, onError: (error) => showToast({ message: `笔记创建失败：${error.message}` }) })
   const createCalendarTask = async (input: CreateTaskInput) => {
     const task = unwrap(await window.doit.tasks.create(input))
     await invalidate()
     openDetail({ kind: 'task', id: task.id })
+  }
+
+  const saveQuadrantRules = async (rules: QuadrantRulesDTO) => {
+    const settings = unwrap(await window.doit.settings.update({ quadrantRules: rules }))
+    queryClient.setQueryData(['settings'], settings)
+  }
+
+  const assignQuadrantTask = async (taskId: string, target: QuadrantId) => {
+    try {
+      await saveQuadrantRules(assignTaskToQuadrant(quadrantRules, taskId, target))
+    } catch (error) {
+      showToast({ message: `四象限调整失败：${error instanceof Error ? error.message : '请重试'}` })
+      throw error
+    }
+  }
+
+  const createQuadrantTask = async (target: QuadrantId, title: string, targetListId?: string) => {
+    try {
+      const task = unwrap(await window.doit.tasks.create({ title, listId: targetListId, ...quadrantPatch(target) }))
+      if (quadrantRules.enabled) {
+        try { await saveQuadrantRules(assignTaskToQuadrant(quadrantRules, task.id, target)) }
+        catch (error) { showToast({ message: `任务已创建，但象限指定未保存：${error instanceof Error ? error.message : '请重试'}` }) }
+      }
+      await invalidate()
+      openDetail({ kind: 'task', id: task.id })
+      return task
+    } catch (error) {
+      showToast({ message: `任务创建失败：${error instanceof Error ? error.message : '请重试'}` })
+      throw error
+    }
   }
 
   const updateTask = async (id: string, patch: TaskPatchInput, revision: number) => {
@@ -189,6 +273,67 @@ export default function App() {
       throw error
     }
   }
+  const relocateTask = async (task: TaskDTO, patch: Omit<RelocateTaskInput, 'taskId' | 'expectedRevision'>) => {
+    try {
+      unwrap(await window.doit.tasks.relocate({ taskId: task.id, expectedRevision: task.revision, ...patch }))
+      await invalidate()
+    } catch (error) {
+      showToast({ message: `移动任务失败：${error instanceof Error ? error.message : '请重试'}` })
+      throw error
+    }
+  }
+  const createChildTask = async (parent: TaskDTO, title: string) => {
+    const task = unwrap(await window.doit.tasks.create({ title, parentTaskId: parent.id, listId: parent.listId, sectionId: parent.sectionId }))
+    await invalidate()
+    openDetail({ kind: 'task', id: task.id })
+    return task
+  }
+  const startTaskFocus = async (task: TaskDTO, mode: 'pomodoro' | 'stopwatch') => {
+    try {
+      unwrap(await window.doit.focus.start({ mode, phase: 'focus', linkKind: 'task', linkId: task.id, note: task.title }))
+      setView('focus')
+    } catch (error) {
+      showToast({ message: `开始专注失败：${error instanceof Error ? error.message : '请重试'}` })
+      throw error
+    }
+  }
+  const duplicateTask = async (task: TaskDTO) => {
+    try {
+      unwrap(await window.doit.tasks.duplicate(task.id))
+      await invalidate()
+      showToast({ message: `已创建“${task.title}”的副本` })
+    } catch (error) {
+      showToast({ message: `创建副本失败：${error instanceof Error ? error.message : '请重试'}` })
+      throw error
+    }
+  }
+  const copyTaskLink = async (task: TaskDTO) => {
+    try {
+      await navigator.clipboard.writeText(`doit://task/${encodeURIComponent(task.id)}`)
+      showToast({ message: '任务链接已复制' })
+    } catch (error) {
+      showToast({ message: '复制链接失败，请检查剪贴板权限' })
+      throw error
+    }
+  }
+  const openTaskStickyNote = async (task: TaskDTO) => {
+    try { unwrap(await window.doit.window.openStickyTask(task.id)) }
+    catch (error) {
+      showToast({ message: `打开便签失败：${error instanceof Error ? error.message : '请重试'}` })
+      throw error
+    }
+  }
+  const convertTaskToNote = async (task: TaskDTO) => {
+    try {
+      const note = unwrap(await window.doit.tasks.convertToNote(task.id, task.revision))
+      await invalidate()
+      openDetail({ kind: 'note', id: note.id })
+      showToast({ message: '已转换为笔记，原任务保留在回收站' })
+    } catch (error) {
+      showToast({ message: `转换为笔记失败：${error instanceof Error ? error.message : '请重试'}` })
+      throw error
+    }
+  }
   const updateNote = async (id: string, patch: NotePatchInput, revision: number) => {
     try {
       const note = unwrap(await window.doit.notes.update(id, patch, revision))
@@ -201,14 +346,14 @@ export default function App() {
     }
   }
 
-  const openListDialog = (mode: 'create' | 'edit', list: ListDTO | null = null) => {
+  const openListDialog = (mode: 'create' | 'edit', list: ListDTO | null = null, defaultFolderId: string | null = null) => {
     if (calendarModalOpen) return
     openSearch(false)
     openSettings(false)
     setRulesOpen(false)
     if (detailOpen) closeDetail()
     setListError(null)
-    setListDialog({ mode, list })
+    setListDialog({ mode, list, defaultFolderId })
   }
 
   const saveList = async (input: CreateListInput | UpdateListInput) => {
@@ -217,7 +362,17 @@ export default function App() {
     setListError(null)
     try {
       if (listDialog.mode === 'create') {
-        const created = unwrap(await window.doit.lists.create(input as CreateListInput))
+        const source = input as CreateListInput
+        const payload: CreateListInput = {
+          name: String(source.name),
+          folderId: source.folderId ?? null,
+          color: String(source.color),
+          icon: source.icon,
+          viewType: source.viewType,
+          contentType: source.contentType,
+          smartVisibility: source.smartVisibility
+        }
+        const created = unwrap(await window.doit.lists.create(payload))
         await queryClient.invalidateQueries({ queryKey: ['lists'] })
         setView('all', created.id)
       } else if (listDialog.list) {
@@ -231,7 +386,7 @@ export default function App() {
   }
 
   const removeList = async (list: ListDTO) => {
-    if (!window.confirm(`删除清单“${list.name}”？其中内容会移至收集箱。`)) return
+    if (!window.confirm(`删除清单“${list.name}”？其中内容会移至回收站。`)) return
     try {
       unwrap(await window.doit.lists.remove(list.id))
       if (listId === list.id) setView('all')
@@ -239,6 +394,34 @@ export default function App() {
     } catch (error) {
       showToast({ message: `删除清单失败：${error instanceof Error ? error.message : '请重试'}` })
     }
+  }
+
+  const updatePreference = async (patch: Partial<Omit<ViewPreferenceDTO, 'scope'>>) => {
+    try {
+      const updated = unwrap(await window.doit.viewPreferences.update(scope, patch))
+      queryClient.setQueryData(['view-preference', scope], updated)
+      await queryClient.invalidateQueries({ queryKey: ['tasks'] })
+    } catch (error) {
+      showToast({ message: `视图设置失败：${error instanceof Error ? error.message : '请重试'}` })
+    }
+  }
+  const createSection = async (name: string) => {
+    if (!listId) return
+    unwrap(await window.doit.sections.create(listId, name))
+    await invalidate()
+  }
+  const updateSection = async (section: { id: string }, name: string) => {
+    unwrap(await window.doit.sections.update(section.id, { name }))
+    await invalidate()
+  }
+  const removeSection = async (section: { id: string }) => {
+    unwrap(await window.doit.sections.remove(section.id))
+    await invalidate()
+  }
+  const reorderSections = async (ids: string[]) => {
+    if (!listId) return
+    unwrap(await window.doit.sections.reorder(listId, ids))
+    await invalidate()
   }
 
   const openEntity = async (target: { kind: EntityKind; id: string }) => {
@@ -251,10 +434,11 @@ export default function App() {
         const targetList = targetListId ? currentLists.find((list) => list.id === targetListId) ?? null : null
         const targetContentType: ListContentType = targetList?.contentType ?? (targetView === 'inbox' || targetView === 'trash' ? 'mixed' : 'task')
         const targetShowCompleted = shouldShowCompletedSection(targetView, resolveListView(targetList), targetContentType)
+        const targetScope: TaskScope = targetListId ? { kind: 'list', listId: targetListId } : { kind: 'smart', view: targetView }
         setView(targetView, targetListId)
         await queryClient.fetchQuery({
           queryKey: taskListQueryKey(targetView, targetListId, targetShowCompleted),
-          queryFn: async () => unwrap(await window.doit.tasks.list({ view: targetView, listId: targetListId ?? undefined, includeCompleted: targetShowCompleted, sort: 'manual', limit: 10000 }))
+          queryFn: async () => unwrap(await window.doit.tasks.list({ scope: targetScope, includeCompleted: targetShowCompleted, sort: 'manual', limit: 10000 }))
         })
       } else {
         const note = unwrap(await window.doit.notes.get(target.id))
@@ -287,14 +471,26 @@ export default function App() {
     const cleanups = [
       window.doit.events.onEntityChanged((event) => {
         invalidate()
-        if (event.id === 'shortcut-unavailable') showToast({ message: '全局快捷键被其他应用占用，请在设置中更换。' })
+        if (event.id === 'shortcut-unavailable') showToast({ message: '全局快捷键无效或被其他应用占用，请在设置中更换。' })
       }),
       window.doit.events.onQuickAdd(focusQuickAdd),
       window.doit.events.onOpenSettings(openSettingsModal),
       window.doit.events.onOpenTask((taskId) => { void openEntity({ kind: 'task', id: taskId }) })
     ]
+    window.doit.events.rendererReady()
     return () => cleanups.forEach((cleanup) => cleanup())
   }, [calendarModalOpen, detailOpen, listDialog, lists, rulesOpen])
+
+  useEffect(() => {
+    if (!samplesQuery.data?.promptPending || samplePromptHandled.current) return
+    samplePromptHandled.current = true
+    const add = window.confirm('Doit 已支持五层任务结构。是否添加“示例工作区”来查看几种真实布局？')
+    void (async () => {
+      if (add) unwrap(await window.doit.samples.addWorkspace())
+      else unwrap(await window.doit.samples.dismissPrompt())
+      await invalidate()
+    })().catch((error) => showToast({ message: `示例工作区处理失败：${error instanceof Error ? error.message : '请重试'}` }))
+  }, [samplesQuery.data?.promptPending])
 
   useEffect(() => {
     const settings = settingsQuery.data
@@ -312,7 +508,35 @@ export default function App() {
   }, [settingsQuery.data?.theme])
 
   useEffect(() => {
-    const media = window.matchMedia('(max-width: 1179px)')
+    const appearance = settingsQuery.data?.appearance
+    if (!appearance) return
+    const root = document.documentElement
+    root.dataset.interface = appearance.interfaceStyle
+    root.dataset.density = appearance.density
+    root.dataset.completedStyle = appearance.completedTaskStyle
+    root.dataset.background = appearance.backgroundAssetId ? 'custom' : 'none'
+    root.style.setProperty('--primary', appearance.accentColor)
+    root.style.setProperty('--focus', appearance.accentColor)
+    root.style.setProperty('--primary-soft', `color-mix(in srgb, ${appearance.accentColor} 13%, var(--surface))`)
+    root.style.setProperty('--app-font-size', `${appearance.fontSize}px`)
+    root.style.setProperty('--surface-opacity', `${appearance.surfaceOpacity / 100}`)
+    root.style.setProperty('--surface-alpha', `${appearance.surfaceOpacity}%`)
+    root.style.setProperty('--background-brightness', `${appearance.backgroundBrightness}%`)
+    root.style.setProperty('--background-blur', `${appearance.backgroundBlur}px`)
+    root.style.setProperty('--app-background-image', appearance.backgroundAssetId ? `url("doit-asset://asset/${appearance.backgroundAssetId}")` : 'none')
+    let fontStyle = document.getElementById('doit-imported-font') as HTMLStyleElement | null
+    if (!fontStyle) { fontStyle = document.createElement('style'); fontStyle.id = 'doit-imported-font'; document.head.append(fontStyle) }
+    if (appearance.fontAssetId) {
+      fontStyle.textContent = `@font-face{font-family:"Doit Imported Font";src:url("doit-asset://asset/${appearance.fontAssetId}");font-display:swap}`
+      root.style.fontFamily = `"Doit Imported Font", "Segoe UI Variable", "Microsoft YaHei UI", sans-serif`
+    } else {
+      fontStyle.textContent = ''
+      root.style.fontFamily = `${appearance.fontFamily}, "Segoe UI Variable", "Microsoft YaHei UI", sans-serif`
+    }
+  }, [settingsQuery.data?.appearance])
+
+  useEffect(() => {
+    const media = window.matchMedia('(max-width: 959px)')
     const sync = () => { setNarrowNavigation(media.matches); setNavigationOpen(false) }
     sync()
     media.addEventListener('change', sync)
@@ -328,6 +552,18 @@ export default function App() {
     setView('all')
     showToast({ message: '清单已不存在，已返回任务列表。' })
   }, [listId, lists, listsQuery.isLoading])
+
+  useEffect(() => {
+    if (scope.kind === 'folder' && listsQuery.data && !listsQuery.data.folders.some((folder) => folder.id === scope.folderId)) {
+      setView('all'); showToast({ message: '文件夹已不存在，已返回任务列表。' })
+    }
+    if (scope.kind === 'tag' && tagsQuery.data && !tagsQuery.data.some((tag) => tag.id === scope.tagId)) {
+      setView('all'); showToast({ message: '标签已不存在，已返回任务列表。' })
+    }
+    if (scope.kind === 'filter' && filtersQuery.data && !filtersQuery.data.some((filter) => filter.id === scope.filterId)) {
+      setView('all'); showToast({ message: '过滤器已不存在，已返回任务列表。' })
+    }
+  }, [filtersQuery.data, listsQuery.data, scope, tagsQuery.data])
 
   useEffect(() => {
     if (view !== 'search' || searchResultsQuery.isFetching || !searchResultsQuery.data || selection?.kind !== 'task') return
@@ -347,49 +583,90 @@ export default function App() {
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      const target = event.target as HTMLElement
+      const target = event.target instanceof HTMLElement ? event.target : document.body
       const typing = ['INPUT', 'TEXTAREA'].includes(target.tagName) || target.isContentEditable
       if (event.ctrlKey && event.key.toLowerCase() === 'k') { event.preventDefault(); openSearchModal() }
-      if (!typing && event.key.toLowerCase() === 'n') { event.preventDefault(); focusQuickAdd() }
-      if (event.key === 'Escape') { openSearch(false); openSettings(false); setListDialog(null); if (rulesOpen) closeRules(); if (navigationOpen) closeNavigation(true); if (detailOpen) closeDetail() }
+      if (event.ctrlKey && event.key === ',') { event.preventDefault(); openSettingsModal() }
+      if (!typing && event.key.toLowerCase() === 'n' && (!event.altKey && !event.shiftKey)) { event.preventDefault(); focusQuickAdd() }
+      if (event.key === 'Escape' && !event.defaultPrevented && !target.closest('[data-floating-tree]')) {
+        openSearch(false)
+        openSettings(false)
+        setListDialog(null)
+        if (rulesOpen) closeRules()
+        if (navigationOpen) closeNavigation(true)
+        if (detailOpen) closeDetail()
+      }
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [calendarModalOpen, detailOpen, listDialog, navigationOpen, rulesOpen])
 
   const removeTask = async (id: string) => {
-    unwrap(await window.doit.tasks.remove(id)); if (selection?.kind === 'task' && selection.id === id) closeDetail(); await invalidate()
-    showToast({ message: '任务已移至回收站', actionLabel: '撤销', action: async () => { unwrap(await window.doit.tasks.restore(id)); await invalidate() } })
+    try {
+      unwrap(await window.doit.tasks.remove(id)); if (selection?.kind === 'task' && selection.id === id) closeDetail(); await invalidate()
+      showToast({ message: '任务已移至回收站', actionLabel: '撤销', action: async () => { unwrap(await window.doit.tasks.restore(id)); await invalidate() } })
+    } catch (error) {
+      showToast({ message: `删除任务失败：${error instanceof Error ? error.message : '请重试'}` })
+      throw error
+    }
   }
   const removeNote = async (id: string) => {
-    unwrap(await window.doit.notes.remove(id)); closeDetail(); await invalidate()
-    showToast({ message: '笔记已移至回收站', actionLabel: '撤销', action: async () => { unwrap(await window.doit.notes.restore(id)); await invalidate() } })
+    try {
+      unwrap(await window.doit.notes.remove(id)); closeDetail(); await invalidate()
+      showToast({ message: '笔记已移至回收站', actionLabel: '撤销', action: async () => { unwrap(await window.doit.notes.restore(id)); await invalidate() } })
+    } catch (error) {
+      showToast({ message: `删除笔记失败：${error instanceof Error ? error.message : '请重试'}` })
+      throw error
+    }
   }
 
   const toggleTaskCompletion = async (task: TaskDTO) => {
     if (task.status === 'deleted') return
     try {
-      if (task.status === 'completed') {
-        unwrap(await window.doit.tasks.restore(task.id))
+      let updatedTask: TaskDTO
+      if (task.status === 'completed' || task.status === 'abandoned') {
+        updatedTask = unwrap(await window.doit.tasks.restore(task.id))
         if (selection?.kind === 'task' && selection.id === task.id) select(null)
       } else {
-        unwrap(await window.doit.tasks.complete(task.id))
+        const scopeTasks = scope.kind === 'list' && scope.listId === task.listId
+          ? tasksQuery.data ?? []
+          : unwrap(await window.doit.tasks.list({ scope: { kind: 'list', listId: task.listId }, limit: 10000 }))
+        const hasUnfinishedDescendants = scopeTasks.some((item) => item.status === 'active' && item.parentPath.some((parent) => parent.id === task.id))
+        if (hasUnfinishedDescendants && !window.confirm('该任务还有未完成的子任务。完成整棵任务树？')) return
+        updatedTask = unwrap(await window.doit.tasks.complete(task.id, null, true))
+        playCompletionSound(settingsQuery.data?.completionSoundEnabled ?? true, settingsQuery.data?.notificationVolume ?? 50)
+      }
+      if (showCompletedSection) {
+        queryClient.setQueryData<TaskDTO[]>(currentTaskQueryKey, (current) =>
+          current?.map((item) => item.id === updatedTask.id ? updatedTask : item)
+        )
       }
       await invalidate()
     } catch (error) {
-      const action = task.status === 'completed' ? '恢复' : '完成'
+      const action = task.status === 'completed' || task.status === 'abandoned' ? '恢复' : '完成'
       showToast({ message: `任务${action}失败：${error instanceof Error ? error.message : '请重试'}` })
     }
   }
 
-  const restoreTask = async (id: string) => { unwrap(await window.doit.tasks.restore(id)); if (selection?.kind === 'task' && selection.id === id) closeDetail(); await invalidate() }
-  const restoreNote = async (id: string) => { unwrap(await window.doit.notes.restore(id)); closeDetail(); await invalidate() }
+  const restoreTask = async (id: string) => {
+    try { unwrap(await window.doit.tasks.restore(id)); if (selection?.kind === 'task' && selection.id === id) closeDetail(); await invalidate() }
+    catch (error) { showToast({ message: `恢复任务失败：${error instanceof Error ? error.message : '请重试'}` }); throw error }
+  }
+  const abandonTask = async (task: TaskDTO) => {
+    try { unwrap(await window.doit.tasks.abandon(task.id)); if (selection?.kind === 'task' && selection.id === task.id) closeDetail(); await invalidate() }
+    catch (error) { showToast({ message: `设为不会做失败：${error instanceof Error ? error.message : '请重试'}` }); throw error }
+  }
+  const restoreNote = async (id: string) => {
+    try { unwrap(await window.doit.notes.restore(id)); closeDetail(); await invalidate() }
+    catch (error) { showToast({ message: `恢复笔记失败：${error instanceof Error ? error.message : '请重试'}` }); throw error }
+  }
 
-  if (healthQuery.data === false) return <RecoveryScreen />
+  if (healthQuery.data === false || healthQuery.isError) return <RecoveryScreen />
 
-  const loading = listsQuery.isLoading || tagsQuery.isLoading || tasksQuery.isLoading || notesQuery.isLoading
+  const loading = healthQuery.isLoading || listsQuery.isLoading || tagsQuery.isLoading || tasksQuery.isLoading || notesQuery.isLoading
 
-  const shellModalOpen = detailOpen || rulesOpen || Boolean(listDialog) || searchOpen || settingsOpen
+  // TickTick keeps the task list interactive while the details drawer is open.
+  const shellModalOpen = rulesOpen || Boolean(listDialog) || searchOpen || settingsOpen
 
   return (
     <div className={`app-root${view === 'quadrant' ? ' quadrant-mode' : ''}`}>
@@ -401,6 +678,8 @@ export default function App() {
             onTasks={() => { openTaskModule(); setNavigationOpen(false) }}
             onQuadrant={() => { setView('quadrant'); setNavigationOpen(false) }}
             onCalendar={() => { setView('calendar'); setNavigationOpen(false) }}
+            onFocus={() => { setView('focus'); setNavigationOpen(false) }}
+            onHabits={() => { setView('habits'); setNavigationOpen(false) }}
             onToday={() => setView('today')}
             onNext7={() => setView('next7')}
             onSearch={openSearchModal}
@@ -408,22 +687,46 @@ export default function App() {
             refreshing={quadrantRefreshing}
             onSettings={openSettingsModal}
             onShowRules={openRules}
+            features={settingsQuery.data?.features}
           />
           {showTaskNavigation && (!narrowNavigation || navigationOpen) && (
             <Sidebar
               view={view}
               listId={listId}
+              scope={scope}
               folders={listsQuery.data?.folders ?? []}
               lists={lists}
+              tags={tagsQuery.data ?? []}
+              filters={filtersQuery.data ?? []}
+              smartLists={settingsQuery.data?.smartLists}
+              smartCounts={listsQuery.data?.smartCounts}
+              countMode={settingsQuery.data?.appearance?.sidebarCountMode ?? (settingsQuery.data?.appearance?.showSidebarCounts === false ? 'hidden' : 'all')}
+              showCounts={settingsQuery.data?.appearance?.showSidebarCounts}
               onNavigate={(nextView, nextListId) => { setView(nextView, nextListId); closeNavigation(narrowNavigation) }}
-              onAddList={() => openListDialog('create')}
+              onNavigateScope={(nextScope) => { setScope(nextScope); closeNavigation(narrowNavigation) }}
+              onAddList={(folderId) => openListDialog('create', null, folderId ?? null)}
               onEditList={(list) => openListDialog('edit', list)}
               onRemoveList={(list) => { void removeList(list) }}
-              onCreateFolder={async (name) => { unwrap(await window.doit.lists.createFolder(name)); await invalidate() }}
+              onCreateFolder={async (name) => { unwrap(await window.doit.folders.create(name)); await invalidate() }}
+              onUpdateFolder={async (folder, name) => { unwrap(await window.doit.folders.update(folder.id, { name })); await invalidate() }}
+              onDissolveFolder={async (folder) => { unwrap(await window.doit.folders.dissolve(folder.id)); if (scope.kind === 'folder' && scope.folderId === folder.id) setView('all'); await invalidate() }}
+              onReorderFolders={async (ids) => { unwrap(await window.doit.folders.reorder(ids)); await invalidate() }}
+              onMoveList={async (list, folderId, before) => { unwrap(await window.doit.lists.update(list.id, { folderId, position: before ? before.position - 0.5 : Date.now() })); await invalidate() }}
+              onCreateFolderFromLists={async (source, target) => {
+                const name = window.prompt('为这两个清单创建文件夹', '新文件夹')?.trim()
+                if (!name) return
+                const folder = unwrap(await window.doit.folders.create(name))
+                unwrap(await window.doit.lists.update(source.id, { folderId: folder.id, position: 0 }))
+                unwrap(await window.doit.lists.update(target.id, { folderId: folder.id, position: 1 }))
+                await invalidate()
+              }}
             />
           )}
           {showTaskNavigation && narrowNavigation && navigationOpen && <button className="task-nav-scrim" aria-label="关闭任务导航" onClick={() => closeNavigation(true)} />}
-          <main id="main-content" className={`main-content${view === 'calendar' ? ' calendar-active' : ''}`} tabIndex={-1}>
+          <main id="main-content" className={`main-content${view === 'calendar' ? ' calendar-active' : ''}${showTaskNavigation ? ' structured-view' : ''}`} tabIndex={-1}>
+          {showTaskNavigation && preferenceQuery.data && (
+            <ViewPreferenceBar preference={preferenceQuery.data} scope={scope} contentType={activeContentType} onChange={updatePreference} />
+          )}
           {view === 'search' ? (
             <SearchResultsView
               query={searchQuery}
@@ -438,53 +741,80 @@ export default function App() {
               onToggleCompletion={toggleTaskCompletion}
               onRetry={() => searchResultsQuery.refetch()}
               onClose={closeSearchResults}
+              onSaveFilter={async (name) => { unwrap(await window.doit.filters.create(name, searchQueryToExpression(searchQuery))); await invalidate(); showToast({ message: `已保存过滤器“${name}”` }) }}
             />
           ) : view === 'quadrant' ? (
             <QuadrantView
-              tasks={tasksQuery.data ?? []}
+              tasks={quadrantTasksQuery.data ?? []}
               lists={lists}
-              taskLoading={tasksQuery.isLoading}
+              rules={quadrantRules}
+              taskLoading={quadrantTasksQuery.isLoading}
               listLoading={listsQuery.isLoading}
-              taskError={tasksQuery.isError}
+              taskError={quadrantTasksQuery.isError}
               listError={listsQuery.isError}
               retrying={quadrantRefreshing}
               onRetry={refreshQuadrant}
               onSelect={(id) => openDetail({ kind: 'task', id })}
               onUpdate={updateTask}
               onToggleCompletion={toggleTaskCompletion}
+              onAssignTask={assignQuadrantTask}
+              onCreateTask={createQuadrantTask}
               onShowRules={openRules}
             />
           ) : view === 'calendar' ? (
-            <CalendarView onSelectTask={(id) => openDetail({ kind: 'task', id })} onCreateTask={createCalendarTask} onError={(message) => showToast({ message })} weekStartsOn={settingsQuery.data?.weekStartsOn ?? 1} onModalOpenChange={setCalendarModalOpen} />
+            <CalendarView lists={lists} onSelectTask={(id) => openDetail({ kind: 'task', id })} onCreateTask={createCalendarTask} onError={(message) => showToast({ message })} weekStartsOn={settingsQuery.data?.weekStartsOn ?? 1} timeFormat={settingsQuery.data?.timeFormat ?? 'system'} initialShowLunar={settingsQuery.data?.showLunar ?? true} showWeekNumbers={settingsQuery.data?.showWeekNumbers ?? false} onShowLunarChange={async (visible) => { unwrap(await window.doit.settings.update({ showLunar: visible })); await queryClient.invalidateQueries({ queryKey: ['settings'] }) }} onModalOpenChange={setCalendarModalOpen} />
+          ) : view === 'focus' ? (
+            <FocusView tasks={focusTasksQuery.data ?? []} habits={moduleHabitsQuery.data ?? []} settings={settingsQuery.data?.focus} timeFormat={settingsQuery.data?.timeFormat ?? 'system'} onError={(message) => showToast({ message })} />
+          ) : view === 'habits' ? (
+            <HabitsView onError={(message) => showToast({ message })} />
           ) : activeListView === 'board' ? (
-            <BoardView title={activeTitle} tasks={tasksQuery.data ?? []} loading={loading} onSelect={(id) => openDetail({ kind: 'task', id })} onCreateTask={(title) => createTask.mutateAsync(title)} onUpdate={updateTask} onRefresh={async () => { await queryClient.invalidateQueries({ queryKey: ['tasks'] }) }} />
+            <BoardView title={activeTitle} tasks={tasksQuery.data ?? []} lists={groupingLists} sections={sectionsQuery.data ?? []} tags={tagsQuery.data ?? []} settings={settingsQuery.data} groupMode={preferenceQuery.data?.groupMode ?? 'none'} loading={loading} onSelect={(id) => openDetail({ kind: 'task', id })} defaultTaskDate={quickAddDefaultDate} onCreateTask={(input) => createTask.mutateAsync(input)} onCreateFromTemplate={createTaskFromTemplate} onUpdate={updateTask} onRelocate={relocateTask} weekStartsOn={settingsQuery.data?.weekStartsOn ?? 1} timeZone={runtimeTimeZone()} onToggleCompletion={toggleTaskCompletion} onAbandonTask={abandonTask} onRestoreTask={(task) => restoreTask(task.id)} onRemoveTask={(task) => removeTask(task.id)} onOpenSubtask={(task) => openDetail({ kind: 'task', id: task.id }, 'subtask')} onStartTaskFocus={startTaskFocus} onDuplicateTask={duplicateTask} onCopyTaskLink={copyTaskLink} onOpenTaskStickyNote={openTaskStickyNote} onConvertTaskToNote={convertTaskToNote} onCreateSection={createSection} onUpdateSection={updateSection} onRemoveSection={removeSection} onReorderSections={reorderSections} onRefresh={async () => { await queryClient.invalidateQueries({ queryKey: ['tasks'] }) }} />
           ) : activeListView === 'timeline' ? (
-            <TimelineView title={activeTitle} tasks={tasksQuery.data ?? []} loading={loading} onSelect={(id) => openDetail({ kind: 'task', id })} onCreateTask={(title) => createTask.mutateAsync(title)} />
+            <TimelineView title={activeTitle} tasks={tasksQuery.data ?? []} lists={groupingLists} sections={sectionsQuery.data ?? []} tags={tagsQuery.data ?? []} settings={settingsQuery.data} groupMode={preferenceQuery.data?.groupMode ?? 'none'} loading={loading} onSelect={(id) => openDetail({ kind: 'task', id })} defaultTaskDate={quickAddDefaultDate} onCreateTask={(input) => createTask.mutateAsync(input)} onCreateFromTemplate={createTaskFromTemplate} weekStartsOn={settingsQuery.data?.weekStartsOn ?? 1} timeZone={runtimeTimeZone()} onUpdate={updateTask} onRelocate={relocateTask} onToggleCompletion={toggleTaskCompletion} onAbandonTask={abandonTask} onRestoreTask={(task) => restoreTask(task.id)} onRemoveTask={(task) => removeTask(task.id)} onOpenSubtask={(task) => openDetail({ kind: 'task', id: task.id }, 'subtask')} onStartTaskFocus={startTaskFocus} onDuplicateTask={duplicateTask} onCopyTaskLink={copyTaskLink} onOpenTaskStickyNote={openTaskStickyNote} onConvertTaskToNote={convertTaskToNote} onCreateSection={createSection} onUpdateSection={updateSection} onRemoveSection={removeSection} onReorderSections={reorderSections} />
           ) : (
             <ListPane
               title={activeTitle}
+              activeList={activeList}
               view={view}
               loading={loading}
               tasks={tasksQuery.data ?? []}
               notes={notesQuery.data ?? []}
               lists={lists}
               tags={tagsQuery.data ?? []}
+              sections={sectionsQuery.data ?? []}
+              groupMode={preferenceQuery.data?.groupMode ?? 'none'}
+              sortMode={preferenceQuery.data?.sortMode ?? 'manual'}
+              sortDirection={preferenceQuery.data?.sortDirection ?? 'asc'}
               weekStartsOn={settingsQuery.data?.weekStartsOn ?? 1}
               timeZone={runtimeTimeZone()}
               contentType={activeContentType}
+              defaultTaskDate={quickAddDefaultDate}
+              settings={settingsQuery.data}
               showCompletedSection={showCompletedSection}
               completedCollapsed={Boolean(completedCollapsedByScope[completedScopeKey])}
               onToggleCompletedCollapsed={() => setCompletedCollapsedByScope((current) => ({ ...current, [completedScopeKey]: !current[completedScopeKey] }))}
               selection={selection}
-              onSelect={(target) => openDetail(target)}
-              onCreateTask={(title) => createTask.mutateAsync(title)}
+              onSelect={(target) => { if (target) openDetail(target); else closeDetail() }}
+              onCreateTask={(input) => createTask.mutateAsync(input)}
+              onCreateFromTemplate={createTaskFromTemplate}
               onCreateNote={(title) => createNote.mutateAsync(title)}
               onToggleCompletion={toggleTaskCompletion}
+              onAbandonTask={abandonTask}
+              onStartTaskFocus={startTaskFocus}
+              onDuplicateTask={duplicateTask}
+              onCopyTaskLink={copyTaskLink}
+              onOpenTaskStickyNote={openTaskStickyNote}
+              onConvertTaskToNote={convertTaskToNote}
               onUpdateTask={(task, patch) => updateTask(task.id, patch, task.revision)}
               onRemoveTask={(task) => removeTask(task.id)}
               onRestoreTask={(task) => restoreTask(task.id)}
               onOpenSubtask={(task) => openDetail({ kind: 'task', id: task.id }, 'subtask')}
               onReorder={async (task, position) => { await updateTask(task.id, { position }, task.revision) }}
+              onRelocate={relocateTask}
+              onCreateSection={createSection}
+              onUpdateSection={updateSection}
+              onRemoveSection={removeSection}
+              onReorderSections={reorderSections}
               onEmptyTrash={async () => { unwrap(await window.doit.trash.empty()); closeDetail(); await invalidate() }}
             />
           )}
@@ -497,6 +827,10 @@ export default function App() {
         note={selectedNote}
         lists={lists}
         tags={tagsQuery.data ?? []}
+        sections={sectionsQuery.data ?? []}
+        weekStartsOn={settingsQuery.data?.weekStartsOn ?? 1}
+        timeFormat={settingsQuery.data?.timeFormat ?? 'system'}
+        showTimeZone={settingsQuery.data?.showTimeZone ?? false}
         initialFocus={detailIntent}
         onClose={closeDetail}
         onUpdateTask={updateTask}
@@ -504,7 +838,14 @@ export default function App() {
         onRemoveTask={removeTask}
         onRemoveNote={removeNote}
         onRestoreTask={restoreTask}
+        onAbandonTask={abandonTask}
+        onStartFocus={(task) => startTaskFocus(task, 'pomodoro')}
         onRestoreNote={restoreNote}
+        onRelocateTask={relocateTask}
+        onCreateChildTask={createChildTask}
+        onOpenTask={(id) => { void openEntity({ kind: 'task', id }) }}
+        onRelationsChanged={invalidate}
+        onError={(message) => showToast({ message })}
       />
       <SearchDialog
         open={searchOpen}
@@ -519,8 +860,8 @@ export default function App() {
         onOpenList={(id) => { setView('all', id); openSearch(false) }}
       />
       <SettingsDialog open={settingsOpen} settings={settingsQuery.data} onClose={() => openSettings(false)} onChanged={async () => { await queryClient.invalidateQueries({ queryKey: ['settings'] }) }} />
-      <ListSettingsDialog open={Boolean(listDialog)} mode={listDialog?.mode ?? 'create'} list={listDialog?.list ?? null} folders={listsQuery.data?.folders ?? []} saving={listSaving} error={listError} onClose={() => setListDialog(null)} onSubmit={saveList} />
-      <QuadrantRulesDialog open={rulesOpen} onClose={closeRules} />
+      <ListSettingsDialog open={Boolean(listDialog)} mode={listDialog?.mode ?? 'create'} list={listDialog?.list ?? null} defaultFolderId={listDialog?.defaultFolderId ?? null} folders={listsQuery.data?.folders ?? []} saving={listSaving} error={listError} onClose={() => setListDialog(null)} onSubmit={saveList} />
+      <QuadrantRulesDialog open={rulesOpen} rules={quadrantRules} lists={lists} tags={tagsQuery.data ?? []} tasks={quadrantTasksQuery.data ?? []} onClose={closeRules} onSave={saveQuadrantRules} />
       <Toast />
     </div>
   )
@@ -537,4 +878,82 @@ function resolveListView(list: ListDTO | null): ListViewType {
       return exhaustive
     }
   }
+}
+
+function ViewPreferenceBar({ preference, scope, contentType, onChange }: {
+  preference: ViewPreferenceDTO
+  scope: TaskScope
+  contentType: ListContentType
+  onChange: (patch: Partial<Omit<ViewPreferenceDTO, 'scope'>>) => Promise<void>
+}) {
+  const sortDetailsRef = useRef<HTMLDetailsElement>(null)
+  const viewDetailsRef = useRef<HTMLDetailsElement>(null)
+  useEffect(() => {
+    const closeOutside = (event: PointerEvent) => {
+      const target = event.target as Node
+      if (!sortDetailsRef.current?.contains(target)) sortDetailsRef.current?.removeAttribute('open')
+      if (!viewDetailsRef.current?.contains(target)) viewDetailsRef.current?.removeAttribute('open')
+    }
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return
+      const active = document.activeElement
+      sortDetailsRef.current?.removeAttribute('open')
+      viewDetailsRef.current?.removeAttribute('open')
+      if (active instanceof HTMLElement && active.closest('.preference-popover')) active.closest('details')?.querySelector<HTMLElement>('summary')?.focus()
+    }
+    document.addEventListener('pointerdown', closeOutside)
+    window.addEventListener('keydown', closeOnEscape)
+    return () => {
+      document.removeEventListener('pointerdown', closeOutside)
+      window.removeEventListener('keydown', closeOnEscape)
+    }
+  }, [])
+  const groupOptions: Array<{ value: GroupMode; label: string }> = [
+    { value: 'none', label: '不分组' },
+    ...(scope.kind === 'list' ? [{ value: 'custom' as const, label: '按栏目' }] : []),
+    ...(scope.kind === 'folder' || scope.kind === 'filter' || scope.kind === 'tag' ? [{ value: 'list' as const, label: '按清单' }] : []),
+    ...(contentType === 'note' ? [] : [{ value: 'time' as const, label: '按时间' }, { value: 'priority' as const, label: '按优先级' }]),
+    { value: 'tag', label: '按标签' }
+  ]
+  return <div className="view-preference-bar" aria-label="视图设置">
+    <details ref={sortDetailsRef} className="sort-options" onToggle={(event) => { if (event.currentTarget.open) viewDetailsRef.current?.removeAttribute('open') }}>
+      <summary className="preference-icon-button" aria-label="分组与排序" title="分组与排序"><ArrowDownUp size={18} /></summary>
+      <div className="preference-popover sort-options-popover">
+        <label><span>分组</span><select aria-label="分组方式" value={preference.groupMode} onChange={(event) => void onChange({ groupMode: event.target.value as GroupMode })}>{groupOptions.map((option) => <option value={option.value} key={option.value}>{option.label}</option>)}</select></label>
+        <label><span>排序</span><select aria-label="排序方式" value={preference.sortMode} onChange={(event) => void onChange({ sortMode: event.target.value as SortMode })}><option value="manual">手动</option>{contentType !== 'note' && <option value="due">日期</option>}{contentType !== 'note' && <option value="priority">优先级</option>}<option value="title">标题</option><option value="created">创建时间</option></select></label>
+        <button className="sort-direction-button" type="button" onClick={() => void onChange({ sortDirection: (preference.sortDirection === 'asc' ? 'desc' : 'asc') as SortDirection })} aria-label="切换排序方向">
+          <ArrowDownUp size={15} /><span>{preference.sortDirection === 'asc' ? '升序' : '降序'}</span>
+        </button>
+      </div>
+    </details>
+    <details ref={viewDetailsRef} className="view-options" onToggle={(event) => { if (event.currentTarget.open) sortDetailsRef.current?.removeAttribute('open') }}>
+      <summary className="preference-icon-button" aria-label="更多操作" title="更多操作"><MoreHorizontal size={19} /></summary>
+      <div className="preference-popover view-options-popover">
+        {contentType === 'task' && <div className="view-layout-picker" role="group" aria-label="视图布局">
+          <span>视图</span>
+          <div>
+            <button type="button" className={preference.layout === 'list' ? 'active' : ''} onClick={() => void onChange({ layout: 'list' })} aria-label="列表视图" aria-pressed={preference.layout === 'list'}><AlignJustify size={18} /></button>
+            <button type="button" className={preference.layout === 'board' ? 'active' : ''} onClick={() => void onChange({ layout: 'board' })} aria-label="看板视图" aria-pressed={preference.layout === 'board'}><Columns3 size={18} /></button>
+            <button type="button" className={preference.layout === 'timeline' ? 'active' : ''} onClick={() => void onChange({ layout: 'timeline' })} aria-label="时间线视图" aria-pressed={preference.layout === 'timeline'}><GanttChartSquare size={18} /></button>
+          </div>
+        </div>}
+        <button className="preference-menu-row" type="button" onClick={() => void onChange({ showCompleted: !preference.showCompleted })} aria-pressed={preference.showCompleted}>
+          <span className="preference-check">{preference.showCompleted ? <Check size={13} /> : null}</span>
+          {preference.showCompleted ? <Eye size={16} /> : <EyeOff size={16} />}
+          <span>显示已完成</span>
+        </button>
+      </div>
+    </details>
+  </div>
+}
+
+function searchQueryToExpression(query: TaskSearchQuery): FilterExpression {
+  const children: FilterCondition[] = []
+  if (query.text?.trim()) children.push({ kind: 'condition', field: 'keyword', operator: 'contains', value: query.text.trim() })
+  if (query.listId) children.push({ kind: 'condition', field: 'list', operator: 'any-of', value: [query.listId] })
+  if (query.tagId) children.push({ kind: 'condition', field: 'tag', operator: 'any', value: [query.tagId] })
+  if (query.date) children.push({ kind: 'condition', field: 'date', operator: 'is', value: query.date })
+  if (query.priority) children.push({ kind: 'condition', field: 'priority', operator: 'any-of', value: [query.priority] })
+  if (query.status) children.push({ kind: 'condition', field: 'status', operator: 'is', value: query.status })
+  return children.length === 1 ? children[0] : { kind: 'group', operator: 'and', children }
 }

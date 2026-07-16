@@ -1,12 +1,18 @@
 export const CUSTOM_LIST_ICON_KEYS = [
-  'list', 'work', 'personal', 'study', 'fitness', 'wish', 'shopping', 'travel', 'project'
+  'list', 'work', 'personal', 'study', 'fitness', 'wish', 'shopping', 'travel', 'project',
+  'calendar', 'finance', 'food', 'family', 'health', 'music', 'reading', 'idea',
+  'coding', 'camera', 'movie', 'pet', 'car', 'garden'
 ] as const
 
 export type CustomListIconKey = typeof CUSTOM_LIST_ICON_KEYS[number]
 export type SystemListIconKey = 'inbox'
 export type ListIconKey = CustomListIconKey | SystemListIconKey
 export type ListIconTone = 'neutral' | 'red' | 'green' | 'blue' | 'orange' | 'violet'
-export type ListIconGlyph = 'List' | 'Inbox' | 'BriefcaseBusiness' | 'House' | 'BookOpen' | 'PersonStanding' | 'Sparkles' | 'ShoppingBag' | 'Plane' | 'FolderKanban'
+export type ListIconGlyph =
+  | 'List' | 'Inbox' | 'BriefcaseBusiness' | 'House' | 'BookOpen' | 'PersonStanding'
+  | 'Sparkles' | 'ShoppingBag' | 'Plane' | 'FolderKanban' | 'CalendarDays' | 'WalletCards'
+  | 'Utensils' | 'UsersRound' | 'HeartPulse' | 'Headphones' | 'Library' | 'Lightbulb'
+  | 'Code2' | 'Camera' | 'Clapperboard' | 'PawPrint' | 'Car' | 'Flower2'
 
 export const LIST_ICON_META: Record<ListIconKey, { label: string; glyph: ListIconGlyph; tone: ListIconTone }> = {
   list: { label: '普通清单', glyph: 'List', tone: 'neutral' },
@@ -18,7 +24,21 @@ export const LIST_ICON_META: Record<ListIconKey, { label: string; glyph: ListIco
   wish: { label: '心愿', glyph: 'Sparkles', tone: 'violet' },
   shopping: { label: '购物', glyph: 'ShoppingBag', tone: 'green' },
   travel: { label: '旅行', glyph: 'Plane', tone: 'blue' },
-  project: { label: '项目', glyph: 'FolderKanban', tone: 'violet' }
+  project: { label: '项目', glyph: 'FolderKanban', tone: 'violet' },
+  calendar: { label: '日程', glyph: 'CalendarDays', tone: 'blue' },
+  finance: { label: '财务', glyph: 'WalletCards', tone: 'green' },
+  food: { label: '餐饮', glyph: 'Utensils', tone: 'orange' },
+  family: { label: '家庭', glyph: 'UsersRound', tone: 'red' },
+  health: { label: '健康', glyph: 'HeartPulse', tone: 'red' },
+  music: { label: '音乐', glyph: 'Headphones', tone: 'violet' },
+  reading: { label: '阅读', glyph: 'Library', tone: 'blue' },
+  idea: { label: '灵感', glyph: 'Lightbulb', tone: 'orange' },
+  coding: { label: '开发', glyph: 'Code2', tone: 'blue' },
+  camera: { label: '摄影', glyph: 'Camera', tone: 'violet' },
+  movie: { label: '影视', glyph: 'Clapperboard', tone: 'red' },
+  pet: { label: '宠物', glyph: 'PawPrint', tone: 'orange' },
+  car: { label: '出行', glyph: 'Car', tone: 'blue' },
+  garden: { label: '园艺', glyph: 'Flower2', tone: 'green' }
 }
 
 const customIconKeys = new Set<string>(CUSTOM_LIST_ICON_KEYS)

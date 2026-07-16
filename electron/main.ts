@@ -1,50 +1,105 @@
-import { join } from 'node:path'
-import { app, BrowserWindow, globalShortcut, Menu, nativeImage, shell, Tray, type NativeImage } from 'electron'
+import { join, resolve } from 'node:path'
+import { existsSync, statSync } from 'node:fs'
+import { pathToFileURL } from 'node:url'
+import { app, BrowserWindow, globalShortcut, Menu, nativeImage, nativeTheme, net, protocol, shell, Tray, type NativeImage } from 'electron'
 import { BackupManager } from './backup'
+import { AssetManager } from './assets'
+import { TickTickCompatExporter } from './compatExport'
 import { DoitDatabase } from './database'
 import { broadcast, registerIpc } from './ipc'
 import { configureLogger, log } from './logger'
 import { ReminderScheduler } from './reminders'
+import { FocusScheduler } from './focusScheduler'
+import { taskIdFromArguments } from './deepLinks'
+import { isTrustedRendererUrl } from './trustedRenderer'
 import type { EntityChangedEvent, SettingsDTO } from '../src/shared/types'
 
 let mainWindow: BrowserWindow | null = null
+const stickyWindows = new Map<string, BrowserWindow>()
 let tray: Tray | null = null
 let database: DoitDatabase
 let reminders: ReminderScheduler
+let focusScheduler: FocusScheduler
 let quitting = false
+let pendingTaskLink = taskIdFromArguments(process.argv)
+
+protocol.registerSchemesAsPrivileged([{ scheme: 'doit-asset', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true } }])
 
 const gotLock = app.requestSingleInstanceLock()
 if (!gotLock) app.quit()
+
+if (process.defaultApp && process.argv[1]) app.setAsDefaultProtocolClient('doit', process.execPath, [resolve(process.argv[1])])
+else app.setAsDefaultProtocolClient('doit')
 
 app.setName('Doit')
 app.setAppUserModelId('com.doit.desktop')
 
 app.whenReady().then(async () => {
+  if (!gotLock) return
   const dataDir = process.env.PORTABLE_EXECUTABLE_DIR
     ? join(process.env.PORTABLE_EXECUTABLE_DIR, 'DoitData')
     : app.getPath('userData')
   configureLogger(dataDir)
-  database = new DoitDatabase(join(dataDir, 'doit.db'))
+  BackupManager.recoverInterruptedRestore(dataDir)
+  const databasePath = join(dataDir, 'doit.db')
+  const existingDatabase = existsSync(databasePath) && statSync(databasePath).size > 0
+  let migrationProtectionFailed = false
+  if (existingDatabase) {
+    try { await BackupManager.createPreflightMigrationProtectionBackup(dataDir, databasePath, 7) }
+    catch (error) {
+      migrationProtectionFailed = true
+      log.error('Database migration protection failed', { name: error instanceof Error ? error.name : 'Unknown', message: error instanceof Error ? error.message : String(error) })
+    }
+  }
+  database = new DoitDatabase(databasePath, true, false, !migrationProtectionFailed)
+  const backups = new BackupManager(database, dataDir)
+  const assets = new AssetManager(database, dataDir)
+  protocol.handle('doit-asset', (request) => {
+    try {
+      const id = new URL(request.url).pathname.replace(/^\//, '')
+      return net.fetch(pathToFileURL(assets.fileForAsset(id)).toString())
+    } catch { return new Response('Not found', { status: 404 }) }
+  })
+  const tickTickExporter = new TickTickCompatExporter(database)
+  if (migrationProtectionFailed) database.enterRecoveryMode()
+  if (!database.requiresRecovery()) {
+    try {
+      database.migrateToLatest(true)
+    } catch (error) {
+      database.enterRecoveryMode()
+      log.error('Database migration protection failed', { name: error instanceof Error ? error.name : 'Unknown', message: error instanceof Error ? error.message : String(error) })
+    }
+  }
 
   mainWindow = createWindow()
-  const backups = new BackupManager(database, dataDir)
-  reminders = new ReminderScheduler(database, () => mainWindow)
-
   const onDataChanged = (event: EntityChangedEvent) => {
     broadcast(event)
-    reminders.refresh()
+    if (!database.requiresRecovery()) reminders?.refresh()
+    if (!database.requiresRecovery() && (event.entity === 'focus' || event.entity === 'settings')) focusScheduler?.refresh()
     if (event.entity === 'task') updateTrayMenu()
   }
+
+  reminders = new ReminderScheduler(database, () => mainWindow, onDataChanged)
+  focusScheduler = new FocusScheduler(database, () => mainWindow, onDataChanged)
 
   registerIpc({
     database,
     backups,
+    assets,
+    tickTickExporter,
     getWindow: () => mainWindow,
+    openStickyTask,
+    consumePendingTaskLink: () => {
+      const taskId = pendingTaskLink
+      pendingTaskLink = null
+      return taskId
+    },
     onDataChanged,
-    onSettingsChanged: applySettings
+    onSettingsChanged: applySettings,
+    isTrustedRenderer: trustedRenderer
   })
 
-  applySettings(database.getSettings())
+  if (!database.requiresRecovery()) applySettings(database.getSettings())
   try {
     createTray()
   } catch (error) {
@@ -56,15 +111,22 @@ app.whenReady().then(async () => {
     app.quit()
     return
   }
-  reminders.start()
+  if (!database.requiresRecovery()) reminders.start()
+  if (!database.requiresRecovery()) focusScheduler.start()
 
-  if (!database.integrityCheck()) mainWindow.webContents.once('did-finish-load', () => mainWindow?.webContents.send('doit:recovery-required'))
-  backups.runAutomaticBackup().catch((error) => log.error('Automatic backup failed', { name: error instanceof Error ? error.name : 'Unknown' }))
+  if (database.requiresRecovery() || !database.integrityCheck()) mainWindow.webContents.once('did-finish-load', () => mainWindow?.webContents.send('doit:recovery-required'))
+  if (!database.requiresRecovery()) backups.runAutomaticBackup().catch((error) => log.error('Automatic backup failed', { name: error instanceof Error ? error.name : 'Unknown' }))
 })
 
-app.on('second-instance', () => showWindow())
+app.on('second-instance', (_event, commandLine) => {
+  showWindow()
+  const taskId = taskIdFromArguments(commandLine)
+  if (!taskId) return
+  if (mainWindow && !mainWindow.webContents.isLoadingMainFrame()) mainWindow.webContents.send('doit:open-task', taskId)
+  else pendingTaskLink = taskId
+})
 app.on('activate', () => showWindow())
-app.on('before-quit', () => { quitting = true; reminders?.stop(); globalShortcut.unregisterAll() })
+app.on('before-quit', () => { quitting = true; reminders?.stop(); focusScheduler?.stop(); globalShortcut.unregisterAll(); stickyWindows.clear() })
 app.on('window-all-closed', () => { /* Tray owns the lifecycle on Windows. */ })
 
 function resolveResourcePath(fileName: string): string {
@@ -126,9 +188,69 @@ function createWindow(): BrowserWindow {
     if (url.startsWith('https://')) shell.openExternal(url)
     return { action: 'deny' }
   })
-  if (process.env.ELECTRON_RENDERER_URL) window.loadURL(process.env.ELECTRON_RENDERER_URL)
-  else window.loadFile(join(__dirname, '../renderer/index.html'))
+  guardRendererNavigation(window)
+  loadRenderer(window)
   return window
+}
+
+function openStickyTask(taskId: string): void {
+  const existing = stickyWindows.get(taskId)
+  if (existing && !existing.isDestroyed()) {
+    existing.show()
+    if (existing.isMinimized()) existing.restore()
+    existing.focus()
+    return
+  }
+
+  const window = new BrowserWindow({
+    width: 380,
+    height: 320,
+    minWidth: 320,
+    minHeight: 240,
+    show: false,
+    frame: false,
+    alwaysOnTop: true,
+    autoHideMenuBar: true,
+    title: 'Doit 便签',
+    icon: resolveResourcePath('icon.ico'),
+    backgroundColor: '#FFFDF4',
+    webPreferences: {
+      preload: join(__dirname, '../preload/index.cjs'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true
+    }
+  })
+  stickyWindows.set(taskId, window)
+  window.once('ready-to-show', () => window.show())
+  window.on('closed', () => {
+    if (stickyWindows.get(taskId) === window) stickyWindows.delete(taskId)
+  })
+  window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+  guardRendererNavigation(window)
+  loadRenderer(window, { stickyTask: taskId })
+}
+
+function loadRenderer(window: BrowserWindow, query: Record<string, string> = {}): void {
+  if (process.env.ELECTRON_RENDERER_URL) {
+    const rendererUrl = new URL(process.env.ELECTRON_RENDERER_URL)
+    if (!trustedRenderer(rendererUrl.toString())) throw new Error('ELECTRON_RENDERER_URL must use a loopback HTTP(S) origin')
+    for (const [key, value] of Object.entries(query)) rendererUrl.searchParams.set(key, value)
+    void window.loadURL(rendererUrl.toString())
+  } else {
+    void window.loadFile(join(__dirname, '../renderer/index.html'), { query })
+  }
+}
+
+function rendererFilePath(): string { return join(__dirname, '../renderer/index.html') }
+
+function trustedRenderer(url: string): boolean {
+  return isTrustedRendererUrl(url, rendererFilePath(), process.env.ELECTRON_RENDERER_URL)
+}
+
+function guardRendererNavigation(window: BrowserWindow): void {
+  window.webContents.on('will-navigate', (event, url) => { if (!trustedRenderer(url)) event.preventDefault() })
+  window.webContents.on('will-attach-webview', (event) => event.preventDefault())
 }
 
 function createTray(): void {
@@ -140,7 +262,16 @@ function createTray(): void {
 
 function updateTrayMenu(): void {
   if (!tray || !database) return
-  const todayCount = database.listTasks({ view: 'today', limit: 10000 }).length
+  if (database.requiresRecovery()) {
+    tray.setContextMenu(Menu.buildFromTemplate([
+      { label: '安全恢复模式', enabled: false },
+      { label: '打开 Doit', click: showWindow },
+      { type: 'separator' },
+      { label: '退出', click: () => { quitting = true; app.quit() } }
+    ]))
+    return
+  }
+  const todayCount = database.listTasks({ scope: { kind: 'smart', view: 'today' }, limit: 10000 }).length
   tray.setContextMenu(Menu.buildFromTemplate([
     { label: `今天 · ${todayCount} 项`, enabled: false },
     { label: '打开 Doit', click: showWindow },
@@ -159,11 +290,21 @@ function showWindow(): void {
 }
 
 function applySettings(settings: SettingsDTO): void {
+  nativeTheme.themeSource = settings.theme
   app.setLoginItemSettings({ openAtLogin: settings.launchAtLogin })
   globalShortcut.unregisterAll()
-  const registered = globalShortcut.register(settings.globalShortcut, () => {
-    showWindow()
-    mainWindow?.webContents.send('doit:quick-add')
-  })
+  let registered = false
+  try {
+    registered = globalShortcut.register(settings.globalShortcut, () => {
+      showWindow()
+      mainWindow?.webContents.send('doit:quick-add')
+    })
+  } catch (error) {
+    log.warn('Global shortcut registration failed', {
+      shortcut: settings.globalShortcut,
+      name: error instanceof Error ? error.name : 'Unknown',
+      message: error instanceof Error ? error.message : String(error)
+    })
+  }
   if (!registered) mainWindow?.webContents.send('doit:entity-changed', { entity: 'settings', id: 'shortcut-unavailable' })
 }

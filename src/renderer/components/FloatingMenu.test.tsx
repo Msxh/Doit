@@ -26,10 +26,23 @@ describe('FloatingMenu', () => {
     anchor.remove()
   })
 
+  it('closes the topmost menu on Escape even when focus has moved outside it', async () => {
+    const anchor = document.createElement('button')
+    const outside = document.createElement('button')
+    document.body.append(anchor, outside)
+    const onClose = vi.fn()
+    render(<FloatingMenu anchor={anchor} treeId="global-escape" label="全局关闭" onClose={onClose}><button role="menuitem">操作</button></FloatingMenu>)
+    await waitFor(() => expect(screen.getByRole('menu', { name: '全局关闭' })).toHaveStyle({ visibility: 'visible' }))
+    outside.focus()
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(onClose).toHaveBeenCalledWith('escape')
+    anchor.remove(); outside.remove()
+  })
+
   it('flips and shifts away from the viewport edges', async () => {
     const anchor = document.createElement('button')
     document.body.append(anchor)
-    const rect = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function () {
+    const rect = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
       if (this === anchor) return { x: 990, y: 730, top: 730, right: 1020, bottom: 760, left: 990, width: 30, height: 30, toJSON: () => ({}) } as DOMRect
       return { x: 0, y: 0, top: 0, right: 220, bottom: 300, left: 0, width: 220, height: 300, toJSON: () => ({}) } as DOMRect
     })
@@ -44,7 +57,7 @@ describe('FloatingMenu', () => {
     const anchor = document.createElement('button')
     document.body.append(anchor)
     let top = 100
-    const rect = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function () {
+    const rect = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
       if (this === anchor) return { x: 100, y: top, top, right: 140, bottom: top + 30, left: 100, width: 40, height: 30, toJSON: () => ({}) } as DOMRect
       return { x: 0, y: 0, top: 0, right: 180, bottom: 160, left: 0, width: 180, height: 160, toJSON: () => ({}) } as DOMRect
     })

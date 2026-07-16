@@ -12,8 +12,8 @@ describe('ListSettingsDialog', () => {
   it('starts with task/list/all defaults and applies note constraints', () => {
     render(<ListSettingsDialog open mode="create" list={null} folders={[]} saving={false} error={null} onClose={vi.fn()} onSubmit={vi.fn()} />)
     expect(screen.getByRole('dialog', { name: '添加清单' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: '普通清单' })).toHaveAttribute('aria-pressed', 'true')
-    fireEvent.change(screen.getByLabelText('清单类型'), { target: { value: 'note' } })
+    expect(screen.getByRole('button', { name: '选择清单图标：普通清单' })).toHaveAttribute('aria-expanded', 'false')
+    fireEvent.change(screen.getByLabelText('类型'), { target: { value: 'note' } })
     expect(screen.getByRole('button', { name: '看板视图' })).toBeDisabled()
     expect(screen.getByRole('button', { name: '时间线视图' })).toBeDisabled()
     expect(screen.queryByLabelText('在智能清单中显示')).not.toBeInTheDocument()
@@ -23,6 +23,7 @@ describe('ListSettingsDialog', () => {
     const onSubmit = vi.fn(async (_input: CreateListInput | UpdateListInput) => undefined)
     render(<ListSettingsDialog open mode="create" list={null} folders={[]} saving={false} error={null} onClose={vi.fn()} onSubmit={onSubmit} />)
     fireEvent.change(screen.getByLabelText('清单名称'), { target: { value: '工作任务' } })
+    fireEvent.click(screen.getByRole('button', { name: '选择清单图标：普通清单' }))
     fireEvent.click(screen.getByRole('button', { name: '工作' }))
     fireEvent.click(screen.getByRole('button', { name: '添加' }))
     await waitFor(() => expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ icon: 'work' })))

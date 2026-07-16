@@ -1,0 +1,172 @@
+import { useState } from 'react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { Archive, Check, Flame, Pencil, Plus, RotateCcw, Settings2, SmilePlus, Trash2 } from 'lucide-react'
+import type { CreateHabitInput, HabitCheckInDTO, HabitDTO } from '../../shared/types'
+import { isHabitScheduledOn } from '../../shared/habitSchedule'
+import { unwrap } from '../api'
+import { trapModalKeyDown } from '../dialogFocus'
+
+interface HabitsViewProps { onError: (message: string) => void }
+type HabitFormTarget = { mode: 'create' } | { mode: 'edit'; habit: HabitDTO }
+type CheckInTarget = { habit: HabitDTO; localDate: string; existing: HabitCheckInDTO | null }
+
+export default function HabitsView({ onError }: HabitsViewProps) {
+  const queryClient = useQueryClient()
+  const [showArchived, setShowArchived] = useState(false)
+  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [formTarget, setFormTarget] = useState<HabitFormTarget | null>(null)
+  const [checkInTarget, setCheckInTarget] = useState<CheckInTarget | null>(null)
+  const [month, setMonth] = useState(() => new Date())
+  const habitsQuery = useQuery({ queryKey: ['habits', showArchived], queryFn: async () => unwrap(await window.doit.habits.list(showArchived)) })
+  const habits = habitsQuery.data ?? []
+  const selected = habits.find((habit) => habit.id === selectedId) ?? habits[0] ?? null
+  const today = localDateKey(new Date())
+  const tomorrowDate = new Date(); tomorrowDate.setDate(tomorrowDate.getDate() + 1)
+  const tomorrow = localDateKey(tomorrowDate)
+  const todayQuery = useQuery({ queryKey: ['habit-checkins', 'today', today, habits.map((habit) => habit.id)], queryFn: async () => (await Promise.all(habits.map(async (habit) => unwrap(await window.doit.habitCheckIns.list(habit.id, today, tomorrow))))).flat(), enabled: habits.length > 0 })
+  const todayByHabit = new Map((todayQuery.data ?? []).map((item) => [item.habitId, item]))
+  const statsYear = month.getFullYear()
+  const yearStart = `${statsYear}-01-01`
+  const yearEnd = `${statsYear + 1}-01-01`
+  const checkInsQuery = useQuery({ queryKey: ['habit-checkins', selected?.id, yearStart, yearEnd], queryFn: async () => unwrap(await window.doit.habitCheckIns.list(selected!.id, yearStart, yearEnd)), enabled: Boolean(selected) })
+  const statsQuery = useQuery({ queryKey: ['habit-stats', selected?.id, yearStart, yearEnd], queryFn: async () => unwrap(await window.doit.habits.stats(selected!.id, yearStart, yearEnd)), enabled: Boolean(selected) })
+  const checkIns = checkInsQuery.data ?? []
+  const refresh = async () => Promise.all([
+    queryClient.invalidateQueries({ queryKey: ['habits'] }),
+    queryClient.invalidateQueries({ queryKey: ['habit-checkins'] }),
+    queryClient.invalidateQueries({ queryKey: ['habit-stats'] }),
+    queryClient.invalidateQueries({ queryKey: ['calendar'] })
+  ])
+  const run = async <T,>(action: () => Promise<T>): Promise<{ ok: true; value: T } | { ok: false }> => {
+    try { const value = await action(); await refresh(); return { ok: true, value } }
+    catch (error) { onError(error instanceof Error ? error.message : '习惯操作失败'); return { ok: false } }
+  }
+  const openCheckIn = (habit: HabitDTO, localDate = today) => {
+    const existing = localDate === today ? todayByHabit.get(habit.id) ?? null : checkIns.find((item) => item.habitId === habit.id && item.localDate === localDate) ?? null
+    setCheckInTarget({ habit, localDate, existing })
+  }
+
+  return <section className="habits-view" aria-labelledby="habits-title">
+    <header className="module-header"><div><h1 id="habits-title">习惯</h1><span>小步重复，形成自己的节奏</span></div><div><button className={showArchived ? 'secondary-button active' : 'secondary-button'} type="button" onClick={() => setShowArchived((value) => !value)}><Archive size={15} />已归档</button><button className="primary-button" type="button" onClick={() => setFormTarget({ mode: 'create' })}><Plus size={16} />新习惯</button></div></header>
+    <div className="habits-layout">
+      <div className="habit-list-card">
+        <div className="habit-section-title"><strong>今日习惯</strong><span>{habits.filter((habit) => !habit.archivedAt && isHabitScheduledOn(habit.frequency, today)).length} 项</span></div>
+        {habits.map((habit) => {
+          const active = habit.id === selected?.id
+          const rowCheckIn = todayByHabit.get(habit.id)
+          const completed = Boolean(rowCheckIn?.completed)
+          const scheduled = isHabitScheduledOn(habit.frequency, today)
+          return <article key={habit.id} className={`habit-row${active ? ' selected' : ''}${habit.archivedAt ? ' archived' : ''}${scheduled ? '' : ' unscheduled'}`} onClick={() => setSelectedId(habit.id)}>
+            <button type="button" className="habit-icon" style={{ '--habit-color': habit.color } as React.CSSProperties} aria-label={`选择${habit.name}`}><span>{habit.icon}</span></button>
+            <div><strong>{habit.name}</strong><span>{frequencyLabel(habit)} · 目标 {habit.targetAmount}{habit.unit}</span></div>
+            {!habit.archivedAt && scheduled && <button type="button" className={`habit-check${completed ? ' completed' : ''}`} aria-label={`打卡 ${habit.name}`} onClick={(event) => { event.stopPropagation(); openCheckIn(habit) }}>{completed ? <Check size={17} /> : rowCheckIn ? `${rowCheckIn.amount}` : '+'}</button>}
+          </article>
+        })}
+        {!habitsQuery.isLoading && habits.length === 0 && <div className="habit-empty"><SmilePlus size={32} /><strong>从一个小习惯开始</strong><span>每天打卡，Doit 会为你保存连续记录。</span><button className="primary-button" onClick={() => setFormTarget({ mode: 'create' })}>创建习惯</button></div>}
+      </div>
+
+      <div className="habit-detail-card">
+        {selected ? <>
+          <header><div className="habit-detail-title" style={{ '--habit-color': selected.color } as React.CSSProperties}><span>{selected.icon}</span><div><h2>{selected.name}</h2><p>{selected.encouragement || '坚持今天这一小步'}</p></div></div><div><button type="button" title="编辑习惯" onClick={() => setFormTarget({ mode: 'edit', habit: selected })}><Pencil size={16} /></button>{selected.archivedAt ? <button type="button" title="恢复习惯" onClick={() => void run(async () => unwrap(await window.doit.habits.restore(selected.id)))}><RotateCcw size={16} /></button> : <button type="button" title="归档习惯" onClick={() => void run(async () => unwrap(await window.doit.habits.archive(selected.id)))}><Archive size={16} /></button>}<button type="button" title="删除习惯" onClick={() => { if (window.confirm('删除该习惯及全部打卡记录？')) void run(async () => { unwrap(await window.doit.habits.remove(selected.id)); setSelectedId(null) }) }}><Trash2 size={16} /></button></div></header>
+          <div className="habit-stats"><div><Flame size={18} /><strong>{statsQuery.data?.currentStreak ?? 0}</strong><span>当前连续</span></div><div><strong>{statsQuery.data?.bestStreak ?? 0}</strong><span>最佳连续</span></div><div><strong>{statsQuery.data?.completedDays ?? 0}</strong><span>年度完成</span></div><div><strong>{statsQuery.data?.totalAmount ?? 0}</strong><span>累计{selected.unit}</span></div></div>
+          <HabitMonth habit={selected} month={month} checkIns={checkIns} today={today} onMonthChange={setMonth} onSelectDate={(date) => openCheckIn(selected, date)} />
+          <HabitHeatmap year={statsYear} checkIns={checkIns} color={selected.color} target={selected.targetAmount} />
+          <div className="habit-log-list"><h3>最近日志</h3>{checkIns.filter((item) => item.note || item.mood).slice(-6).reverse().map((item) => <article key={item.id}><time>{item.localDate}</time><span>{item.mood ? `${moodEmoji(item.mood)} ` : ''}{item.note || '已打卡'}</span></article>)}{!checkIns.some((item) => item.note || item.mood) && <p>打卡时可以写下感受和进展。</p>}</div>
+        </> : <div className="habit-detail-placeholder"><Settings2 size={32} /><strong>选择一个习惯</strong><span>查看月历、连续天数和年度热力图。</span></div>}
+      </div>
+    </div>
+    {formTarget && <HabitForm key={formTarget.mode === 'edit' ? formTarget.habit.id : 'create'} initial={formTarget.mode === 'edit' ? formTarget.habit : null} onClose={() => setFormTarget(null)} onSave={async (input) => {
+      const result = await run(async () => formTarget.mode === 'edit' ? unwrap(await window.doit.habits.update(formTarget.habit.id, input)) : unwrap(await window.doit.habits.create(input)))
+      if (result.ok) { setSelectedId(result.value.id); setFormTarget(null) }
+    }} />}
+    {checkInTarget && <HabitCheckInDialog target={checkInTarget} onClose={() => setCheckInTarget(null)} onSave={async (amount, note, mood) => {
+      const result = await run(async () => unwrap(await window.doit.habitCheckIns.set(checkInTarget.habit.id, checkInTarget.localDate, amount, note, mood)))
+      if (result.ok) setCheckInTarget(null)
+    }} onRemove={checkInTarget.existing ? async () => {
+      const result = await run(async () => unwrap(await window.doit.habitCheckIns.remove(checkInTarget.habit.id, checkInTarget.localDate)))
+      if (result.ok) setCheckInTarget(null)
+    } : undefined} />}
+  </section>
+}
+
+function HabitMonth({ habit, month, checkIns, today, onMonthChange, onSelectDate }: { habit: HabitDTO; month: Date; checkIns: HabitCheckInDTO[]; today: string; onMonthChange: (date: Date) => void; onSelectDate: (date: string) => void }) {
+  const start = new Date(month.getFullYear(), month.getMonth(), 1)
+  const gridStart = new Date(start); gridStart.setDate(1 - ((start.getDay() + 6) % 7))
+  const byDate = new Map(checkIns.map((item) => [item.localDate, item]))
+  return <div className="habit-month"><header><button onClick={() => onMonthChange(new Date(month.getFullYear(), month.getMonth() - 1, 1))}>‹</button><strong>{month.getFullYear()} 年 {month.getMonth() + 1} 月</strong><button onClick={() => onMonthChange(new Date(month.getFullYear(), month.getMonth() + 1, 1))}>›</button></header><div className="habit-month-weekdays">{['一', '二', '三', '四', '五', '六', '日'].map((day) => <span key={day}>{day}</span>)}</div><div className="habit-month-grid">{Array.from({ length: 42 }, (_, index) => {
+    const date = new Date(gridStart); date.setDate(gridStart.getDate() + index)
+    const key = localDateKey(date); const item = byDate.get(key); const outside = date.getMonth() !== month.getMonth()
+    const enabled = key <= today && isHabitScheduledOn(habit.frequency, key) && !habit.archivedAt
+    return <button key={key} disabled={!enabled} className={`${outside ? 'outside' : ''}${item?.completed ? ' completed' : ''}`} style={item?.completed ? { '--habit-color': habit.color } as React.CSSProperties : undefined} title={item ? `${item.amount}${habit.unit}` : key} onClick={() => onSelectDate(key)}><span>{date.getDate()}</span>{item && <i />}</button>
+  })}</div></div>
+}
+
+function HabitHeatmap({ year, checkIns, color, target }: { year: number; checkIns: HabitCheckInDTO[]; color: string; target: number }) {
+  const byDate = new Map(checkIns.map((item) => [item.localDate, item]))
+  const start = new Date(year, 0, 1)
+  const days = Math.round((Date.UTC(year + 1, 0, 1) - Date.UTC(year, 0, 1)) / 86_400_000)
+  return <div className="habit-heatmap"><header><h3>{year} 年热力图</h3><span>少 <i /><i /><i /><i /> 多</span></header><div style={{ '--habit-color': color } as React.CSSProperties}>{Array.from({ length: days }, (_, index) => { const date = new Date(start); date.setDate(start.getDate() + index); const item = byDate.get(localDateKey(date)); const level = item?.amount ? Math.min(4, Math.max(1, Math.ceil(item.amount / Math.max(target, .01) * 4))) : 0; return <i key={index} className={`level-${level}`} title={`${localDateKey(date)} ${item?.amount ?? 0}`} /> })}</div></div>
+}
+
+function HabitForm({ initial, onClose, onSave }: { initial: HabitDTO | null; onClose: () => void; onSave: (input: CreateHabitInput) => Promise<void> }) {
+  const today = localDateKey(new Date())
+  const [name, setName] = useState(initial?.name ?? '')
+  const [encouragement, setEncouragement] = useState(initial?.encouragement ?? '')
+  const [icon, setIcon] = useState(initial?.icon ?? '🙂')
+  const [color, setColor] = useState(initial?.color ?? '#5B8FF9')
+  const [frequency, setFrequency] = useState<CreateHabitInput['frequency']>(initial?.frequency ?? { type: 'daily', target: 1, daysOfWeek: [], startDate: today, endDate: null })
+  const [mode, setMode] = useState<CreateHabitInput['checkInMode']>(initial?.checkInMode ?? 'complete')
+  const [target, setTarget] = useState(initial?.targetAmount ?? 1)
+  const [unit, setUnit] = useState(initial?.unit ?? '次')
+  const [section, setSection] = useState<CreateHabitInput['section']>(initial?.section ?? 'other')
+  const [reminders, setReminders] = useState<string[]>(initial?.reminderTimes ?? [])
+  const [showInToday, setShowInToday] = useState(initial?.showInToday ?? true)
+  const [showInNext7, setShowInNext7] = useState(initial?.showInNext7 ?? true)
+  const [logsEnabled, setLogsEnabled] = useState(initial?.logsEnabled ?? true)
+  const [checkedStyle, setCheckedStyle] = useState<CreateHabitInput['checkedStyle']>(initial?.checkedStyle ?? 'check')
+  const endMode = frequency?.endDate ? 'date' : 'forever'
+  const updateFrequency = (patch: Partial<NonNullable<CreateHabitInput['frequency']>>) => setFrequency({ ...(frequency ?? { type: 'daily', target: 1, daysOfWeek: [] }), ...patch })
+
+  return <div className="module-dialog-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose() }}><form className="module-dialog habit-form" role="dialog" aria-modal="true" aria-label={initial ? '编辑习惯' : '添加习惯'} onKeyDown={(event) => trapModalKeyDown(event, onClose)} onSubmit={(event) => {
+    event.preventDefault()
+    void onSave({ name, encouragement, icon, color, frequency, checkInMode: mode, targetAmount: target, unit, section, reminderTimes: reminders, showInToday, showInNext7, logsEnabled, checkedStyle })
+  }}>
+    <h2>{initial ? '编辑习惯' : '添加习惯'}</h2>
+    <div className="habit-form-identity"><div><input aria-label="图标" value={icon} onChange={(event) => setIcon(event.target.value.slice(0, 2))} /><input aria-label="颜色" type="color" value={color} onChange={(event) => setColor(event.target.value)} /></div><div><input aria-label="习惯名称" value={name} onChange={(event) => setName(event.target.value)} placeholder="每天进步一点点" required autoFocus /><input aria-label="鼓励语" value={encouragement} onChange={(event) => setEncouragement(event.target.value)} placeholder="给自己一句鼓励（可选）" /></div></div>
+    <label><span>频率</span><select value={frequency?.type} onChange={(event) => updateFrequency({ type: event.target.value as NonNullable<CreateHabitInput['frequency']>['type'], target: 1, daysOfWeek: event.target.value === 'specific-days' ? [1, 2, 3, 4, 5] : [] })}><option value="daily">每天</option><option value="weekly">每周目标</option><option value="specific-days">指定星期</option></select></label>
+    {frequency?.type === 'weekly' && <label><span>每周次数</span><input type="number" min="1" max="7" value={frequency.target} onChange={(event) => updateFrequency({ target: Number(event.target.value) })} /></label>}
+    {frequency?.type === 'specific-days' && <div className="habit-week-picker" aria-label="指定星期">{['日', '一', '二', '三', '四', '五', '六'].map((day, index) => <button type="button" className={frequency.daysOfWeek.includes(index) ? 'active' : ''} key={day} onClick={() => updateFrequency({ daysOfWeek: frequency.daysOfWeek.includes(index) ? frequency.daysOfWeek.filter((item) => item !== index) : [...frequency.daysOfWeek, index] })}>{day}</button>)}</div>}
+    <label><span>目标</span><select value={mode} onChange={(event) => setMode(event.target.value as CreateHabitInput['checkInMode'])}><option value="complete">当天完成打卡</option><option value="auto">每次点击累计</option><option value="manual">手动记录数量</option></select></label>
+    <div className="habit-target"><label><span>目标值</span><input type="number" min="0.1" step="0.1" value={target} onChange={(event) => setTarget(Number(event.target.value))} /></label><label><span>单位</span><input value={unit} onChange={(event) => setUnit(event.target.value)} /></label></div>
+    <label><span>开始日期</span><input type="date" value={frequency?.startDate ?? today} onChange={(event) => updateFrequency({ startDate: event.target.value })} /></label>
+    <label><span>坚持天数</span><select value={endMode} onChange={(event) => updateFrequency({ endDate: event.target.value === 'forever' ? null : frequency?.endDate ?? frequency?.startDate ?? today })}><option value="forever">永远</option><option value="date">截止日期</option></select></label>
+    {endMode === 'date' && <label><span>截止日期</span><input type="date" min={frequency?.startDate ?? today} value={frequency?.endDate ?? today} onChange={(event) => updateFrequency({ endDate: event.target.value })} /></label>}
+    <label><span>所属分组</span><select value={section} onChange={(event) => setSection(event.target.value as CreateHabitInput['section'])}><option value="morning">早晨</option><option value="afternoon">下午</option><option value="evening">晚上</option><option value="other">其他</option></select></label>
+    <label><span>提醒</span><input type="time" aria-label="添加提醒时间" onChange={(event) => { if (event.target.value && !reminders.includes(event.target.value)) setReminders([...reminders, event.target.value].sort()) }} /></label>
+    {reminders.length > 0 && <div className="habit-reminder-chips">{reminders.map((time) => <button type="button" key={time} onClick={() => setReminders(reminders.filter((item) => item !== time))}>{time} ×</button>)}</div>}
+    <div className="habit-form-options"><label><input type="checkbox" checked={logsEnabled} onChange={(event) => setLogsEnabled(event.target.checked)} />自动弹出打卡日志</label><label><input type="checkbox" checked={showInToday} onChange={(event) => setShowInToday(event.target.checked)} />显示在今天</label><label><input type="checkbox" checked={showInNext7} onChange={(event) => setShowInNext7(event.target.checked)} />显示在最近 7 天</label><label>完成样式<select value={checkedStyle} onChange={(event) => setCheckedStyle(event.target.value as CreateHabitInput['checkedStyle'])}><option value="check">勾选</option><option value="icon">习惯图标</option></select></label></div>
+    <footer><button className="primary-button" type="submit">保存</button><button type="button" onClick={onClose}>取消</button></footer>
+  </form></div>
+}
+
+function HabitCheckInDialog({ target, onClose, onSave, onRemove }: { target: CheckInTarget; onClose: () => void; onSave: (amount: number, note: string, mood: HabitCheckInDTO['mood']) => Promise<void>; onRemove?: () => Promise<void> }) {
+  const { habit, localDate, existing } = target
+  const [amount, setAmount] = useState(() => habit.checkInMode === 'auto'
+    ? (existing?.amount ?? 0) + 1
+    : existing?.amount ?? habit.targetAmount)
+  const [note, setNote] = useState(existing?.note ?? '')
+  const [mood, setMood] = useState<HabitCheckInDTO['mood']>(existing?.mood ?? null)
+  return <div className="module-dialog-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose() }}><form className="module-dialog habit-checkin-dialog" role="dialog" aria-modal="true" aria-label={`打卡 ${habit.name}`} onKeyDown={(event) => trapModalKeyDown(event, onClose)} onSubmit={(event) => { event.preventDefault(); void onSave(amount, note, mood) }}>
+    <header style={{ '--habit-color': habit.color } as React.CSSProperties}><span>{habit.icon}</span><div><h2>{habit.name}</h2><p>{localDate}</p></div></header>
+    {habit.checkInMode === 'manual' && <label>记录数量<div><input autoFocus type="number" min="0" step="0.1" value={amount} onChange={(event) => setAmount(Number(event.target.value))} /><span>{habit.unit}</span></div></label>}
+    {habit.checkInMode === 'auto' && <p className="habit-auto-copy">本次打卡将累计 +1 {habit.unit}</p>}
+    {habit.logsEnabled && <label>打卡日志<textarea autoFocus={habit.checkInMode !== 'manual'} value={note} maxLength={5000} onChange={(event) => setNote(event.target.value)} placeholder="记录今天的感受和进展" /></label>}
+    <fieldset><legend>今天感觉如何？</legend><div className="habit-mood-picker">{(['great', 'good', 'neutral', 'bad'] as const).map((value, index) => <button type="button" autoFocus={habit.checkInMode !== 'manual' && !habit.logsEnabled && index === 0} key={value} className={mood === value ? 'active' : ''} aria-pressed={mood === value} onClick={() => setMood(mood === value ? null : value)}><span>{moodEmoji(value)}</span>{moodLabel(value)}</button>)}</div></fieldset>
+    <footer>{onRemove && <button className="danger-button" type="button" onClick={() => { if (window.confirm('删除这次打卡记录？')) void onRemove() }}>删除记录</button>}<span /><button className="primary-button" type="submit">保存</button><button type="button" onClick={onClose}>取消</button></footer>
+  </form></div>
+}
+
+function frequencyLabel(habit: HabitDTO): string { return habit.frequency.type === 'daily' ? '每天' : habit.frequency.type === 'weekly' ? `每周 ${habit.frequency.target} 次` : `每周 ${habit.frequency.daysOfWeek.length} 天` }
+function localDateKey(date: Date): string { return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}` }
+function moodEmoji(mood: NonNullable<HabitCheckInDTO['mood']>): string { return mood === 'great' ? '😄' : mood === 'good' ? '🙂' : mood === 'neutral' ? '😐' : '😔' }
+function moodLabel(mood: NonNullable<HabitCheckInDTO['mood']>): string { return mood === 'great' ? '很好' : mood === 'good' ? '不错' : mood === 'neutral' ? '一般' : '低落' }

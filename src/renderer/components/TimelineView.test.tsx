@@ -6,10 +6,10 @@ import TimelineView from './TimelineView'
 
 function task(id: string, title: string, overrides: Partial<TaskDTO> = {}): TaskDTO {
   return {
-    id, listId: 'work', title, description: EMPTY_DOCUMENT, descriptionText: '', status: 'active', priority: 'none',
+    id, listId: 'work', parentTaskId: null, sectionId: null, parentPath: [], title, description: EMPTY_DOCUMENT, descriptionText: '', status: 'active', priority: 'none',
     pinned: false, startAt: null, dueAt: null, allDay: false, localDate: null, timezone: 'Asia/Shanghai',
     repeatRule: null, position: 1, revision: 1, createdAt: '2026-07-14T00:00:00.000Z',
-    updatedAt: '2026-07-14T00:00:00.000Z', completedAt: null, deletedAt: null, tags: [], subtasks: [], reminders: [], ...overrides
+    updatedAt: '2026-07-14T00:00:00.000Z', completedAt: null, deletedAt: null, tags: [], checkItems: [], reminders: [], ...overrides
   }
 }
 
@@ -25,5 +25,14 @@ describe('TimelineView', () => {
     expect(screen.getByRole('heading', { name: /未安排/ })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: '稍后安排' }))
     expect(onSelect).toHaveBeenCalledWith('none')
+  })
+
+  it('opens the shared task actions menu with Shift+F10 on an unscheduled task', () => {
+    render(<TimelineView title="发布计划" loading={false} onSelect={vi.fn()} onCreateTask={vi.fn()} onDuplicateTask={vi.fn()} tasks={[task('menu', '时间线菜单任务')]} />)
+
+    fireEvent.keyDown(screen.getByRole('button', { name: '时间线菜单任务' }), { key: 'F10', shiftKey: true })
+
+    expect(screen.getByRole('menu', { name: '任务操作：时间线菜单任务' })).toBeInTheDocument()
+    expect(screen.getByRole('menuitem', { name: '创建副本' })).toBeInTheDocument()
   })
 })

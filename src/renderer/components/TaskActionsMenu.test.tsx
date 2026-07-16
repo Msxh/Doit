@@ -7,9 +7,9 @@ import TaskActionsMenu from './TaskActionsMenu'
 vi.mock('./FloatingMenu', () => ({ default: ({ label, children }: { label: string; children: React.ReactNode }) => <div role="menu" aria-label={label}>{children}</div> }))
 
 const task: TaskDTO = {
-  id: 'task', listId: 'work', title: '发布版本', description: EMPTY_DOCUMENT, descriptionText: '', status: 'active', priority: 'none', pinned: false,
+  id: 'task', listId: 'work', parentTaskId: null, sectionId: null, parentPath: [], title: '发布版本', description: EMPTY_DOCUMENT, descriptionText: '', status: 'active', priority: 'none', pinned: false,
   startAt: null, dueAt: null, allDay: false, localDate: null, timezone: 'Asia/Shanghai', repeatRule: null, position: 1, revision: 3,
-  createdAt: '2026-07-14', updatedAt: '2026-07-14', completedAt: null, deletedAt: null, tags: [{ id: 'tag-1', name: '重点', color: '#FF0000' }], subtasks: [], reminders: []
+  createdAt: '2026-07-14', updatedAt: '2026-07-14', completedAt: null, deletedAt: null, tags: [{ id: 'tag-1', name: '重点', color: '#FF0000', parentTagId: null, position: 0, pinned: false }], checkItems: [], reminders: []
 }
 const lists: ListDTO[] = [
   { id: 'work', folderId: null, name: '工作', color: '#3974F6', icon: 'work', system: false, position: 1, itemCount: 1, viewType: 'list', contentType: 'task', smartVisibility: 'all' },
@@ -18,8 +18,9 @@ const lists: ListDTO[] = [
 
 function props(overrides: Partial<TaskDTO> = {}) {
   return {
-    task: { ...task, ...overrides }, anchor: document.createElement('button'), lists, tags: [{ id: 'tag-1', name: '重点', color: '#FF0000' }, { id: 'tag-2', name: '本周', color: '#00AA00' }], weekStartsOn: 1 as const, timeZone: 'Asia/Shanghai',
-    onClose: vi.fn(), onUpdate: vi.fn(async () => undefined), onComplete: vi.fn(async () => undefined), onRestore: vi.fn(async () => undefined), onRemove: vi.fn(async () => undefined), onOpenSubtask: vi.fn()
+    task: { ...task, ...overrides }, anchor: document.createElement('button'), lists, tags: [{ id: 'tag-1', name: '重点', color: '#FF0000', parentTagId: null, position: 0, pinned: false }, { id: 'tag-2', name: '本周', color: '#00AA00', parentTagId: null, position: 1, pinned: false }], weekStartsOn: 1 as const, timeZone: 'Asia/Shanghai',
+    onClose: vi.fn(), onUpdate: vi.fn(async () => undefined), onComplete: vi.fn(async () => undefined), onAbandon: vi.fn(async () => undefined), onRestore: vi.fn(async () => undefined), onRemove: vi.fn(async () => undefined), onOpenSubtask: vi.fn(),
+    onStartFocus: vi.fn(async () => undefined), onDuplicate: vi.fn(async () => undefined), onCopyLink: vi.fn(async () => undefined), onOpenStickyNote: vi.fn(async () => undefined), onConvertToNote: vi.fn(async () => undefined)
   }
 }
 
@@ -71,5 +72,27 @@ describe('TaskActionsMenu', () => {
     fireEvent.click(screen.getByRole('menuitem', { name: '添加子任务' }))
     expect(value.onOpenSubtask).toHaveBeenCalledOnce()
     expect(value.onClose).toHaveBeenCalledOnce()
+  })
+
+  it('matches the TickTick task context-menu action set and dispatches the new actions', async () => {
+    const value = props()
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    render(<TaskActionsMenu {...value} />)
+    for (const name of ['添加子任务', '置顶', '放弃', '移动到', '标签', '开始专注', '创建副本', '复制链接', '打开便签', '转换为笔记', '删除']) {
+      expect(screen.getByRole('menuitem', { name: new RegExp(name) })).toBeInTheDocument()
+    }
+    fireEvent.click(screen.getByRole('menuitem', { name: /开始专注/ }))
+    fireEvent.click(screen.getByRole('menuitem', { name: '番茄专注' }))
+    await waitFor(() => expect(value.onStartFocus).toHaveBeenCalledWith('pomodoro'))
+    fireEvent.click(screen.getByRole('menuitem', { name: '创建副本' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: '复制链接' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: '打开便签' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: '转换为笔记' }))
+    await waitFor(() => {
+      expect(value.onDuplicate).toHaveBeenCalledOnce()
+      expect(value.onCopyLink).toHaveBeenCalledOnce()
+      expect(value.onOpenStickyNote).toHaveBeenCalledOnce()
+      expect(value.onConvertToNote).toHaveBeenCalledOnce()
+    })
   })
 })

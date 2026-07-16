@@ -8,7 +8,37 @@ describe('QuickAddBar', () => {
     render(<QuickAddBar contentType="task" focusSignal={0} onCreateTask={onCreateTask} onCreateNote={vi.fn()} />)
     fireEvent.change(screen.getByLabelText('新任务标题'), { target: { value: '准备周报' } })
     fireEvent.keyDown(screen.getByLabelText('新任务标题'), { key: 'Enter' })
-    await waitFor(() => expect(onCreateTask).toHaveBeenCalledWith('准备周报'))
+    await waitFor(() => expect(onCreateTask).toHaveBeenCalledWith({ title: '准备周报' }))
+  })
+
+  it('defaults today tasks to the visible date and supports a due time', async () => {
+    const onCreateTask = vi.fn(async () => undefined)
+    render(<QuickAddBar contentType="task" focusSignal={0} defaultTaskDate="2026-07-15" onCreateTask={onCreateTask} onCreateNote={vi.fn()} />)
+    fireEvent.click(screen.getByRole('button', { name: /日期与时间：7月15日/ }))
+    fireEvent.click(screen.getByRole('button', { name: '时间' }))
+    fireEvent.change(screen.getByLabelText('截止时间'), { target: { value: '09:30' } })
+    fireEvent.click(screen.getByRole('button', { name: '确定' }))
+    fireEvent.change(screen.getByLabelText('新任务标题'), { target: { value: '晨会' } })
+    fireEvent.click(screen.getByRole('button', { name: '保存' }))
+    await waitFor(() => expect(onCreateTask).toHaveBeenCalledWith(expect.objectContaining({
+      title: '晨会', allDay: false, localDate: null, dueAt: expect.any(String), timezone: expect.any(String)
+    })))
+  })
+
+  it('creates a timed duration with independent start and end values', async () => {
+    const onCreateTask = vi.fn(async () => undefined)
+    render(<QuickAddBar contentType="task" focusSignal={0} defaultTaskDate="2026-07-15" onCreateTask={onCreateTask} onCreateNote={vi.fn()} />)
+    fireEvent.click(screen.getByRole('button', { name: /日期与时间/ }))
+    fireEvent.click(screen.getByRole('tab', { name: '时间段' }))
+    fireEvent.click(screen.getByRole('checkbox', { name: '全天' }))
+    fireEvent.change(screen.getByLabelText('开始时间'), { target: { value: '09:00' } })
+    fireEvent.change(screen.getByLabelText('结束时间'), { target: { value: '10:30' } })
+    fireEvent.click(screen.getByRole('button', { name: '确定' }))
+    fireEvent.change(screen.getByLabelText('新任务标题'), { target: { value: '评审' } })
+    fireEvent.click(screen.getByRole('button', { name: '保存' }))
+    await waitFor(() => expect(onCreateTask).toHaveBeenCalledWith(expect.objectContaining({
+      title: '评审', allDay: false, localDate: null, startAt: expect.any(String), dueAt: expect.any(String)
+    })))
   })
 
   it('lets mixed lists switch kind and resets kind when content type changes', async () => {

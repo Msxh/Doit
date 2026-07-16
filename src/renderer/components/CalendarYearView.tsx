@@ -1,5 +1,5 @@
 import { addDays, addMonths, startOfMonth, startOfWeek } from 'date-fns'
-import type { CalendarItemDTO } from '../../shared/types'
+import type { CalendarEntryDTO } from '../../shared/types'
 import { calendarEventDensity } from '../calendarEvents'
 import { localDateKey } from '../calendarDates'
 import { calendarSecondaryLabel } from '../calendarLunar'
@@ -8,7 +8,7 @@ const WEEKDAYS = ['日', '一', '二', '三', '四', '五', '六']
 
 interface CalendarYearViewProps {
   year: number
-  items: CalendarItemDTO[]
+  items: CalendarEntryDTO[]
   showLunar: boolean
   weekStartsOn: 0 | 1
   onSelectMonth: (date: Date) => void

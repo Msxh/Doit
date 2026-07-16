@@ -1,7 +1,7 @@
 import { create } from 'zustand'
-import type { EntityKind, ID, TaskSearchQuery, ViewId } from '../shared/types'
+import type { EntityKind, ID, TaskScope, TaskSearchQuery, ViewId } from '../shared/types'
 
-export type TaskViewId = Exclude<ViewId, 'quadrant' | 'calendar' | 'search'>
+export type TaskViewId = 'inbox' | 'today' | 'tomorrow' | 'next7' | 'all' | 'completed' | 'abandoned' | 'trash'
 
 interface Selection {
   kind: EntityKind
@@ -17,8 +17,10 @@ interface ToastState {
 interface AppState {
   view: ViewId
   listId: ID | null
+  scope: TaskScope
   lastTaskView: TaskViewId
   lastTaskListId: ID | null
+  lastTaskScope: TaskScope
   searchReturnView: ViewId
   searchReturnListId: ID | null
   selection: Selection | null
@@ -29,6 +31,7 @@ interface AppState {
   quickAddSignal: number
   toast: ToastState | null
   setView: (view: ViewId, listId?: ID | null) => void
+  setScope: (scope: TaskScope) => void
   openTaskModule: () => void
   closeSearchResults: () => void
   select: (selection: Selection | null) => void
@@ -43,8 +46,10 @@ interface AppState {
 export const useAppStore = create<AppState>((set) => ({
   view: 'today',
   listId: null,
+  scope: { kind: 'smart', view: 'today' },
   lastTaskView: 'today',
   lastTaskListId: null,
+  lastTaskScope: { kind: 'smart', view: 'today' },
   searchReturnView: 'today',
   searchReturnListId: null,
   selection: null,
@@ -55,11 +60,23 @@ export const useAppStore = create<AppState>((set) => ({
   quickAddSignal: 0,
   toast: null,
   setView: (view, listId = null) => set((state) => {
-    const next = { view, listId, selection: null, detailOpen: false }
-    if (view === 'quadrant' || view === 'calendar' || view === 'search') return next
-    return { ...next, lastTaskView: view, lastTaskListId: listId, searchReturnView: state.searchReturnView, searchReturnListId: state.searchReturnListId }
+    const moduleOnly = view === 'quadrant' || view === 'calendar' || view === 'focus' || view === 'habits' || view === 'search'
+    const scope: TaskScope = moduleOnly ? state.scope : listId ? { kind: 'list', listId } : { kind: 'smart', view }
+    const next = { view, listId, scope, selection: null, detailOpen: false }
+    if (moduleOnly) return next
+    return { ...next, lastTaskView: view, lastTaskListId: listId, lastTaskScope: scope, searchReturnView: state.searchReturnView, searchReturnListId: state.searchReturnListId }
   }),
-  openTaskModule: () => set((state) => ({ view: state.lastTaskView, listId: state.lastTaskListId, selection: null, detailOpen: false })),
+  setScope: (scope) => set({
+    scope,
+    view: scope.kind === 'smart' ? scope.view : 'all',
+    listId: scope.kind === 'list' ? scope.listId : null,
+    lastTaskView: scope.kind === 'smart' && scope.view !== 'quadrant' && scope.view !== 'calendar' ? scope.view : 'all',
+    lastTaskListId: scope.kind === 'list' ? scope.listId : null,
+    lastTaskScope: scope,
+    selection: null,
+    detailOpen: false
+  }),
+  openTaskModule: () => set((state) => ({ view: state.lastTaskView, listId: state.lastTaskListId, scope: state.lastTaskScope, selection: null, detailOpen: false })),
   closeSearchResults: () => set((state) => ({ view: state.searchReturnView, listId: state.searchReturnListId, selection: null, detailOpen: false })),
   select: (selection) => set({ selection, detailOpen: Boolean(selection) }),
   openSearch: (searchOpen) => set({ searchOpen }),

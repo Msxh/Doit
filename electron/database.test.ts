@@ -5,14 +5,16 @@ import { tmpdir } from 'node:os'
 import { afterEach, describe, expect, it } from 'vitest'
 import Database from 'better-sqlite3'
 import { DoitDatabase } from './database'
-import type { CreateListInput } from '../src/shared/types'
+import type { CreateListInput, FilterExpression } from '../src/shared/types'
 
 const directories: string[] = []
 
-function createDatabase() {
+function createDatabase(withSamples = false) {
   const directory = mkdtempSync(join(tmpdir(), 'doit-test-'))
   directories.push(directory)
-  return new DoitDatabase(join(directory, 'doit.db'))
+  const database = new DoitDatabase(join(directory, 'doit.db'))
+  if (!withSamples) { database.removeSampleWorkspace(); database.emptyTrash() }
+  return database
 }
 
 function createList(database: DoitDatabase, name: string, overrides: Partial<CreateListInput> = {}) {
@@ -63,17 +65,98 @@ function createV1Database(file: string) {
   return database
 }
 
+function createV2Database(file: string) {
+  const database = createV1Database(file)
+  database.exec(`
+    ALTER TABLE lists ADD COLUMN view_type TEXT NOT NULL DEFAULT 'list';
+    ALTER TABLE lists ADD COLUMN content_type TEXT NOT NULL DEFAULT 'mixed';
+    ALTER TABLE lists ADD COLUMN smart_visibility TEXT NOT NULL DEFAULT 'all';
+    CREATE TABLE subtasks (
+      id TEXT PRIMARY KEY,
+      task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+      title TEXT NOT NULL,
+      completed INTEGER NOT NULL DEFAULT 0,
+      position REAL NOT NULL
+    );
+    CREATE TABLE tags (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL UNIQUE COLLATE NOCASE,
+      color TEXT NOT NULL DEFAULT '#64748B',
+      created_at TEXT NOT NULL
+    );
+    CREATE TABLE task_tags (
+      task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+      tag_id TEXT NOT NULL REFERENCES tags(id) ON DELETE CASCADE,
+      PRIMARY KEY(task_id, tag_id)
+    );
+    INSERT INTO schema_migrations VALUES (2, '2026-07-14T01:00:00.000Z');
+  `)
+  return database
+}
+
 afterEach(() => {
   while (directories.length) rmSync(directories.pop()!, { recursive: true, force: true })
 })
 
 describe('DoitDatabase', () => {
-  it('creates the system inbox without sample tasks', () => {
-    const database = createDatabase()
+  it('creates the system inbox and the sample workspace for a fresh database', () => {
+    const database = createDatabase(true)
     expect(database.getLists().lists.find((list) => list.id === 'inbox')).toBeTruthy()
-    expect(database.listTasks({ view: 'all' })).toEqual([])
-    expect(database.schemaVersion()).toBe(2)
+    expect(database.listTasks({ scope: { kind: 'smart', view: 'all' } }).length).toBeGreaterThan(0)
+    expect(database.getLists().folders.some((folder) => folder.name === '示例工作区')).toBe(true)
+    expect(database.schemaVersion()).toBe(7)
     expect(database.getLists().lists.find((list) => list.id === 'inbox')).toMatchObject({ contentType: 'mixed', viewType: 'list', smartVisibility: 'all' })
+    database.close()
+  })
+
+  it('reports smart-list and per-content sidebar counts', () => {
+    const database = createDatabase()
+    const mixed = createList(database, '混合计数', { contentType: 'mixed' })
+    database.createTask({ title: '计数任务', listId: mixed.id })
+    database.createNote({ title: '计数笔记', listId: mixed.id })
+    const abandoned = database.createTask({ title: '不会做计数', listId: mixed.id })
+    database.abandonTask(abandoned.id)
+
+    const result = database.getLists()
+    expect(result.lists.find((list) => list.id === mixed.id)).toMatchObject({ itemCount: 2, taskCount: 1, noteCount: 1 })
+    expect(result.smartCounts.all).toBeGreaterThanOrEqual(1)
+    expect(result.smartCounts.abandoned).toBe(1)
+    database.close()
+  })
+
+  it('applies duration, reminder, tag, and insertion-position task defaults', () => {
+    const database = createDatabase()
+    const tag = database.createTag('默认标签')
+    const first = database.createTask({ title: '原任务' })
+    database.updateSettings({
+      defaultDurationMinutes: 45,
+      defaultTimedReminderMinutes: -10,
+      defaultAllDayReminderMinutes: -540,
+      defaultTagIds: [tag.id],
+      defaultTaskPosition: 'top'
+    })
+    const startAt = '2026-07-16T01:00:00.000Z'
+    const timed = database.createTask({ title: '定时默认值', startAt })
+    const allDay = database.createTask({ title: '全天默认值', localDate: '2026-07-17', timezone: 'Asia/Shanghai' })
+
+    expect(timed).toMatchObject({ dueAt: '2026-07-16T01:45:00.000Z' })
+    expect(timed.reminders).toEqual([expect.objectContaining({ offsetMinutes: -10 })])
+    expect(timed.tags.map((item) => item.id)).toEqual([tag.id])
+    expect(timed.position).toBeLessThan(first.position)
+    expect(allDay.reminders).toEqual([expect.objectContaining({ offsetMinutes: -540 })])
+    database.removeTag(tag.id)
+    expect(database.getSettings().defaultTagIds).toEqual([])
+    database.close()
+  })
+
+  it('does not delete a user tag reused by an optional sample workspace', () => {
+    const database = createDatabase(true)
+    database.removeSampleWorkspace()
+    database.emptyTrash()
+    const userTag = database.createTag('电脑前', '#112233')
+    database.addSampleWorkspace()
+    database.removeSampleWorkspace()
+    expect(database.getTags().find((tag) => tag.id === userTag.id)).toMatchObject({ name: '电脑前', color: '#112233' })
     database.close()
   })
 
@@ -102,7 +185,7 @@ describe('DoitDatabase', () => {
     expect(lists['notes-only'].contentType).toBe('note')
     expect(lists.mixed.contentType).toBe('mixed')
     expect(lists.empty.contentType).toBe('task')
-    expect(database.schemaVersion()).toBe(2)
+    expect(database.schemaVersion()).toBe(7)
     database.close()
   })
 
@@ -122,6 +205,47 @@ describe('DoitDatabase', () => {
     inspected.close()
   })
 
+  it('rolls back the complete v1-to-v7 sequence when a later migration fails', () => {
+    const directory = mkdtempSync(join(tmpdir(), 'doit-v7-sequence-fail-'))
+    directories.push(directory)
+    const file = join(directory, 'doit.db')
+    const raw = createV1Database(file)
+    raw.exec(`
+      CREATE TRIGGER fail_v7_migration
+      BEFORE INSERT ON schema_migrations
+      WHEN NEW.version = 7
+      BEGIN SELECT RAISE(ABORT, 'migration-v7-test'); END;
+    `)
+    raw.close()
+
+    expect(() => new DoitDatabase(file)).toThrow('migration-v7-test')
+    const inspected = new Database(file, { readonly: true })
+    expect((inspected.prepare('SELECT MAX(version) AS version FROM schema_migrations').get() as { version: number }).version).toBe(1)
+    expect((inspected.pragma('table_info(lists)') as Array<{ name: string }>).map((column) => column.name)).not.toContain('content_type')
+    expect(inspected.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'focus_sessions'").get()).toBeUndefined()
+    expect(inspected.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'habits'").get()).toBeUndefined()
+    expect(inspected.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'assets'").get()).toBeUndefined()
+    inspected.close()
+  })
+
+  it('opens recovery mode without running initialization SQL when migration protection fails', () => {
+    const directory = mkdtempSync(join(tmpdir(), 'doit-recovery-readonly-'))
+    directories.push(directory)
+    const file = join(directory, 'doit.db')
+    const raw = new Database(file)
+    raw.exec("CREATE TABLE sentinel(value TEXT); INSERT INTO sentinel(value) VALUES ('unchanged');")
+    raw.close()
+
+    const database = new DoitDatabase(file, true, false, false)
+    expect(database.requiresRecovery()).toBe(true)
+    database.close()
+
+    const verification = new Database(file, { readonly: true })
+    expect(verification.prepare("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name").all()).toEqual([{ name: 'sentinel' }])
+    expect(verification.prepare('SELECT value FROM sentinel').pluck().get()).toBe('unchanged')
+    verification.close()
+  })
+
   it('upgrades a copied v1 backup when it is opened after restore', () => {
     const directory = mkdtempSync(join(tmpdir(), 'doit-v1-backup-'))
     directories.push(directory)
@@ -130,9 +254,60 @@ describe('DoitDatabase', () => {
     const target = join(directory, 'doit.db')
     copyFileSync(source, target)
     const database = new DoitDatabase(target)
-    expect(database.schemaVersion()).toBe(2)
+    expect(database.schemaVersion()).toBe(7)
     expect(database.getLists().lists.find((list) => list.id === 'inbox')?.contentType).toBe('mixed')
     database.close()
+  })
+
+  it('renames legacy v2 subtasks to stable check items without changing IDs', () => {
+    const directory = mkdtempSync(join(tmpdir(), 'doit-v2-check-items-'))
+    directories.push(directory)
+    const file = join(directory, 'doit.db')
+    const raw = createV2Database(file)
+    raw.exec(`
+      INSERT INTO tasks(id, list_id, title, timezone, position, created_at, updated_at)
+      VALUES ('legacy-task', 'inbox', '旧任务', 'Asia/Shanghai', 1, '2026-07-14', '2026-07-14');
+      INSERT INTO subtasks(id, task_id, title, completed, position)
+      VALUES ('legacy-check', 'legacy-task', '旧检查事项', 1, 7);
+    `)
+    raw.close()
+
+    const database = new DoitDatabase(file)
+    expect(database.getTask('legacy-task').checkItems).toEqual([
+      { id: 'legacy-check', taskId: 'legacy-task', title: '旧检查事项', completed: true, position: 7 }
+    ])
+    expect(database.schemaVersion()).toBe(7)
+    database.close()
+
+    const inspected = new Database(file, { readonly: true })
+    expect(inspected.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'subtasks'").get()).toBeUndefined()
+    inspected.close()
+  })
+
+  it('rolls back every v3 schema change when the migration fails', () => {
+    const directory = mkdtempSync(join(tmpdir(), 'doit-v3-fail-'))
+    directories.push(directory)
+    const file = join(directory, 'doit.db')
+    const raw = createV2Database(file)
+    raw.exec(`
+      INSERT INTO tags(id, name, color, created_at) VALUES ('legacy-tag', '旧标签', '#64748B', '2026-07-14');
+      CREATE TRIGGER fail_v3_migration BEFORE UPDATE ON tags BEGIN SELECT RAISE(ABORT, 'migration-v3-test'); END;
+    `)
+    raw.close()
+
+    expect(() => new DoitDatabase(file)).toThrow('migration-v3-test')
+    const inspected = new Database(file, { readonly: true })
+    expect((inspected.prepare('SELECT MAX(version) AS version FROM schema_migrations').get() as { version: number }).version).toBe(2)
+    expect((inspected.pragma('table_info(tasks)') as Array<{ name: string }>).map((column) => column.name)).not.toContain('parent_task_id')
+    expect(inspected.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'sections'").get()).toBeUndefined()
+    expect(inspected.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'check_items'").get()).toBeUndefined()
+    expect(inspected.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'subtasks'").get()).toBeTruthy()
+    inspected.close()
+
+    const recovery = new DoitDatabase(file, true)
+    expect(recovery.requiresRecovery()).toBe(true)
+    expect(recovery.integrityCheck()).toBe(false)
+    recovery.close()
   })
 
   it('searches indexed task text and list names', () => {
@@ -144,6 +319,19 @@ describe('DoitDatabase', () => {
     database.close()
   })
 
+  it('separates completed and abandoned task search results', () => {
+    const database = createDatabase()
+    const completed = database.createTask({ title: '已完成搜索项' })
+    const abandoned = database.createTask({ title: '不会做搜索项' })
+    database.completeTask(completed.id)
+    database.abandonTask(abandoned.id)
+
+    expect(database.search({ kind: 'task', status: 'completed' }).tasks.map((item) => item.id)).toContain(completed.id)
+    expect(database.search({ kind: 'task', status: 'completed' }).tasks.map((item) => item.id)).not.toContain(abandoned.id)
+    expect(database.search({ kind: 'task', status: 'abandoned' }).tasks.map((item) => item.id)).toEqual([abandoned.id])
+    database.close()
+  })
+
   it('persists list settings and enforces content compatibility', () => {
     const database = createDatabase()
     const noteList = createList(database, '笔记清单', { contentType: 'note' })
@@ -151,6 +339,9 @@ describe('DoitDatabase', () => {
     expect(() => database.createTask({ title: '不能放入', listId: noteList.id })).toThrow('目标清单仅允许笔记')
     expect(() => database.updateList(noteList.id, { viewType: 'board' })).toThrow('只能使用列表视图')
     expect(() => database.updateList(noteList.id, { smartVisibility: 'list-only' })).toThrow('不能设置智能视图范围')
+    expect(() => database.updateViewPreference({ kind: 'list', listId: noteList.id }, { layout: 'board' })).toThrow('只能使用列表视图')
+    expect(() => database.updateViewPreference({ kind: 'list', listId: noteList.id }, { groupMode: 'time' })).toThrow('仅支持栏目或标签分组')
+    expect(() => database.updateViewPreference({ kind: 'list', listId: noteList.id }, { sortMode: 'due' })).toThrow('不支持日期或优先级排序')
     const note = database.createNote({ title: '可以放入', listId: noteList.id })
     expect(note.listId).toBe(noteList.id)
     database.close()
@@ -198,12 +389,15 @@ describe('DoitDatabase', () => {
     database.close()
   })
 
-  it('moves list contents to inbox before deleting a custom list', () => {
+  it('moves list contents to the inbox trash before deleting a custom list', () => {
     const database = createDatabase()
     const list = createList(database, '临时项目')
-    const task = database.createTask({ title: '保留任务', listId: list.id })
+    const section = database.createSection(list.id, '进行中')
+    const task = database.createTask({ title: '保留任务', listId: list.id, sectionId: section.id })
+    const child = database.createTask({ title: '保留子任务', parentTaskId: task.id })
     database.removeList(list.id)
-    expect(database.getTask(task.id).listId).toBe('inbox')
+    expect(database.getTask(task.id)).toMatchObject({ listId: 'inbox', sectionId: null, status: 'deleted' })
+    expect(database.getTask(child.id)).toMatchObject({ listId: 'inbox', sectionId: null, status: 'deleted', parentTaskId: task.id })
     expect(database.getLists().lists.some((item) => item.id === list.id)).toBe(false)
     database.close()
   })
@@ -213,17 +407,31 @@ describe('DoitDatabase', () => {
     const hidden = createList(database, '私密项目', { smartVisibility: 'list-only' })
     const today = new Date().toLocaleDateString('sv-SE')
     const task = database.createTask({ title: '隐藏任务', listId: hidden.id, localDate: today, allDay: true, priority: 'high' })
-    expect(database.listTasks({ view: 'all' }).map((item) => item.id)).not.toContain(task.id)
-    expect(database.listTasks({ view: 'today' }).map((item) => item.id)).not.toContain(task.id)
-    expect(database.listTasks({ view: 'next7' }).map((item) => item.id)).not.toContain(task.id)
-    expect(database.listTasks({ view: 'quadrant' }).map((item) => item.id)).not.toContain(task.id)
-    expect(database.listTasks({ view: 'all', listId: hidden.id }).map((item) => item.id)).toContain(task.id)
+    expect(database.listTasks({ scope: { kind: 'smart', view: 'all' } }).map((item) => item.id)).not.toContain(task.id)
+    expect(database.listTasks({ scope: { kind: 'smart', view: 'today' } }).map((item) => item.id)).not.toContain(task.id)
+    expect(database.listTasks({ scope: { kind: 'smart', view: 'next7' } }).map((item) => item.id)).not.toContain(task.id)
+    expect(database.listTasks({ scope: { kind: 'smart', view: 'quadrant' } }).map((item) => item.id)).not.toContain(task.id)
+    expect(database.listTasks({ scope: { kind: 'list', listId: hidden.id } }).map((item) => item.id)).toContain(task.id)
     expect(database.search({ kind: 'task', text: '隐藏任务' }).tasks.map((item) => item.id)).toContain(task.id)
     expect(database.calendarRange(`${today}T00:00:00.000Z`, `${today}T23:59:59.999Z`).map((item) => item.taskId)).not.toContain(task.id)
     database.completeTask(task.id)
-    expect(database.listTasks({ view: 'completed' }).map((item) => item.id)).toContain(task.id)
+    expect(database.listTasks({ scope: { kind: 'smart', view: 'completed' } }).map((item) => item.id)).toContain(task.id)
     database.removeTask(task.id)
-    expect(database.listTasks({ view: 'trash' }).map((item) => item.id)).toContain(task.id)
+    expect(database.listTasks({ scope: { kind: 'smart', view: 'trash' } }).map((item) => item.id)).toContain(task.id)
+    database.close()
+  })
+
+  it('shows only next-day tasks in the tomorrow smart list', () => {
+    const database = createDatabase()
+    const list = createList(database, '明日计划')
+    const today = new Date()
+    const tomorrow = new Date(today)
+    tomorrow.setDate(tomorrow.getDate() + 1)
+    const todayTask = database.createTask({ title: '今天任务', listId: list.id, localDate: today.toLocaleDateString('sv-SE'), allDay: true })
+    const tomorrowTask = database.createTask({ title: '明天任务', listId: list.id, localDate: tomorrow.toLocaleDateString('sv-SE'), allDay: true })
+    const ids = database.listTasks({ scope: { kind: 'smart', view: 'tomorrow' } }).map((task) => task.id)
+    expect(ids).toContain(tomorrowTask.id)
+    expect(ids).not.toContain(todayTask.id)
     database.close()
   })
 
@@ -231,6 +439,15 @@ describe('DoitDatabase', () => {
     const database = createDatabase()
     const list = createList(database, '日历项目', { color: '#12AB34' })
     database.createTask({ title: '全天任务', listId: list.id, localDate: '2026-09-06', allDay: true })
+    const spanning = database.createTask({
+      title: '跨三天全天任务',
+      listId: list.id,
+      localDate: '2026-09-06',
+      allDay: true,
+      timezone: 'Asia/Shanghai',
+      startAt: '2026-09-05T16:00:00.000Z',
+      dueAt: '2026-09-08T16:00:00.000Z'
+    })
     const recurring = database.createTask({
       title: '每日复盘',
       listId: list.id,
@@ -241,9 +458,78 @@ describe('DoitDatabase', () => {
 
     const items = database.calendarRange('2026-09-06T00:00:00.000Z', '2026-09-07T00:00:00.000Z')
     expect(items.find((item) => item.title === '全天任务')?.listColor).toBe('#12AB34')
+    expect(items.find((item) => item.title === '全天任务')?.listId).toBe(list.id)
+    expect(items.find((item) => item.taskId === spanning.id)).toMatchObject({
+      start: '2026-09-06', end: '2026-09-09', allDay: true
+    })
+    expect(database.getTask(spanning.id).dueAt).toBe('2026-09-08T15:59:59.999Z')
     const completedOccurrence = items.find((item) => item.taskId === recurring.id && item.occurrenceKey === '2026-09-06T09:00:00.000Z')
     expect(completedOccurrence?.completed).toBe(true)
     expect(completedOccurrence?.listColor).toBe('#12AB34')
+    database.close()
+  })
+
+  it('keeps all-day recurrence dates stable across DST and finds moved single occurrences by their override date', () => {
+    const database = createDatabase()
+    const task = database.createTask({
+      title: '纽约全天重复',
+      allDay: true,
+      localDate: '2026-03-07',
+      timezone: 'America/New_York',
+      repeatRule: { rrule: 'FREQ=DAILY;COUNT=3', mode: 'scheduled' }
+    })
+    const beforeMove = database.calendarRange('2026-03-07T00:00:00.000Z', '2026-03-10T00:00:00.000Z').filter((item) => item.taskId === task.id)
+    expect(beforeMove.map((item) => [item.start, item.end])).toEqual([
+      ['2026-03-07', '2026-03-08'],
+      ['2026-03-08', '2026-03-09'],
+      ['2026-03-09', '2026-03-10']
+    ])
+
+    database.updateOccurrence({
+      taskId: task.id,
+      occurrenceKey: '2026-03-07T05:00:00.000Z',
+      startAt: '2026-03-10T04:00:00.000Z',
+      dueAt: '2026-03-11T04:00:00.000Z',
+      allDay: true,
+      localDate: '2026-03-10',
+      scope: 'occurrence'
+    })
+    expect(database.calendarRange('2026-03-07T00:00:00.000Z', '2026-03-08T00:00:00.000Z').some((item) => item.occurrenceKey === '2026-03-07T05:00:00.000Z')).toBe(false)
+    expect(database.calendarRange('2026-03-10T00:00:00.000Z', '2026-03-11T12:00:00.000Z').find((item) => item.occurrenceKey === '2026-03-07T05:00:00.000Z')).toMatchObject({
+      start: '2026-03-10', end: '2026-03-11', allDay: true
+    })
+    expect(database.taskOccurrenceExceptions(task.id)[0]).toMatchObject({ overrideAllDay: true, overrideLocalDate: '2026-03-10' })
+    database.close()
+  })
+
+  it('stores FullCalendar exclusive all-day ends as inclusive due instants when moving a series', () => {
+    const database = createDatabase()
+    const task = database.createTask({
+      title: '跨天整组拖拽',
+      allDay: true,
+      localDate: '2026-09-06',
+      timezone: 'Asia/Shanghai',
+      dueAt: '2026-09-08T15:59:59.999Z',
+      repeatRule: { rrule: 'FREQ=WEEKLY;COUNT=2', mode: 'scheduled' }
+    })
+
+    database.updateOccurrence({
+      taskId: task.id,
+      occurrenceKey: null,
+      startAt: '2026-09-07T16:00:00.000Z',
+      dueAt: '2026-09-10T16:00:00.000Z',
+      allDay: true,
+      localDate: '2026-09-08',
+      scope: 'series'
+    })
+
+    expect(database.getTask(task.id)).toMatchObject({
+      localDate: '2026-09-08',
+      dueAt: '2026-09-10T15:59:59.999Z'
+    })
+    expect(database.calendarRange('2026-09-07T16:00:00.000Z', '2026-09-11T16:00:00.000Z').find((item) => item.taskId === task.id)).toMatchObject({
+      start: '2026-09-08', end: '2026-09-11', allDay: true
+    })
     database.close()
   })
 
@@ -262,10 +548,31 @@ describe('DoitDatabase', () => {
       startAt: '2026-09-09T09:00:00.000Z',
       dueAt: '2026-09-10T00:00:00.000Z'
     })
+    const allDaySpanning = database.createTask({
+      title: '跨越视窗的全天任务',
+      listId: list.id,
+      allDay: true,
+      localDate: '2026-09-01',
+      timezone: 'Asia/Shanghai',
+      dueAt: '2026-09-10T15:59:59.999Z'
+    })
+    const recurringAllDaySpanning = database.createTask({
+      title: '跨入视窗的重复全天任务',
+      listId: list.id,
+      allDay: true,
+      localDate: '2026-09-01',
+      timezone: 'Asia/Shanghai',
+      dueAt: '2026-09-03T15:59:59.999Z',
+      repeatRule: { rrule: 'FREQ=WEEKLY;COUNT=2', mode: 'scheduled' }
+    })
 
     const items = database.calendarRange('2026-09-10T00:00:00.000Z', '2026-09-11T00:00:00.000Z')
     expect(items.map((item) => item.taskId)).toContain(spanning.id)
     expect(items.map((item) => item.taskId)).not.toContain(endingAtStart.id)
+    const middleItems = database.calendarRange('2026-09-05T00:00:00.000Z', '2026-09-06T00:00:00.000Z')
+    expect(middleItems.map((item) => item.taskId)).toContain(spanning.id)
+    expect(middleItems.map((item) => item.taskId)).toContain(allDaySpanning.id)
+    expect(database.calendarRange('2026-09-03T00:00:00.000Z', '2026-09-04T00:00:00.000Z').map((item) => item.taskId)).toContain(recurringAllDaySpanning.id)
     database.close()
   })
 
@@ -293,17 +600,27 @@ describe('DoitDatabase', () => {
       .sort((a, b) => (b.completedAt ?? '').localeCompare(a.completedAt ?? '') || b.updatedAt.localeCompare(a.updatedAt) || a.id.localeCompare(b.id))
       .map((task) => task.id)
 
-    expect(database.listTasks({ view: 'all', listId: list.id }).map((task) => task.id)).toEqual([active.id])
-    expect(database.listTasks({ view: 'all', listId: list.id, includeCompleted: true }).map((task) => task.id)).toEqual([active.id, ...expectedCompletedIds])
-    const todayIds = database.listTasks({ view: 'today', listId: list.id, includeCompleted: true }).map((task) => task.id)
+    expect(database.listTasks({ scope: { kind: 'list', listId: list.id } }).map((task) => task.id)).toEqual([active.id])
+    expect(database.listTasks({ scope: { kind: 'list', listId: list.id }, includeCompleted: true }).map((task) => task.id)).toEqual([active.id, ...expectedCompletedIds])
+    const todayFilter = database.createFilter('本清单今天', { kind: 'group', operator: 'and', children: [
+      { kind: 'condition', field: 'list', operator: 'any-of', value: [list.id] },
+      { kind: 'condition', field: 'date', operator: 'is', value: 'today' },
+      { kind: 'condition', field: 'status', operator: 'is', value: 'all' }
+    ] })
+    const todayIds = database.listTasks({ scope: { kind: 'filter', filterId: todayFilter.id } }).map((task) => task.id)
     expect(todayIds).toEqual(expect.arrayContaining([active.id, completedToday.id]))
     expect(todayIds).not.toContain(completedTomorrow.id)
     expect(todayIds).not.toContain(completedElsewhere.id)
-    const next7Ids = database.listTasks({ view: 'next7', listId: list.id, includeCompleted: true }).map((task) => task.id)
+    const next7Filter = database.createFilter('本清单七天', { kind: 'group', operator: 'and', children: [
+      { kind: 'condition', field: 'list', operator: 'any-of', value: [list.id] },
+      { kind: 'condition', field: 'date', operator: 'is', value: 'next7' },
+      { kind: 'condition', field: 'status', operator: 'is', value: 'all' }
+    ] })
+    const next7Ids = database.listTasks({ scope: { kind: 'filter', filterId: next7Filter.id } }).map((task) => task.id)
     expect(next7Ids).toEqual(expect.arrayContaining([active.id, completedToday.id, completedTomorrow.id, completedLastNext7Day.id]))
     expect(next7Ids).not.toContain(completedOutsideNext7.id)
     expect(next7Ids).not.toContain(completedElsewhere.id)
-    expect(database.listTasks({ view: 'all', listId: list.id, includeCompleted: true, limit: 1 }).map((task) => task.id)).toEqual([active.id])
+    expect(database.listTasks({ scope: { kind: 'list', listId: list.id }, includeCompleted: true, limit: 1 }).map((task) => task.id)).toEqual([active.id])
     database.close()
   })
 
@@ -332,11 +649,30 @@ describe('DoitDatabase', () => {
     database.close()
   })
 
+  it('rejects partial all-day transitions and reversed timed task ranges', () => {
+    const database = createDatabase()
+    expect(() => database.createTask({
+      title: '反向时间',
+      startAt: '2026-09-06T10:00:00.000Z',
+      dueAt: '2026-09-06T09:00:00.000Z'
+    })).toThrow('结束时间不能早于开始时间')
+
+    const task = database.createTask({ title: '定时任务', dueAt: '2026-09-06T10:00:00.000Z' })
+    expect(() => database.updateTask(task.id, { allDay: true }, task.revision)).toThrow('全天任务需要有效的本地日期')
+    expect(() => database.updateTask(task.id, {
+      startAt: '2026-09-06T10:00:00.000Z',
+      dueAt: '2026-09-06T09:00:00.000Z',
+      allDay: false,
+      localDate: null
+    }, task.revision)).toThrow('结束时间不能早于开始时间')
+    database.close()
+  })
+
   it('restores soft-deleted tasks and permanently clears trash on demand', () => {
     const database = createDatabase()
     const task = database.createTask({ title: '待删除任务' })
     database.removeTask(task.id)
-    expect(database.listTasks({ view: 'trash' })).toHaveLength(1)
+    expect(database.listTasks({ scope: { kind: 'smart', view: 'trash' } })).toHaveLength(1)
     database.restoreTask(task.id)
     expect(database.getTask(task.id).status).toBe('active')
     database.removeTask(task.id)
@@ -380,6 +716,356 @@ describe('DoitDatabase', () => {
     const next = database.completeTask(task.id)
     expect(next.status).toBe('active')
     expect(next.dueAt).not.toBe(task.dueAt)
+    database.close()
+  })
+
+  it('enforces five task levels, rejects cycles, and moves a whole subtree atomically', () => {
+    const database = createDatabase()
+    const source = createList(database, '来源')
+    const target = createList(database, '目标')
+    const section = database.createSection(source.id, '进行中')
+    const root = database.createTask({ title: '一级', listId: source.id, sectionId: section.id })
+    const second = database.createTask({ title: '二级', parentTaskId: root.id })
+    const third = database.createTask({ title: '三级', parentTaskId: second.id })
+    const fourth = database.createTask({ title: '四级', parentTaskId: third.id })
+    const fifth = database.createTask({ title: '五级', parentTaskId: fourth.id })
+    expect(fifth.parentPath.map((item) => item.title)).toEqual(['一级', '二级', '三级', '四级'])
+    expect(() => database.createTask({ title: '第六级', parentTaskId: fifth.id })).toThrow('最多支持五级')
+    expect(() => database.relocateTask({ taskId: root.id, parentTaskId: fifth.id, expectedRevision: root.revision })).toThrow('不能形成循环')
+    const branch = database.createTask({ title: '两级分支', listId: source.id })
+    database.createTask({ title: '分支子任务', parentTaskId: branch.id })
+    expect(() => database.relocateTask({ taskId: branch.id, parentTaskId: fourth.id, expectedRevision: branch.revision })).toThrow('最多支持五级')
+
+    const moved = database.relocateTask({ taskId: root.id, listId: target.id, sectionId: null, expectedRevision: root.revision })
+    expect(moved.listId).toBe(target.id)
+    expect(database.getTask(fifth.id)).toMatchObject({ listId: target.id, sectionId: null })
+    database.close()
+  })
+
+  it('keeps check-item IDs stable and completes a task when every item is checked', () => {
+    const database = createDatabase()
+    const task = database.createTask({ title: '发布', checkItems: [{ title: '测试', completed: false, position: 1 }, { title: '发布说明', completed: false, position: 2 }] })
+    const existing = task.checkItems[0]
+    const second = task.checkItems[1]
+    const renamed = database.updateCheckItem(existing.id, { title: '回归测试' })
+    expect(renamed).toMatchObject({ id: existing.id, title: '回归测试' })
+    expect(database.reorderCheckItems(task.id, [second.id, existing.id]).map((item) => item.id)).toEqual([second.id, existing.id])
+    database.updateCheckItem(existing.id, { completed: true })
+    expect(database.getTask(task.id).status).toBe('active')
+    database.updateCheckItem(second.id, { completed: true })
+    expect(database.getTask(task.id).status).toBe('completed')
+    database.close()
+  })
+
+  it('moves tasks and notes to the ungrouped area when a section is deleted', () => {
+    const database = createDatabase()
+    const section = database.createSection('inbox', '临时栏目')
+    const task = database.createTask({ title: '栏目任务', sectionId: section.id })
+    const note = database.createNote({ title: '栏目笔记', sectionId: section.id })
+    database.removeSection(section.id)
+    expect(database.getTask(task.id).sectionId).toBeNull()
+    expect(database.getNote(note.id).sectionId).toBeNull()
+    database.close()
+  })
+
+  it('completes a non-recurring subtree but restores only the selected parent', () => {
+    const database = createDatabase()
+    const parent = database.createTask({ title: '父任务' })
+    const child = database.createTask({ title: '子任务', parentTaskId: parent.id })
+    database.completeTask(parent.id)
+    expect(database.getTask(parent.id).status).toBe('completed')
+    expect(database.getTask(child.id).status).toBe('completed')
+    database.restoreTask(parent.id)
+    expect(database.getTask(parent.id).status).toBe('active')
+    expect(database.getTask(child.id).status).toBe('completed')
+    database.close()
+  })
+
+  it('deletes and restores a subtree with each task previous status', () => {
+    const database = createDatabase()
+    const parent = database.createTask({ title: '父任务' })
+    const activeChild = database.createTask({ title: '未完成子任务', parentTaskId: parent.id })
+    const completedChild = database.createTask({ title: '已完成子任务', parentTaskId: parent.id })
+    const alreadyDeletedChild = database.createTask({ title: '此前已删除子任务', parentTaskId: parent.id })
+    database.completeTask(completedChild.id)
+    database.removeTask(alreadyDeletedChild.id)
+    database.removeTask(parent.id)
+    expect(database.getTask(activeChild.id).status).toBe('deleted')
+    database.restoreTask(parent.id)
+    expect(database.getTask(parent.id).status).toBe('active')
+    expect(database.getTask(activeChild.id).status).toBe('active')
+    expect(database.getTask(completedChild.id).status).toBe('completed')
+    expect(database.getTask(alreadyDeletedChild.id).status).toBe('deleted')
+    database.restoreTask(alreadyDeletedChild.id)
+    expect(database.getTask(alreadyDeletedChild.id).status).toBe('active')
+    database.close()
+  })
+
+  it('does not cascade recurring parent completion into child series', () => {
+    const database = createDatabase()
+    const parent = database.createTask({ title: '每周计划', dueAt: '2026-07-14T09:00:00.000Z', repeatRule: { rrule: 'FREQ=WEEKLY;COUNT=3', mode: 'scheduled' } })
+    const child = database.createTask({ title: '独立子周期', parentTaskId: parent.id, dueAt: '2026-07-14T10:00:00.000Z', repeatRule: { rrule: 'FREQ=DAILY;COUNT=3', mode: 'scheduled' } })
+    database.completeTask(parent.id, null, true)
+    expect(database.getTask(child.id)).toMatchObject({ status: 'active', dueAt: child.dueAt })
+    database.close()
+  })
+
+  it('supports two-level tags, filter preview, and per-scope view preferences', () => {
+    const database = createDatabase()
+    const list = createList(database, '发布计划')
+    const parent = database.createTag('场景')
+    const child = database.createTag('电脑前', '#3974F6', parent.id)
+    const matching = database.createTask({ title: '近期发布', listId: list.id, priority: 'high', tags: [child.id] })
+    const expression: FilterExpression = { kind: 'group', operator: 'and', children: [
+      { kind: 'condition', field: 'list', operator: 'any-of', value: [list.id] },
+      { kind: 'condition', field: 'tag', operator: 'all', value: [child.id] },
+      { kind: 'condition', field: 'priority', operator: 'any-of', value: ['high'] }
+    ] }
+    const filter = database.createFilter('发布重点', expression)
+    expect(database.previewFilter(expression).map((task) => task.id)).toEqual([matching.id])
+    expect(database.listTasks({ scope: { kind: 'filter', filterId: filter.id } }).map((task) => task.id)).toEqual([matching.id])
+    expect(database.updateViewPreference({ kind: 'list', listId: list.id }, { layout: 'board', groupMode: 'custom', sortDirection: 'desc' })).toMatchObject({ layout: 'board', groupMode: 'custom', sortDirection: 'desc' })
+    database.removeTag(parent.id)
+    expect(database.getTags().find((tag) => tag.id === child.id)?.parentTagId).toBeNull()
+    database.close()
+  })
+
+  it('separates completed and abandoned task filters', () => {
+    const database = createDatabase()
+    const completed = database.createTask({ title: '正常完成' })
+    const abandoned = database.createTask({ title: '决定不做' })
+    database.completeTask(completed.id)
+    database.abandonTask(abandoned.id)
+    const completedExpression: FilterExpression = { kind: 'condition', field: 'status', operator: 'is', value: 'completed' }
+    const abandonedExpression: FilterExpression = { kind: 'condition', field: 'status', operator: 'is', value: 'abandoned' }
+
+    expect(database.previewFilter(completedExpression).map((task) => task.id)).toEqual([completed.id])
+    expect(database.previewFilter(abandonedExpression).map((task) => task.id)).toEqual([abandoned.id])
+    database.close()
+  })
+
+  it('rejects task scopes whose referenced entity no longer exists', () => {
+    const database = createDatabase()
+    expect(() => database.listTasks({ scope: { kind: 'list', listId: 'missing-list' } })).toThrow('清单不存在')
+    expect(() => database.listTasks({ scope: { kind: 'folder', folderId: 'missing-folder' } })).toThrow('文件夹不存在')
+    expect(() => database.listTasks({ scope: { kind: 'tag', tagId: 'missing-tag' } })).toThrow('标签不存在')
+    expect(() => database.listTasks({ scope: { kind: 'filter', filterId: 'missing-filter' } })).toThrow('过滤器不存在')
+    database.close()
+  })
+
+  it('supports an explicit preflight phase before upgrading an old database', () => {
+    const directory = mkdtempSync(join(tmpdir(), 'doit-v1-preflight-'))
+    directories.push(directory)
+    const file = join(directory, 'doit.db')
+    createV1Database(file).close()
+    const database = new DoitDatabase(file, true, false)
+    expect(database.schemaVersion()).toBe(1)
+    database.migrateToLatest()
+    expect(database.schemaVersion()).toBe(7)
+    database.close()
+  })
+
+  it('keeps abandoned tasks separate and restores them to active', () => {
+    const database = createDatabase()
+    const task = database.createTask({ title: '停止推进' })
+    expect(database.abandonTask(task.id).status).toBe('abandoned')
+    expect(database.listTasks({ scope: { kind: 'smart', view: 'abandoned' } }).map((item) => item.id)).toEqual([task.id])
+    expect(database.listTasks({ scope: { kind: 'smart', view: 'completed' } })).toHaveLength(0)
+    expect(database.restoreTask(task.id)).toMatchObject({ status: 'active', abandonedAt: null })
+    database.close()
+  })
+
+  it('stores a complete task template snapshot and applies safe overrides', () => {
+    const database = createDatabase()
+    const list = createList(database, '项目')
+    const tag = database.createTag('交付')
+    const task = database.createTask({
+      title: '发布版本', listId: list.id, descriptionText: '检查发布说明', priority: 'high', localDate: '2026-07-20', allDay: true,
+      estimatedFocusMinutes: 50, tags: [tag.id], checkItems: [{ title: '验收', completed: false, position: 1 }], reminders: [{ offsetMinutes: -10, triggerAt: null }]
+    })
+    const template = database.createTemplate('发布模板', task.id)
+    expect(template.snapshot).toMatchObject({ title: task.title, listId: list.id, priority: 'high', estimatedFocusMinutes: 50, tags: [tag.id] })
+    expect(database.createTaskFromTemplate(template.id, { title: '发布补丁', listId: 'inbox' })).toMatchObject({ title: '发布补丁', listId: 'inbox', priority: 'high', estimatedFocusMinutes: 50 })
+    database.close()
+  })
+
+  it('duplicates the complete task subtree and keeps relation snapshots independent', () => {
+    const database = createDatabase()
+    const list = createList(database, '副本清单')
+    const tag = database.createTag('副本标签', '#3974F6')
+    const source = database.createTask({
+      title: '父任务', listId: list.id, priority: 'high', localDate: '2026-08-20', allDay: true,
+      description: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: '保留正文' }] }] }, descriptionText: '保留正文',
+      tags: [tag.id], checkItems: [{ title: '检查项', completed: false, position: 1 }], reminders: [{ offsetMinutes: 10, triggerAt: null }]
+    })
+    database.createTask({ title: '子任务', parentTaskId: source.id })
+    const duplicate = database.duplicateTask(source.id)
+    expect(duplicate).toMatchObject({ title: source.title, priority: 'high', localDate: '2026-08-20', descriptionText: '保留正文' })
+    expect(duplicate.id).not.toBe(source.id)
+    expect(duplicate.tags.map((item) => item.id)).toEqual([tag.id])
+    expect(duplicate.checkItems.map((item) => item.title)).toEqual(['检查项'])
+    expect(duplicate.reminders).toHaveLength(1)
+    expect(database.listTasks({ scope: { kind: 'list', listId: list.id } }).find((item) => item.parentTaskId === duplicate.id)?.title).toBe('子任务')
+    database.close()
+  })
+
+  it('creates an active duplicate from a completed source but rejects trash', () => {
+    const database = createDatabase()
+    const completed = database.completeTask(database.createTask({ title: '已完成来源' }).id)
+    expect(database.duplicateTask(completed.id)).toMatchObject({ title: '已完成来源', status: 'active' })
+    const deleted = database.createTask({ title: '回收站来源' })
+    database.removeTask(deleted.id)
+    expect(() => database.duplicateTask(deleted.id)).toThrow('不能复制回收站任务')
+    database.close()
+  })
+
+  it('keeps all-day recurrence semantics across a daylight-saving boundary', () => {
+    const database = createDatabase()
+    const task = database.createTask({
+      title: '跨夏令时重复',
+      allDay: true,
+      localDate: '2026-03-07',
+      dueAt: '2026-03-09T03:59:59.999Z',
+      timezone: 'America/New_York',
+      repeatRule: { rrule: 'FREQ=DAILY;COUNT=3', mode: 'scheduled' },
+      checkItems: [{ title: '每日步骤', completed: true, position: 0 }]
+    })
+
+    expect(database.completeTask(task.id)).toMatchObject({
+      status: 'active',
+      allDay: true,
+      localDate: '2026-03-08',
+      startAt: null,
+      dueAt: '2026-03-10T03:59:59.999Z'
+    })
+    expect(database.getTask(task.id).checkItems[0].completed).toBe(false)
+    expect(database.taskOccurrenceExceptions(task.id)).toEqual([
+      { occurrenceKey: '2026-03-07T05:00:00.000Z', completedAt: expect.any(String), deletedAt: null, overrideStartAt: null, overrideDueAt: null, overrideAllDay: null, overrideLocalDate: null }
+    ])
+    database.skipTaskOccurrence(task.id, '2026-03-08T05:00:00.000Z')
+    expect(database.getTask(task.id)).toMatchObject({
+      status: 'active', localDate: '2026-03-09', dueAt: '2026-03-11T03:59:59.999Z'
+    })
+    database.close()
+  })
+
+  it('honors recurrence COUNT and skips processed future occurrences while advancing', () => {
+    const database = createDatabase()
+    const task = database.createTask({
+      title: '有限重复',
+      startAt: '2026-07-16T01:00:00.000Z',
+      dueAt: '2026-07-16T02:00:00.000Z',
+      timezone: 'Asia/Shanghai',
+      repeatRule: { rrule: 'FREQ=DAILY;COUNT=3', mode: 'scheduled' }
+    })
+    database.skipTaskOccurrence(task.id, '2026-07-17T01:00:00.000Z')
+
+    expect(database.completeTask(task.id)).toMatchObject({ startAt: '2026-07-18T01:00:00.000Z', status: 'active' })
+    expect(database.completeTask(task.id)).toMatchObject({ status: 'completed' })
+    expect(database.calendarRange('2026-07-16T00:00:00.000Z', '2026-07-25T00:00:00.000Z')).toHaveLength(0)
+    database.close()
+  })
+
+  it('converts a task into a same-list note while retaining the source in trash', () => {
+    const database = createDatabase()
+    const list = createList(database, '转换清单')
+    const tag = database.createTag('转换标签', '#3974F6')
+    const task = database.createTask({ title: '待转换', listId: list.id, descriptionText: '任务正文', tags: [tag.id], reminders: [{ offsetMinutes: 5, triggerAt: null }] })
+    const note = database.convertTaskToNote(task.id, task.revision)
+    expect(note).toMatchObject({ title: '待转换', listId: list.id, contentText: '任务正文' })
+    expect(note.tags.map((item) => item.id)).toEqual([tag.id])
+    expect(database.getTask(task.id).status).toBe('deleted')
+    expect(database.getLists().lists.find((item) => item.id === list.id)?.contentType).toBe('mixed')
+    expect(database.restoreTask(task.id).status).toBe('active')
+    database.close()
+  })
+
+  it('reference-counts shared task attachment assets', () => {
+    const database = createDatabase()
+    const firstTask = database.createTask({ title: '任务一' })
+    const secondTask = database.createTask({ title: '任务二' })
+    const asset = database.createAsset({ kind: 'attachment', relativePath: 'attachment/shared.pdf', originalName: 'shared.pdf', mimeType: 'application/pdf', size: 10, sha256: 'a'.repeat(64) })
+    const first = database.attachAssetToTask(firstTask.id, asset.id, 'shared.pdf')
+    const second = database.attachAssetToTask(secondTask.id, asset.id, 'shared.pdf')
+    expect(() => database.removeAsset(asset.id)).toThrow('附件仍被任务引用')
+    expect(database.removeTaskAttachment(first.id)).toMatchObject({ taskId: firstTask.id, asset: null })
+    expect(database.getAsset(asset.id).id).toBe(asset.id)
+    expect(database.removeTaskAttachment(second.id).asset?.id).toBe(asset.id)
+    expect(() => database.getAsset(asset.id)).toThrow('资源不存在')
+    database.close()
+  })
+
+  it('reclaims unreferenced attachment assets when trash is emptied', () => {
+    const database = createDatabase()
+    const task = database.createTask({ title: '待永久删除' })
+    const asset = database.createAsset({ kind: 'attachment', relativePath: 'attachment/trash.pdf', originalName: 'trash.pdf', mimeType: 'application/pdf', size: 10, sha256: 'b'.repeat(64) })
+    database.attachAssetToTask(task.id, asset.id, 'trash.pdf')
+    database.removeTask(task.id)
+
+    expect(database.emptyTrash().map((item) => item.id)).toEqual([asset.id])
+    expect(() => database.getAsset(asset.id)).toThrow('资源不存在')
+    database.close()
+  })
+
+  it('persists focus timestamps and records only focus phases', () => {
+    const database = createDatabase()
+    const task = database.createTask({ title: '专注实现' })
+    const session = database.startFocus({ mode: 'pomodoro', linkKind: 'task', linkId: task.id, targetSeconds: 60 })
+    expect(database.currentFocus()).toMatchObject({ id: session.id, linkedTitle: task.title, status: 'running' })
+    expect(database.pauseFocus().status).toBe('paused')
+    expect(database.resumeFocus().status).toBe('running')
+    const targetEnd = new Date(Date.parse(session.startedAt) + 60_000).toISOString()
+    expect(database.finishFocus(undefined, { endedAt: targetEnd, durationSeconds: 60 })).toMatchObject({ linkedId: task.id, linkedTitle: task.title, endedAt: targetEnd, durationSeconds: 60 })
+    const rest = database.startFocus({ mode: 'pomodoro', phase: 'short-break', targetSeconds: 60 })
+    expect(database.finishFocus()).toBeNull()
+    expect(database.currentFocus()).toBeNull()
+    expect(rest.phase).toBe('short-break')
+    expect(database.startFocus({ mode: 'stopwatch', phase: 'long-break' }).phase).toBe('focus')
+    expect(database.finishFocus()).toMatchObject({ mode: 'stopwatch' })
+    database.close()
+  })
+
+  it('evaluates weekly habit targets by completed calendar weeks', () => {
+    const database = createDatabase()
+    const habit = database.createHabit({ name: '运动', frequency: { type: 'weekly', target: 2, daysOfWeek: [] } })
+    for (const date of ['2026-06-01', '2026-06-03', '2026-06-08', '2026-06-10']) database.setHabitCheckIn(habit.id, date, 1)
+    expect(database.habitStats(habit.id, '2026-06-01', '2026-06-15')).toMatchObject({ completedDays: 4, bestStreak: 2 })
+    database.close()
+  })
+
+  it('keeps habit calendar entries inside the exclusive range end', () => {
+    const database = createDatabase()
+    const habit = database.createHabit({ name: '阅读', frequency: { type: 'daily', target: 1, daysOfWeek: [], startDate: '2026-07-01', endDate: null } })
+    database.setHabitCheckIn(habit.id, '2026-07-03', 1)
+
+    const entries = database.calendarEntries(
+      new Date(2026, 6, 1).toISOString(),
+      new Date(2026, 6, 3).toISOString(),
+      { tasks: false, habits: true, focus: false }
+    )
+
+    expect(entries.map((entry) => entry.start)).toEqual(['2026-07-01T09:00:00', '2026-07-02T09:00:00'])
+    expect(entries.some((entry) => entry.id === `habit:${habit.id}:2026-07-03`)).toBe(false)
+    database.close()
+  })
+
+  it('stops weekly habit reminders after the weekly target is met', () => {
+    const database = createDatabase()
+    const habit = database.createHabit({ name: '运动', frequency: { type: 'weekly', target: 2, daysOfWeek: [] }, reminderTimes: ['09:00'] })
+    database.setHabitCheckIn(habit.id, '2026-07-13', 1)
+    database.setHabitCheckIn(habit.id, '2026-07-15', 1)
+    const candidates = database.habitReminderCandidates(new Date('2026-07-16T08:00:00+08:00'))
+    expect(candidates.some((item) => item.habitId === habit.id)).toBe(false)
+    database.close()
+  })
+
+  it('surfaces check-item reminders and persists their fired state', () => {
+    const database = createDatabase()
+    const task = database.createTask({ title: '发布', checkItems: [{ title: '验收', completed: false, position: 1, reminderAt: '2026-07-16T08:00:00.000Z' }] })
+    const candidate = database.reminderCandidates().find((item) => item.kind === 'check-item')!
+    expect(candidate).toMatchObject({ taskId: task.id, checkItemId: task.checkItems[0].id })
+    database.markReminderFired(candidate.reminderId)
+    expect(database.reminderCandidates().find((item) => item.reminderId === candidate.reminderId)?.firedAt).not.toBeNull()
     database.close()
   })
 })

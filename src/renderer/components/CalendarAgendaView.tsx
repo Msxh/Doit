@@ -1,16 +1,16 @@
 import { Flag } from 'lucide-react'
-import { PRIORITY_META } from '../../shared/priority'
-import type { CalendarItemDTO } from '../../shared/types'
+import type { CalendarEntryDTO, CalendarItemDTO, TimeFormat } from '../../shared/types'
 import { calendarEventStyle, calendarEventTime, groupCalendarItems } from '../calendarEvents'
 import { calendarSecondaryLabel } from '../calendarLunar'
 
 interface CalendarAgendaViewProps {
-  items: CalendarItemDTO[]
+  items: CalendarEntryDTO[]
   showLunar: boolean
+  timeFormat?: TimeFormat
   onSelectTask: (taskId: string) => void
 }
 
-export default function CalendarAgendaView({ items, showLunar, onSelectTask }: CalendarAgendaViewProps) {
+export default function CalendarAgendaView({ items, showLunar, timeFormat = 'system', onSelectTask }: CalendarAgendaViewProps) {
   const groups = groupCalendarItems(items)
   if (!groups.length) return <div className="calendar-agenda-empty"><strong>本月暂无日程</strong><span>点击右上角“+”创建任务</span></div>
 
@@ -26,17 +26,21 @@ export default function CalendarAgendaView({ items, showLunar, onSelectTask }: C
           <div className="calendar-agenda-events">
             {group.items.map((item) => (
               <div className="calendar-agenda-row" key={item.id}>
-                <time>{calendarEventTime(item)}</time>
+                <time>{calendarEventTime(item, timeFormat)}</time>
                 <span className="calendar-agenda-node" aria-hidden="true" />
                 <button
                   type="button"
-                  className={['calendar-agenda-event', `calendar-priority-${item.priority}`, item.completed ? 'calendar-completed' : ''].filter(Boolean).join(' ')}
-                  style={calendarEventStyle(item.listColor)}
-                  onClick={() => onSelectTask(item.taskId)}
+                  className={['calendar-agenda-event', isTaskEntry(item) ? `calendar-priority-${item.priority}` : `calendar-${item.kind}`, 'completed' in item && item.completed ? 'calendar-completed' : ''].filter(Boolean).join(' ')}
+                  style={calendarEventStyle(isTaskEntry(item) ? item.listColor : item.color)}
+                  onClick={() => { if (isTaskEntry(item)) onSelectTask(item.taskId) }}
                 >
-                  <span className="calendar-event-check" aria-hidden="true">{item.completed ? '✓' : ''}</span>
-                  <Flag className={`priority-indicator priority-${item.priority}`} size={12} aria-label={PRIORITY_META[item.priority].label} />
-                  <span><small>{calendarEventTime(item)}</small><strong>{item.title}</strong></span>
+                  <span className="calendar-event-check" aria-hidden="true">{'completed' in item && item.completed ? '✓' : ''}</span>
+                  {isTaskEntry(item) && <Flag className={`priority-indicator priority-${item.priority}`} size={12} aria-hidden="true" />}
+                  <span>
+                    <small>{calendarEventTime(item, timeFormat)}</small>
+                    <strong>{item.title}</strong>
+                    {isTaskEntry(item) && item.parentPath.length > 0 && <em className="parent-path">{item.parentPath.map((parent) => parent.title).join(' › ')}</em>}
+                  </span>
                 </button>
               </div>
             ))}
@@ -46,3 +50,5 @@ export default function CalendarAgendaView({ items, showLunar, onSelectTask }: C
     </div>
   )
 }
+
+function isTaskEntry(item: CalendarEntryDTO): item is CalendarItemDTO { return item.kind === 'task' }

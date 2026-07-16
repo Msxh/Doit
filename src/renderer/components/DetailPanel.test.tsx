@@ -13,13 +13,13 @@ const lists: ListDTO[] = [
 ]
 
 const task: TaskDTO = {
-  id: 'task', listId: 'inbox', title: '任务', description: EMPTY_DOCUMENT, descriptionText: '', status: 'active', priority: 'none', pinned: false,
+  id: 'task', listId: 'inbox', parentTaskId: null, sectionId: null, parentPath: [], title: '任务', description: EMPTY_DOCUMENT, descriptionText: '', status: 'active', priority: 'none', pinned: false,
   startAt: null, dueAt: null, allDay: false, localDate: null, timezone: 'Asia/Shanghai', repeatRule: null, position: 1, revision: 1,
-  createdAt: '2026-07-14', updatedAt: '2026-07-14', completedAt: null, deletedAt: null, tags: [], subtasks: [], reminders: []
+  createdAt: '2026-07-14', updatedAt: '2026-07-14', completedAt: null, deletedAt: null, tags: [], checkItems: [], reminders: []
 }
 
 const note: NoteDTO = {
-  id: 'note', listId: 'inbox', title: '笔记', content: EMPTY_DOCUMENT, contentText: '', pinned: false, status: 'active', position: 1,
+  id: 'note', listId: 'inbox', sectionId: null, title: '笔记', content: EMPTY_DOCUMENT, contentText: '', pinned: false, status: 'active', position: 1,
   revision: 1, createdAt: '2026-07-14', updatedAt: '2026-07-14', deletedAt: null, tags: []
 }
 
@@ -30,14 +30,24 @@ const callbacks = {
 describe('DetailPanel list compatibility', () => {
   it('disables note-only destinations for a task', () => {
     render(<DetailPanel open task={task} note={null} lists={lists} tags={[]} {...callbacks} />)
-    expect(screen.getByRole('option', { name: '笔记清单（仅笔记）' })).toBeDisabled()
-    expect(screen.getByRole('option', { name: '收集箱' })).not.toBeDisabled()
+    fireEvent.click(screen.getByRole('button', { name: '所属清单：收集箱' }))
+    expect(screen.getByRole('menuitem', { name: '笔记清单（仅笔记）' })).toBeDisabled()
+    expect(screen.getByRole('menuitem', { name: '收集箱' })).not.toBeDisabled()
   })
 
   it('disables task-only destinations for a note', () => {
     render(<DetailPanel open task={null} note={note} lists={lists} tags={[]} {...callbacks} />)
-    expect(screen.getByRole('option', { name: '任务清单（仅任务）' })).toBeDisabled()
-    expect(screen.getByRole('option', { name: '收集箱' })).not.toBeDisabled()
+    fireEvent.click(screen.getByRole('button', { name: '所属清单：收集箱' }))
+    expect(screen.getByRole('menuitem', { name: '任务清单（仅任务）' })).toBeDisabled()
+    expect(screen.getByRole('menuitem', { name: '收集箱' })).not.toBeDisabled()
+  })
+
+  it('uses flag buttons for priority choices', async () => {
+    const onUpdateTask = vi.fn(async (_id, patch, revision) => ({ ...task, ...patch, revision: revision + 1 }))
+    render(<DetailPanel open task={task} note={null} lists={lists} tags={[]} {...callbacks} onUpdateTask={onUpdateTask} />)
+    fireEvent.click(screen.getByRole('button', { name: '优先级：无' }))
+    fireEvent.click(screen.getByRole('menuitemradio', { name: '高优先级' }))
+    await waitFor(() => expect(onUpdateTask).toHaveBeenCalledWith('task', { priority: 'high' }, 1))
   })
 
   it('enforces completed and deleted task action matrices', () => {
@@ -63,17 +73,40 @@ describe('DetailPanel list compatibility', () => {
 
   it('queues complete local tag snapshots without dropping rapid choices', async () => {
     const onUpdateTask = vi.fn(async (_id, _patch, revision) => ({ ...task, revision: revision + 1 }))
-    const tags = [{ id: 'a', name: '标签 A', color: '#FF0000' }, { id: 'b', name: '标签 B', color: '#00AA00' }]
+    const tags = [{ id: 'a', name: '标签 A', color: '#FF0000', parentTagId: null, position: 0, pinned: false }, { id: 'b', name: '标签 B', color: '#00AA00', parentTagId: null, position: 1, pinned: false }]
     render(<DetailPanel open task={task} note={null} lists={lists} tags={tags} {...callbacks} onUpdateTask={onUpdateTask} />)
-    fireEvent.click(screen.getByLabelText('标签 A'))
-    fireEvent.click(screen.getByLabelText('标签 B'))
+    fireEvent.click(screen.getByRole('button', { name: '标签：无' }))
+    fireEvent.click(screen.getByRole('menuitemcheckbox', { name: '标签 A' }))
+    fireEvent.click(screen.getByRole('menuitemcheckbox', { name: '标签 B' }))
     await waitFor(() => expect(onUpdateTask).toHaveBeenLastCalledWith('task', { tags: ['a', 'b'] }, 2))
   })
 
-  it('rolls task title, tags, subtasks and reminders back after a failed save', async () => {
+  it('keeps the atomic schedule and tag popovers mounted across task revision refreshes', async () => {
+    const tags = [{ id: 'a', name: '标签 A', color: '#FF0000', parentTagId: null, position: 0, pinned: false }]
+    const scheduled = { ...task, allDay: true, localDate: '2026-07-16', dueAt: '2026-07-16T15:59:59.999Z' }
+    const { rerender } = render(<DetailPanel open task={scheduled} note={null} lists={lists} tags={tags} {...callbacks} />)
+    fireEvent.click(screen.getByRole('button', { name: /日期与时间/ }))
+    expect(screen.getByLabelText('日期与时间')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '重复' }))
+    fireEvent.click(screen.getByRole('button', { name: '每天' }))
+    expect(screen.getByText('重复方式')).toBeInTheDocument()
+    rerender(<DetailPanel open task={{ ...scheduled, revision: 2 }} note={null} lists={lists} tags={tags} {...callbacks} />)
+    expect(screen.getByLabelText('日期与时间')).toBeInTheDocument()
+    expect(screen.getByText('重复方式')).toBeInTheDocument()
+    fireEvent.keyDown(screen.getByLabelText('日期与时间'), { key: 'Escape' })
+
+    fireEvent.click(screen.getByRole('button', { name: '标签：无' }))
+    expect(screen.getByLabelText('设置标签')).toBeInTheDocument()
+    rerender(<DetailPanel open task={{ ...scheduled, revision: 3 }} note={null} lists={lists} tags={tags} {...callbacks} />)
+    expect(screen.getByLabelText('设置标签')).toBeInTheDocument()
+    fireEvent.keyDown(screen.getByLabelText('设置标签'), { key: 'Escape' })
+    await waitFor(() => expect(screen.queryByLabelText('设置标签')).not.toBeInTheDocument())
+  })
+
+  it('rolls task title, tags, check items and reminders back after a failed save', async () => {
     const onUpdateTask = vi.fn().mockRejectedValue(new Error('冲突'))
-    const tags = [{ id: 'a', name: '标签 A', color: '#FF0000' }]
-    const editableTask: TaskDTO = { ...task, subtasks: [{ id: 'subtask', taskId: 'task', title: '检查版本', completed: false, position: 1 }], reminders: [] }
+    const tags = [{ id: 'a', name: '标签 A', color: '#FF0000', parentTagId: null, position: 0, pinned: false }]
+    const editableTask: TaskDTO = { ...task, allDay: true, localDate: '2026-07-16', dueAt: '2026-07-16T15:59:59.999Z', checkItems: [{ id: 'subtask', taskId: 'task', title: '检查版本', completed: false, position: 1 }], reminders: [] }
     render(<DetailPanel open task={editableTask} note={null} lists={lists} tags={tags} {...callbacks} onUpdateTask={onUpdateTask} />)
 
     const title = screen.getByLabelText('任务标题')
@@ -81,31 +114,46 @@ describe('DetailPanel list compatibility', () => {
     fireEvent.blur(title)
     await waitFor(() => expect(title).toHaveValue('任务'))
 
-    const tag = screen.getByLabelText('标签 A')
+    fireEvent.click(screen.getByRole('button', { name: '标签：无' }))
+    const tag = screen.getByRole('menuitemcheckbox', { name: '标签 A' })
     fireEvent.click(tag)
-    await waitFor(() => expect(tag).not.toBeChecked())
+    await waitFor(() => expect(tag).toHaveAttribute('aria-checked', 'false'))
 
     const subtask = screen.getByLabelText('检查版本')
     fireEvent.click(subtask)
     await waitFor(() => expect(subtask).not.toBeChecked())
 
-    fireEvent.click(screen.getByText('提醒'))
-    fireEvent.click(screen.getByRole('button', { name: '添加' }))
-    await waitFor(() => expect(screen.queryByLabelText('移除提前 10 分钟提醒')).not.toBeInTheDocument())
+    fireEvent.click(screen.getByRole('button', { name: /日期与时间/ }))
+    fireEvent.click(screen.getByRole('button', { name: '提醒' }))
+    fireEvent.click(screen.getByRole('button', { name: '提前 10 分钟' }))
+    fireEvent.click(screen.getByRole('button', { name: '确定' }))
+    await waitFor(() => expect(onUpdateTask).toHaveBeenCalledWith('task', expect.objectContaining({ reminders: [{ offsetMinutes: -10, triggerAt: null }] }), expect.any(Number)))
   })
 
   it('rolls note title and tags back after a failed save', async () => {
     const onUpdateNote = vi.fn().mockRejectedValue(new Error('冲突'))
     const taggedNote: NoteDTO = { ...note, tags: [] }
-    const tags = [{ id: 'a', name: '标签 A', color: '#FF0000' }]
+    const tags = [{ id: 'a', name: '标签 A', color: '#FF0000', parentTagId: null, position: 0, pinned: false }]
     render(<DetailPanel open task={null} note={taggedNote} lists={lists} tags={tags} {...callbacks} onUpdateNote={onUpdateNote} />)
 
     const title = screen.getByLabelText('笔记标题')
     fireEvent.change(title, { target: { value: '未保存笔记' } })
     fireEvent.blur(title)
     await waitFor(() => expect(title).toHaveValue('笔记'))
-    const tag = screen.getByLabelText('标签 A')
+    fireEvent.click(screen.getByRole('button', { name: '标签：无' }))
+    const tag = screen.getByRole('menuitemcheckbox', { name: '标签 A' })
     fireEvent.click(tag)
-    await waitFor(() => expect(tag).not.toBeChecked())
+    await waitFor(() => expect(tag).toHaveAttribute('aria-checked', 'false'))
+  })
+
+  it('reports direct relation failures instead of leaving an unhandled rejection', async () => {
+    const onError = vi.fn()
+    Object.defineProperty(window, 'doit', { configurable: true, value: { checkItems: {
+      create: vi.fn().mockResolvedValue({ ok: false, error: { code: 'DATABASE_ERROR', message: '写入失败' } })
+    } } })
+    render(<DetailPanel open task={task} note={null} lists={lists} tags={[]} {...callbacks} onError={onError} />)
+    fireEvent.change(screen.getByLabelText('新检查事项标题'), { target: { value: '待检查' } })
+    fireEvent.keyDown(screen.getByLabelText('新检查事项标题'), { key: 'Enter' })
+    await waitFor(() => expect(onError).toHaveBeenCalledWith('添加检查事项失败：写入失败'))
   })
 })

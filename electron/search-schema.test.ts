@@ -7,6 +7,7 @@ describe('parseSearchQuery', () => {
     expect(parseSearchQuery({ kind: 'task', text: ' 发布 ', priority: 'high', status: 'all' })).toEqual({
       kind: 'task', text: '发布', priority: 'high', status: 'all'
     })
+    expect(parseSearchQuery({ kind: 'task', status: 'abandoned' })).toEqual({ kind: 'task', status: 'abandoned' })
   })
 
   it('requires a keyword or task filter', () => {

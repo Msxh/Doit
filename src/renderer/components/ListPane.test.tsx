@@ -1,7 +1,7 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type { ComponentProps } from 'react'
 import { describe, expect, it, vi } from 'vitest'
-import type { TaskDTO } from '../../shared/types'
+import type { NoteDTO, TaskDTO } from '../../shared/types'
 import { EMPTY_DOCUMENT } from '../../shared/types'
 import ListPane from './ListPane'
 
@@ -12,14 +12,14 @@ vi.mock('@dnd-kit/utilities', () => ({ CSS: { Transform: { toString: () => undef
 vi.mock('./QuickAddBar', () => ({ default: () => <div data-testid="quick-add" /> }))
 
 const task: TaskDTO = {
-  id: 'task', listId: 'inbox', title: '任务 A', description: EMPTY_DOCUMENT, descriptionText: '', status: 'active', priority: 'high', pinned: false,
+  id: 'task', listId: 'inbox', parentTaskId: null, sectionId: null, parentPath: [], title: '任务 A', description: EMPTY_DOCUMENT, descriptionText: '', status: 'active', priority: 'high', pinned: false,
   startAt: null, dueAt: null, allDay: false, localDate: null, timezone: 'Asia/Shanghai', repeatRule: null, position: 1, revision: 1,
-  createdAt: '2026-07-14', updatedAt: '2026-07-14', completedAt: null, deletedAt: null, tags: [], subtasks: [], reminders: []
+  createdAt: '2026-07-14', updatedAt: '2026-07-14', completedAt: null, deletedAt: null, tags: [], checkItems: [], reminders: []
 }
 
 describe('ListPane task rows', () => {
   it('keeps the main row and three-dot action as sibling buttons', () => {
-    render(<ListPane title="今天" view="today" loading={false} tasks={[task]} notes={[]} lists={[]} tags={[]} weekStartsOn={1} timeZone="Asia/Shanghai" contentType="task" showCompletedSection={false} completedCollapsed={false} onToggleCompletedCollapsed={vi.fn()} selection={null} onSelect={vi.fn()} onCreateTask={vi.fn()} onCreateNote={vi.fn()} onToggleCompletion={vi.fn()} onUpdateTask={vi.fn()} onRemoveTask={vi.fn()} onRestoreTask={vi.fn()} onOpenSubtask={vi.fn()} onReorder={vi.fn()} onEmptyTrash={vi.fn()} />)
+    render(<ListPane title="今天" view="today" loading={false} tasks={[task]} notes={[]} lists={[]} tags={[]} sections={[]} groupMode="none" weekStartsOn={1} timeZone="Asia/Shanghai" contentType="task" showCompletedSection={false} completedCollapsed={false} onToggleCompletedCollapsed={vi.fn()} selection={null} onSelect={vi.fn()} onCreateTask={vi.fn()} onCreateNote={vi.fn()} onToggleCompletion={vi.fn()} onUpdateTask={vi.fn()} onRemoveTask={vi.fn()} onRestoreTask={vi.fn()} onOpenSubtask={vi.fn()} onReorder={vi.fn()} onRelocate={vi.fn()} onCreateSection={vi.fn()} onUpdateSection={vi.fn()} onRemoveSection={vi.fn()} onEmptyTrash={vi.fn()} />)
     const main = screen.getByRole('button', { name: '任务 A' })
     const more = screen.getByRole('button', { name: '更多操作：任务 A' })
     expect(main.parentElement).toBe(more.parentElement)
@@ -28,8 +28,17 @@ describe('ListPane task rows', () => {
   })
 
   it('marks overdue active dates with the danger class', () => {
-    const { container } = render(<ListPane title="今天" view="today" loading={false} tasks={[{ ...task, localDate: '2000-01-01' }]} notes={[]} lists={[]} tags={[]} weekStartsOn={1} timeZone="Asia/Shanghai" contentType="task" showCompletedSection={false} completedCollapsed={false} onToggleCompletedCollapsed={vi.fn()} selection={null} onSelect={vi.fn()} onCreateTask={vi.fn()} onCreateNote={vi.fn()} onToggleCompletion={vi.fn()} onUpdateTask={vi.fn()} onRemoveTask={vi.fn()} onRestoreTask={vi.fn()} onOpenSubtask={vi.fn()} onReorder={vi.fn()} onEmptyTrash={vi.fn()} />)
+    const { container } = render(<ListPane title="今天" view="today" loading={false} tasks={[{ ...task, localDate: '2000-01-01' }]} notes={[]} lists={[]} tags={[]} sections={[]} groupMode="none" weekStartsOn={1} timeZone="Asia/Shanghai" contentType="task" showCompletedSection={false} completedCollapsed={false} onToggleCompletedCollapsed={vi.fn()} selection={null} onSelect={vi.fn()} onCreateTask={vi.fn()} onCreateNote={vi.fn()} onToggleCompletion={vi.fn()} onUpdateTask={vi.fn()} onRemoveTask={vi.fn()} onRestoreTask={vi.fn()} onOpenSubtask={vi.fn()} onReorder={vi.fn()} onRelocate={vi.fn()} onCreateSection={vi.fn()} onUpdateSection={vi.fn()} onRemoveSection={vi.fn()} onEmptyTrash={vi.fn()} />)
     expect(container.querySelector('.date-meta')).toHaveClass('overdue')
+  })
+
+  it('opens the task action menu from the row context-menu gesture', async () => {
+    render(<ListPane title="今天" view="today" loading={false} tasks={[task]} notes={[]} lists={[]} tags={[]} sections={[]} groupMode="none" weekStartsOn={1} timeZone="Asia/Shanghai" contentType="task" showCompletedSection={false} completedCollapsed={false} onToggleCompletedCollapsed={vi.fn()} selection={null} onSelect={vi.fn()} onCreateTask={vi.fn()} onCreateNote={vi.fn()} onToggleCompletion={vi.fn()} onUpdateTask={vi.fn()} onRemoveTask={vi.fn()} onRestoreTask={vi.fn()} onOpenSubtask={vi.fn()} onReorder={vi.fn()} onRelocate={vi.fn()} onCreateSection={vi.fn()} onUpdateSection={vi.fn()} onRemoveSection={vi.fn()} onEmptyTrash={vi.fn()} />)
+    const row = screen.getByRole('button', { name: '任务 A' }).parentElement
+    expect(row).not.toBeNull()
+    fireEvent.contextMenu(row!, { clientX: 420, clientY: 180 })
+    expect(await screen.findByRole('menu', { name: '任务操作：任务 A' })).toBeInTheDocument()
+    expect(screen.getByRole('menuitem', { name: '添加子任务' })).toBeInTheDocument()
   })
 })
 
@@ -51,6 +60,8 @@ function renderCompletedList(overrides: Partial<ComponentProps<typeof ListPane>>
     notes: [],
     lists: [],
     tags: [],
+    sections: [],
+    groupMode: 'none',
     weekStartsOn: 1,
     timeZone: 'Asia/Shanghai',
     contentType: 'task',
@@ -67,6 +78,10 @@ function renderCompletedList(overrides: Partial<ComponentProps<typeof ListPane>>
     onRestoreTask: vi.fn(),
     onOpenSubtask: vi.fn(),
     onReorder: vi.fn(),
+    onRelocate: vi.fn(),
+    onCreateSection: vi.fn(),
+    onUpdateSection: vi.fn(),
+    onRemoveSection: vi.fn(),
     onEmptyTrash: vi.fn(),
     ...overrides
   }
@@ -112,5 +127,38 @@ describe('ListPane completed section', () => {
     expect(onToggleCompletion).toHaveBeenCalledWith(completedTask)
     expect(screen.queryByRole('button', { name: '拖动排序：已完成任务' })).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: '拖动排序：任务 A' })).toBeInTheDocument()
+  })
+})
+
+describe('ListPane batch selection', () => {
+  it('uses Ctrl and Shift ranges and applies a priority patch to every selected task', async () => {
+    const second = { ...task, id: 'task-2', title: '任务 B', position: 2 }
+    const third = { ...task, id: 'task-3', title: '任务 C', position: 3 }
+    const onUpdateTask = vi.fn(async () => undefined)
+    renderCompletedList({ tasks: [task, second, third], showCompletedSection: false, onUpdateTask })
+
+    fireEvent.click(screen.getByRole('button', { name: '任务 A' }), { ctrlKey: true })
+    fireEvent.click(screen.getByRole('button', { name: '任务 C' }), { shiftKey: true })
+    expect(screen.getByRole('toolbar', { name: '批量任务操作' })).toHaveTextContent('已选择 3 项')
+    expect(screen.getByRole('button', { name: '任务 B' })).toHaveAttribute('aria-pressed', 'true')
+
+    fireEvent.change(screen.getByLabelText('批量优先级'), { target: { value: 'high' } })
+    await waitFor(() => expect(onUpdateTask).toHaveBeenCalledTimes(3))
+    expect(onUpdateTask.mock.calls.map(([selected, patch]) => [selected.id, patch])).toEqual([
+      ['task', { priority: 'high' }], ['task-2', { priority: 'high' }], ['task-3', { priority: 'high' }]
+    ])
+  })
+})
+
+describe('ListPane note grouping', () => {
+  it('keeps tagged notes visible when a note-only list is grouped by tag', () => {
+    const tag = { id: 'context', name: '电脑前', color: '#3974F6', parentTagId: null, position: 0, pinned: true }
+    const note: NoteDTO = {
+      id: 'note', listId: 'notes', sectionId: null, title: '资料笔记', content: EMPTY_DOCUMENT, contentText: '', pinned: false,
+      status: 'active', position: 1, revision: 1, createdAt: '2026-07-14', updatedAt: '2026-07-14', deletedAt: null, tags: [tag]
+    }
+    renderCompletedList({ tasks: [], notes: [note], tags: [tag], groupMode: 'tag', contentType: 'note', showCompletedSection: false })
+    expect(screen.getByText('电脑前')).toBeInTheDocument()
+    expect(screen.getByText('资料笔记')).toBeInTheDocument()
   })
 })

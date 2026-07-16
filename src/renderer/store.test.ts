@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { useAppStore } from './store'
 
 describe('app module state', () => {
-  beforeEach(() => useAppStore.setState({ view: 'today', listId: null, lastTaskView: 'today', lastTaskListId: null, searchReturnView: 'today', searchReturnListId: null, selection: null, detailOpen: false }))
+  beforeEach(() => useAppStore.setState({ view: 'today', listId: null, scope: { kind: 'smart', view: 'today' }, lastTaskView: 'today', lastTaskListId: null, lastTaskScope: { kind: 'smart', view: 'today' }, searchReturnView: 'today', searchReturnListId: null, selection: null, detailOpen: false }))
 
   it('keeps the last task location while visiting feature modules', () => {
     useAppStore.getState().setView('all', 'work')

@@ -3,16 +3,18 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import FullCalendar from '@fullcalendar/react'
 import dayGridPlugin from '@fullcalendar/daygrid'
 import timeGridPlugin from '@fullcalendar/timegrid'
-import interactionPlugin from '@fullcalendar/interaction'
+import interactionPlugin, { Draggable } from '@fullcalendar/interaction'
 import zhCnLocale from '@fullcalendar/core/locales/zh-cn'
-import { Flag, X } from 'lucide-react'
+import { X } from 'lucide-react'
 import { PRIORITY_META } from '../../shared/priority'
-import type { CreateTaskInput, Priority, UpdateTaskOccurrenceInput } from '../../shared/types'
+import type { CalendarEntryDTO, CalendarItemDTO, CreateTaskInput, ListDTO, Priority, TaskDTO, TimeFormat, UpdateTaskOccurrenceInput } from '../../shared/types'
 import { unwrap } from '../api'
+import { buildAllDayPatch } from '../taskDates'
 import { calendarEventStyle, calendarEventTime } from '../calendarEvents'
 import { calendarRange, calendarTitle, createDraftFromSelection, FULL_CALENDAR_VIEW, localDateKey, moveCalendarAnchor, type CalendarCreateDraft, type CalendarViewId } from '../calendarDates'
 import { calendarSecondaryLabel } from '../calendarLunar'
 import CalendarAgendaView from './CalendarAgendaView'
+import CalendarArrangePanel from './CalendarArrangePanel'
 import CalendarQuickCreate from './CalendarQuickCreate'
 import CalendarToolbar from './CalendarToolbar'
 import CalendarViewDock from './CalendarViewDock'
@@ -23,31 +25,63 @@ interface PendingChange {
   revert: () => void
 }
 
+interface CalendarTaskSelection {
+  key: string
+  taskId: string
+  occurrenceKey: string | null
+  startAt: string
+  dueAt: string | null
+  allDay: boolean
+  localDate: string | null
+}
+
 interface CalendarViewProps {
   onSelectTask: (taskId: string) => void
   onCreateTask: (input: CreateTaskInput) => Promise<void>
   onError: (message: string) => void
   weekStartsOn: 0 | 1
+  lists: ListDTO[]
+  timeFormat?: TimeFormat
+  initialShowLunar?: boolean
+  showWeekNumbers?: boolean
+  onShowLunarChange?: (visible: boolean) => Promise<void>
   onModalOpenChange?: (open: boolean) => void
 }
 
 const CALENDAR_UPDATE_ERROR = '日历更新失败，请重试'
 
-export default function CalendarView({ onSelectTask, onCreateTask, onError, weekStartsOn, onModalOpenChange }: CalendarViewProps) {
+export default function CalendarView({ onSelectTask, onCreateTask, onError, weekStartsOn, lists, timeFormat = 'system', initialShowLunar = true, showWeekNumbers = false, onShowLunarChange, onModalOpenChange }: CalendarViewProps) {
   const queryClient = useQueryClient()
   const [activeView, setActiveView] = useState<CalendarViewId>('month')
   const [anchorDate, setAnchorDate] = useState(() => new Date())
   const [range, setRange] = useState(() => calendarRange('month', new Date(), weekStartsOn))
-  const [showLunar, setShowLunar] = useState(true)
+  const [showLunar, setShowLunar] = useState(initialShowLunar)
+  const [arranging, setArranging] = useState(false)
+  const [hiddenListIds, setHiddenListIds] = useState<Set<string>>(() => new Set())
+  const [entryVisibility, setEntryVisibility] = useState({ tasks: true, habits: true, focus: true })
   const [pending, setPending] = useState<PendingChange | null>(null)
   const [draft, setDraft] = useState<CalendarCreateDraft | null>(null)
+  const [selectedEvents, setSelectedEvents] = useState<Map<string, CalendarTaskSelection>>(() => new Map())
+  const [eventMenu, setEventMenu] = useState<{ item: CalendarTaskSelection; x: number; y: number } | null>(null)
   const returnFocusRef = useRef<HTMLElement | null>(null)
   const pendingDialogRef = useRef<HTMLDivElement>(null)
   const pendingCloseRef = useRef<HTMLButtonElement>(null)
+  const arrangePanelRef = useRef<HTMLElement>(null)
+  const eventMenuRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     setRange(calendarRange(activeView, anchorDate, weekStartsOn))
   }, [activeView, anchorDate, weekStartsOn])
+
+  useEffect(() => { setShowLunar(initialShowLunar) }, [initialShowLunar])
+
+  useEffect(() => {
+    const valid = new Set(lists.filter((list) => list.contentType !== 'note').map((list) => list.id))
+    setHiddenListIds((current) => {
+      const next = new Set([...current].filter((id) => valid.has(id)))
+      return next.size === current.size ? current : next
+    })
+  }, [lists])
 
   useEffect(() => { onModalOpenChange?.(Boolean(draft || pending)) }, [draft, pending, onModalOpenChange])
   useEffect(() => () => onModalOpenChange?.(false), [onModalOpenChange])
@@ -56,14 +90,44 @@ export default function CalendarView({ onSelectTask, onCreateTask, onError, week
     const frame = requestAnimationFrame(() => pendingCloseRef.current?.focus())
     return () => cancelAnimationFrame(frame)
   }, [pending])
+  useEffect(() => {
+    if (!eventMenu) return
+    const frame = requestAnimationFrame(() => eventMenuRef.current?.querySelector<HTMLButtonElement>('button')?.focus())
+    const close = () => setEventMenu(null)
+    const onKeyDown = (event: KeyboardEvent) => { if (event.key === 'Escape') { close(); returnFocusRef.current?.focus() } }
+    window.addEventListener('pointerdown', close)
+    window.addEventListener('keydown', onKeyDown)
+    return () => { cancelAnimationFrame(frame); window.removeEventListener('pointerdown', close); window.removeEventListener('keydown', onKeyDown) }
+  }, [eventMenu])
 
   const rangeStart = range.start.toISOString()
   const rangeEnd = range.end.toISOString()
   const calendarQuery = useQuery({
-    queryKey: ['calendar', rangeStart, rangeEnd],
-    queryFn: async () => unwrap(await window.doit.calendar.range(rangeStart, rangeEnd))
+    queryKey: ['calendar', rangeStart, rangeEnd, entryVisibility],
+    queryFn: async () => unwrap(await (typeof window.doit.calendar.entries === 'function'
+      ? window.doit.calendar.entries(rangeStart, rangeEnd, entryVisibility)
+      : window.doit.calendar.range(rangeStart, rangeEnd)))
   })
-  const items = calendarQuery.data ?? []
+  const unscheduledQuery = useQuery({
+    queryKey: ['calendar-unscheduled'],
+    queryFn: async () => unwrap(await window.doit.tasks.list({ scope: { kind: 'smart', view: 'all' }, includeCompleted: false, sort: 'manual', limit: 10000 })),
+    enabled: arranging
+  })
+  const items = useMemo(() => (calendarQuery.data ?? []).filter((item) => !isTaskEntry(item) || !hiddenListIds.has(item.listId)), [calendarQuery.data, hiddenListIds])
+  const unscheduledTasks = useMemo(() => (unscheduledQuery.data ?? []).filter((task: TaskDTO) => !task.startAt && !task.dueAt && !task.localDate && !hiddenListIds.has(task.listId)), [unscheduledQuery.data, hiddenListIds])
+
+  useEffect(() => {
+    if (!arranging || !arrangePanelRef.current) return
+    const draggable = new Draggable(arrangePanelRef.current, {
+      itemSelector: '.calendar-unscheduled-task',
+      eventData: (element) => ({
+        title: element.getAttribute('data-task-title') ?? '未命名任务',
+        duration: '01:00',
+        extendedProps: { taskId: element.getAttribute('data-task-id'), occurrenceKey: null, external: true }
+      })
+    })
+    return () => draggable.destroy()
+  }, [arranging, unscheduledTasks])
 
   const events = useMemo(() => items.map((item) => ({
     id: item.id,
@@ -71,17 +135,19 @@ export default function CalendarView({ onSelectTask, onCreateTask, onError, week
     start: item.start,
     end: item.end ?? undefined,
     allDay: item.allDay,
-    editable: !item.completed,
-    classNames: [`calendar-priority-${item.priority}`, item.completed ? 'calendar-completed' : ''].filter(Boolean),
+    editable: isTaskEntry(item) && !item.completed,
+    classNames: [isTaskEntry(item) ? `calendar-priority-${item.priority}` : `calendar-${item.kind}`, 'completed' in item && item.completed ? 'calendar-completed' : '', isTaskEntry(item) && selectedEvents.has(`${item.taskId}:${item.occurrenceKey ?? 'series'}`) ? 'calendar-selected' : ''].filter(Boolean),
     extendedProps: {
-      taskId: item.taskId,
-      occurrenceKey: item.occurrenceKey,
-      completed: item.completed,
-      priority: item.priority,
-      listColor: item.listColor,
-      timeLabel: calendarEventTime(item)
+      kind: item.kind ?? 'task',
+      taskId: isTaskEntry(item) ? item.taskId : null,
+      occurrenceKey: isTaskEntry(item) ? item.occurrenceKey : null,
+      completed: 'completed' in item ? item.completed : false,
+      priority: isTaskEntry(item) ? item.priority : 'none',
+      listColor: isTaskEntry(item) ? item.listColor : item.color,
+      parentPath: isTaskEntry(item) ? item.parentPath : [],
+      timeLabel: calendarEventTime(item, timeFormat)
     }
-  })), [items])
+  })), [items, selectedEvents, timeFormat])
 
   const updateVisibleRange = (start: Date, end: Date) => {
     setRange((current) => current.start.getTime() === start.getTime() && current.end.getTime() === end.getTime() ? current : { start, end })
@@ -91,7 +157,11 @@ export default function CalendarView({ onSelectTask, onCreateTask, onError, week
     if (!pending) return
     try {
       unwrap(await window.doit.calendar.updateOccurrence({ ...pending.input, scope }))
-      await queryClient.invalidateQueries({ queryKey: ['calendar'] })
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['calendar'] }),
+        queryClient.invalidateQueries({ queryKey: ['tasks'] }),
+        queryClient.invalidateQueries({ queryKey: ['task-detail'] })
+      ])
     } catch {
       pending.revert()
       onError(CALENDAR_UPDATE_ERROR)
@@ -109,7 +179,7 @@ export default function CalendarView({ onSelectTask, onCreateTask, onError, week
     const event = info.event
     const input = {
       taskId: String(event.extendedProps.taskId),
-      occurrenceKey: event.extendedProps.occurrenceKey as string | null,
+      occurrenceKey: (event.extendedProps.occurrenceKey as string | null | undefined) ?? null,
       startAt: event.start?.toISOString() ?? new Date().toISOString(),
       dueAt: event.end?.toISOString() ?? null,
       allDay: Boolean(event.allDay),
@@ -121,11 +191,95 @@ export default function CalendarView({ onSelectTask, onCreateTask, onError, week
     }
     try {
       unwrap(await window.doit.calendar.updateOccurrence({ ...input, scope: 'series' }))
-      await queryClient.invalidateQueries({ queryKey: ['calendar'] })
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['calendar'] }),
+        queryClient.invalidateQueries({ queryKey: ['tasks'] }),
+        queryClient.invalidateQueries({ queryKey: ['task-detail'] })
+      ])
     } catch {
       info.revert()
       onError(CALENDAR_UPDATE_ERROR)
     }
+  }
+
+  const receiveExternalTask = async (info: any) => {
+    const event = info.event
+    const input: UpdateTaskOccurrenceInput = {
+      taskId: String(event.extendedProps.taskId),
+      occurrenceKey: null,
+      startAt: event.start?.toISOString() ?? new Date().toISOString(),
+      dueAt: event.end?.toISOString() ?? null,
+      allDay: Boolean(event.allDay),
+      localDate: event.allDay && event.start ? localDateKey(event.start) : null,
+      scope: 'series'
+    }
+    try {
+      unwrap(await window.doit.calendar.updateOccurrence(input))
+      info.event.remove()
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['calendar'] }),
+        queryClient.invalidateQueries({ queryKey: ['calendar-unscheduled'] }),
+        queryClient.invalidateQueries({ queryKey: ['tasks'] }),
+        queryClient.invalidateQueries({ queryKey: ['task-detail'] })
+      ])
+    } catch {
+      info.revert()
+      onError(CALENDAR_UPDATE_ERROR)
+    }
+  }
+
+  const selectionFromEvent = (event: any): CalendarTaskSelection => {
+    const taskId = String(event.extendedProps.taskId)
+    const occurrenceKey = (event.extendedProps.occurrenceKey as string | null | undefined) ?? null
+    return {
+      key: `${taskId}:${occurrenceKey ?? 'series'}`,
+      taskId,
+      occurrenceKey,
+      startAt: event.start?.toISOString() ?? new Date().toISOString(),
+      dueAt: event.end?.toISOString() ?? null,
+      allDay: Boolean(event.allDay),
+      localDate: event.allDay && event.start ? localDateKey(event.start) : null
+    }
+  }
+
+  const refreshAfterBatch = async () => {
+    setSelectedEvents(new Map())
+    setEventMenu(null)
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ['calendar'] }),
+      queryClient.invalidateQueries({ queryKey: ['tasks'] }),
+      queryClient.invalidateQueries({ queryKey: ['task-detail'] })
+    ])
+  }
+
+  const completeSelections = async (items: CalendarTaskSelection[]) => {
+    try {
+      for (const item of items) unwrap(await window.doit.tasks.complete(item.taskId, item.occurrenceKey, false))
+      await refreshAfterBatch()
+    } catch { onError('批量完成失败，请重试') }
+  }
+
+  const duplicateSelections = async (items: CalendarTaskSelection[]) => {
+    try {
+      for (const item of items) {
+        const duplicate = unwrap(await window.doit.tasks.duplicate(item.taskId))
+        const datePatch = item.allDay && item.localDate
+          ? buildAllDayPatch(item.localDate, duplicate.timezone)
+          : { allDay: false, localDate: null, startAt: item.startAt, dueAt: item.dueAt }
+        unwrap(await window.doit.tasks.update(duplicate.id, {
+          title: `${duplicate.title}（副本）`,
+          ...datePatch,
+          repeatRule: item.occurrenceKey ? null : duplicate.repeatRule
+        }, duplicate.revision))
+      }
+      await refreshAfterBatch()
+    } catch { onError('复制日历任务失败，请重试') }
+  }
+
+  const skipOccurrence = async (item: CalendarTaskSelection) => {
+    if (!item.occurrenceKey) return
+    try { unwrap(await window.doit.tasks.skipOccurrence(item.taskId, item.occurrenceKey)); await refreshAfterBatch() }
+    catch { onError('跳过本次重复任务失败，请重试') }
   }
 
   const rememberFocus = (source: HTMLElement | null) => {
@@ -162,17 +316,38 @@ export default function CalendarView({ onSelectTask, onCreateTask, onError, week
     else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus() }
   }
 
-  const selectView = (view: CalendarViewId) => setActiveView(view)
+  const selectView = (view: CalendarViewId) => {
+    if (arranging && !FULL_CALENDAR_VIEW[view]) setArranging(false)
+    setActiveView(view)
+  }
   const selectMonth = (date: Date) => { setAnchorDate(date); setActiveView('month') }
   const selectDate = (date: Date) => { setAnchorDate(date); setActiveView('day') }
   const fullCalendarView = FULL_CALENDAR_VIEW[activeView]
+  const fullCalendarTimeFormat = timeFormat === '12h'
+    ? { hour: 'numeric' as const, minute: '2-digit' as const, hour12: true }
+    : timeFormat === '24h'
+      ? { hour: '2-digit' as const, minute: '2-digit' as const, hour12: false }
+      : { hour: 'numeric' as const, minute: '2-digit' as const }
+  const toggleLunar = () => {
+    const previous = showLunar
+    const next = !previous
+    setShowLunar(next)
+    if (onShowLunarChange) void onShowLunarChange(next).catch(() => {
+      setShowLunar(previous)
+      onError('农历显示设置保存失败，请重试')
+    })
+  }
   const renderEventContent = (info: any) => {
     const priority = (info.event.extendedProps.priority ?? 'none') as Priority
+    const parentPath = (info.event.extendedProps.parentPath ?? []) as Array<{ id: string; title: string }>
     return (
       <span className="calendar-event-content">
-        <span className="calendar-event-check" aria-hidden="true">{info.event.extendedProps.completed ? '✓' : ''}</span>
-        <Flag className={`priority-indicator priority-${priority}`} size={12} aria-label={PRIORITY_META[priority].label} />
-        <span className="calendar-event-copy"><strong>{info.event.title}</strong>{info.timeText && <small>{info.timeText}</small>}</span>
+        <span className={`calendar-event-check priority-${priority}`} aria-label={PRIORITY_META[priority].label}>{info.event.extendedProps.completed ? '✓' : ''}</span>
+        <span className="calendar-event-copy">
+          <strong>{info.event.title}</strong>
+          {parentPath.length > 0 && <em>{parentPath.map((parent) => parent.title).join(' › ')}</em>}
+          {info.timeText && <small>{info.timeText}</small>}
+        </span>
       </span>
     )
   }
@@ -181,7 +356,7 @@ export default function CalendarView({ onSelectTask, onCreateTask, onError, week
     if (calendarQuery.isLoading) return <div className="calendar-loading" aria-label="正在加载日历"><span /><span /><span /></div>
     if (calendarQuery.isError) return <div className="calendar-error"><strong>日历加载失败</strong><span>请检查数据后重试。</span><button className="secondary-button" type="button" onClick={() => calendarQuery.refetch()}>重试</button></div>
     if (activeView === 'year') return <CalendarYearView year={anchorDate.getFullYear()} items={items} showLunar={showLunar} weekStartsOn={weekStartsOn} onSelectMonth={selectMonth} onSelectDate={selectDate} />
-    if (activeView === 'agenda') return <CalendarAgendaView items={items} showLunar={showLunar} onSelectTask={onSelectTask} />
+    if (activeView === 'agenda') return <CalendarAgendaView items={items} showLunar={showLunar} timeFormat={timeFormat} onSelectTask={onSelectTask} />
     if (!fullCalendarView) return null
 
     return (
@@ -198,14 +373,28 @@ export default function CalendarView({ onSelectTask, onCreateTask, onError, week
         headerToolbar={false}
         height="100%"
         firstDay={weekStartsOn}
-        fixedWeekCount={false}
+        weekNumbers={showWeekNumbers}
+        weekNumberContent={(info) => `W${info.num}`}
+        fixedWeekCount={activeView === 'month'}
         nowIndicator
         editable
+        eventStartEditable
+        eventDurationEditable
+        eventResizableFromStart
+        droppable={arranging}
         selectable
         selectMirror
+        selectMinDistance={4}
+        slotDuration="00:15:00"
+        snapDuration="00:15:00"
+        defaultTimedEventDuration="01:00:00"
+        dragScroll
         dayMaxEvents={5}
-        eventTimeFormat={{ hour: '2-digit', minute: '2-digit', hour12: false }}
-        slotLabelFormat={{ hour: '2-digit', minute: '2-digit', hour12: false }}
+        eventTimeFormat={fullCalendarTimeFormat}
+        slotLabelFormat={fullCalendarTimeFormat}
+        slotMinTime="07:00:00"
+        slotMaxTime="21:00:00"
+        scrollTime="08:00:00"
         events={events}
         datesSet={(info) => updateVisibleRange(info.start, info.end)}
         dateClick={(info) => {
@@ -217,28 +406,31 @@ export default function CalendarView({ onSelectTask, onCreateTask, onError, week
           const target = info.jsEvent?.target instanceof HTMLElement ? info.jsEvent.target.closest<HTMLElement>('button, a, [tabindex]') : null
           openDraft(createDraftFromSelection(info.start, info.end, info.allDay), target)
         }}
-        eventClick={(info) => onSelectTask(String(info.event.extendedProps.taskId))}
+        eventClick={(info) => {
+          if ((info.event.extendedProps.kind && info.event.extendedProps.kind !== 'task') || !info.event.extendedProps.taskId) return
+          if (info.jsEvent?.ctrlKey || info.jsEvent?.metaKey || info.jsEvent?.shiftKey) {
+            const item = selectionFromEvent(info.event)
+            setSelectedEvents((current) => { const next = new Map(current); if (next.has(item.key)) next.delete(item.key); else next.set(item.key, item); return next })
+          } else onSelectTask(String(info.event.extendedProps.taskId))
+        }}
         eventDrop={requestChange}
         eventResize={requestChange}
+        eventReceive={receiveExternalTask}
         dayCellContent={(info) => (
           <span className="calendar-day-label">
             <span className="calendar-day-number">{info.date.getDate()}</span>
             {showLunar && <small>{calendarSecondaryLabel(info.date)}</small>}
           </span>
         )}
-        dayHeaderContent={(info) => activeView === 'month' || activeView === 'twoWeek' ? (
-          <span>{new Intl.DateTimeFormat('zh-CN', { weekday: 'short' }).format(info.date)}</span>
-        ) : (
-          <span className="calendar-column-heading">
-            <small>{new Intl.DateTimeFormat('zh-CN', { weekday: 'short' }).format(info.date)}</small>
-            <strong>{info.date.getDate()}</strong>
-            {showLunar && <em>{calendarSecondaryLabel(info.date)}</em>}
-          </span>
-        )}
+        dayHeaderContent={(info) => <span>{new Intl.DateTimeFormat('zh-CN', { weekday: 'short' }).format(info.date)}</span>}
         eventDidMount={(info) => {
           const style = calendarEventStyle(String(info.event.extendedProps.listColor))
           for (const [property, value] of Object.entries(style)) info.el.style.setProperty(property, String(value))
+          if (info.event.extendedProps.kind === 'task' && info.event.extendedProps.taskId) {
+            info.el.oncontextmenu = (event) => { event.preventDefault(); event.stopPropagation(); rememberFocus(info.el); setEventMenu({ item: selectionFromEvent(info.event), x: Math.min(event.clientX, window.innerWidth - 190), y: Math.min(event.clientY, window.innerHeight - 190) }) }
+          }
         }}
+        eventWillUnmount={(info) => { info.el.oncontextmenu = null }}
         eventContent={renderEventContent}
       />
     )
@@ -250,17 +442,39 @@ export default function CalendarView({ onSelectTask, onCreateTask, onError, week
         title={calendarTitle(activeView, anchorDate)}
         activeView={activeView}
         showLunar={showLunar}
+        lists={lists}
+        hiddenListIds={hiddenListIds}
+        arranging={arranging}
+        entryVisibility={entryVisibility}
         onAdd={(trigger) => openDraft({ allDay: true, localDate: localDateKey(anchorDate), startAt: null, dueAt: null }, trigger)}
         onChangeView={selectView}
         onPrevious={() => setAnchorDate((date) => moveCalendarAnchor(activeView, date, -1))}
         onToday={() => setAnchorDate(new Date())}
         onNext={() => setAnchorDate((date) => moveCalendarAnchor(activeView, date, 1))}
-        onToggleLunar={() => setShowLunar((visible) => !visible)}
+        onToggleLunar={toggleLunar}
+        onToggleList={(targetListId) => setHiddenListIds((current) => {
+          const next = new Set(current)
+          if (next.has(targetListId)) next.delete(targetListId)
+          else next.add(targetListId)
+          return next
+        })}
+        onShowAllLists={() => setHiddenListIds(new Set())}
+        onToggleEntry={(kind) => setEntryVisibility((current) => ({ ...current, [kind]: !current[kind] }))}
+        onToggleArrange={() => {
+          const next = !arranging
+          if (next && !FULL_CALENDAR_VIEW[activeView]) setActiveView('month')
+          setArranging(next)
+        }}
         onRefresh={() => { void calendarQuery.refetch() }}
       />
-      <div className={`calendar-content calendar-content-${activeView}`}>{content()}</div>
+      {selectedEvents.size > 0 && <div className="calendar-batch-bar" role="toolbar" aria-label="日历多选操作"><strong>已选择 {selectedEvents.size} 项</strong><button type="button" onClick={() => void completeSelections([...selectedEvents.values()])}>完成</button><button type="button" onClick={() => void duplicateSelections([...selectedEvents.values()])}>复制</button><button type="button" onClick={() => setSelectedEvents(new Map())}>取消选择</button></div>}
+      <div className={`calendar-workspace${arranging ? ' arranging' : ''}`}>
+        <div className={`calendar-content calendar-content-${activeView}`}>{content()}</div>
+        {arranging && <CalendarArrangePanel tasks={unscheduledTasks} lists={lists} loading={unscheduledQuery.isLoading} error={unscheduledQuery.isError} panelRef={arrangePanelRef} onClose={() => setArranging(false)} onRetry={() => { void unscheduledQuery.refetch() }} onSelectTask={onSelectTask} />}
+      </div>
       <CalendarViewDock activeView={activeView} onChange={selectView} />
-      {draft && <CalendarQuickCreate draft={draft} onSubmit={createTask} onCancel={cancelDraft} />}
+      {draft && <CalendarQuickCreate draft={draft} timeFormat={timeFormat} onSubmit={createTask} onCancel={cancelDraft} />}
+      {eventMenu && <div ref={eventMenuRef} className="calendar-event-menu" role="menu" style={{ left: eventMenu.x, top: eventMenu.y }} onPointerDown={(event) => event.stopPropagation()}><button role="menuitem" onClick={() => onSelectTask(eventMenu.item.taskId)}>打开详情</button><button role="menuitem" onClick={() => void completeSelections([eventMenu.item])}>完成</button><button role="menuitem" onClick={() => void duplicateSelections([eventMenu.item])}>复制</button>{eventMenu.item.occurrenceKey && <button role="menuitem" onClick={() => void skipOccurrence(eventMenu.item)}>跳过本次</button>}</div>}
       {pending && (
         <div className="modal-layer" role="presentation">
           <div ref={pendingDialogRef} className="modal compact-modal" role="dialog" aria-modal="true" aria-labelledby="series-dialog-title" onKeyDown={trapPendingFocus}>
@@ -273,3 +487,5 @@ export default function CalendarView({ onSelectTask, onCreateTask, onError, week
     </section>
   )
 }
+
+function isTaskEntry(item: CalendarEntryDTO): item is CalendarItemDTO { return item.kind === 'task' }

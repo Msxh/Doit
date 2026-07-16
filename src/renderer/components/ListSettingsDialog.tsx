@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { AlignJustify, Columns3, GanttChartSquare, X } from 'lucide-react'
+import { Columns3, GanttChartSquare, ListTree } from 'lucide-react'
 import { CUSTOM_LIST_ICON_KEYS, LIST_ICON_META, type CustomListIconKey } from '../../shared/listIcons'
 import type { CreateListInput, FolderDTO, ListContentType, ListDTO, ListViewType, SmartVisibility, UpdateListInput } from '../../shared/types'
 import ListIcon from './ListIcon'
@@ -8,6 +8,7 @@ interface Props {
   open: boolean
   mode: 'create' | 'edit'
   list: ListDTO | null
+  defaultFolderId?: string | null
   folders: FolderDTO[]
   saving: boolean
   error: string | null
@@ -15,9 +16,10 @@ interface Props {
   onSubmit: (input: CreateListInput | UpdateListInput) => Promise<void>
 }
 
-const COLORS = ['#3974F6', '#FF5D5D', '#FFA12B', '#F5C842', '#D8DF31', '#35C97A', '#42A5F5', '#7B7FF6']
+const DEFAULT_COLOR = '#3974F6'
+const COLORS = ['#FF5D5D', '#FFA12B', '#FFC928', '#D8DF31', '#35C97A', '#42A5F5', '#6976F2', '#7B66E8']
 
-export default function ListSettingsDialog({ open, mode, list, folders, saving, error, onClose, onSubmit }: Props) {
+export default function ListSettingsDialog({ open, mode, list, defaultFolderId = null, folders, saving, error, onClose, onSubmit }: Props) {
   const [name, setName] = useState('')
   const [color, setColor] = useState('#3974F6')
   const [icon, setIcon] = useState<CustomListIconKey>('list')
@@ -25,18 +27,20 @@ export default function ListSettingsDialog({ open, mode, list, folders, saving, 
   const [folderId, setFolderId] = useState<string | null>(null)
   const [contentType, setContentType] = useState<ListContentType>('task')
   const [smartVisibility, setSmartVisibility] = useState<SmartVisibility>('all')
+  const [iconPickerOpen, setIconPickerOpen] = useState(false)
   const nameRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
     if (!open) return
     setName(list?.name ?? '')
-    setColor(list?.color ?? '#3974F6')
+    setColor(list?.color ?? DEFAULT_COLOR)
     setIcon(list?.system ? 'list' : (list?.icon as CustomListIconKey | undefined) ?? 'list')
     setViewType(list?.viewType ?? 'list')
-    setFolderId(list?.folderId ?? null)
+    setFolderId(list?.folderId ?? defaultFolderId)
     setContentType(list?.contentType ?? 'task')
     setSmartVisibility(list?.smartVisibility ?? 'all')
-  }, [open, list])
+    setIconPickerOpen(false)
+  }, [defaultFolderId, open, list])
 
   useEffect(() => {
     if (!open) return
@@ -79,48 +83,32 @@ export default function ListSettingsDialog({ open, mode, list, folders, saving, 
   return (
     <div className="modal-layer list-settings-layer" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose() }}>
       <div className="list-settings-dialog" role="dialog" aria-modal="true" aria-labelledby="list-settings-title" onKeyDown={trapFocus}>
-        <button className="modal-close" onClick={onClose} aria-label="关闭"><X size={18} /></button>
         <form className="list-settings-form" aria-busy={saving} onSubmit={(event) => { event.preventDefault(); void submit() }}>
           <h2 id="list-settings-title">{mode === 'create' ? '添加清单' : '编辑清单'}</h2>
 
-          <label className="list-name-field">
-            <span className="sr-only">清单名称</span>
-            <AlignJustify size={17} />
-            <input ref={nameRef} value={name} maxLength={500} disabled={saving} onChange={(event) => setName(event.target.value)} placeholder="名称" aria-label="清单名称" />
-          </label>
-
-          <fieldset className="list-setting-row icon-setting">
-            <legend>清单图标</legend>
-            <div className="list-icon-options">
-              {CUSTOM_LIST_ICON_KEYS.map((item) => (
-                <button
-                  key={item}
-                  type="button"
-                  disabled={saving}
-                  className={icon === item ? 'active' : ''}
-                  onClick={() => setIcon(item)}
-                  aria-label={LIST_ICON_META[item].label}
-                  aria-pressed={icon === item}
-                  title={LIST_ICON_META[item].label}
-                >
-                  <ListIcon icon={item} decorative size={18} />
-                </button>
-              ))}
+          <div className="list-name-control">
+            <div className="list-name-field">
+              <button type="button" disabled={saving} aria-label={`选择清单图标：${LIST_ICON_META[icon].label}`} aria-expanded={iconPickerOpen} onClick={() => setIconPickerOpen((value) => !value)} title="选择清单图标"><ListIcon icon={icon} color="currentColor" decorative size={18} /></button>
+              <input ref={nameRef} value={name} maxLength={500} disabled={saving} onChange={(event) => setName(event.target.value)} placeholder="名称" aria-label="清单名称" />
             </div>
-          </fieldset>
+            {iconPickerOpen && <div className="list-icon-picker" role="group" aria-label="清单图标">
+              {CUSTOM_LIST_ICON_KEYS.map((item) => <button key={item} type="button" disabled={saving} className={icon === item ? 'active' : ''} onClick={() => { setIcon(item); setIconPickerOpen(false) }} aria-label={LIST_ICON_META[item].label} aria-pressed={icon === item} title={LIST_ICON_META[item].label}><ListIcon icon={item} color={color} decorative size={18} /></button>)}
+            </div>}
+          </div>
 
           <fieldset className="list-setting-row color-setting">
-            <legend>清单颜色</legend>
+            <legend>颜色</legend>
             <div className="color-options">
+              <button type="button" disabled={saving} className={`default-color${color.toLowerCase() === DEFAULT_COLOR.toLowerCase() ? ' active' : ''}`} style={{ '--list-color': DEFAULT_COLOR } as React.CSSProperties} onClick={() => setColor(DEFAULT_COLOR)} aria-label="跟随主题颜色" aria-pressed={color.toLowerCase() === DEFAULT_COLOR.toLowerCase()} />
               {COLORS.map((item) => <button key={item} type="button" disabled={saving} className={color.toLowerCase() === item.toLowerCase() ? 'active' : ''} style={{ '--list-color': item } as React.CSSProperties} onClick={() => setColor(item)} aria-label={`选择颜色 ${item}`} aria-pressed={color.toLowerCase() === item.toLowerCase()} />)}
-              <label className={`custom-color${COLORS.some((item) => item.toLowerCase() === color.toLowerCase()) ? '' : ' active'}`} title="自定义颜色"><input type="color" value={color} disabled={saving} onChange={(event) => setColor(event.target.value.toUpperCase())} aria-label="自定义清单颜色" /><span /></label>
+              <label className={`custom-color${[DEFAULT_COLOR, ...COLORS].some((item) => item.toLowerCase() === color.toLowerCase()) ? '' : ' active'}`} title="自定义颜色"><input type="color" value={color} disabled={saving} onChange={(event) => setColor(event.target.value.toUpperCase())} aria-label="自定义清单颜色" /><span /></label>
             </div>
           </fieldset>
 
           <fieldset className="list-setting-row view-setting">
-            <legend>视图类型</legend>
+            <legend>视图</legend>
             <div className="view-options">
-              <ViewButton value="list" current={viewType} onClick={setViewType} label="列表视图" icon={<AlignJustify size={19} />} disabled={saving} />
+              <ViewButton value="list" current={viewType} onClick={setViewType} label="列表视图" icon={<ListTree size={20} />} disabled={saving} />
               <ViewButton value="board" current={viewType} onClick={setViewType} label="看板视图" icon={<Columns3 size={19} />} disabled={saving || contentType !== 'task'} />
               <ViewButton value="timeline" current={viewType} onClick={setViewType} label="时间线视图" icon={<GanttChartSquare size={19} />} disabled={saving || contentType !== 'task'} />
             </div>
@@ -128,15 +116,15 @@ export default function ListSettingsDialog({ open, mode, list, folders, saving, 
 
           <label className="list-setting-row select-setting"><span>文件夹</span><select value={folderId ?? ''} disabled={saving} onChange={(event) => setFolderId(event.target.value || null)}><option value="">无</option>{folders.map((folder) => <option key={folder.id} value={folder.id}>{folder.name}</option>)}</select></label>
 
-          <label className="list-setting-row select-setting"><span>清单类型</span><select value={contentType} disabled={saving} onChange={(event) => chooseContentType(event.target.value as ListContentType)}>
+          <label className="list-setting-row select-setting"><span>类型</span><select value={contentType} disabled={saving} onChange={(event) => chooseContentType(event.target.value as ListContentType)}>
             {mode === 'edit' && list?.contentType === 'mixed' && <option value="mixed">兼容混合（保留）</option>}
             <option value="task">任务清单</option><option value="note">笔记清单</option>
           </select></label>
 
-          {contentType !== 'note' && <label className="list-setting-row select-setting"><span>在智能清单中显示</span><select value={smartVisibility} disabled={saving} onChange={(event) => setSmartVisibility(event.target.value as SmartVisibility)}><option value="all">所有智能视图</option><option value="list-only">仅本清单</option></select></label>}
+          {contentType !== 'note' && <label className="list-setting-row select-setting"><span>在智能清单中显示</span><select value={smartVisibility} disabled={saving} onChange={(event) => setSmartVisibility(event.target.value as SmartVisibility)}><option value="all">所有任务</option><option value="list-only">仅本清单</option></select></label>}
           {contentType === 'mixed' && <p className="compatibility-note">这是旧版兼容清单。你可以继续编辑设置，或在整理内容后改为任务/笔记清单。</p>}
           {error && <p className="form-error" role="alert">{error}</p>}
-          <div className="list-settings-actions"><button type="button" className="secondary-button" onClick={onClose}>取消</button><button type="submit" className="primary-button" disabled={saving || !name.trim()}>{saving ? '保存中…' : mode === 'create' ? '添加' : '保存'}</button></div>
+          <div className="list-settings-actions"><button type="submit" className="primary-button" disabled={saving || !name.trim()}>{saving ? '保存中…' : mode === 'create' ? '添加' : '保存'}</button><button type="button" className="secondary-button" onClick={onClose}>取消</button></div>
         </form>
         <ListPreview viewType={viewType} color={color} icon={icon} contentType={contentType} />
       </div>
@@ -152,8 +140,8 @@ function ListPreview({ viewType, color, icon, contentType }: { viewType: ListVie
   return (
     <div className={`list-settings-preview preview-${viewType}`} style={{ '--list-color': color } as React.CSSProperties} aria-hidden="true">
       <div className="preview-card">
-        <strong><ListIcon icon={icon} decorative size={16} />{contentType === 'note' ? '笔记' : '任务'}预览</strong>
-        {viewType === 'board' ? <div className="preview-columns">{[0, 1, 2].map((column) => <span key={column}>{[0, 1, 2].slice(0, 3 - column).map((row) => <i key={row} />)}</span>)}</div> : viewType === 'timeline' ? <div className="preview-timeline">{[72, 48, 84, 60].map((width, index) => <i key={index} style={{ width: `${width}%` }} />)}</div> : <div className="preview-lines">{[0, 1, 2, 3, 4].map((item) => <i key={item} />)}</div>}
+        <div className="preview-card-head"><ListIcon icon={icon} color={color} decorative size={10} /><strong>{contentType === 'note' ? '笔记' : '任务'}</strong></div>
+        {viewType === 'board' ? <div className="preview-columns">{[0, 1, 2].map((column) => <span key={column}>{[0, 1, 2].slice(0, 3 - column).map((row) => <i key={row} />)}</span>)}</div> : viewType === 'timeline' ? <div className="preview-timeline">{[72, 48, 84, 60].map((width, index) => <i key={index} style={{ width: `${width}%` }} />)}</div> : <div className="preview-list-layout"><div className="preview-list-pane"><b /><small /><div className="preview-lines">{[0, 1, 2, 3, 4, 5].map((item) => <i key={item} />)}</div></div><div className="preview-detail-pane"><i /><b /><b /><b /></div></div>}
       </div>
     </div>
   )

@@ -22,19 +22,42 @@ export interface AppError {
 
 export type Result<T> = { ok: true; data: T } | { ok: false; error: AppError }
 
-export type TaskStatus = 'active' | 'completed' | 'deleted'
+export type TaskStatus = 'active' | 'completed' | 'abandoned' | 'deleted'
 export type Priority = 'none' | 'low' | 'medium' | 'high'
 export type EntityKind = 'task' | 'note'
 export type ThemeMode = 'system' | 'light' | 'dark'
+export type InterfaceStyle = 'classic' | 'card'
+export type InterfaceDensity = 'compact' | 'comfortable' | 'spacious'
+export type CompletedTaskStyle = 'line-through' | 'fade' | 'plain'
 export type SortMode = 'manual' | 'due' | 'priority' | 'title' | 'created'
-export type ViewId = 'inbox' | 'today' | 'next7' | 'all' | 'completed' | 'trash' | 'quadrant' | 'calendar' | 'search'
-export type TaskListViewId = Exclude<ViewId, 'search'>
+export type SortDirection = 'asc' | 'desc'
+export type GroupMode = 'none' | 'custom' | 'list' | 'time' | 'priority' | 'tag'
+export type ViewId = 'inbox' | 'today' | 'tomorrow' | 'next7' | 'all' | 'completed' | 'abandoned' | 'trash' | 'quadrant' | 'calendar' | 'focus' | 'habits' | 'search'
+export type TaskListViewId = 'inbox' | 'today' | 'tomorrow' | 'next7' | 'all' | 'completed' | 'abandoned' | 'trash' | 'quadrant' | 'calendar'
 export type SearchKind = 'task' | 'list'
 export type SearchDateFilter = 'overdue' | 'today' | 'tomorrow' | 'next7' | 'no-date'
-export type SearchTaskStatus = 'active' | 'completed' | 'all'
+export type SearchTaskStatus = 'active' | 'completed' | 'abandoned' | 'all'
 export type ListViewType = 'list' | 'board' | 'timeline'
 export type ListContentType = 'task' | 'note' | 'mixed'
 export type SmartVisibility = 'all' | 'list-only'
+export type QuadrantId = 'important-urgent' | 'important-not-urgent' | 'not-important-urgent' | 'not-important-not-urgent'
+export type QuadrantRuleDate = 'any' | 'urgent' | 'not-urgent' | 'overdue' | 'today' | 'tomorrow' | 'future' | 'no-date'
+
+export interface QuadrantRuleDTO {
+  operator: 'and' | 'or'
+  listIds: ID[]
+  tagIds: ID[]
+  priorities: Priority[]
+  date: QuadrantRuleDate
+  taskIds: ID[]
+}
+
+export interface QuadrantRulesDTO {
+  enabled: boolean
+  quadrants: Record<QuadrantId, QuadrantRuleDTO>
+  order?: QuadrantId[]
+  names?: Partial<Record<QuadrantId, string>>
+}
 
 export interface RichTextNode {
   type?: string
@@ -63,17 +86,32 @@ export interface ReminderDTO {
   firedAt: string | null
 }
 
-export interface SubtaskDTO {
+export interface AttachmentDTO {
+  id: ID
+  taskId: ID
+  assetId: ID
+  name: string
+  mimeType: string
+  size: number
+  createdAt: string
+}
+
+export interface CheckItemDTO {
   id: ID
   taskId: ID
   title: string
   completed: boolean
   position: number
+  dueAt?: string | null
+  reminderAt?: string | null
 }
 
 export interface TaskDTO {
   id: ID
   listId: ID
+  parentTaskId: ID | null
+  sectionId: ID | null
+  parentPath: Array<{ id: ID; title: string }>
   title: string
   description: RichTextDocument
   descriptionText: string
@@ -86,20 +124,50 @@ export interface TaskDTO {
   localDate: string | null
   timezone: string
   repeatRule: RepeatRuleDTO | null
+  estimatedFocusMinutes?: number | null
   position: number
   revision: number
   createdAt: string
   updatedAt: string
   completedAt: string | null
+  abandonedAt?: string | null
   deletedAt: string | null
   tags: TagDTO[]
-  subtasks: SubtaskDTO[]
+  checkItems: CheckItemDTO[]
   reminders: ReminderDTO[]
+  attachments?: AttachmentDTO[]
+}
+
+export type AssetKind = 'attachment' | 'font' | 'background'
+
+export interface AssetDTO {
+  id: ID
+  kind: AssetKind
+  relativePath: string
+  originalName: string
+  mimeType: string
+  size: number
+  sha256: string
+  createdAt: string
+}
+
+export interface FontAssetDTO extends AssetDTO {
+  kind: 'font'
+  family: string
+}
+
+export interface TaskTemplateDTO {
+  id: ID
+  name: string
+  snapshot: CreateTaskInput
+  createdAt: string
+  updatedAt: string
 }
 
 export interface NoteDTO {
   id: ID
   listId: ID
+  sectionId: ID | null
   title: string
   content: RichTextDocument
   contentText: string
@@ -119,6 +187,13 @@ export interface FolderDTO {
   position: number
 }
 
+export interface SectionDTO {
+  id: ID
+  listId: ID
+  name: string
+  position: number
+}
+
 export interface ListDTO {
   id: ID
   folderId: ID | null
@@ -128,6 +203,8 @@ export interface ListDTO {
   system: boolean
   position: number
   itemCount: number
+  taskCount?: number
+  noteCount?: number
   viewType: ListViewType
   contentType: ListContentType
   smartVisibility: SmartVisibility
@@ -143,28 +220,88 @@ export interface CreateListInput {
   smartVisibility: SmartVisibility
 }
 
-export type UpdateListInput = Partial<CreateListInput>
+export type UpdateListInput = Partial<CreateListInput> & { position?: number }
 
 export interface TagDTO {
   id: ID
   name: string
   color: string
+  parentTagId: ID | null
+  position: number
+  pinned: boolean
 }
 
+export type TaskScope =
+  | { kind: 'smart'; view: TaskListViewId }
+  | { kind: 'list'; listId: ID }
+  | { kind: 'folder'; folderId: ID }
+  | { kind: 'tag'; tagId: ID }
+  | { kind: 'filter'; filterId: ID }
+
 export interface TaskQuery {
-  view?: TaskListViewId
-  listId?: ID
-  tagId?: ID
+  scope?: TaskScope
   search?: string
   includeCompleted?: boolean
   sort?: SortMode
+  direction?: SortDirection
   limit?: number
   offset?: number
 }
 
+export type FilterRelativeDate = 'overdue' | 'today' | 'tomorrow' | 'next7' | 'this-week' | 'next-week' | 'this-month' | 'future' | 'no-date'
+
+export type FilterCondition =
+  | { kind: 'condition'; field: 'keyword'; operator: 'contains' | 'not-contains'; value: string }
+  | { kind: 'condition'; field: 'list'; operator: 'any-of' | 'none-of'; value: ID[] }
+  | { kind: 'condition'; field: 'tag'; operator: 'any' | 'all' | 'none'; value: ID[] }
+  | { kind: 'condition'; field: 'date'; operator: 'is'; value: FilterRelativeDate }
+  | { kind: 'condition'; field: 'priority'; operator: 'any-of' | 'none-of'; value: Priority[] }
+  | { kind: 'condition'; field: 'status'; operator: 'is'; value: Exclude<TaskStatus, 'deleted'> | 'all' }
+
+export type FilterExpression = FilterCondition | {
+  kind: 'group'
+  operator: 'and' | 'or'
+  children: Array<FilterCondition | { kind: 'group'; operator: 'and' | 'or'; children: FilterCondition[] }>
+}
+
+export interface FilterDTO {
+  id: ID
+  name: string
+  expression: FilterExpression
+  position: number
+  createdAt: string
+  updatedAt: string
+}
+
+export interface ViewPreferenceDTO {
+  scope: TaskScope
+  layout: ListViewType
+  groupMode: GroupMode
+  sortMode: SortMode
+  sortDirection: SortDirection
+  showCompleted: boolean
+}
+
+export interface RelocateTaskInput {
+  taskId: ID
+  parentTaskId?: ID | null
+  listId?: ID
+  sectionId?: ID | null
+  position?: number
+  expectedRevision: number
+}
+
+export interface SampleWorkspaceStateDTO {
+  available: boolean
+  installed: boolean
+  promptPending: boolean
+}
+
 export interface CalendarItemDTO {
+  kind: 'task'
   id: ID
   taskId: ID
+  listId: ID
   occurrenceKey: string | null
   title: string
   start: string
@@ -173,7 +310,170 @@ export interface CalendarItemDTO {
   priority: Priority
   completed: boolean
   listColor: string
+  parentPath: Array<{ id: ID; title: string }>
 }
+
+export interface HabitCalendarItemDTO {
+  kind: 'habit'
+  id: ID
+  habitId: ID
+  title: string
+  start: string
+  end: null
+  allDay: false
+  completed: boolean
+  color: string
+}
+
+export interface FocusCalendarItemDTO {
+  kind: 'focus'
+  id: ID
+  recordId: ID
+  title: string
+  start: string
+  end: string
+  allDay: false
+  color: string
+}
+
+export type CalendarEntryDTO = CalendarItemDTO | HabitCalendarItemDTO | FocusCalendarItemDTO
+
+export type FocusMode = 'pomodoro' | 'stopwatch'
+export type FocusPhase = 'focus' | 'short-break' | 'long-break'
+export type FocusLinkKind = 'task' | 'habit'
+
+export interface FocusSettingsDTO {
+  focusMinutes: number
+  shortBreakMinutes: number
+  longBreakMinutes: number
+  longBreakEvery: number
+  autoStartBreak: boolean
+  autoStartFocus: boolean
+  notificationSound: boolean
+  whiteNoise: 'none' | 'white' | 'pink' | 'brown' | 'rain' | 'cafe' | 'water'
+  whiteNoiseVolume: number
+}
+
+export interface FocusSessionDTO {
+  id: ID
+  mode: FocusMode
+  phase: FocusPhase
+  status: 'running' | 'paused'
+  linkedKind: FocusLinkKind | null
+  linkedId: ID | null
+  linkedTitle: string | null
+  startedAt: string
+  pausedAt: string | null
+  pausedSeconds: number
+  targetSeconds: number | null
+  note: string
+}
+
+export interface FocusRecordDTO {
+  id: ID
+  mode: FocusMode
+  linkedKind: FocusLinkKind | null
+  linkedId: ID | null
+  linkedTitle: string | null
+  startedAt: string
+  endedAt: string
+  durationSeconds: number
+  note: string
+  createdAt: string
+}
+
+export interface FocusStatsDTO {
+  totalSeconds: number
+  sessionCount: number
+  focusedDays: number
+  daily: Array<{ date: string; seconds: number; sessions: number }>
+  byEntity: Array<{ kind: FocusLinkKind | 'unlinked'; id: ID | null; title: string; seconds: number }>
+}
+
+export type HabitCheckInMode = 'auto' | 'manual' | 'complete'
+export type HabitFrequencyType = 'daily' | 'weekly' | 'specific-days'
+
+export interface HabitFrequencyDTO {
+  type: HabitFrequencyType
+  target: number
+  daysOfWeek: number[]
+  startDate?: string
+  endDate?: string | null
+}
+
+export interface HabitDTO {
+  id: ID
+  name: string
+  encouragement: string
+  icon: string
+  color: string
+  section: 'morning' | 'afternoon' | 'evening' | 'other'
+  frequency: HabitFrequencyDTO
+  checkInMode: HabitCheckInMode
+  targetAmount: number
+  unit: string
+  reminderTimes: string[]
+  showInToday: boolean
+  showInNext7: boolean
+  logsEnabled: boolean
+  checkedStyle: 'check' | 'icon'
+  position: number
+  archivedAt: string | null
+  createdAt: string
+  updatedAt: string
+}
+
+export interface HabitCheckInDTO {
+  id: ID
+  habitId: ID
+  localDate: string
+  amount: number
+  completed: boolean
+  mood: 'great' | 'good' | 'neutral' | 'bad' | null
+  note: string
+  createdAt: string
+  updatedAt: string
+}
+
+export interface HabitStatsDTO {
+  completedDays: number
+  currentStreak: number
+  bestStreak: number
+  totalAmount: number
+  checkIns: HabitCheckInDTO[]
+}
+
+export interface AppearanceSettingsDTO {
+  interfaceStyle: InterfaceStyle
+  colorTheme: 'blue' | 'mint' | 'purple' | 'amber' | 'custom'
+  accentColor: string
+  backgroundAssetId: ID | null
+  backgroundBrightness: number
+  backgroundBlur: number
+  surfaceOpacity: number
+  density: InterfaceDensity
+  fontFamily: string
+  fontAssetId: ID | null
+  fontSize: number
+  showSidebarCounts: boolean
+  sidebarCountMode?: SidebarCountMode
+  completedTaskStyle: CompletedTaskStyle
+}
+
+export interface FeatureSettingsDTO {
+  quadrant: boolean
+  calendar: boolean
+  focus: boolean
+  habits: boolean
+  search: boolean
+}
+
+export type SmartListKey = 'inbox' | 'today' | 'tomorrow' | 'next7' | 'all' | 'completed' | 'abandoned' | 'trash'
+export type SmartListVisibility = 'show' | 'hide' | 'nonempty'
+export type SmartListSettingsDTO = Record<SmartListKey, SmartListVisibility | boolean>
+export type SmartListCountsDTO = Record<SmartListKey, number>
+export type SidebarCountMode = 'all' | 'tasks' | 'hidden'
+export type TimeFormat = 'system' | '12h' | '24h'
 
 export type TaskSearchQuery = {
   kind: 'task'
@@ -202,16 +502,47 @@ export interface SettingsDTO {
   globalShortcut: string
   launchAtLogin: boolean
   notificationsEnabled: boolean
+  notificationSoundEnabled?: boolean
+  notificationDetails?: 'full' | 'title-only' | 'private'
+  persistentReminders?: boolean
+  completionSoundEnabled?: boolean
+  notificationVolume?: number
   defaultListId: ID
   weekStartsOn: 0 | 1
+  timeFormat?: TimeFormat
+  showLunar?: boolean
+  showWeekNumbers?: boolean
+  showTimeZone?: boolean
+  quadrantRules: QuadrantRulesDTO
+  features?: FeatureSettingsDTO
+  appearance?: AppearanceSettingsDTO
+  focus?: FocusSettingsDTO
+  smartDateParsing?: boolean
+  defaultPriority?: Priority
+  defaultDate?: 'none' | 'today' | 'tomorrow'
+  defaultReminderMinutes?: number | null
+  defaultDurationMinutes?: number | null
+  defaultTimedReminderMinutes?: number | null
+  defaultAllDayReminderMinutes?: number | null
+  defaultTagIds?: ID[]
+  defaultTaskPosition?: 'top' | 'bottom'
+  smartLists?: SmartListSettingsDTO
 }
 
 export interface BackupManifest {
   format: 'doit-backup'
-  version: 1
+  version: 1 | 2
   appVersion: string
   schemaVersion: number
   createdAt: string
+  files?: Array<{ path: string; size: number; sha256: string }>
+}
+
+export interface TickTickCompatExportDTO {
+  filePath: string | null
+  exportedLists: number
+  exportedTasks: number
+  warnings: string[]
 }
 
 export interface BackupInfoDTO {
@@ -224,6 +555,8 @@ export interface BackupInfoDTO {
 export interface CreateTaskInput {
   title: string
   listId?: ID
+  parentTaskId?: ID | null
+  sectionId?: ID | null
   description?: RichTextDocument
   descriptionText?: string
   priority?: Priority
@@ -233,20 +566,67 @@ export interface CreateTaskInput {
   localDate?: string | null
   timezone?: string
   repeatRule?: RepeatRuleDTO | null
+  estimatedFocusMinutes?: number | null
   tags?: ID[]
-  subtasks?: Array<Pick<SubtaskDTO, 'title' | 'completed' | 'position'>>
+  checkItems?: Array<Pick<CheckItemDTO, 'title' | 'completed' | 'position'> & Partial<Pick<CheckItemDTO, 'dueAt' | 'reminderAt'>>>
   reminders?: Array<Pick<ReminderDTO, 'offsetMinutes' | 'triggerAt'>>
 }
 
-export type TaskPatchInput = Partial<Omit<CreateTaskInput, 'title'>> & {
+export type TaskPatchInput = Partial<Omit<CreateTaskInput, 'title' | 'listId' | 'parentTaskId' | 'sectionId' | 'checkItems'>> & {
   title?: string
   pinned?: boolean
   position?: number
 }
 
+export interface CreateHabitInput {
+  name: string
+  encouragement?: string
+  icon?: string
+  color?: string
+  section?: HabitDTO['section']
+  frequency?: HabitFrequencyDTO
+  checkInMode?: HabitCheckInMode
+  targetAmount?: number
+  unit?: string
+  reminderTimes?: string[]
+  showInToday?: boolean
+  showInNext7?: boolean
+  logsEnabled?: boolean
+  checkedStyle?: HabitDTO['checkedStyle']
+}
+
+export type HabitPatchInput = Partial<Omit<CreateHabitInput, 'name'>> & { name?: string; position?: number }
+
+export interface CreateFocusRecordInput {
+  mode: FocusMode
+  linkedKind?: FocusLinkKind | null
+  linkedId?: ID | null
+  linkedTitle?: string | null
+  startedAt: string
+  endedAt: string
+  durationSeconds: number
+  note?: string
+}
+
+export interface CreateFocusSessionInput {
+  mode: FocusMode
+  phase?: FocusPhase
+  linkKind?: FocusLinkKind
+  linkId?: ID
+  targetSeconds?: number
+  note?: string
+}
+
+export interface CalendarEntryOptions {
+  tasks?: boolean
+  habits?: boolean
+  focus?: boolean
+}
+
 export interface CreateNoteInput {
   title: string
   listId?: ID
+  sectionId?: ID | null
   content?: RichTextDocument
   contentText?: string
   tags?: ID[]
@@ -265,8 +645,9 @@ export interface UpdateTaskOccurrenceInput {
 }
 
 export interface EntityChangedEvent {
-  entity: EntityKind | 'list' | 'tag' | 'settings' | 'backup'
+  entity: EntityKind | 'list' | 'folder' | 'section' | 'tag' | 'filter' | 'view-preference' | 'sample' | 'settings' | 'backup' | 'template' | 'focus' | 'habit' | 'asset'
   id?: ID
+  action?: 'created' | 'updated' | 'deleted' | 'restored'
 }
 
 export interface DoitAPI {
@@ -274,8 +655,13 @@ export interface DoitAPI {
     list(query: TaskQuery): Promise<Result<TaskDTO[]>>
     get(id: ID): Promise<Result<TaskDTO>>
     create(input: CreateTaskInput): Promise<Result<TaskDTO>>
+    duplicate(id: ID): Promise<Result<TaskDTO>>
+    convertToNote(id: ID, expectedRevision: number): Promise<Result<NoteDTO>>
     update(id: ID, patch: TaskPatchInput, expectedRevision: number): Promise<Result<TaskDTO>>
-    complete(id: ID, occurrenceKey?: string | null): Promise<Result<TaskDTO>>
+    relocate(input: RelocateTaskInput): Promise<Result<TaskDTO>>
+    complete(id: ID, occurrenceKey?: string | null, includeDescendants?: boolean): Promise<Result<TaskDTO>>
+    abandon(id: ID): Promise<Result<TaskDTO>>
+    skipOccurrence(id: ID, occurrenceKey: string): Promise<Result<void>>
     remove(id: ID): Promise<Result<void>>
     restore(id: ID): Promise<Result<TaskDTO>>
   }
@@ -288,19 +674,108 @@ export interface DoitAPI {
     restore(id: ID): Promise<Result<NoteDTO>>
   }
   lists: {
-    all(): Promise<Result<{ folders: FolderDTO[]; lists: ListDTO[] }>>
+    all(): Promise<Result<{ folders: FolderDTO[]; lists: ListDTO[]; smartCounts: SmartListCountsDTO }>>
     create(input: CreateListInput): Promise<Result<ListDTO>>
     update(id: ID, patch: UpdateListInput): Promise<Result<ListDTO>>
-    createFolder(name: string): Promise<Result<FolderDTO>>
+    remove(id: ID): Promise<Result<void>>
+  }
+  folders: {
+    create(name: string): Promise<Result<FolderDTO>>
+    update(id: ID, patch: Partial<Pick<FolderDTO, 'name' | 'position'>>): Promise<Result<FolderDTO>>
+    dissolve(id: ID): Promise<Result<void>>
+    reorder(ids: ID[]): Promise<Result<FolderDTO[]>>
+  }
+  sections: {
+    list(listId: ID): Promise<Result<SectionDTO[]>>
+    create(listId: ID, name: string): Promise<Result<SectionDTO>>
+    update(id: ID, patch: Partial<Pick<SectionDTO, 'name' | 'position'>>): Promise<Result<SectionDTO>>
+    remove(id: ID): Promise<Result<void>>
+    reorder(listId: ID, ids: ID[]): Promise<Result<SectionDTO[]>>
+  }
+  checkItems: {
+    create(taskId: ID, title: string): Promise<Result<CheckItemDTO>>
+    update(id: ID, patch: Partial<Pick<CheckItemDTO, 'title' | 'completed' | 'position' | 'dueAt' | 'reminderAt'>>): Promise<Result<CheckItemDTO>>
+    remove(id: ID): Promise<Result<void>>
+    reorder(taskId: ID, ids: ID[]): Promise<Result<CheckItemDTO[]>>
+  }
+  templates: {
+    list(): Promise<Result<TaskTemplateDTO[]>>
+    create(name: string, taskId: ID): Promise<Result<TaskTemplateDTO>>
+    createTask(templateId: ID, overrides?: Partial<CreateTaskInput>): Promise<Result<TaskDTO>>
     remove(id: ID): Promise<Result<void>>
   }
   tags: {
     all(): Promise<Result<TagDTO[]>>
-    create(name: string, color?: string): Promise<Result<TagDTO>>
+    create(name: string, color?: string, parentTagId?: ID | null): Promise<Result<TagDTO>>
+    update(id: ID, patch: Partial<Pick<TagDTO, 'name' | 'color' | 'parentTagId' | 'position' | 'pinned'>>): Promise<Result<TagDTO>>
+    remove(id: ID): Promise<Result<void>>
+    reorder(parentTagId: ID | null, ids: ID[]): Promise<Result<TagDTO[]>>
+  }
+  filters: {
+    list(): Promise<Result<FilterDTO[]>>
+    create(name: string, expression: FilterExpression): Promise<Result<FilterDTO>>
+    update(id: ID, patch: Partial<Pick<FilterDTO, 'name' | 'expression' | 'position'>>): Promise<Result<FilterDTO>>
+    remove(id: ID): Promise<Result<void>>
+    preview(expression: FilterExpression, limit?: number): Promise<Result<TaskDTO[]>>
+  }
+  viewPreferences: {
+    get(scope: TaskScope): Promise<Result<ViewPreferenceDTO>>
+    update(scope: TaskScope, patch: Partial<Omit<ViewPreferenceDTO, 'scope'>>): Promise<Result<ViewPreferenceDTO>>
+  }
+  samples: {
+    status(): Promise<Result<SampleWorkspaceStateDTO>>
+    addWorkspace(): Promise<Result<void>>
+    removeWorkspace(): Promise<Result<void>>
+    dismissPrompt(): Promise<Result<void>>
   }
   calendar: {
     range(start: string, end: string): Promise<Result<CalendarItemDTO[]>>
+    entries(start: string, end: string, options?: CalendarEntryOptions): Promise<Result<CalendarEntryDTO[]>>
     updateOccurrence(input: UpdateTaskOccurrenceInput): Promise<Result<void>>
+  }
+  focus: {
+    current(): Promise<Result<FocusSessionDTO | null>>
+    start(input: CreateFocusSessionInput): Promise<Result<FocusSessionDTO>>
+    pause(): Promise<Result<FocusSessionDTO>>
+    resume(): Promise<Result<FocusSessionDTO>>
+    finish(note?: string): Promise<Result<FocusRecordDTO | null>>
+    cancel(): Promise<Result<void>>
+    records(start?: string, end?: string): Promise<Result<FocusRecordDTO[]>>
+    addRecord(input: CreateFocusRecordInput): Promise<Result<FocusRecordDTO>>
+    updateRecord(id: ID, patch: Partial<CreateFocusRecordInput>): Promise<Result<FocusRecordDTO>>
+    removeRecord(id: ID): Promise<Result<void>>
+    stats(start: string, end: string): Promise<Result<FocusStatsDTO>>
+  }
+  habits: {
+    list(includeArchived?: boolean): Promise<Result<HabitDTO[]>>
+    create(input: CreateHabitInput): Promise<Result<HabitDTO>>
+    update(id: ID, patch: HabitPatchInput): Promise<Result<HabitDTO>>
+    archive(id: ID): Promise<Result<HabitDTO>>
+    restore(id: ID): Promise<Result<HabitDTO>>
+    remove(id: ID): Promise<Result<void>>
+    stats(id: ID, start?: string, end?: string): Promise<Result<HabitStatsDTO>>
+  }
+  habitCheckIns: {
+    list(habitId: ID, start?: string, end?: string): Promise<Result<HabitCheckInDTO[]>>
+    set(habitId: ID, localDate: string, amount: number, note?: string, mood?: HabitCheckInDTO['mood']): Promise<Result<HabitCheckInDTO>>
+    remove(habitId: ID, localDate: string): Promise<Result<void>>
+  }
+  assets: {
+    taskAttachments(taskId: ID): Promise<Result<AttachmentDTO[]>>
+    importTaskAttachment(taskId: ID): Promise<Result<AttachmentDTO | null>>
+    importBackground(): Promise<Result<AssetDTO | null>>
+    open(id: ID): Promise<Result<void>>
+    removeTaskAttachment(id: ID): Promise<Result<void>>
+    remove(id: ID): Promise<Result<void>>
+  }
+  fonts: {
+    system(): Promise<Result<string[]>>
+    imported(): Promise<Result<FontAssetDTO[]>>
+    import(): Promise<Result<FontAssetDTO | null>>
+    remove(id: ID): Promise<Result<void>>
+  }
+  exports: {
+    ticktickCompat(): Promise<Result<TickTickCompatExportDTO | null>>
   }
   search: {
     query(query: SearchQuery): Promise<Result<SearchResultDTO>>
@@ -324,8 +799,10 @@ export interface DoitAPI {
     maximize(): void
     close(): void
     show(): void
+    openStickyTask(id: ID): Promise<Result<void>>
   }
   events: {
+    rendererReady(): void
     onEntityChanged(callback: (event: EntityChangedEvent) => void): () => void
     onQuickAdd(callback: () => void): () => void
     onOpenSettings(callback: () => void): () => void

@@ -1,44 +1,71 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
-  CalendarDays, CheckCircle2, ChevronDown, ChevronRight, CircleDotDashed,
-  Folder, ListTodo, MoreHorizontal, Plus, Trash2, X
+  Ban, Briefcase, CalendarCheck2, CalendarDays, CheckCircle2, ChevronDown, ChevronRight, Filter,
+  Folder, Hash, MoreHorizontal, Plus, Sunrise, Trash2, X
 } from 'lucide-react'
-import type { FolderDTO, ListDTO, ViewId } from '../../shared/types'
+import type { FilterDTO, FolderDTO, ListDTO, SidebarCountMode, SmartListCountsDTO, SmartListKey, SmartListSettingsDTO, TagDTO, TaskListViewId, TaskScope, ViewId } from '../../shared/types'
 import ListIcon from './ListIcon'
 
 interface Props {
   view: ViewId
   listId: string | null
+  scope?: TaskScope
   folders: FolderDTO[]
   lists: ListDTO[]
+  tags?: TagDTO[]
+  filters?: FilterDTO[]
   onNavigate: (view: ViewId, listId?: string | null) => void
-  onAddList: () => void
+  onNavigateScope?: (scope: TaskScope) => void
+  onAddList: (folderId?: string | null) => void
   onEditList: (list: ListDTO) => void
   onRemoveList: (list: ListDTO) => void
   onCreateFolder: (name: string) => Promise<void>
+  onUpdateFolder?: (folder: FolderDTO, name: string) => Promise<void>
+  onDissolveFolder?: (folder: FolderDTO) => Promise<void>
+  onReorderFolders?: (ids: string[]) => Promise<void>
+  onMoveList?: (list: ListDTO, folderId: string | null, before?: ListDTO) => Promise<void>
+  onCreateFolderFromLists?: (source: ListDTO, target: ListDTO) => Promise<void>
+  smartLists?: SmartListSettingsDTO
+  smartCounts?: SmartListCountsDTO
+  countMode?: SidebarCountMode
+  showCounts?: boolean
 }
 
 const smartItems = [
-  { id: 'today' as const, label: '今天', icon: CircleDotDashed },
-  { id: 'next7' as const, label: '最近 7 天', icon: CalendarDays },
+  { id: 'today' as const, label: '今天', icon: CalendarCheck2 },
+  { id: 'tomorrow' as const, label: '明天', icon: Sunrise },
+  { id: 'next7' as const, label: '最近 7 天', icon: CalendarDays }
 ]
 
 export default function Sidebar(props: Props) {
+  const fallbackView: TaskListViewId = ['inbox', 'today', 'tomorrow', 'next7', 'all', 'completed', 'abandoned', 'trash', 'quadrant', 'calendar'].includes(props.view) ? props.view as TaskListViewId : 'all'
+  const scope: TaskScope = props.scope ?? (props.listId ? { kind: 'list', listId: props.listId } : { kind: 'smart', view: fallbackView })
+  const tags = props.tags ?? []
+  const filters = props.filters ?? []
+  const navigateScope = props.onNavigateScope ?? ((next: TaskScope) => props.onNavigate(next.kind === 'smart' ? next.view : 'all', next.kind === 'list' ? next.listId : null))
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({})
   const [creatingFolder, setCreatingFolder] = useState(false)
   const [name, setName] = useState('')
   const [menuId, setMenuId] = useState<string | null>(null)
   const menuTriggers = useRef<Record<string, HTMLButtonElement | null>>({})
   const inbox = props.lists.find((list) => list.id === 'inbox')
+  const visible = props.smartLists ?? { inbox: 'show', today: 'show', tomorrow: 'show', next7: 'show', all: 'show', completed: 'show', abandoned: 'nonempty', trash: 'show' }
+  const smartCounts = props.smartCounts ?? { inbox: inbox?.itemCount ?? 0, today: 0, tomorrow: 0, next7: 0, all: 0, completed: 0, abandoned: 0, trash: 0 }
+  const countMode = props.countMode ?? (props.showCounts === false ? 'hidden' : 'all')
+  const smartCount = (key: SmartListKey) => key === 'inbox' && countMode === 'tasks' ? inbox?.taskCount ?? (inbox?.contentType === 'note' ? 0 : inbox?.itemCount ?? 0) : smartCounts[key]
+  const isSmartVisible = (key: SmartListKey) => {
+    const value = visible[key]
+    const mode = value === true ? 'show' : value === false ? 'hide' : value
+    return mode === 'show' || (mode === 'nonempty' && (smartCounts[key] > 0 || (scope.kind === 'smart' && scope.view === key)))
+  }
+  const navCount = (key: SmartListKey) => countMode === 'hidden' ? undefined : smartCount(key)
   const customLists = props.lists.filter((list) => !list.system)
   const ungrouped = customLists.filter((list) => !list.folderId)
   const folders = useMemo(() => props.folders.map((folder) => ({ ...folder, lists: customLists.filter((list) => list.folderId === folder.id) })), [props.folders, customLists])
 
   useEffect(() => {
     if (!menuId) return
-    const closeOutside = (event: PointerEvent) => {
-      if (!(event.target as HTMLElement).closest('[data-list-menu]')) setMenuId(null)
-    }
+    const closeOutside = (event: PointerEvent) => { if (!(event.target as HTMLElement).closest('[data-sidebar-menu]')) setMenuId(null) }
     document.addEventListener('pointerdown', closeOutside)
     return () => document.removeEventListener('pointerdown', closeOutside)
   }, [menuId])
@@ -49,100 +76,91 @@ export default function Sidebar(props: Props) {
     setName('')
     setCreatingFolder(false)
   }
-
-  const closeMenu = (id: string, restoreFocus = false) => {
-    setMenuId(null)
-    if (restoreFocus) requestAnimationFrame(() => menuTriggers.current[id]?.focus())
+  const draggedList = (event: React.DragEvent) => customLists.find((list) => list.id === event.dataTransfer.getData('application/x-doit-list'))
+  const dropInto = (event: React.DragEvent, folderId: string | null, before?: ListDTO) => {
+    event.preventDefault()
+    const source = draggedList(event)
+    if (source) void props.onMoveList?.(source, folderId, before)
   }
 
   return (
     <aside className="sidebar" aria-label="任务导航">
       <nav className="sidebar-scroll">
         <div className="nav-section">
-          {smartItems.map(({ id, label, icon: Icon }) => (
-            <NavButton key={id} active={!props.listId && props.view === id} onClick={() => props.onNavigate(id)} icon={<Icon size={18} />} label={label} />
-          ))}
-          <NavButton active={!props.listId && props.view === 'inbox'} onClick={() => props.onNavigate('inbox')} icon={<ListIcon icon="inbox" decorative />} label="收集箱" count={inbox?.itemCount} />
-          <NavButton active={props.view === 'all' && !props.listId} onClick={() => props.onNavigate('all')} icon={<ListTodo size={18} />} label="任务" />
+          {isSmartVisible('all') && <NavButton active={scope.kind === 'smart' && scope.view === 'all'} onClick={() => props.onNavigate('all')} icon={<Briefcase size={18} />} label="任务" count={navCount('all')} />}
+          {smartItems.filter(({ id }) => isSmartVisible(id)).map(({ id, label, icon: Icon }) => <NavButton key={id} active={scope.kind === 'smart' && scope.view === id} onClick={() => props.onNavigate(id)} icon={<Icon size={18} />} label={label} count={navCount(id)} />)}
+          {isSmartVisible('inbox') && <NavButton active={scope.kind === 'smart' && scope.view === 'inbox'} onClick={() => props.onNavigate('inbox')} icon={<ListIcon icon="inbox" decorative />} label="收集箱" count={navCount('inbox')} />}
         </div>
 
-        <div className="sidebar-heading">
-          <span>清单</span>
-          <div className="sidebar-heading-actions">
-            <button onClick={() => setCreatingFolder(true)} aria-label="新建文件夹" title="新建文件夹"><Folder size={15} /></button>
-            <button onClick={props.onAddList} aria-label="新建清单" title="新建清单"><Plus size={16} /></button>
-          </div>
+        <div className="sidebar-heading" onDragOver={(event) => event.preventDefault()} onDrop={(event) => dropInto(event, null)}>
+          <span>清单</span><div className="sidebar-heading-actions"><button onClick={() => setCreatingFolder(true)} aria-label="新建文件夹"><Folder size={15} /></button><button onClick={() => props.onAddList()} aria-label="新建清单"><Plus size={16} /></button></div>
         </div>
+        {creatingFolder && <div className="inline-creator"><input autoFocus value={name} onChange={(event) => setName(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') void submitFolder(); if (event.key === 'Escape') setCreatingFolder(false) }} placeholder="文件夹名称" aria-label="文件夹名称" /><button onClick={() => setCreatingFolder(false)} aria-label="取消"><X size={15} /></button></div>}
 
-        {creatingFolder && (
-          <div className="inline-creator">
-            <input autoFocus value={name} onChange={(event) => setName(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') void submitFolder(); if (event.key === 'Escape') setCreatingFolder(false) }} placeholder="文件夹名称" aria-label="文件夹名称" />
-            <button onClick={() => setCreatingFolder(false)} aria-label="取消"><X size={15} /></button>
-          </div>
-        )}
-
-        {ungrouped.map((list) => (
-          <ListNavRow key={list.id} list={list} active={props.listId === list.id} menuOpen={menuId === list.id} triggerRef={(node) => { menuTriggers.current[list.id] = node }} onNavigate={() => props.onNavigate('all', list.id)} onToggleMenu={() => setMenuId((current) => current === list.id ? null : list.id)} onCloseMenu={(restore) => closeMenu(list.id, restore)} onEdit={() => { closeMenu(list.id); props.onEditList(list) }} onRemove={() => { closeMenu(list.id); props.onRemoveList(list) }} />
-        ))}
-
+        {ungrouped.map((list) => <ListNavRow key={list.id} {...listRowProps(list, false)} />)}
         {folders.map((folder) => (
-          <div className="folder-group" key={folder.id}>
-            <button className="folder-heading" onClick={() => setCollapsed((state) => ({ ...state, [folder.id]: !state[folder.id] }))} aria-expanded={!collapsed[folder.id]}>
-              {collapsed[folder.id] ? <ChevronRight size={15} /> : <ChevronDown size={15} />}
-              <span>{folder.name}</span>
-            </button>
-            {!collapsed[folder.id] && folder.lists.map((list) => (
-              <ListNavRow key={list.id} inset list={list} active={props.listId === list.id} menuOpen={menuId === list.id} triggerRef={(node) => { menuTriggers.current[list.id] = node }} onNavigate={() => props.onNavigate('all', list.id)} onToggleMenu={() => setMenuId((current) => current === list.id ? null : list.id)} onCloseMenu={(restore) => closeMenu(list.id, restore)} onEdit={() => { closeMenu(list.id); props.onEditList(list) }} onRemove={() => { closeMenu(list.id); props.onRemoveList(list) }} />
-            ))}
+          <div className="folder-group" key={folder.id} onDragOver={(event) => event.preventDefault()} onDrop={(event) => {
+            const sourceFolderId = event.dataTransfer.getData('application/x-doit-folder')
+            if (sourceFolderId && sourceFolderId !== folder.id) {
+              event.preventDefault()
+              const ids = props.folders.filter((item) => item.id !== sourceFolderId).map((item) => item.id)
+              ids.splice(ids.indexOf(folder.id), 0, sourceFolderId)
+              void props.onReorderFolders?.(ids)
+            } else dropInto(event, folder.id)
+          }}>
+            <div draggable onDragStart={(event) => { event.dataTransfer.effectAllowed = 'move'; event.dataTransfer.setData('application/x-doit-folder', folder.id) }} className={`folder-heading${scope.kind === 'folder' && scope.folderId === folder.id ? ' active' : ''}`}>
+              <button className="folder-toggle" onClick={() => setCollapsed((state) => ({ ...state, [folder.id]: !state[folder.id] }))} aria-label={`${collapsed[folder.id] ? '展开' : '折叠'}${folder.name}`} aria-expanded={!collapsed[folder.id]}>{collapsed[folder.id] ? <ChevronRight size={15} /> : <ChevronDown size={15} />}</button>
+              <button className="folder-name" onClick={() => navigateScope({ kind: 'folder', folderId: folder.id })}>{folder.name}</button>
+              <button ref={(node) => { menuTriggers.current[`folder:${folder.id}`] = node }} className="list-more" onClick={() => setMenuId((value) => value === `folder:${folder.id}` ? null : `folder:${folder.id}`)} aria-label={`管理文件夹：${folder.name}`}><MoreHorizontal size={15} /></button>
+              {menuId === `folder:${folder.id}` && <div className="list-menu" role="menu" data-sidebar-menu><button role="menuitem" onClick={() => { const next = window.prompt('文件夹名称', folder.name); setMenuId(null); if (next?.trim()) void props.onUpdateFolder?.(folder, next.trim()) }}>重命名</button><button role="menuitem" onClick={() => { setMenuId(null); props.onAddList(folder.id) }}>添加清单</button><button role="menuitem" className="danger" onClick={() => { setMenuId(null); if (window.confirm(`解散“${folder.name}”？清单会保留。`)) void props.onDissolveFolder?.(folder) }}>解散文件夹</button></div>}
+            </div>
+            {!collapsed[folder.id] && folder.lists.map((list) => <ListNavRow key={list.id} {...listRowProps(list, true)} />)}
           </div>
         ))}
 
+        {tags.length > 0 && <><div className="sidebar-heading"><span>标签</span></div>{tags.map((tag) => <NavButton key={tag.id} active={scope.kind === 'tag' && scope.tagId === tag.id} onClick={() => navigateScope({ kind: 'tag', tagId: tag.id })} icon={<Hash size={16} style={{ color: tag.color }} />} label={`${tag.parentTagId ? '　' : ''}${tag.name}`} />)}</>}
+        {filters.length > 0 && <><div className="sidebar-heading"><span>过滤器</span></div>{filters.map((filter) => <NavButton key={filter.id} active={scope.kind === 'filter' && scope.filterId === filter.id} onClick={() => navigateScope({ kind: 'filter', filterId: filter.id })} icon={<Filter size={16} />} label={filter.name} />)}</>}
       </nav>
       <nav className="sidebar-footer" aria-label="任务归档">
-        <NavButton active={props.view === 'completed'} onClick={() => props.onNavigate('completed')} icon={<CheckCircle2 size={18} />} label="已完成" />
-        <NavButton active={props.view === 'trash'} onClick={() => props.onNavigate('trash')} icon={<Trash2 size={18} />} label="回收站" />
+        {isSmartVisible('completed') && <NavButton active={scope.kind === 'smart' && scope.view === 'completed'} onClick={() => props.onNavigate('completed')} icon={<CheckCircle2 size={18} />} label="已完成" count={navCount('completed')} />}
+        {isSmartVisible('abandoned') && <NavButton active={scope.kind === 'smart' && scope.view === 'abandoned'} onClick={() => props.onNavigate('abandoned')} icon={<Ban size={18} />} label="不会做" count={navCount('abandoned')} />}
+        {isSmartVisible('trash') && <NavButton active={scope.kind === 'smart' && scope.view === 'trash'} onClick={() => props.onNavigate('trash')} icon={<Trash2 size={18} />} label="回收站" count={navCount('trash')} />}
       </nav>
     </aside>
   )
+
+  function listRowProps(list: ListDTO, inset: boolean) {
+    return {
+      list: { ...list, itemCount: countMode === 'hidden' ? 0 : countMode === 'tasks' ? list.taskCount ?? (list.contentType === 'note' ? 0 : list.itemCount) : list.itemCount }, inset, active: scope.kind === 'list' && scope.listId === list.id,
+      menuOpen: menuId === list.id,
+      triggerRef: (node: HTMLButtonElement | null) => { menuTriggers.current[list.id] = node },
+      onNavigate: () => navigateScope({ kind: 'list', listId: list.id }),
+      onToggleMenu: () => setMenuId((value) => value === list.id ? null : list.id),
+      onCloseMenu: () => { setMenuId(null); requestAnimationFrame(() => menuTriggers.current[list.id]?.focus()) },
+      onEdit: () => { setMenuId(null); props.onEditList(list) },
+      onRemove: () => { setMenuId(null); props.onRemoveList(list) },
+      onDragStart: (event: React.DragEvent) => { event.dataTransfer.effectAllowed = 'move'; event.dataTransfer.setData('application/x-doit-list', list.id) },
+      onDrop: (event: React.DragEvent) => {
+        event.preventDefault(); event.stopPropagation()
+        const source = draggedList(event)
+        if (!source || source.id === list.id) return
+        if (!source.folderId && !list.folderId) void props.onCreateFolderFromLists?.(source, list)
+        else void props.onMoveList?.(source, list.folderId, list)
+      }
+    }
+  }
 }
 
-function ListNavRow({ list, active, inset, menuOpen, triggerRef, onNavigate, onToggleMenu, onCloseMenu, onEdit, onRemove }: {
-  list: ListDTO
-  active: boolean
-  inset?: boolean
-  menuOpen: boolean
-  triggerRef: (node: HTMLButtonElement | null) => void
-  onNavigate: () => void
-  onToggleMenu: () => void
-  onCloseMenu: (restoreFocus: boolean) => void
-  onEdit: () => void
-  onRemove: () => void
+function ListNavRow({ list, active, inset, menuOpen, triggerRef, onNavigate, onToggleMenu, onCloseMenu, onEdit, onRemove, onDragStart, onDrop }: {
+  list: ListDTO; active: boolean; inset: boolean; menuOpen: boolean; triggerRef: (node: HTMLButtonElement | null) => void; onNavigate: () => void; onToggleMenu: () => void; onCloseMenu: () => void; onEdit: () => void; onRemove: () => void; onDragStart: (event: React.DragEvent) => void; onDrop: (event: React.DragEvent) => void
 }) {
-  const menuId = `list-menu-${list.id}`
-  return (
-    <div className={`list-nav-row${active ? ' active' : ''}${inset ? ' inset' : ''}`} data-list-menu>
-      <button className="list-nav-main" onClick={onNavigate} aria-current={active ? 'page' : undefined}>
-        <ListIcon icon={list.icon} decorative />
-        <span className="nav-label">{list.name}</span>
-        {list.itemCount > 0 && <span className="nav-count">{list.itemCount}</span>}
-      </button>
-      <button ref={triggerRef} className="list-more" onClick={onToggleMenu} aria-label={`管理清单：${list.name}`} aria-haspopup="menu" aria-expanded={menuOpen} aria-controls={menuOpen ? menuId : undefined}><MoreHorizontal size={16} /></button>
-      {menuOpen && (
-        <div id={menuId} className="list-menu" role="menu" onKeyDown={(event) => { if (event.key === 'Escape') { event.preventDefault(); onCloseMenu(true) } }}>
-          <button role="menuitem" autoFocus onClick={onEdit}>编辑清单</button>
-          <button role="menuitem" className="danger" onClick={onRemove}>删除清单</button>
-        </div>
-      )}
-    </div>
-  )
+  return <div className={`list-nav-row${active ? ' active' : ''}${inset ? ' inset' : ''}`} draggable onDragStart={onDragStart} onDragOver={(event) => event.preventDefault()} onDrop={onDrop} data-sidebar-menu>
+    <button className="list-nav-main" onClick={onNavigate} aria-current={active ? 'page' : undefined}><ListIcon icon={list.icon} color={list.color} decorative /><span className="nav-label">{list.name}</span>{list.itemCount > 0 && <span className="nav-count">{list.itemCount}</span>}</button>
+    <button ref={triggerRef} className="list-more" onClick={onToggleMenu} aria-label={`管理清单：${list.name}`} aria-haspopup="menu" aria-expanded={menuOpen}><MoreHorizontal size={16} /></button>
+    {menuOpen && <div className="list-menu" role="menu" onKeyDown={(event) => { if (event.key === 'Escape') { event.preventDefault(); onCloseMenu() } }}><button role="menuitem" autoFocus onClick={onEdit}>编辑清单</button><button role="menuitem" className="danger" onClick={onRemove}>删除清单</button></div>}
+  </div>
 }
 
 function NavButton({ active, icon, label, count, onClick }: { active: boolean; icon: React.ReactNode; label: string; count?: number; onClick: () => void }) {
-  return (
-    <button className={`nav-item${active ? ' active' : ''}`} onClick={onClick} aria-current={active ? 'page' : undefined}>
-      <span className="nav-icon" aria-hidden="true">{icon}</span>
-      <span className="nav-label">{label}</span>
-      {count !== undefined && count > 0 && <span className="nav-count">{count}</span>}
-    </button>
-  )
+  return <button className={`nav-item${active ? ' active' : ''}`} onClick={onClick} aria-current={active ? 'page' : undefined}><span className="nav-icon" aria-hidden="true">{icon}</span><span className="nav-label">{label}</span>{count !== undefined && count > 0 && <span className="nav-count">{count}</span>}</button>
 }

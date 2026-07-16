@@ -1,0 +1,82 @@
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { FocusRecordDTO, HabitDTO, TaskDTO } from '../../shared/types'
+import FocusView from './FocusView'
+
+const record: FocusRecordDTO = {
+  id: 'record-1', mode: 'pomodoro', linkedKind: null, linkedId: null, linkedTitle: null,
+  startedAt: '2026-07-16T01:00:00.000Z', endedAt: '2026-07-16T01:25:00.000Z',
+  durationSeconds: 1500, note: '原笔记', createdAt: '2026-07-16T01:25:00.000Z'
+}
+
+const task = { id: 'task-1', title: '撰写报告', status: 'active' } as TaskDTO
+const habit = { id: 'habit-1', name: '喝水', archivedAt: null } as HabitDTO
+
+function renderView(onError = vi.fn(), tasks: TaskDTO[] = [], habits: HabitDTO[] = []) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  render(<QueryClientProvider client={client}><FocusView tasks={tasks} habits={habits} onError={onError} /></QueryClientProvider>)
+  return onError
+}
+
+beforeEach(() => {
+  Object.defineProperty(window, 'doit', { configurable: true, value: { focus: {
+    current: vi.fn().mockResolvedValue({ ok: true, data: null }),
+    records: vi.fn().mockResolvedValue({ ok: true, data: [record] }),
+    stats: vi.fn().mockResolvedValue({ ok: true, data: { totalSeconds: 1500, sessionCount: 1, focusedDays: 1, daily: [], byEntity: [] } }),
+    start: vi.fn(), pause: vi.fn(), resume: vi.fn(), finish: vi.fn(), cancel: vi.fn(),
+    addRecord: vi.fn(), updateRecord: vi.fn().mockResolvedValue({ ok: true, data: { ...record, note: '新笔记' } }),
+    removeRecord: vi.fn()
+  } } })
+})
+
+describe('FocusView', () => {
+  it('exposes real tabs and edits an existing focus record', async () => {
+    renderView()
+    expect(screen.getByRole('tab', { name: '番茄计时' })).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByRole('tab', { name: '正计时' })).toHaveAttribute('aria-selected', 'false')
+    fireEvent.click(await screen.findByRole('button', { name: '编辑专注记录：自由专注' }))
+    const dialog = screen.getByRole('dialog', { name: '编辑专注记录' })
+    fireEvent.change(within(dialog).getByLabelText('笔记'), { target: { value: '新笔记' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: '保存' }))
+    await waitFor(() => expect(window.doit.focus.updateRecord).toHaveBeenCalledWith('record-1', expect.objectContaining({ mode: 'pomodoro', durationSeconds: 1500, note: '新笔记' })))
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: '编辑专注记录' })).not.toBeInTheDocument())
+  })
+
+  it('keeps the record dialog open when the time range is invalid', async () => {
+    renderView()
+    fireEvent.click(await screen.findByRole('button', { name: '编辑专注记录：自由专注' }))
+    const dialog = screen.getByRole('dialog', { name: '编辑专注记录' })
+    fireEvent.change(within(dialog).getByLabelText('结束'), { target: { value: '2026-07-16T08:00' } })
+    fireEvent.change(within(dialog).getByLabelText('开始'), { target: { value: '2026-07-16T09:00' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: '保存' }))
+    expect(within(dialog).getByRole('alert')).toHaveTextContent('结束时间必须晚于开始时间')
+    expect(window.doit.focus.updateRecord).not.toHaveBeenCalled()
+  })
+
+  it('associates a manually added focus record with a task', async () => {
+    window.doit.focus.addRecord = vi.fn().mockResolvedValue({ ok: true, data: { ...record, id: 'record-2', linkedKind: 'task', linkedId: task.id, linkedTitle: task.title } })
+    renderView(vi.fn(), [task], [habit])
+    fireEvent.click(screen.getByRole('button', { name: '补录专注' }))
+    const dialog = screen.getByRole('dialog', { name: '补录专注' })
+    fireEvent.change(within(dialog).getByLabelText('关联'), { target: { value: `task:${task.id}` } })
+    fireEvent.click(within(dialog).getByRole('button', { name: '保存' }))
+    await waitFor(() => expect(window.doit.focus.addRecord).toHaveBeenCalledWith(expect.objectContaining({
+      linkedKind: 'task', linkedId: task.id, linkedTitle: task.title
+    })))
+  })
+
+  it('preserves a historical association that is no longer in the active entity lists', async () => {
+    const historical = { ...record, linkedKind: 'task' as const, linkedId: 'completed-task', linkedTitle: '已完成旧任务' }
+    window.doit.focus.records = vi.fn().mockResolvedValue({ ok: true, data: [historical] })
+    window.doit.focus.updateRecord = vi.fn().mockResolvedValue({ ok: true, data: historical })
+    renderView()
+    fireEvent.click(await screen.findByRole('button', { name: '编辑专注记录：已完成旧任务' }))
+    const dialog = screen.getByRole('dialog', { name: '编辑专注记录' })
+    expect(within(dialog).getByLabelText('关联')).toHaveValue('task:completed-task')
+    fireEvent.click(within(dialog).getByRole('button', { name: '保存' }))
+    await waitFor(() => expect(window.doit.focus.updateRecord).toHaveBeenCalledWith('record-1', expect.objectContaining({
+      linkedKind: 'task', linkedId: 'completed-task', linkedTitle: '已完成旧任务'
+    })))
+  })
+})

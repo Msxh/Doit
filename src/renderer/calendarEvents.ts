@@ -1,20 +1,21 @@
 import type { CSSProperties } from 'react'
-import type { CalendarItemDTO } from '../shared/types'
+import type { CalendarEntryDTO, TimeFormat } from '../shared/types'
 import { localDateKey } from './calendarDates'
+import { formatTime } from './timeFormat'
 
 export interface CalendarEventGroup {
   dateKey: string
   date: Date
-  items: CalendarItemDTO[]
+  items: CalendarEntryDTO[]
 }
 
-function eventDateKey(item: CalendarItemDTO): string {
+function eventDateKey(item: CalendarEntryDTO): string {
   if (/^\d{4}-\d{2}-\d{2}$/.test(item.start)) return item.start
   return localDateKey(new Date(item.start))
 }
 
-export function groupCalendarItems(items: CalendarItemDTO[]): CalendarEventGroup[] {
-  const groups = new Map<string, CalendarItemDTO[]>()
+export function groupCalendarItems(items: CalendarEntryDTO[]): CalendarEventGroup[] {
+  const groups = new Map<string, CalendarEntryDTO[]>()
   for (const item of items) {
     const key = eventDateKey(item)
     groups.set(key, [...(groups.get(key) ?? []), item])
@@ -32,7 +33,7 @@ export function groupCalendarItems(items: CalendarItemDTO[]): CalendarEventGroup
     }))
 }
 
-export function calendarEventDensity(items: CalendarItemDTO[]): Map<string, number> {
+export function calendarEventDensity(items: CalendarEntryDTO[]): Map<string, number> {
   const density = new Map<string, number>()
   for (const item of items) {
     const key = eventDateKey(item)
@@ -49,8 +50,7 @@ export function calendarEventStyle(listColor: string): CSSProperties {
   } as CSSProperties
 }
 
-export function calendarEventTime(item: CalendarItemDTO): string {
+export function calendarEventTime(item: CalendarEntryDTO, timeFormat: TimeFormat = 'system'): string {
   if (item.allDay) return '全天'
-  const format = (value: string) => new Intl.DateTimeFormat('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(value))
-  return item.end ? `${format(item.start)}–${format(item.end)}` : format(item.start)
+  return item.end ? `${formatTime(item.start, timeFormat)}–${formatTime(item.end, timeFormat)}` : formatTime(item.start, timeFormat)
 }

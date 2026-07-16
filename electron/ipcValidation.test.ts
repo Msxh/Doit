@@ -1,0 +1,81 @@
+// @vitest-environment node
+import { describe, expect, it } from 'vitest'
+import { conditionSchema, focusRecordSchema, focusSessionSchema, habitFrequencySchema, occurrenceSchema, settingsPatchSchema, taskInputSchema } from './ipc'
+
+describe('IPC validation boundaries', () => {
+  it('accepts valid task schedules and rejects impossible dates or timezones', () => {
+    expect(taskInputSchema.safeParse({ title: '任务', localDate: '2026-02-28', timezone: 'Asia/Shanghai' }).success).toBe(true)
+    expect(taskInputSchema.safeParse({ title: '任务', localDate: '2026-02-30' }).success).toBe(false)
+    expect(taskInputSchema.safeParse({ title: '任务', timezone: 'Mars/Olympus_Mons' }).success).toBe(false)
+  })
+
+  it('rejects invalid, control-character, and injected recurrence rules', () => {
+    expect(taskInputSchema.safeParse({ title: '任务', repeatRule: { rrule: 'FREQ=WEEKLY;BYDAY=MO,WE', mode: 'scheduled' } }).success).toBe(true)
+    expect(taskInputSchema.safeParse({ title: '任务', repeatRule: { rrule: 'FREQ=NEVER', mode: 'scheduled' } }).success).toBe(false)
+    expect(taskInputSchema.safeParse({ title: '任务', repeatRule: { rrule: 'FREQ=DAILY\r\nX-INJECTED:YES', mode: 'scheduled' } }).success).toBe(false)
+  })
+
+  it('requires one reminder mode and caps each task at 20 reminders', () => {
+    const relative = { offsetMinutes: -10, triggerAt: null }
+    const absolute = { offsetMinutes: null, triggerAt: '2026-07-16T10:00:00.000Z' }
+    expect(taskInputSchema.safeParse({ title: '任务', reminders: [relative, absolute] }).success).toBe(true)
+    expect(taskInputSchema.safeParse({ title: '任务', reminders: [{ offsetMinutes: null, triggerAt: null }] }).success).toBe(false)
+    expect(taskInputSchema.safeParse({ title: '任务', reminders: [{ offsetMinutes: -10, triggerAt: absolute.triggerAt }] }).success).toBe(false)
+    expect(taskInputSchema.safeParse({ title: '任务', reminders: Array.from({ length: 21 }, () => relative) }).success).toBe(false)
+  })
+
+  it('accepts the abandoned smart-filter status', () => {
+    expect(conditionSchema.safeParse({ kind: 'condition', field: 'status', operator: 'is', value: 'abandoned' }).success).toBe(true)
+  })
+
+  it('accepts tri-state smart lists and sidebar count modes while keeping legacy booleans compatible', () => {
+    expect(settingsPatchSchema.safeParse({ smartLists: { abandoned: 'nonempty', tomorrow: 'hide', today: true }, appearance: { sidebarCountMode: 'tasks' } }).success).toBe(true)
+    expect(settingsPatchSchema.safeParse({ smartLists: { abandoned: 'sometimes' } }).success).toBe(false)
+    expect(settingsPatchSchema.safeParse({ appearance: { sidebarCountMode: 'notes' } }).success).toBe(false)
+  })
+
+  it('validates date and time display settings', () => {
+    expect(settingsPatchSchema.safeParse({ timeFormat: '12h', showLunar: false, showWeekNumbers: true, showTimeZone: true }).success).toBe(true)
+    expect(settingsPatchSchema.safeParse({ timeFormat: 'military' }).success).toBe(false)
+  })
+
+  it('validates notification privacy, persistence, and volume settings', () => {
+    expect(settingsPatchSchema.safeParse({ notificationDetails: 'private', persistentReminders: true, completionSoundEnabled: false, notificationVolume: 80 }).success).toBe(true)
+    expect(settingsPatchSchema.safeParse({ notificationDetails: 'everything', notificationVolume: 101 }).success).toBe(false)
+  })
+
+  it('validates advanced task defaults', () => {
+    expect(settingsPatchSchema.safeParse({ defaultDurationMinutes: 45, defaultTimedReminderMinutes: -10, defaultAllDayReminderMinutes: -540, defaultTagIds: ['tag-one'], defaultTaskPosition: 'top' }).success).toBe(true)
+    expect(settingsPatchSchema.safeParse({ defaultDurationMinutes: 0, defaultTaskPosition: 'middle' }).success).toBe(false)
+  })
+
+  it('validates custom quadrant names and unique order', () => {
+    const rules = {
+      enabled: false,
+      names: { 'important-urgent': '马上做' },
+      order: ['important-not-urgent', 'important-urgent', 'not-important-urgent', 'not-important-not-urgent'],
+      quadrants: Object.fromEntries(['important-urgent', 'important-not-urgent', 'not-important-urgent', 'not-important-not-urgent'].map((id) => [id, { operator: 'and', listIds: [], tagIds: [], priorities: [], date: 'any', taskIds: [] }]))
+    }
+    expect(settingsPatchSchema.safeParse({ quadrantRules: rules }).success).toBe(true)
+    expect(settingsPatchSchema.safeParse({ quadrantRules: { ...rules, order: ['important-urgent', 'important-urgent', 'not-important-urgent', 'not-important-not-urgent'] } }).success).toBe(false)
+  })
+
+  it('caps serialized rich text at the IPC boundary', () => {
+    expect(taskInputSchema.safeParse({ title: '任务', description: { type: 'doc', content: [{ type: 'text', text: 'x'.repeat(1_000_001) }] } }).success).toBe(false)
+  })
+
+  it('requires coherent occurrence and focus ranges', () => {
+    expect(occurrenceSchema.safeParse({ taskId: 'task', occurrenceKey: null, startAt: '2026-07-16T10:00:00.000Z', dueAt: null, allDay: false, localDate: null, scope: 'occurrence' }).success).toBe(false)
+    expect(occurrenceSchema.safeParse({ taskId: 'task', occurrenceKey: null, startAt: '2026-07-16T10:00:00.000Z', dueAt: '2026-07-16T09:00:00.000Z', allDay: false, localDate: null, scope: 'series' }).success).toBe(false)
+    expect(focusSessionSchema.safeParse({ mode: 'pomodoro', linkKind: 'task' }).success).toBe(false)
+    expect(focusRecordSchema.safeParse({ mode: 'stopwatch', startedAt: '2026-07-16T10:00:00.000Z', endedAt: '2026-07-16T09:00:00.000Z', durationSeconds: 60 }).success).toBe(false)
+    expect(focusRecordSchema.safeParse({ mode: 'stopwatch', startedAt: '2026-07-16T10:00:00.000Z', endedAt: '2026-07-16T10:00:00.000Z', durationSeconds: 60 }).success).toBe(false)
+    expect(focusRecordSchema.safeParse({ mode: 'stopwatch', linkedKind: 'task', startedAt: '2026-07-16T09:00:00.000Z', endedAt: '2026-07-16T10:00:00.000Z', durationSeconds: 3600 }).success).toBe(false)
+    expect(focusRecordSchema.safeParse({ mode: 'stopwatch', linkedKind: null, linkedId: null, startedAt: '2026-07-16T09:00:00.000Z', endedAt: '2026-07-16T10:00:00.000Z', durationSeconds: 3600 }).success).toBe(true)
+  })
+
+  it('requires real habit dates and at least one selected weekday', () => {
+    expect(habitFrequencySchema.safeParse({ type: 'specific-days', target: 1, daysOfWeek: [], startDate: '2026-02-28' }).success).toBe(false)
+    expect(habitFrequencySchema.safeParse({ type: 'daily', target: 1, daysOfWeek: [], startDate: '2026-02-30' }).success).toBe(false)
+  })
+})

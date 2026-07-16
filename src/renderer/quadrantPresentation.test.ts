@@ -5,10 +5,10 @@ import { compareQuadrantTasks, formatQuadrantDueDate } from './quadrantPresentat
 
 function task(overrides: Partial<TaskDTO> = {}): TaskDTO {
   return {
-    id: 'task', listId: 'work', title: '任务', description: EMPTY_DOCUMENT, descriptionText: '', status: 'active', priority: 'none',
+    id: 'task', listId: 'work', parentTaskId: null, sectionId: null, parentPath: [], title: '任务', description: EMPTY_DOCUMENT, descriptionText: '', status: 'active', priority: 'none',
     pinned: false, startAt: null, dueAt: null, allDay: false, localDate: null, timezone: 'Asia/Shanghai', repeatRule: null,
     position: 0, revision: 1, createdAt: '2026-07-14T00:00:00.000Z', updatedAt: '2026-07-14T00:00:00.000Z',
-    completedAt: null, deletedAt: null, tags: [], subtasks: [], reminders: [], ...overrides
+    completedAt: null, deletedAt: null, tags: [], checkItems: [], reminders: [], ...overrides
   }
 }
 

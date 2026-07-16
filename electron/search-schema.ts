@@ -11,7 +11,7 @@ const searchQuerySchema = z.discriminatedUnion('kind', [
     tagId: idSchema.optional(),
     date: z.enum(['overdue', 'today', 'tomorrow', 'next7', 'no-date']).optional(),
     priority: z.enum(['none', 'low', 'medium', 'high']).optional(),
-    status: z.enum(['active', 'completed', 'all']).optional()
+    status: z.enum(['active', 'completed', 'abandoned', 'all']).optional()
   }),
   z.object({ kind: z.literal('list'), text: z.string().trim().min(1).max(500) })
 ]).superRefine((query, context) => {

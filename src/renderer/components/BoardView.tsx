@@ -1,67 +1,98 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { DndContext, KeyboardSensor, PointerSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core'
 import { CSS } from '@dnd-kit/utilities'
-import { CalendarClock, Flag, GripVertical } from 'lucide-react'
-import type { Priority, TaskDTO, TaskPatchInput } from '../../shared/types'
-import { PRIORITY_META, PRIORITY_ORDER } from '../../shared/priority'
+import { CalendarClock, Flag, GripVertical, MoreHorizontal } from 'lucide-react'
+import type { CreateTaskInput, GroupMode, ListDTO, RelocateTaskInput, SectionDTO, SettingsDTO, TagDTO, TaskDTO, TaskPatchInput } from '../../shared/types'
 import { formatDate } from '../api'
 import { useAppStore } from '../store'
+import { groupTasks, type TaskGroup } from '../taskGrouping'
 import QuickAddBar from './QuickAddBar'
+import SectionManager from './SectionManager'
+import TaskViewActionsMenu, { contextMenuState, type TaskViewMenuState } from './TaskViewActionsMenu'
 
 interface Props {
   title: string
   tasks: TaskDTO[]
+  lists?: ListDTO[]
+  sections?: SectionDTO[]
+  tags?: TagDTO[]
+  settings?: SettingsDTO
+  groupMode?: GroupMode
   loading: boolean
   onSelect: (id: string) => void
-  onCreateTask: (title: string) => Promise<unknown>
+  defaultTaskDate?: string | null
+  onCreateTask: (input: CreateTaskInput) => Promise<unknown>
+  onCreateFromTemplate?: (templateId: string, overrides: Partial<CreateTaskInput>) => Promise<unknown>
   onUpdate: (id: string, patch: TaskPatchInput, revision: number) => Promise<TaskDTO>
+  onRelocate?: (task: TaskDTO, patch: Omit<RelocateTaskInput, 'taskId' | 'expectedRevision'>) => Promise<void>
+  weekStartsOn?: 0 | 1
+  timeZone?: string
+  onToggleCompletion?: (task: TaskDTO) => Promise<unknown>
+  onAbandonTask?: (task: TaskDTO) => Promise<unknown>
+  onRestoreTask?: (task: TaskDTO) => Promise<unknown>
+  onRemoveTask?: (task: TaskDTO) => Promise<unknown>
+  onOpenSubtask?: (task: TaskDTO) => void
+  onStartTaskFocus?: (task: TaskDTO, mode: 'pomodoro' | 'stopwatch') => Promise<unknown>
+  onDuplicateTask?: (task: TaskDTO) => Promise<unknown>
+  onCopyTaskLink?: (task: TaskDTO) => Promise<unknown>
+  onOpenTaskStickyNote?: (task: TaskDTO) => Promise<unknown>
+  onConvertTaskToNote?: (task: TaskDTO) => Promise<unknown>
+  onCreateSection?: (name: string) => Promise<void>
+  onUpdateSection?: (section: SectionDTO, name: string) => Promise<void>
+  onRemoveSection?: (section: SectionDTO) => Promise<void>
+  onReorderSections?: (ids: string[]) => Promise<void>
   onRefresh: () => Promise<void>
 }
 
-const COLUMN_HINTS: Record<Priority, string> = { high: '优先处理', medium: '稳步推进', low: '有空处理', none: '尚未安排' }
-const COLUMNS: Array<{ id: Priority; title: string; hint: string }> = PRIORITY_ORDER.map((id) => ({ id, title: PRIORITY_META[id].label, hint: COLUMN_HINTS[id] }))
-
-export default function BoardView({ title, tasks, loading, onSelect, onCreateTask, onUpdate, onRefresh }: Props) {
+export default function BoardView({ title, tasks, lists = [], sections = [], tags = [], settings, groupMode = 'none', loading, onSelect, defaultTaskDate, onCreateTask, onCreateFromTemplate, onUpdate, onRelocate = async () => undefined, weekStartsOn = 1, timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone, onToggleCompletion, onAbandonTask, onRestoreTask, onRemoveTask, onOpenSubtask, onStartTaskFocus, onDuplicateTask, onCopyTaskLink, onOpenTaskStickyNote, onConvertTaskToNote, onCreateSection, onUpdateSection, onRemoveSection, onReorderSections, onRefresh }: Props) {
   const quickAddSignal = useAppStore((state) => state.quickAddSignal)
+  const [menuState, setMenuState] = useState<TaskViewMenuState | null>(null)
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 8 } }), useSensor(KeyboardSensor))
-  const grouped = useMemo(() => Object.fromEntries(COLUMNS.map((column) => [column.id, tasks.filter((task) => task.priority === column.id).sort((a, b) => Number(b.pinned) - Number(a.pinned) || a.position - b.position)])) as Record<Priority, TaskDTO[]>, [tasks])
+  const effectiveGroup: GroupMode = groupMode
+  const groups = useMemo(() => groupTasks(tasks, effectiveGroup, sections, lists, tags), [effectiveGroup, lists, sections, tags, tasks])
+  const mutable = ['custom', 'list', 'priority'].includes(effectiveGroup)
 
-  const move = async (task: TaskDTO, priority: Priority) => {
-    if (task.priority === priority) return
-    try { await onUpdate(task.id, { priority }, task.revision) } catch { await onRefresh() }
+  const move = async (task: TaskDTO, group: TaskGroup) => {
+    try {
+      if (effectiveGroup === 'priority') await onUpdate(task.id, { priority: group.value as TaskDTO['priority'] }, task.revision)
+      if (effectiveGroup === 'custom') await onRelocate(task, { sectionId: group.value, ...(task.parentTaskId ? { parentTaskId: null } : {}) })
+      if (effectiveGroup === 'list' && group.value) await onRelocate(task, { listId: group.value, sectionId: null, parentTaskId: null })
+    } catch { await onRefresh() }
   }
 
   const dragEnd = (event: DragEndEvent) => {
+    if (!mutable) return
     const task = tasks.find((item) => `board-task:${item.id}` === event.active.id)
-    const priority = String(event.over?.id ?? '').replace('board-column:', '') as Priority
-    if (task && COLUMNS.some((column) => column.id === priority)) void move(task, priority)
+    const group = groups.find((item) => `board-column:${item.id}` === event.over?.id)
+    if (task && group) void move(task, group)
   }
 
-  return (
-    <section className="board-view" aria-labelledby="board-title">
-      <header className="list-header"><div><h1 id="board-title" data-detail-focus-fallback tabIndex={-1}>{title}</h1><span>{tasks.length} 项</span></div></header>
-      <QuickAddBar contentType="task" focusSignal={quickAddSignal} onCreateTask={onCreateTask} onCreateNote={async () => undefined} />
-      {loading ? <div className="board-loading" aria-label="正在加载" /> : <DndContext sensors={sensors} onDragEnd={dragEnd}><div className="board-columns">{COLUMNS.map((column) => <BoardColumn key={column.id} column={column} tasks={grouped[column.id]} onSelect={onSelect} />)}</div></DndContext>}
-    </section>
-  )
+  return <section className="board-view" aria-labelledby="board-title">
+    <header className="list-header"><div><h1 id="board-title" data-detail-focus-fallback tabIndex={-1}>{title}</h1><span>{tasks.length} 项</span></div>{effectiveGroup === 'custom' && onCreateSection && onUpdateSection && onRemoveSection && onReorderSections && <SectionManager sections={sections} onCreate={onCreateSection} onUpdate={onUpdateSection} onRemove={onRemoveSection} onReorder={onReorderSections} />}</header>
+    <QuickAddBar contentType="task" focusSignal={quickAddSignal} defaultTaskDate={defaultTaskDate} lists={lists} tags={tags} settings={settings} onCreateTask={onCreateTask} onCreateFromTemplate={onCreateFromTemplate} onCreateNote={async () => undefined} />
+    {loading ? <div className="board-loading" aria-label="正在加载" /> : <DndContext sensors={sensors} onDragEnd={dragEnd}><div className="board-columns">{groups.map((group) => <BoardColumn key={group.id} group={group} mutable={mutable} onSelect={onSelect} onOpenMenu={(task, anchor, anchorPoint) => setMenuState(contextMenuState(task, anchor, anchorPoint))} />)}</div></DndContext>}
+    <TaskViewActionsMenu state={menuState} tasks={tasks} lists={lists} tags={tags} weekStartsOn={weekStartsOn} timeZone={timeZone} onClose={() => setMenuState(null)} onSelect={onSelect} onUpdate={(task, patch) => onUpdate(task.id, patch, task.revision)} onRelocate={onRelocate} onToggleCompletion={onToggleCompletion} onAbandonTask={onAbandonTask} onRestoreTask={onRestoreTask} onRemoveTask={onRemoveTask} onOpenSubtask={onOpenSubtask} onStartTaskFocus={onStartTaskFocus} onDuplicateTask={onDuplicateTask} onCopyTaskLink={onCopyTaskLink} onOpenTaskStickyNote={onOpenTaskStickyNote} onConvertTaskToNote={onConvertTaskToNote} />
+  </section>
 }
 
-function BoardColumn({ column, tasks, onSelect }: { column: typeof COLUMNS[number]; tasks: TaskDTO[]; onSelect: (id: string) => void }) {
-  const { setNodeRef, isOver } = useDroppable({ id: `board-column:${column.id}` })
-  return (
-    <section ref={setNodeRef} className={`board-column priority-${column.id}${isOver ? ' over' : ''}`} aria-labelledby={`board-${column.id}`}>
-      <header><Flag className={`priority-indicator priority-${column.id}`} size={15} aria-label={PRIORITY_META[column.id].label} /><div><h2 id={`board-${column.id}`}>{column.title}</h2><p>{column.hint}</p></div><span>{tasks.length}</span></header>
-      <div className="board-items">{tasks.map((task) => <BoardCard key={task.id} task={task} onSelect={() => onSelect(task.id)} />)}{tasks.length === 0 && <div className="board-empty">拖动任务到这里</div>}</div>
-    </section>
-  )
+function BoardColumn({ group, mutable, onSelect, onOpenMenu }: { group: TaskGroup; mutable: boolean; onSelect: (id: string) => void; onOpenMenu: (task: TaskDTO, anchor: HTMLButtonElement, anchorPoint: { x: number; y: number } | null) => void }) {
+  const { setNodeRef, isOver } = useDroppable({ id: `board-column:${group.id}`, disabled: !mutable })
+  return <section ref={setNodeRef} className={`board-column${isOver ? ' over' : ''}`} aria-labelledby={`board-${group.id}`}>
+    <header><Flag size={15} aria-hidden="true" /><div><h2 id={`board-${group.id}`}>{group.title || '任务'}</h2><p>{mutable ? '可拖动任务调整分组' : '此分组通过任务属性修改'}</p></div><span>{group.tasks.length}</span></header>
+    <div className="board-items">{group.tasks.map((task) => <BoardCard key={task.id} task={task} draggable={mutable} onSelect={() => onSelect(task.id)} onOpenMenu={onOpenMenu} />)}{group.tasks.length === 0 && <div className="board-empty">{mutable ? '拖动任务到这里' : '暂无任务'}</div>}</div>
+  </section>
 }
 
-function BoardCard({ task, onSelect }: { task: TaskDTO; onSelect: () => void }) {
-  const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({ id: `board-task:${task.id}` })
-  return (
-    <article ref={setNodeRef} style={{ transform: CSS.Translate.toString(transform) }} className={`board-card${isDragging ? ' dragging' : ''}`}>
-      <button className="board-card-main" onClick={onSelect}><strong><Flag className={`priority-indicator priority-${task.priority}`} size={13} aria-label={PRIORITY_META[task.priority].label} />{task.title}</strong><span>{(task.dueAt || task.localDate) && <small><CalendarClock size={12} />{formatDate(task.dueAt, task.localDate)}</small>}{task.subtasks.length > 0 && <small>{task.subtasks.filter((item) => item.completed).length}/{task.subtasks.length}</small>}</span>{task.tags.length > 0 && <span className="board-tags">{task.tags.slice(0, 2).map((tag) => <i key={tag.id}>{tag.name}</i>)}</span>}</button>
-      <button className="board-drag" {...attributes} {...listeners} aria-label={`拖动任务：${task.title}`}><GripVertical size={15} /></button>
-    </article>
-  )
+function BoardCard({ task, draggable, onSelect, onOpenMenu }: { task: TaskDTO; draggable: boolean; onSelect: () => void; onOpenMenu: (task: TaskDTO, anchor: HTMLButtonElement, anchorPoint: { x: number; y: number } | null) => void }) {
+  const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({ id: `board-task:${task.id}`, disabled: !draggable })
+  const keyboardMenu = (event: React.KeyboardEvent<HTMLButtonElement>) => {
+    if (event.key !== 'ContextMenu' && !(event.shiftKey && event.key === 'F10')) return
+    event.preventDefault()
+    onOpenMenu(task, event.currentTarget, null)
+  }
+  return <article ref={setNodeRef} style={{ transform: CSS.Translate.toString(transform) }} className={`board-card${isDragging ? ' dragging' : ''}`}>
+    <button className="board-card-main" onClick={onSelect} onContextMenu={(event) => { event.preventDefault(); onOpenMenu(task, event.currentTarget, { x: event.clientX, y: event.clientY }) }} onKeyDown={keyboardMenu}><strong><Flag className={`priority-indicator priority-${task.priority}`} size={13} aria-hidden="true" />{task.title}</strong>{task.parentPath.length > 0 && <small className="parent-path">{task.parentPath.map((parent) => parent.title).join(' › ')}</small>}<span>{(task.dueAt || task.localDate) && <small><CalendarClock size={12} />{formatDate(task.dueAt, task.localDate)}</small>}{task.checkItems.length > 0 && <small>{task.checkItems.filter((item) => item.completed).length}/{task.checkItems.length}</small>}</span>{task.tags.length > 0 && <span className="board-tags">{task.tags.slice(0, 2).map((tag) => <i key={tag.id} style={{ '--tag-color': tag.color } as React.CSSProperties}>{tag.name}</i>)}</span>}</button>
+    <button className="board-card-menu" type="button" aria-label={`任务操作：${task.title}`} onClick={(event) => onOpenMenu(task, event.currentTarget, null)} onKeyDown={keyboardMenu}><MoreHorizontal size={15} /></button>
+    {draggable && <button className="board-drag" {...attributes} {...listeners} aria-label={`拖动任务：${task.title}`}><GripVertical size={15} /></button>}
+  </article>
 }

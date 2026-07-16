@@ -1,16 +1,19 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import {
-  Bell, CalendarClock, ChevronDown, Circle, FileText, Flag, FolderOpen,
-  Hash, Plus, Repeat2, RotateCcw, Trash2, X
+  Ban, CalendarClock, Check, ChevronDown, Circle, FileText, Flag, FolderOpen,
+  Hash, Paperclip, Plus, RotateCcw, Timer, Trash2, X
 } from 'lucide-react'
 import type {
-  ListDTO, NoteDTO, NotePatchInput, Priority, RichTextDocument,
-  TagDTO, TaskDTO, TaskPatchInput
+  CheckItemDTO, ListDTO, NoteDTO, NotePatchInput, RelocateTaskInput, RichTextDocument,
+  SectionDTO, TagDTO, TaskDTO, TaskPatchInput, TimeFormat
 } from '../../shared/types'
 import { EMPTY_DOCUMENT } from '../../shared/types'
-import { fromDateTimeLocal, toDateTimeLocal } from '../api'
-import { buildAllDayPatch, clearTaskDatePatch, runtimeTimeZone } from '../taskDates'
+import { PRIORITY_META, PRIORITY_ORDER } from '../../shared/priority'
+import { unwrap } from '../api'
+import FloatingMenu from './FloatingMenu'
+import ListIcon from './ListIcon'
 import RichTextEditor from './RichTextEditor'
+import TaskSchedulePicker from './TaskSchedulePicker'
 
 interface Props {
   open: boolean
@@ -18,6 +21,10 @@ interface Props {
   note: NoteDTO | null
   lists: ListDTO[]
   tags: TagDTO[]
+  sections?: SectionDTO[]
+  weekStartsOn?: 0 | 1
+  timeFormat?: TimeFormat
+  showTimeZone?: boolean
   initialFocus?: 'default' | 'subtask'
   onClose: () => void
   onUpdateTask: (id: string, patch: TaskPatchInput, revision: number) => Promise<TaskDTO>
@@ -25,7 +32,14 @@ interface Props {
   onRemoveTask: (id: string) => Promise<void>
   onRemoveNote: (id: string) => Promise<void>
   onRestoreTask: (id: string) => Promise<void>
+  onAbandonTask?: (task: TaskDTO) => Promise<void>
+  onStartFocus?: (task: TaskDTO) => Promise<void>
   onRestoreNote: (id: string) => Promise<void>
+  onRelocateTask?: (task: TaskDTO, patch: Omit<RelocateTaskInput, 'taskId' | 'expectedRevision'>) => Promise<void>
+  onCreateChildTask?: (parent: TaskDTO, title: string) => Promise<TaskDTO>
+  onOpenTask?: (id: string) => void
+  onRelationsChanged?: () => Promise<void>
+  onError?: (message: string) => void
 }
 
 export default function DetailPanel(props: Props) {
@@ -43,6 +57,7 @@ export default function DetailPanel(props: Props) {
   if (!props.open) return null
 
   const trapFocus = (event: React.KeyboardEvent<HTMLElement>) => {
+    if (!event.currentTarget.contains(event.target as Node)) return
     if (event.key === 'Escape') { event.preventDefault(); props.onClose(); return }
     if (event.key !== 'Tab') return
     const items = [...event.currentTarget.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), textarea:not(:disabled), select:not(:disabled), [tabindex]:not([tabindex="-1"])')]
@@ -59,9 +74,9 @@ export default function DetailPanel(props: Props) {
       <aside ref={panelRef} className="detail-panel open" role="dialog" aria-modal="true" aria-labelledby="detail-dialog-label" onKeyDown={trapFocus}>
         <h2 id="detail-dialog-label" className="sr-only">{props.task ? '任务详情' : '笔记详情'}</h2>
         {props.task ? (
-          <TaskDetail key={props.task.id} task={props.task} lists={props.lists} tags={props.tags} onClose={props.onClose} onUpdate={props.onUpdateTask} onRemove={props.onRemoveTask} onRestore={props.onRestoreTask} />
+          <TaskDetail key={props.task.id} task={props.task} lists={props.lists} sections={props.sections ?? []} tags={props.tags} weekStartsOn={props.weekStartsOn ?? 1} timeFormat={props.timeFormat ?? 'system'} showTimeZone={props.showTimeZone ?? false} onClose={props.onClose} onUpdate={props.onUpdateTask} onRemove={props.onRemoveTask} onRestore={props.onRestoreTask} onAbandon={props.onAbandonTask ?? (async () => undefined)} onStartFocus={props.onStartFocus ?? (async () => undefined)} onRelocate={props.onRelocateTask ?? (async () => undefined)} onCreateChildTask={props.onCreateChildTask ?? (async () => props.task!)} onOpenTask={props.onOpenTask ?? (() => undefined)} onRelationsChanged={props.onRelationsChanged ?? (async () => undefined)} onError={props.onError ?? (() => undefined)} />
         ) : props.note ? (
-          <NoteDetail key={props.note.id} note={props.note} lists={props.lists} tags={props.tags} onClose={props.onClose} onUpdate={props.onUpdateNote} onRemove={props.onRemoveNote} onRestore={props.onRestoreNote} />
+          <NoteDetail key={props.note.id} note={props.note} lists={props.lists} sections={props.sections ?? []} tags={props.tags} onClose={props.onClose} onUpdate={props.onUpdateNote} onRemove={props.onRemoveNote} onRestore={props.onRestoreNote} />
         ) : (
           <div className="detail-empty"><span><FileText size={24} /></span><p>选择一项查看详情</p></div>
         )}
@@ -70,15 +85,21 @@ export default function DetailPanel(props: Props) {
   )
 }
 
-function TaskDetail({ task, lists, tags, onClose, onUpdate, onRemove, onRestore }: {
-  task: TaskDTO; lists: ListDTO[]; tags: TagDTO[]; onClose: () => void
+function TaskDetail({ task, lists, sections, tags, weekStartsOn, timeFormat, showTimeZone, onClose, onUpdate, onRemove, onRestore, onAbandon, onStartFocus, onRelocate, onCreateChildTask, onOpenTask, onRelationsChanged, onError }: {
+  task: TaskDTO; lists: ListDTO[]; sections: SectionDTO[]; tags: TagDTO[]; weekStartsOn: 0 | 1; timeFormat: TimeFormat; showTimeZone: boolean; onClose: () => void
   onUpdate: (id: string, patch: TaskPatchInput, revision: number) => Promise<TaskDTO>; onRemove: (id: string) => Promise<void>; onRestore: (id: string) => Promise<void>
+  onAbandon: (task: TaskDTO) => Promise<void>; onStartFocus: (task: TaskDTO) => Promise<void>
+  onRelocate: (task: TaskDTO, patch: Omit<RelocateTaskInput, 'taskId' | 'expectedRevision'>) => Promise<void>
+  onCreateChildTask: (parent: TaskDTO, title: string) => Promise<TaskDTO>
+  onOpenTask: (id: string) => void
+  onRelationsChanged: () => Promise<void>
+  onError: (message: string) => void
 }) {
-  type SubtaskDraft = { id?: string; title: string; completed: boolean; position: number }
   const [title, setTitle] = useState(task.title)
   const [newSubtask, setNewSubtask] = useState('')
+  const [newCheckItem, setNewCheckItem] = useState('')
   const [saving, setSaving] = useState(false)
-  const [subtasks, setSubtasks] = useState<SubtaskDraft[]>(task.subtasks)
+  const [checkItems, setCheckItems] = useState<CheckItemDTO[]>(task.checkItems)
   const [selectedTagIds, setSelectedTagIds] = useState<string[]>(task.tags.map((tag) => tag.id))
   const [resetVersion, setResetVersion] = useState(0)
   const revision = useRef(task.revision)
@@ -88,9 +109,9 @@ function TaskDetail({ task, lists, tags, onClose, onUpdate, onRemove, onRestore 
   useEffect(() => {
     revision.current = task.revision
     setTitle(task.title)
-    setSubtasks(task.subtasks)
+    setCheckItems(task.checkItems)
     setSelectedTagIds(task.tags.map((tag) => tag.id))
-  }, [task.revision, task.title, task.subtasks, task.tags])
+  }, [task.revision, task.title, task.checkItems, task.tags])
 
   const save = (patch: TaskPatchInput) => {
     setSaving(true)
@@ -100,7 +121,7 @@ function TaskDetail({ task, lists, tags, onClose, onUpdate, onRemove, onRestore 
     }).catch(() => {
       revision.current = task.revision
       setTitle(task.title)
-      setSubtasks(task.subtasks)
+      setCheckItems(task.checkItems)
       setSelectedTagIds(task.tags.map((tag) => tag.id))
       setNewSubtask('')
       setResetVersion((version) => version + 1)
@@ -113,14 +134,84 @@ function TaskDetail({ task, lists, tags, onClose, onUpdate, onRemove, onRestore 
     editorTimer.current = setTimeout(() => save({ description: document, descriptionText: text }), 500)
   }
 
-  const replaceSubtasks = (next: SubtaskDraft[]) => {
-    setSubtasks(next)
-    save({ subtasks: next.map(({ title: itemTitle, completed, position }) => ({ title: itemTitle, completed, position })) })
-  }
-  const addSubtask = () => {
+  const addSubtask = async () => {
     if (!newSubtask.trim()) return
-    replaceSubtasks([...subtasks, { id: `local-${Date.now()}`, title: newSubtask.trim(), completed: false, position: Date.now() }])
-    setNewSubtask('')
+    try {
+      await onCreateChildTask(task, newSubtask.trim())
+      setNewSubtask('')
+    } catch (error) { onError(operationError('添加子任务', error)) }
+  }
+  const addCheckItem = async () => {
+    if (!newCheckItem.trim()) return
+    try {
+      const item = unwrap(await window.doit.checkItems.create(task.id, newCheckItem.trim()))
+      setCheckItems((current) => [...current, item])
+      setNewCheckItem('')
+      await onRelationsChanged()
+    } catch (error) { setCheckItems(task.checkItems); onError(operationError('添加检查事项', error)) }
+  }
+  const toggleCheckItem = async (item: CheckItemDTO) => {
+    try {
+      const updated = unwrap(await window.doit.checkItems.update(item.id, { completed: !item.completed }))
+      setCheckItems((current) => current.map((value) => value.id === item.id ? updated : value))
+      await onRelationsChanged()
+    } catch (error) { setCheckItems(task.checkItems); onError(operationError('更新检查事项', error)) }
+  }
+  const renameCheckItem = async (item: CheckItemDTO) => {
+    const title = window.prompt('检查事项', item.title)?.trim()
+    if (!title || title === item.title) return
+    try {
+      const updated = unwrap(await window.doit.checkItems.update(item.id, { title }))
+      setCheckItems((current) => current.map((value) => value.id === item.id ? updated : value))
+      await onRelationsChanged()
+    } catch (error) { setCheckItems(task.checkItems); onError(operationError('重命名检查事项', error)) }
+  }
+  const removeCheckItem = async (item: CheckItemDTO) => {
+    try {
+      unwrap(await window.doit.checkItems.remove(item.id))
+      setCheckItems((current) => current.filter((value) => value.id !== item.id))
+      await onRelationsChanged()
+    } catch (error) { setCheckItems(task.checkItems); onError(operationError('删除检查事项', error)) }
+  }
+  const moveCheckItem = async (index: number, target: number) => {
+    const next = [...checkItems]
+    const [item] = next.splice(index, 1)
+    next.splice(target, 0, item)
+    setCheckItems(next)
+    try {
+      const reordered = unwrap(await window.doit.checkItems.reorder(task.id, next.map((value) => value.id)))
+      setCheckItems(reordered)
+      await onRelationsChanged()
+    } catch (error) { setCheckItems(task.checkItems); onError(operationError('重排检查事项', error)) }
+  }
+  const scheduleCheckItem = async (item: CheckItemDTO, field: 'dueAt' | 'reminderAt', value: string) => {
+    try {
+      const updated = unwrap(await window.doit.checkItems.update(item.id, { [field]: value ? new Date(value).toISOString() : null }))
+      setCheckItems((current) => current.map((entry) => entry.id === item.id ? updated : entry))
+      await onRelationsChanged()
+    } catch (error) { setCheckItems(task.checkItems); onError(operationError('安排检查事项', error)) }
+  }
+
+  const importAttachment = async () => {
+    try { unwrap(await window.doit.assets.importTaskAttachment(task.id)); await onRelationsChanged() }
+    catch (error) { onError(operationError('添加附件', error)) }
+  }
+  const removeAttachment = async (id: string) => {
+    try { unwrap(await window.doit.assets.removeTaskAttachment(id)); await onRelationsChanged() }
+    catch (error) { onError(operationError('删除附件', error)) }
+  }
+  const openAttachment = async (assetId: string) => {
+    try { unwrap(await window.doit.assets.open(assetId)) }
+    catch (error) { onError(operationError('打开附件', error)) }
+  }
+  const saveTemplate = async () => {
+    const name = window.prompt('模板名称', task.title)?.trim()
+    if (!name) return
+    try { unwrap(await window.doit.templates.create(name, task.id)) }
+    catch (error) { onError(operationError('保存模板', error)) }
+  }
+  const runParentAction = async (action: () => Promise<unknown>) => {
+    try { await action() } catch { /* App already owns toast feedback and rollback. */ }
   }
 
   const toggleTag = (id: string) => {
@@ -139,6 +230,7 @@ function TaskDetail({ task, lists, tags, onClose, onUpdate, onRemove, onRestore 
         <button data-detail-initial onClick={onClose} aria-label="关闭详情"><X size={18} /></button>
       </header>
       <div className="detail-scroll">
+        {task.parentPath.length > 0 && <nav className="detail-parent-path" aria-label="父任务路径">{task.parentPath.map((parent) => <button type="button" key={parent.id} onClick={() => onOpenTask(parent.id)}>{parent.title}</button>)}</nav>}
         <textarea
           className="detail-title-input"
           value={title}
@@ -150,52 +242,58 @@ function TaskDetail({ task, lists, tags, onClose, onUpdate, onRemove, onRestore 
         />
 
         <div className="detail-properties">
-          <DateEditor task={task} save={save} readOnly={task.status !== 'active'} />
-          <Property icon={<Flag size={17} />} label="优先级">
-            <span className={`priority-property priority-${task.priority}`}><Flag size={14} aria-hidden="true" /><select disabled={task.status === 'deleted'} value={task.priority} onChange={(event) => save({ priority: event.target.value as Priority })} aria-label="优先级">
-              <option value="none">无</option><option value="low">低</option><option value="medium">中</option><option value="high">高</option>
-            </select></span>
-          </Property>
-          <Property icon={<FolderOpen size={17} />} label="清单">
-            <select disabled={task.status === 'deleted'} value={task.listId} onChange={(event) => save({ listId: event.target.value })} aria-label="所属清单">
-              {lists.map((list) => <option key={list.id} value={list.id} disabled={list.contentType === 'note'}>{list.name}{list.contentType === 'note' ? '（仅笔记）' : ''}</option>)}
-            </select>
-          </Property>
-          <RepeatEditor key={`repeat-${task.revision}-${resetVersion}`} task={task} save={save} readOnly={task.status !== 'active'} />
-          <ReminderEditor key={`reminders-${task.revision}-${resetVersion}`} task={task} save={save} readOnly={task.status !== 'active'} />
-          <details className="tag-property">
-            <summary><span><Hash size={17} />标签</span><span className="property-value">{selectedTagIds.length ? tags.filter((tag) => selectedTagIds.includes(tag.id)).map((tag) => tag.name).join('、') : '无'}<ChevronDown size={14} /></span></summary>
-            <div className="tag-options">
-              {tags.length ? tags.map((tag) => <label key={tag.id}><input type="checkbox" disabled={task.status === 'deleted'} checked={selectedTagIds.includes(tag.id)} onChange={() => toggleTag(tag.id)} /><span className="tag-dot" style={{ background: tag.color }} />{tag.name}</label>) : <p>在设置中创建标签</p>}
-            </div>
-          </details>
+          <DateEditor task={task} weekStartsOn={weekStartsOn} timeFormat={timeFormat} showTimeZone={showTimeZone} save={save} readOnly={task.status !== 'active'} />
+          <PriorityProperty task={task} save={save} />
+          <PropertyMenu
+            icon={<FolderOpen size={17} />}
+            label="清单"
+            ariaLabel="所属清单"
+            valueLabel={lists.find((list) => list.id === task.listId)?.name ?? '未找到清单'}
+            disabled={task.status === 'deleted'}
+            options={lists.map((list) => ({ value: list.id, label: `${list.name}${list.contentType === 'note' ? '（仅笔记）' : ''}`, disabled: list.contentType === 'note', icon: <ListIcon icon={list.icon} color={list.color} decorative size={15} /> }))}
+            selectedValue={task.listId}
+            onSelect={(listId) => onRelocate(task, { listId, sectionId: null, parentTaskId: null })}
+          />
+          <PropertyMenu
+            icon={<FolderOpen size={17} />}
+            label="栏目"
+            ariaLabel="所属栏目"
+            valueLabel={sections.find((section) => section.id === task.sectionId)?.name ?? '未分组'}
+            disabled={task.status === 'deleted'}
+            options={[{ value: '', label: '未分组' }, ...sections.filter((section) => section.listId === task.listId).map((section) => ({ value: section.id, label: section.name }))]}
+            selectedValue={task.sectionId ?? ''}
+            onSelect={(sectionId) => onRelocate(task, { sectionId: sectionId || null })}
+          />
+          <Property icon={<Timer size={17} />} label="预计专注"><input className="property-number-input" type="number" min="0" max="10080" disabled={task.status !== 'active'} defaultValue={task.estimatedFocusMinutes ?? ''} placeholder="分钟" aria-label="预计专注分钟" onBlur={(event) => save({ estimatedFocusMinutes: event.target.value ? Number(event.target.value) : null })} /></Property>
+          <TagProperty selectedTagIds={selectedTagIds} tags={tags} disabled={task.status === 'deleted'} onToggle={toggleTag} />
         </div>
 
-        <section className="subtask-section" aria-labelledby="subtask-title">
-          <h3 id="subtask-title">子任务 <span>{subtasks.filter((item) => item.completed).length}/{subtasks.length}</span></h3>
-          {subtasks.map((item, index) => (
-            <label className="subtask-row" key={item.id ?? `${item.position}-${index}`}>
-              <input type="checkbox" disabled={task.status !== 'active'} checked={item.completed} onChange={() => replaceSubtasks(subtasks.map((subtask, itemIndex) => ({ ...subtask, completed: index === itemIndex ? !subtask.completed : subtask.completed })))} />
-              <span>{item.title}</span>
-            </label>
-          ))}
-          {task.status === 'active' && <div className="subtask-add"><Plus size={16} /><input data-subtask-focus value={newSubtask} onChange={(event) => setNewSubtask(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') addSubtask() }} placeholder="添加子任务" aria-label="新子任务标题" /></div>}
+        <section className="subtask-section" aria-labelledby="child-task-title">
+          <h3 id="child-task-title">子任务 <span>{task.parentPath.length + 1}/5 级</span></h3>
+          {task.status === 'active' && task.parentPath.length < 4 && <div className="subtask-add"><Plus size={16} /><input data-subtask-focus value={newSubtask} onChange={(event) => setNewSubtask(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') void addSubtask() }} placeholder="添加完整子任务" aria-label="新子任务标题" /></div>}
+        </section>
+
+        <section className="subtask-section" aria-labelledby="check-item-title">
+          <h3 id="check-item-title">检查事项 <span>{checkItems.filter((item) => item.completed).length}/{checkItems.length}</span></h3>
+          {checkItems.map((item, index) => <div className="subtask-row check-item-row" key={item.id}><input type="checkbox" aria-label={item.title} disabled={task.status !== 'active'} checked={item.completed} onChange={() => void toggleCheckItem(item)} /><button type="button" className="check-item-title" disabled={task.status !== 'active'} onClick={() => void renameCheckItem(item)}>{item.title}</button>{task.status === 'active' && <span className="check-item-schedule"><input className="check-item-date" type="datetime-local" aria-label={`检查事项日期：${item.title}`} value={toLocalDateTimeInput(item.dueAt)} onChange={(event) => void scheduleCheckItem(item, 'dueAt', event.target.value)} /><input className="check-item-date" type="datetime-local" aria-label={`检查事项提醒：${item.title}`} value={toLocalDateTimeInput(item.reminderAt)} onChange={(event) => void scheduleCheckItem(item, 'reminderAt', event.target.value)} /></span>}{task.status === 'active' && <span className="check-item-actions"><button disabled={index === 0} onClick={() => void moveCheckItem(index, index - 1)} aria-label={`上移检查事项：${item.title}`}>↑</button><button disabled={index === checkItems.length - 1} onClick={() => void moveCheckItem(index, index + 1)} aria-label={`下移检查事项：${item.title}`}>↓</button><button onClick={() => void removeCheckItem(item)} aria-label={`删除检查事项：${item.title}`}><X size={13} /></button></span>}</div>)}
+          {task.status === 'active' && <div className="subtask-add"><Plus size={16} /><input data-check-item-focus value={newCheckItem} onChange={(event) => setNewCheckItem(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') void addCheckItem() }} placeholder="添加检查事项" aria-label="新检查事项标题" /></div>}
         </section>
 
         <section className="description-section" aria-labelledby="description-title">
           <h3 id="description-title">描述</h3>
           <RichTextEditor key={`description-${task.revision}-${resetVersion}`} content={task.description ?? EMPTY_DOCUMENT} label="任务描述" readOnly={task.status !== 'active'} onChange={saveEditor} />
         </section>
+        <section className="attachment-section" aria-labelledby="attachment-title"><h3 id="attachment-title">附件 <span>{task.attachments?.length ?? 0}/20</span></h3><div className="attachment-list">{task.attachments?.map((attachment) => <article key={attachment.id}><Paperclip size={15} /><button className="attachment-open" type="button" onClick={() => void openAttachment(attachment.assetId)}><strong>{attachment.name}</strong><span>{formatFileSize(attachment.size)}</span></button>{task.status === 'active' && <button type="button" aria-label={`删除附件：${attachment.name}`} onClick={() => void removeAttachment(attachment.id)}><X size={14} /></button>}</article>)}</div>{task.status === 'active' && <button className="secondary-button" type="button" onClick={() => void importAttachment()}><Paperclip size={15} />添加附件</button>}</section>
       </div>
       <footer className="detail-footer">
-        {task.status === 'deleted' ? <button className="primary-button" onClick={() => onRestore(task.id)}><RotateCcw size={16} />恢复任务</button> : <>{task.status === 'completed' && <button className="secondary-button" onClick={() => onRestore(task.id)}><RotateCcw size={16} />恢复任务</button>}<button className="danger-button" onClick={() => { if (window.confirm('将此任务移至回收站？')) onRemove(task.id) }}><Trash2 size={16} />移至回收站</button></>}
+        {task.status === 'deleted' ? <button className="primary-button" onClick={() => void runParentAction(() => onRestore(task.id))}><RotateCcw size={16} />恢复任务</button> : <>{(task.status === 'completed' || task.status === 'abandoned') && <button className="secondary-button" onClick={() => void runParentAction(() => onRestore(task.id))}><RotateCcw size={16} />恢复任务</button>}{task.status === 'active' && <button className="secondary-button" onClick={() => void saveTemplate()}><FileText size={16} />保存模板</button>}{task.status === 'active' && <button className="secondary-button" onClick={() => void runParentAction(() => onStartFocus(task))}><Timer size={16} />开始专注</button>}{task.status === 'active' && <button className="secondary-button" onClick={() => void runParentAction(() => onAbandon(task))}><Ban size={16} />不会做</button>}<button className="danger-button" onClick={() => { if (window.confirm('将此任务移至回收站？')) void runParentAction(() => onRemove(task.id)) }}><Trash2 size={16} />移至回收站</button></>}
       </footer>
     </div>
   )
 }
 
-function NoteDetail({ note, lists, tags, onClose, onUpdate, onRemove, onRestore }: {
-  note: NoteDTO; lists: ListDTO[]; tags: TagDTO[]; onClose: () => void
+function NoteDetail({ note, lists, sections, tags, onClose, onUpdate, onRemove, onRestore }: {
+  note: NoteDTO; lists: ListDTO[]; sections: SectionDTO[]; tags: TagDTO[]; onClose: () => void
   onUpdate: (id: string, patch: NotePatchInput, revision: number) => Promise<NoteDTO>; onRemove: (id: string) => Promise<void>; onRestore: (id: string) => Promise<void>
 }) {
   const [title, setTitle] = useState(note.title)
@@ -230,13 +328,153 @@ function NoteDetail({ note, lists, tags, onClose, onUpdate, onRemove, onRestore 
       <div className="detail-scroll">
         <textarea className="detail-title-input" disabled={note.status === 'deleted'} value={title} rows={2} onChange={(event) => setTitle(event.target.value)} onBlur={() => { if (title.trim() && title.trim() !== note.title) save({ title: title.trim() }) }} aria-label="笔记标题" />
         <div className="detail-properties">
-          <Property icon={<FolderOpen size={17} />} label="清单"><select disabled={note.status === 'deleted'} value={note.listId} onChange={(event) => save({ listId: event.target.value })} aria-label="所属清单">{lists.map((list) => <option key={list.id} value={list.id} disabled={list.contentType === 'task'}>{list.name}{list.contentType === 'task' ? '（仅任务）' : ''}</option>)}</select></Property>
-          <details className="tag-property"><summary><span><Hash size={17} />标签</span><span className="property-value">{selectedTagIds.length ? tags.filter((tag) => selectedTagIds.includes(tag.id)).map((tag) => tag.name).join('、') : '无'}<ChevronDown size={14} /></span></summary><div className="tag-options">{tags.map((tag) => <label key={tag.id}><input type="checkbox" disabled={note.status === 'deleted'} checked={selectedTagIds.includes(tag.id)} onChange={() => toggleTag(tag.id)} /><span className="tag-dot" style={{ background: tag.color }} />{tag.name}</label>)}</div></details>
+          <PropertyMenu
+            icon={<FolderOpen size={17} />}
+            label="清单"
+            ariaLabel="所属清单"
+            valueLabel={lists.find((list) => list.id === note.listId)?.name ?? '未找到清单'}
+            disabled={note.status === 'deleted'}
+            options={lists.map((list) => ({ value: list.id, label: `${list.name}${list.contentType === 'task' ? '（仅任务）' : ''}`, disabled: list.contentType === 'task', icon: <ListIcon icon={list.icon} color={list.color} decorative size={15} /> }))}
+            selectedValue={note.listId}
+            onSelect={(listId) => save({ listId, sectionId: null })}
+          />
+          <PropertyMenu
+            icon={<FolderOpen size={17} />}
+            label="栏目"
+            ariaLabel="所属栏目"
+            valueLabel={sections.find((section) => section.id === note.sectionId)?.name ?? '未分组'}
+            disabled={note.status === 'deleted'}
+            options={[{ value: '', label: '未分组' }, ...sections.filter((section) => section.listId === note.listId).map((section) => ({ value: section.id, label: section.name }))]}
+            selectedValue={note.sectionId ?? ''}
+            onSelect={(sectionId) => save({ sectionId: sectionId || null })}
+          />
+          <TagProperty selectedTagIds={selectedTagIds} tags={tags} disabled={note.status === 'deleted'} onToggle={toggleTag} />
         </div>
         <section className="description-section note-editor-section"><RichTextEditor key={`note-content-${note.revision}-${resetVersion}`} content={note.content ?? EMPTY_DOCUMENT} label="笔记正文" readOnly={note.status === 'deleted'} onChange={saveEditor} /></section>
       </div>
-      <footer className="detail-footer">{note.status === 'deleted' ? <button className="primary-button" onClick={() => onRestore(note.id)}><RotateCcw size={16} />恢复笔记</button> : <button className="danger-button" onClick={() => { if (window.confirm('将此笔记移至回收站？')) onRemove(note.id) }}><Trash2 size={16} />移至回收站</button>}</footer>
+      <footer className="detail-footer">{note.status === 'deleted' ? <button className="primary-button" onClick={() => void onRestore(note.id).catch(() => undefined)}><RotateCcw size={16} />恢复笔记</button> : <button className="danger-button" onClick={() => { if (window.confirm('将此笔记移至回收站？')) void onRemove(note.id).catch(() => undefined) }}><Trash2 size={16} />移至回收站</button>}</footer>
     </div>
+  )
+}
+
+interface PropertyMenuOption {
+  value: string
+  label: string
+  icon?: React.ReactNode
+  disabled?: boolean
+}
+
+function PropertyMenu({ icon, label, ariaLabel, valueLabel, selectedValue, options, disabled = false, onSelect }: {
+  icon: React.ReactNode
+  label: string
+  ariaLabel: string
+  valueLabel: string
+  selectedValue: string
+  options: PropertyMenuOption[]
+  disabled?: boolean
+  onSelect: (value: string) => void | Promise<unknown>
+}) {
+  const [anchor, setAnchor] = useState<HTMLButtonElement | null>(null)
+  const treeId = `detail-property-${useId()}`
+  const choose = (value: string) => {
+    setAnchor(null)
+    void Promise.resolve(onSelect(value)).catch(() => undefined)
+  }
+  return (
+    <>
+      <div className="property-row">
+        <span className="property-label">{icon}{label}</span>
+        <button
+          type="button"
+          className="property-menu-trigger"
+          disabled={disabled}
+          aria-haspopup="menu"
+          aria-expanded={Boolean(anchor)}
+          aria-label={`${ariaLabel}：${valueLabel}`}
+          onClick={(event) => setAnchor(anchor ? null : event.currentTarget)}
+        >
+          <span>{valueLabel}</span><ChevronDown size={14} aria-hidden="true" />
+        </button>
+      </div>
+      {anchor && <FloatingMenu anchor={anchor} treeId={treeId} className="detail-property-menu" label={ariaLabel} onClose={() => setAnchor(null)}>
+        <div className="task-submenu-list">
+          {options.map((option) => <button
+            type="button"
+            role="menuitem"
+            key={option.value || 'none'}
+            disabled={option.disabled}
+            className={option.value === selectedValue ? 'selected' : ''}
+            aria-label={option.label}
+            onClick={() => choose(option.value)}
+          >
+            {option.icon}<span className="menu-option-label">{option.label}</span>{option.value === selectedValue && <Check size={14} aria-hidden="true" />}
+          </button>)}
+        </div>
+      </FloatingMenu>}
+    </>
+  )
+}
+
+function PriorityProperty({ task, save }: { task: TaskDTO; save: (patch: TaskPatchInput) => void }) {
+  const [anchor, setAnchor] = useState<HTMLButtonElement | null>(null)
+  const treeId = `detail-priority-${useId()}`
+  const shortLabel = { high: '高', medium: '中', low: '低', none: '无' }[task.priority]
+  return (
+    <>
+      <div className="property-row">
+        <span className="property-label"><Flag size={17} />优先级</span>
+        <button
+          type="button"
+          className={`property-menu-trigger priority-${task.priority}`}
+          disabled={task.status === 'deleted'}
+          aria-haspopup="menu"
+          aria-expanded={Boolean(anchor)}
+          aria-label={`优先级：${shortLabel}`}
+          onClick={(event) => setAnchor(anchor ? null : event.currentTarget)}
+        >
+          <Flag size={14} fill={task.priority === 'none' ? 'none' : 'currentColor'} aria-hidden="true" /><span>{shortLabel}</span><ChevronDown size={14} aria-hidden="true" />
+        </button>
+      </div>
+      {anchor && <FloatingMenu anchor={anchor} treeId={treeId} className="detail-property-menu detail-priority-menu" label="优先级" onClose={() => setAnchor(null)}>
+        <div className="priority-menu-section">
+          <span>优先级</span>
+          <div>
+            {PRIORITY_ORDER.map((priority) => <button
+              type="button"
+              key={priority}
+              role="menuitemradio"
+              aria-checked={task.priority === priority}
+              className={`priority-flag priority-${priority}`}
+              title={PRIORITY_META[priority].label}
+              aria-label={PRIORITY_META[priority].label}
+              onClick={() => { setAnchor(null); save({ priority }) }}
+            ><Flag size={18} fill={priority === 'none' ? 'none' : 'currentColor'} /></button>)}
+          </div>
+        </div>
+      </FloatingMenu>}
+    </>
+  )
+}
+
+function TagProperty({ selectedTagIds, tags, disabled, onToggle }: { selectedTagIds: string[]; tags: TagDTO[]; disabled: boolean; onToggle: (id: string) => void }) {
+  const [anchor, setAnchor] = useState<HTMLButtonElement | null>(null)
+  const treeId = `detail-tags-${useId()}`
+  const valueLabel = selectedTagIds.length ? tags.filter((tag) => selectedTagIds.includes(tag.id)).map((tag) => tag.name).join('、') : '无'
+  return (
+    <>
+      <div className="property-row">
+        <span className="property-label"><Hash size={17} />标签</span>
+        <button type="button" className="property-menu-trigger" disabled={disabled} aria-haspopup="menu" aria-expanded={Boolean(anchor)} aria-label={`标签：${valueLabel}`} onClick={(event) => setAnchor(anchor ? null : event.currentTarget)}><span>{valueLabel}</span><ChevronDown size={14} aria-hidden="true" /></button>
+      </div>
+      {anchor && <FloatingMenu anchor={anchor} treeId={treeId} className="detail-property-menu detail-tag-menu" label="设置标签" onClose={() => setAnchor(null)}>
+        <div className="task-submenu-list">
+          {tags.length ? tags.map((tag) => {
+            const selected = selectedTagIds.includes(tag.id)
+            return <button type="button" role="menuitemcheckbox" aria-checked={selected} key={tag.id} onClick={() => onToggle(tag.id)}><span className="tag-dot" style={{ background: tag.color }} /><span className="menu-option-label">{tag.name}</span>{selected && <Check size={14} aria-hidden="true" />}</button>
+          }) : <span className="task-menu-empty">在设置中创建标签</span>}
+        </div>
+      </FloatingMenu>}
+    </>
   )
 }
 
@@ -244,93 +482,28 @@ function Property({ icon, label, children }: { icon: React.ReactNode; label: str
   return <label className="property-row"><span className="property-label">{icon}{label}</span><span className="property-value">{children}</span></label>
 }
 
-function DateEditor({ task, save, readOnly }: { task: TaskDTO; save: (patch: TaskPatchInput) => void; readOnly: boolean }) {
-  if (readOnly) return <Property icon={<CalendarClock size={17} />} label="日期"><span>{task.localDate ?? (task.dueAt ? new Date(task.dueAt).toLocaleString() : '无')}</span></Property>
-  const setAllDay = (checked: boolean) => {
-    if (checked) {
-      const date = task.localDate ?? (task.dueAt ? new Date(task.dueAt).toLocaleDateString('sv-SE') : new Date().toLocaleDateString('sv-SE'))
-      save(buildAllDayPatch(date, runtimeTimeZone()))
-    } else save({ allDay: false, localDate: null })
-  }
+function DateEditor({ task, weekStartsOn, timeFormat, showTimeZone, save, readOnly }: { task: TaskDTO; weekStartsOn: 0 | 1; timeFormat: TimeFormat; showTimeZone: boolean; save: (patch: TaskPatchInput) => void; readOnly: boolean }) {
   return (
-    <div className="property-block">
-      <div className="property-row"><span className="property-label"><CalendarClock size={17} />日期与时间</span><label className="compact-check"><input type="checkbox" checked={task.allDay} onChange={(event) => setAllDay(event.target.checked)} />全天</label></div>
-      <div className="date-range-editor">
-        {task.allDay ? (
-          <label><span>日期</span><input type="date" value={task.localDate ?? ''} onChange={(event) => save(event.target.value ? buildAllDayPatch(event.target.value, runtimeTimeZone()) : clearTaskDatePatch())} /></label>
-        ) : (
-          <><label><span>开始</span><input type="datetime-local" value={toDateTimeLocal(task.startAt)} onChange={(event) => save({ startAt: fromDateTimeLocal(event.target.value), allDay: false, localDate: null })} /></label><label><span>截止</span><input type="datetime-local" value={toDateTimeLocal(task.dueAt)} onChange={(event) => save({ dueAt: fromDateTimeLocal(event.target.value), allDay: false, localDate: null })} /></label></>
-        )}
-      </div>
+    <div className="property-row">
+      <span className="property-label"><CalendarClock size={17} />日期与时间</span>
+      <TaskSchedulePicker value={task} weekStartsOn={weekStartsOn} timeFormat={timeFormat} showTimeZone={showTimeZone} disabled={readOnly} onApply={save} />
     </div>
   )
 }
 
-function RepeatEditor({ task, save, readOnly }: { task: TaskDTO; save: (patch: TaskPatchInput) => void; readOnly: boolean }) {
-  const parsed = parseRule(task.repeatRule?.rrule)
-  const [frequency, setFrequency] = useState(parsed.frequency)
-  const [interval, setInterval] = useState(parsed.interval)
-  const [until, setUntil] = useState(parsed.until)
-  const [mode, setMode] = useState(task.repeatRule?.mode ?? 'scheduled')
-  if (readOnly) return <Property icon={<Repeat2 size={17} />} label="重复"><span>{repeatLabel(frequency, interval)}</span></Property>
-  const apply = () => {
-    if (frequency === 'none') return save({ repeatRule: null })
-    const rule = `FREQ=${frequency};INTERVAL=${Math.max(1, interval)}${until ? `;UNTIL=${until.replaceAll('-', '')}T235959Z` : ''}`
-    save({ repeatRule: { rrule: rule, mode } })
-  }
-  return (
-    <details className="tag-property advanced-property">
-      <summary><span><Repeat2 size={17} />重复</span><span className="property-value">{repeatLabel(frequency, interval)}<ChevronDown size={14} /></span></summary>
-      <div className="advanced-options">
-        <label><span>频率</span><select value={frequency} onChange={(event) => setFrequency(event.target.value)}><option value="none">不重复</option><option value="DAILY">天</option><option value="WEEKLY">周</option><option value="MONTHLY">月</option><option value="YEARLY">年</option></select></label>
-        {frequency !== 'none' && <><label><span>每隔</span><input type="number" min="1" max="999" value={interval} onChange={(event) => setInterval(Number(event.target.value))} /></label><label><span>结束于</span><input type="date" value={until} onChange={(event) => setUntil(event.target.value)} /></label><label><span>基准</span><select value={mode} onChange={(event) => setMode(event.target.value as 'scheduled' | 'completion')}><option value="scheduled">原计划时间</option><option value="completion">完成时间</option></select></label></>}
-        <button type="button" className="secondary-button" onClick={apply}>应用规则</button>
-      </div>
-    </details>
-  )
+function toLocalDateTimeInput(value?: string | null): string {
+  if (!value) return ''
+  const date = new Date(value)
+  if (!Number.isFinite(date.getTime())) return ''
+  return new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 16)
 }
 
-function ReminderEditor({ task, save, readOnly }: { task: TaskDTO; save: (patch: TaskPatchInput) => void; readOnly: boolean }) {
-  const [preset, setPreset] = useState('-10')
-  const [reminders, setReminders] = useState(() => task.reminders.map(({ offsetMinutes, triggerAt }) => ({ offsetMinutes, triggerAt })))
-  useEffect(() => setReminders(task.reminders.map(({ offsetMinutes, triggerAt }) => ({ offsetMinutes, triggerAt }))), [task.revision, task.reminders])
-  if (readOnly) return <Property icon={<Bell size={17} />} label="提醒"><span>{reminders.length ? `${reminders.length} 个` : '无'}</span></Property>
-  const add = () => {
-    const offset = Number(preset)
-    if (reminders.some((item) => item.offsetMinutes === offset && !item.triggerAt)) return
-    const next = [...reminders, { offsetMinutes: offset, triggerAt: null }]
-    setReminders(next)
-    save({ reminders: next })
-  }
-  return (
-    <details className="tag-property advanced-property">
-      <summary><span><Bell size={17} />提醒</span><span className="property-value">{reminders.length ? `${reminders.length} 个` : '无'}<ChevronDown size={14} /></span></summary>
-      <div className="reminder-options">
-        {reminders.map((reminder, index) => <span className="reminder-chip" key={`${reminder.offsetMinutes ?? 'at'}-${reminder.triggerAt ?? index}`}>{reminderLabel(reminder.offsetMinutes)}<button type="button" onClick={() => { const next = reminders.filter((_, itemIndex) => itemIndex !== index); setReminders(next); save({ reminders: next }) }} aria-label={`移除${reminderLabel(reminder.offsetMinutes)}提醒`}><X size={13} /></button></span>)}
-        <div><select value={preset} onChange={(event) => setPreset(event.target.value)} aria-label="新增提醒时间"><option value="0">准时</option><option value="-10">提前 10 分钟</option><option value="-30">提前 30 分钟</option><option value="-60">提前 1 小时</option><option value="-1440">提前 1 天</option></select><button type="button" onClick={add}><Plus size={15} />添加</button></div>
-      </div>
-    </details>
-  )
+function formatFileSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`
+  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`
+  return `${(bytes / 1024 / 1024).toFixed(1)} MB`
 }
 
-function parseRule(rule?: string) {
-  const frequency = rule?.match(/FREQ=([^;]+)/)?.[1] ?? 'none'
-  const interval = Number(rule?.match(/INTERVAL=(\d+)/)?.[1] ?? 1)
-  const rawUntil = rule?.match(/UNTIL=(\d{4})(\d{2})(\d{2})/) 
-  const until = rawUntil ? `${rawUntil[1]}-${rawUntil[2]}-${rawUntil[3]}` : ''
-  return { frequency, interval, until }
-}
-
-function repeatLabel(frequency: string, interval: number): string {
-  if (frequency === 'none') return '不重复'
-  const unit: Record<string, string> = { DAILY: '天', WEEKLY: '周', MONTHLY: '月', YEARLY: '年' }
-  return interval === 1 ? `每${unit[frequency]}` : `每 ${interval} ${unit[frequency]}`
-}
-
-function reminderLabel(offset: number | null): string {
-  if (offset === 0) return '准时'
-  if (offset === -1440) return '提前 1 天'
-  if (offset === -60) return '提前 1 小时'
-  if (offset !== null) return `提前 ${Math.abs(offset)} 分钟`
-  return '指定时间'
+function operationError(label: string, error: unknown): string {
+  return `${label}失败：${error instanceof Error ? error.message : '请重试'}`
 }

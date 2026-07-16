@@ -1,4 +1,4 @@
-import { Search, X } from 'lucide-react'
+import { Save, Search, X } from 'lucide-react'
 import type { ListDTO, TagDTO, TaskDTO, TaskSearchQuery } from '../../shared/types'
 import {
   hasSearchCriteria,
@@ -20,6 +20,7 @@ interface Props {
   onToggleCompletion: (task: TaskDTO) => Promise<void>
   onRetry: () => void
   onClose: () => void
+  onSaveFilter?: (name: string) => Promise<void>
 }
 
 export default function SearchResultsView(props: Props) {
@@ -39,6 +40,7 @@ export default function SearchResultsView(props: Props) {
             aria-label="搜索关键词"
           />
           <span className="search-page-count">{props.tasks.length} 项</span>
+          {canSearch && props.onSaveFilter && <button className="secondary-button" onClick={() => { const name = window.prompt('保存过滤器名称')?.trim(); if (name) void props.onSaveFilter?.(name) }}><Save size={14} />保存过滤器</button>}
         </div>
         <TaskSearchFilters query={props.query} lists={props.lists} tags={props.tags} onChange={props.onQueryChange} />
       </header>

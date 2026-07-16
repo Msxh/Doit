@@ -1,22 +1,25 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { DndContext, KeyboardSensor, PointerSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core'
 import { CSS } from '@dnd-kit/utilities'
-import { ChevronDown, GripVertical, MoreHorizontal, RotateCw } from 'lucide-react'
+import { ArrowDownAZ, Check, ChevronDown, GripVertical, MoreHorizontal, Pencil, Plus, RotateCw, X } from 'lucide-react'
 import { PRIORITY_META, priorityClass } from '../../shared/priority'
-import type { ListDTO, TaskDTO, TaskPatchInput } from '../../shared/types'
+import type { ListDTO, QuadrantRulesDTO, TaskDTO, TaskPatchInput } from '../../shared/types'
 import {
-  getQuadrant,
-  getQuadrantDateGroup,
+  getQuadrantWithRules,
+  quadrantName,
   quadrantPatch,
-  type QuadrantDateGroup,
+  QUADRANT_ORDER,
+  resolveQuadrantOrder,
   type QuadrantId
 } from '../../shared/quadrant'
 import { compareQuadrantTasks, formatQuadrantDueDate } from '../quadrantPresentation'
 import ListIcon from './ListIcon'
+import FloatingMenu from './FloatingMenu'
 
 interface Props {
   tasks: TaskDTO[]
   lists: ListDTO[]
+  rules: QuadrantRulesDTO
   taskLoading: boolean
   listLoading: boolean
   taskError: boolean
@@ -26,30 +29,22 @@ interface Props {
   onSelect: (id: string) => void
   onUpdate: (id: string, patch: TaskPatchInput, revision: number) => Promise<TaskDTO>
   onToggleCompletion: (task: TaskDTO) => Promise<void>
+  onAssignTask: (taskId: string, quadrant: QuadrantId) => Promise<void>
+  onCreateTask: (quadrant: QuadrantId, title: string, listId?: string) => Promise<TaskDTO>
   onShowRules: (trigger: HTMLElement) => void
   now?: Date
 }
 
-const QUADRANTS: Array<{ id: QuadrantId; title: string; number: string }> = [
-  { id: 'important-urgent', title: '重要且紧急', number: 'I' },
-  { id: 'important-not-urgent', title: '重要不紧急', number: 'II' },
-  { id: 'not-important-urgent', title: '不重要但紧急', number: 'III' },
-  { id: 'not-important-not-urgent', title: '不重要不紧急', number: 'IV' }
-]
+interface QuadrantMeta { id: QuadrantId; title: string; number: string }
+const QUADRANT_NUMBERS = ['I', 'II', 'III', 'IV']
 
-const DATE_GROUPS: Array<{ id: QuadrantDateGroup; title: string }> = [
-  { id: 'overdue', title: '过期' },
-  { id: 'today', title: '今天' },
-  { id: 'tomorrow', title: '明天' },
-  { id: 'later', title: '更远' },
-  { id: 'no-date', title: '无日期' }
-]
-
-type GroupedTasks = Record<QuadrantId, Record<QuadrantDateGroup, TaskDTO[]>>
+interface QuadrantListGroup { id: string; title: string; tasks: TaskDTO[] }
+type GroupedTasks = Record<QuadrantId, QuadrantListGroup[]>
 
 export default function QuadrantView({
   tasks,
   lists,
+  rules,
   taskLoading,
   listLoading,
   taskError,
@@ -59,19 +54,24 @@ export default function QuadrantView({
   onSelect,
   onUpdate,
   onToggleCompletion,
+  onAssignTask,
+  onCreateTask,
   onShowRules,
   now
 }: Props) {
   const currentNow = useQuadrantNow(now)
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 8 } }), useSensor(KeyboardSensor))
-  const grouped = useMemo(() => groupTasks(tasks, currentNow), [tasks, currentNow])
   const listById = useMemo(() => new Map(lists.map((list) => [list.id, list])), [lists])
-  const groupKeys = useMemo(() => QUADRANTS.flatMap((quadrant) => DATE_GROUPS
-    .filter((group) => grouped[quadrant.id][group.id].length > 0)
-    .map((group) => `${quadrant.id}:${group.id}`)), [grouped])
+  const visibleListById = useMemo(() => listLoading || listError ? new Map<string, ListDTO>() : listById, [listById, listError, listLoading])
+  const [showCompleted, setShowCompleted] = useState(false)
+  const visibleTasks = useMemo(() => tasks.filter((task) => task.status === 'active' || (showCompleted && task.status === 'completed')), [showCompleted, tasks])
+  const grouped = useMemo(() => groupTasks(visibleTasks, rules, visibleListById, currentNow), [visibleTasks, rules, visibleListById, currentNow])
+  const quadrants = useMemo(() => resolveQuadrantOrder(rules).map((id, index) => ({ id, title: quadrantName(rules, id), number: QUADRANT_NUMBERS[index] })), [rules])
+  const groupKeys = useMemo(() => quadrants.flatMap((quadrant) => grouped[quadrant.id].map((group) => `${quadrant.id}:${group.id}`)), [grouped, quadrants])
   const groupKeySignature = groupKeys.join('|')
   const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set())
   const [menuOpen, setMenuOpen] = useState(false)
+  const [creating, setCreating] = useState<QuadrantId | null>(null)
   const moreButtonRef = useRef<HTMLButtonElement>(null)
   const menuRef = useRef<HTMLDivElement>(null)
 
@@ -95,14 +95,15 @@ export default function QuadrantView({
   }, [menuOpen])
 
   const move = async (task: TaskDTO, target: QuadrantId) => {
-    if (getQuadrant(task, currentNow) === target) return
-    await onUpdate(task.id, quadrantPatch(target, currentNow), task.revision)
+    if (getQuadrantWithRules(task, rules, currentNow) === target) return
+    if (rules.enabled) await onAssignTask(task.id, target)
+    else await onUpdate(task.id, quadrantPatch(target, currentNow), task.revision)
   }
 
   const onDragEnd = (event: DragEndEvent) => {
     const task = tasks.find((item) => item.id === event.active.id)
     const target = event.over?.id as QuadrantId | undefined
-    if (task && target && QUADRANTS.some((item) => item.id === target)) void move(task, target).catch(() => undefined)
+    if (task && target && QUADRANT_ORDER.includes(target)) void move(task, target).catch(() => undefined)
   }
 
   const toggleGroup = (key: string) => setCollapsed((current) => {
@@ -113,7 +114,7 @@ export default function QuadrantView({
   })
 
   const onMenuKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
-    const items = [...(menuRef.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]') ?? [])]
+    const items = [...(menuRef.current?.querySelectorAll<HTMLButtonElement>('[role^="menuitem"]') ?? [])]
     const index = items.indexOf(document.activeElement as HTMLButtonElement)
     if (event.key === 'Escape') {
       event.preventDefault()
@@ -155,10 +156,11 @@ export default function QuadrantView({
           <div ref={menuRef} className="quadrant-menu" role="menu" aria-label="四象限操作" onKeyDown={onMenuKeyDown}>
             <button role="menuitem" onClick={() => { setCollapsed(new Set()); setMenuOpen(false); requestAnimationFrame(() => moreButtonRef.current?.focus()) }}>全部展开</button>
             <button role="menuitem" onClick={() => { setCollapsed(new Set(groupKeys)); setMenuOpen(false); requestAnimationFrame(() => moreButtonRef.current?.focus()) }}>全部折叠</button>
+            <button role="menuitemcheckbox" aria-checked={showCompleted} onClick={() => { setShowCompleted((value) => !value); setMenuOpen(false); requestAnimationFrame(() => moreButtonRef.current?.focus()) }}>{showCompleted ? '隐藏已完成' : '显示已完成'}</button>
             <button role="menuitem" onClick={() => {
               setMenuOpen(false)
               if (moreButtonRef.current) onShowRules(moreButtonRef.current)
-            }}>四象限规则说明</button>
+            }}>编辑四象限规则</button>
           </div>
         )}
       </header>
@@ -173,12 +175,12 @@ export default function QuadrantView({
         </div>
       ) : taskLoading ? (
         <div className="quadrant-grid" aria-label="正在加载四象限">
-          {QUADRANTS.map((quadrant) => <QuadrantSkeleton key={quadrant.id} quadrant={quadrant} />)}
+          {quadrants.map((quadrant) => <QuadrantSkeleton key={quadrant.id} quadrant={quadrant} />)}
         </div>
       ) : (
         <DndContext sensors={sensors} onDragEnd={onDragEnd}>
           <div className="quadrant-grid">
-            {QUADRANTS.map((quadrant) => (
+            {quadrants.map((quadrant) => (
               <QuadrantColumn
                 key={quadrant.id}
                 quadrant={quadrant}
@@ -190,6 +192,12 @@ export default function QuadrantView({
                 onToggleGroup={toggleGroup}
                 onSelect={onSelect}
                 onToggleCompletion={onToggleCompletion}
+                creating={creating === quadrant.id}
+                lists={lists}
+                onStartCreate={() => setCreating(quadrant.id)}
+                onCancelCreate={() => setCreating(null)}
+                onCreate={async (title, listId) => { await onCreateTask(quadrant.id, title, listId) }}
+                onShowRules={onShowRules}
               />
             ))}
           </div>
@@ -199,35 +207,51 @@ export default function QuadrantView({
   )
 }
 
-function QuadrantColumn({ quadrant, groups, collapsed, hideLists, listById, now, onToggleGroup, onSelect, onToggleCompletion }: {
-  quadrant: typeof QUADRANTS[number]
-  groups: Record<QuadrantDateGroup, TaskDTO[]>
+function QuadrantColumn({ quadrant, groups, collapsed, hideLists, listById, now, creating, lists, onToggleGroup, onSelect, onToggleCompletion, onStartCreate, onCancelCreate, onCreate, onShowRules }: {
+  quadrant: QuadrantMeta
+  groups: QuadrantListGroup[]
   collapsed: Set<string>
   hideLists: boolean
   listById: Map<string, ListDTO>
   now: Date
+  creating: boolean
+  lists: ListDTO[]
   onToggleGroup: (key: string) => void
   onSelect: (id: string) => void
   onToggleCompletion: (task: TaskDTO) => Promise<void>
+  onStartCreate: () => void
+  onCancelCreate: () => void
+  onCreate: (title: string, listId?: string) => Promise<void>
+  onShowRules: (trigger: HTMLElement) => void
 }) {
   const { setNodeRef, isOver } = useDroppable({ id: quadrant.id })
+  const [menuAnchor, setMenuAnchor] = useState<HTMLButtonElement | null>(null)
+  const [sortBy, setSortBy] = useState<'date' | 'title'>('date')
+  const treeId = `quadrant-column-${useId()}`
   return (
     <section ref={setNodeRef} className={`quadrant-column quadrant-${quadrant.id}${isOver ? ' over' : ''}`} aria-labelledby={`q-${quadrant.id}`}>
       <header className="quadrant-column-header">
         <span className="quadrant-number" aria-hidden="true">{quadrant.number}</span>
         <h2 id={`q-${quadrant.id}`}>{quadrant.title}</h2>
+        <span className="quadrant-column-actions">
+          <button className="quadrant-add" onClick={onStartCreate} aria-label={`在${quadrant.title}中新建任务`}><Plus size={14} /></button>
+          <button className="quadrant-column-more" onClick={(event) => setMenuAnchor(menuAnchor ? null : event.currentTarget)} aria-label={`${quadrant.title}更多操作`} aria-haspopup="menu" aria-expanded={Boolean(menuAnchor)}><MoreHorizontal size={15} /></button>
+        </span>
+        {menuAnchor && <FloatingMenu anchor={menuAnchor} treeId={treeId} className="quadrant-column-menu" label={`${quadrant.title}操作`} onClose={() => setMenuAnchor(null)}>
+          <button type="button" role="menuitem" onClick={() => { const trigger = menuAnchor; setMenuAnchor(null); onShowRules(trigger) }}><Pencil size={14} />编辑</button>
+          <button type="button" role="menuitem" onClick={() => { setSortBy((current) => current === 'date' ? 'title' : 'date'); setMenuAnchor(null) }}><ArrowDownAZ size={14} />{sortBy === 'date' ? '按标题排序' : '按日期排序'}</button>
+        </FloatingMenu>}
       </header>
       <div className="quadrant-items">
-        {DATE_GROUPS.map((group) => {
-          const groupTasks = groups[group.id]
-          if (groupTasks.length === 0) return null
+        {creating && <QuadrantCreateCard lists={lists} onCancel={onCancelCreate} onCreate={onCreate} />}
+        {groups.map((group) => {
+          const groupTasks = sortBy === 'title' ? [...group.tasks].sort((left, right) => left.title.localeCompare(right.title, 'zh-CN')) : group.tasks
           const key = `${quadrant.id}:${group.id}`
           return (
             <QuadrantGroup
               key={key}
               id={key}
               title={group.title}
-              dateGroup={group.id}
               tasks={groupTasks}
               collapsed={collapsed.has(key)}
               hideLists={hideLists}
@@ -244,10 +268,49 @@ function QuadrantColumn({ quadrant, groups, collapsed, hideLists, listById, now,
   )
 }
 
-function QuadrantGroup({ id, title, dateGroup, tasks, collapsed, hideLists, listById, now, onToggle, onSelect, onToggleCompletion }: {
+function QuadrantCreateCard({ lists, onCancel, onCreate }: { lists: ListDTO[]; onCancel: () => void; onCreate: (title: string, listId?: string) => Promise<void> }) {
+  const inputRef = useRef<HTMLInputElement>(null)
+  const taskLists = lists.filter((list) => list.contentType !== 'note')
+  const [title, setTitle] = useState('')
+  const [listId, setListId] = useState(taskLists[0]?.id ?? '')
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState(false)
+  useEffect(() => { requestAnimationFrame(() => inputRef.current?.focus()) }, [])
+  const submit = async () => {
+    const value = title.trim()
+    if (!value || saving) return
+    setSaving(true)
+    setError(false)
+    try {
+      await onCreate(value, listId || undefined)
+      setSaving(false)
+      onCancel()
+    } catch {
+      setError(true)
+      setSaving(false)
+    }
+  }
+  return (
+    <div className="quadrant-create-card">
+      <input ref={inputRef} value={title} onChange={(event) => setTitle(event.target.value)} onKeyDown={(event) => {
+        if (event.key === 'Enter' && !event.nativeEvent.isComposing) { event.preventDefault(); void submit() }
+        if (event.key === 'Escape') { event.preventDefault(); onCancel() }
+      }} placeholder="任务名称" aria-label="任务名称" disabled={saving} />
+      <div>
+        <select value={listId} onChange={(event) => setListId(event.target.value)} aria-label="任务清单" disabled={saving}>
+          {taskLists.map((list) => <option key={list.id} value={list.id}>{list.name}</option>)}
+        </select>
+        <button onClick={onCancel} disabled={saving} aria-label="取消新建任务"><X size={13} /></button>
+        <button className="primary" onClick={() => void submit()} disabled={!title.trim() || saving} aria-busy={saving}>{saving ? '添加中…' : '添加'}</button>
+      </div>
+      {error && <small role="alert">添加失败，请重试</small>}
+    </div>
+  )
+}
+
+function QuadrantGroup({ id, title, tasks, collapsed, hideLists, listById, now, onToggle, onSelect, onToggleCompletion }: {
   id: string
   title: string
-  dateGroup: QuadrantDateGroup
   tasks: TaskDTO[]
   collapsed: boolean
   hideLists: boolean
@@ -273,7 +336,7 @@ function QuadrantGroup({ id, title, dateGroup, tasks, collapsed, hideLists, list
             key={task.id}
             task={task}
             list={hideLists ? undefined : listById.get(task.listId)}
-            overdue={dateGroup === 'overdue'}
+            overdue={isTaskOverdue(task, now)}
             now={now}
             onSelect={() => onSelect(task.id)}
             onToggleCompletion={() => onToggleCompletion(task)}
@@ -295,13 +358,14 @@ function QuadrantTaskRow({ task, list, overdue, now, onSelect, onToggleCompletio
   const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({ id: task.id })
   const due = formatQuadrantDueDate(task, now)
   return (
-    <article ref={setNodeRef} style={{ transform: CSS.Translate.toString(transform) }} className={`quadrant-task${isDragging ? ' dragging' : ''}`}>
-      <button className={`quadrant-task-check ${priorityClass(task.priority)}`} onClick={() => void onToggleCompletion()} aria-label={`完成“${task.title}”，${PRIORITY_META[task.priority].label}`} />
+    <article ref={setNodeRef} style={{ transform: CSS.Translate.toString(transform) }} className={`quadrant-task${isDragging ? ' dragging' : ''}${task.status === 'completed' ? ' completed' : ''}`}>
+      <button className={`quadrant-task-check ${priorityClass(task.priority)}${task.status === 'completed' ? ' completed' : ''}`} onClick={() => void onToggleCompletion()} aria-label={`${task.status === 'completed' ? '恢复' : '完成'}“${task.title}”，${PRIORITY_META[task.priority].label}`}>{task.status === 'completed' && <Check size={11} />}</button>
       <button className="quadrant-task-main" onClick={onSelect}>
         <span className="quadrant-task-title">{task.title}</span>
+        {task.parentPath.length > 0 && <span className="parent-path">{task.parentPath.map((parent) => parent.title).join(' › ')}</span>}
         {(list || due) && (
           <span className="quadrant-task-meta">
-            {list && <span className="quadrant-task-list"><ListIcon icon={list.icon} size={12} decorative /><span className="quadrant-task-list-name">{list.name}</span></span>}
+            {list && <span className="quadrant-task-list"><ListIcon icon={list.icon} color={list.color} size={12} decorative /><span className="quadrant-task-list-name">{list.name}</span></span>}
             {due && <span className={`quadrant-task-date${overdue ? ' overdue' : ''}`}>{due}</span>}
           </span>
         )}
@@ -311,7 +375,7 @@ function QuadrantTaskRow({ task, list, overdue, now, onSelect, onToggleCompletio
   )
 }
 
-function QuadrantSkeleton({ quadrant }: { quadrant: typeof QUADRANTS[number] }) {
+function QuadrantSkeleton({ quadrant }: { quadrant: QuadrantMeta }) {
   return (
     <section className={`quadrant-column quadrant-${quadrant.id}`} aria-hidden="true">
       <header className="quadrant-column-header"><span className="quadrant-number">{quadrant.number}</span><h2>{quadrant.title}</h2></header>
@@ -321,17 +385,28 @@ function QuadrantSkeleton({ quadrant }: { quadrant: typeof QUADRANTS[number] }) 
   )
 }
 
-function groupTasks(tasks: TaskDTO[], now: Date): GroupedTasks {
-  const grouped = Object.fromEntries(QUADRANTS.map((quadrant) => [quadrant.id, emptyDateGroups()])) as GroupedTasks
+function groupTasks(tasks: TaskDTO[], rules: QuadrantRulesDTO, listById: Map<string, ListDTO>, now: Date): GroupedTasks {
+  const buckets = Object.fromEntries(QUADRANT_ORDER.map((id) => [id, new Map<string, TaskDTO[]>()])) as Record<QuadrantId, Map<string, TaskDTO[]>>
   tasks.forEach((task) => {
-    grouped[getQuadrant(task, now)][getQuadrantDateGroup(task, now)].push(task)
+    const quadrant = getQuadrantWithRules(task, rules, now)
+    const current = buckets[quadrant].get(task.listId) ?? []
+    current.push(task)
+    buckets[quadrant].set(task.listId, current)
   })
-  QUADRANTS.forEach((quadrant) => DATE_GROUPS.forEach((group) => grouped[quadrant.id][group.id].sort(compareQuadrantTasks)))
-  return grouped
+  return Object.fromEntries(QUADRANT_ORDER.map((id) => [id, [...buckets[id]].map(([listId, groupTasks]) => ({
+    id: listId,
+    title: listById.get(listId)?.name ?? '任务',
+    tasks: groupTasks.sort(compareQuadrantTasks)
+  })).sort((left, right) => (listById.get(left.id)?.position ?? Number.MAX_SAFE_INTEGER) - (listById.get(right.id)?.position ?? Number.MAX_SAFE_INTEGER))])) as GroupedTasks
 }
 
-function emptyDateGroups(): Record<QuadrantDateGroup, TaskDTO[]> {
-  return { overdue: [], today: [], tomorrow: [], later: [], 'no-date': [] }
+function isTaskOverdue(task: TaskDTO, now: Date): boolean {
+  if (task.localDate) return task.localDate < localDateKey(now)
+  return Boolean(task.dueAt && new Date(task.dueAt).getTime() < now.getTime())
+}
+
+function localDateKey(date: Date): string {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
 }
 
 function useQuadrantNow(override?: Date): Date {

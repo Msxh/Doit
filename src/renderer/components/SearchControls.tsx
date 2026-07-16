@@ -1,4 +1,4 @@
-import { BriefcaseBusiness, CalendarClock, Check, ChevronDown, ListTodo, Square } from 'lucide-react'
+import { Ban, BriefcaseBusiness, CalendarClock, Check, ChevronDown, ListTodo, Square } from 'lucide-react'
 import type { ListDTO, SearchQuery, TagDTO, TaskDTO, TaskSearchQuery } from '../../shared/types'
 import { PRIORITY_META, PRIORITY_ORDER, priorityClass } from '../../shared/priority'
 import { formatDate } from '../api'
@@ -50,6 +50,7 @@ export function TaskSearchFilters({ query, lists, tags, onChange }: TaskSearchFi
         options={[
           { value: 'active', label: '进行中' },
           { value: 'completed', label: '已完成' },
+          { value: 'abandoned', label: '不会做' },
           { value: 'all', label: '全部状态' }
         ]}
         onChange={(status) => onChange({ ...query, status: (status || undefined) as TaskSearchQuery['status'] })}
@@ -90,17 +91,20 @@ export function SearchTaskRow({ task, query, listName, selected, onSelect, onTog
         <button
           className={`search-result-check status-${task.status} ${priorityClass(task.priority)}`}
           onClick={onToggle}
-          aria-label={`${task.status === 'completed' ? `恢复任务：${task.title}` : `完成任务：${task.title}`}，${PRIORITY_META[task.priority].label}`}
+          aria-label={`${task.status === 'completed' || task.status === 'abandoned' ? `恢复任务：${task.title}` : `完成任务：${task.title}`}，${PRIORITY_META[task.priority].label}`}
         >
-          {task.status === 'completed' ? <Check size={13} /> : <Square size={15} />}
+          {task.status === 'completed' ? <Check size={13} /> : task.status === 'abandoned' ? <Ban size={13} /> : <Square size={15} />}
         </button>
       ) : (
         <span className={`search-result-check status-${task.status} ${priorityClass(task.priority)}`} role="img" aria-label={PRIORITY_META[task.priority].label}>
-          {task.status === 'completed' ? <Check size={13} /> : <Square size={15} />}
+          {task.status === 'completed' ? <Check size={13} /> : task.status === 'abandoned' ? <Ban size={13} /> : <Square size={15} />}
         </span>
       )}
-      <button className="search-result-main" onClick={onSelect} aria-current={selected ? 'true' : undefined}>
-        <strong title={task.title}><HighlightText text={task.title} query={query} /></strong>
+      <button className="search-result-main" onClick={onSelect} aria-label={`打开任务：${task.title}`} aria-current={selected ? 'true' : undefined}>
+        <span className="search-result-title">
+          <strong title={task.title}><HighlightText text={task.title} query={query} /></strong>
+          {task.parentPath.length > 0 && <small className="parent-path">{task.parentPath.map((parent) => parent.title).join(' › ')}</small>}
+        </span>
         <span className="search-result-meta">
           {listName && <span><BriefcaseBusiness size={12} />{listName}</span>}
           {date && <span className="search-result-date"><CalendarClock size={12} />{date}</span>}
@@ -113,7 +117,7 @@ export function SearchTaskRow({ task, query, listName, selected, onSelect, onTog
 export function SearchListRow({ list, query, onSelect }: { list: ListDTO; query: string; onSelect: () => void }) {
   return (
     <button className="search-list-result" onClick={onSelect}>
-      <ListIcon icon={list.icon} decorative size={17} className="search-list-icon" />
+      <ListIcon icon={list.icon} color={list.color} decorative size={17} className="search-list-icon" />
       <span>
         <strong><HighlightText text={list.name} query={query} /></strong>
         <small><ListTodo size={12} />{list.itemCount} 项内容</small>

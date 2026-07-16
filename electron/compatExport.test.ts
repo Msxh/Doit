@@ -1,0 +1,117 @@
+// @vitest-environment node
+import { describe, expect, it } from 'vitest'
+import { EMPTY_DOCUMENT, type TaskDTO } from '../src/shared/types'
+import { addIcsDay, chunkTasks, collectUnsupportedTask, createIcs, csvRow, escapeCsv, exportDate, foldIcsLine, orderTaskTree, safeSpreadsheetText, sanitizeFileName } from './compatExport'
+
+function task(id: string, parentTaskId: string | null = null, position = 0, parentPath: TaskDTO['parentPath'] = []): TaskDTO {
+  return {
+    id, listId: 'list', parentTaskId, sectionId: null, parentPath, title: id, description: EMPTY_DOCUMENT, descriptionText: '',
+    status: 'active', priority: 'none', pinned: false, startAt: null, dueAt: null, allDay: false, localDate: null, timezone: 'Asia/Shanghai',
+    repeatRule: null, estimatedFocusMinutes: null, position, revision: 1, createdAt: '2026-07-16T00:00:00.000Z', updatedAt: '2026-07-16T00:00:00.000Z',
+    completedAt: null, abandonedAt: null, deletedAt: null, tags: [], checkItems: [], reminders: [], attachments: []
+  }
+}
+
+describe('TickTick compatible export helpers', () => {
+  it('orders parent/child trees and keeps independent trees out of the same overflowing shard', () => {
+    const unordered = [task('child-b', 'root', 2, [{ id: 'root', title: 'root' }]), task('root'), task('child-a', 'root', 1, [{ id: 'root', title: 'root' }])]
+    expect(orderTaskTree(unordered).map((item) => item.id)).toEqual(['root', 'child-a', 'child-b'])
+
+    const first = [task('root-a'), ...Array.from({ length: 199 }, (_, index) => task(`a-${index}`, 'root-a', index, [{ id: 'root-a', title: 'root-a' }]))]
+    const second = [task('root-b'), ...Array.from({ length: 199 }, (_, index) => task(`b-${index}`, 'root-b', index, [{ id: 'root-b', title: 'root-b' }]))]
+    expect(chunkTasks([...first, ...second], 300).map((chunk) => chunk.tasks.length)).toEqual([200, 200])
+
+    const oversized = [task('root'), ...Array.from({ length: 300 }, (_, index) => task(`child-${index}`, 'root', index, [{ id: 'root', title: 'root' }]))]
+    expect(chunkTasks(oversized, 300)).toMatchObject([{ tasks: { length: 300 }, promoted: false }, { tasks: { length: 1 }, promoted: true }])
+  })
+
+  it('writes quoted RFC 4180 cells and neutralizes spreadsheet formulas', () => {
+    expect(safeSpreadsheetText('=HYPERLINK("bad")')).toBe('\'=HYPERLINK("bad")')
+    expect(safeSpreadsheetText('  =HYPERLINK("bad")')).toBe('\'  =HYPERLINK("bad")')
+    expect(safeSpreadsheetText('\tplain text')).toBe("'\tplain text")
+    const cells = csvRow({ type: 'task', content: '+1', description: 'a,"b"', date: '-1+2', timezone: '=cmd' })
+    expect(cells[7]).toBe("'-1+2")
+    expect(cells[9]).toBe("'=cmd")
+    const row = cells.map(escapeCsv).join(',')
+    expect(row).toContain('"\'+1"')
+    expect(row).toContain('"a,""b"""')
+    expect(sanitizeFileName('CON')).toBe('_CON')
+    expect(sanitizeFileName('季度/计划. ')).toBe('季度_计划')
+  })
+
+  it('uses exclusive all-day DTEND, exports skipped occurrences, and folds UTF-8 by octets', () => {
+    const event = { ...task('event'), title: '跨年复盘', localDate: '2026-12-31', allDay: true, repeatRule: { rrule: 'FREQ=DAILY;COUNT=3', mode: 'scheduled' as const } }
+    const ics = createIcs([event], { taskOccurrenceExceptions: () => [{ occurrenceKey: '2027-01-01T12:00:00.000Z', completedAt: null, deletedAt: '2026-12-31T00:00:00.000Z' }] })
+    expect(addIcsDay('20261231')).toBe('20270101')
+    expect(ics).toContain('DTEND;VALUE=DATE:20270101')
+    expect(ics).toContain('EXDATE;VALUE=DATE:20270101')
+
+    const source = `DESCRIPTION:${'中文内容'.repeat(30)}`
+    const folded = foldIcsLine(source)
+    expect(folded.every((line) => Buffer.byteLength(line, 'utf8') <= 75)).toBe(true)
+    expect(folded.map((line, index) => index ? line.slice(1) : line).join('')).toBe(source)
+
+    const dateLineTask = { ...event, id: 'date-line', localDate: '2027-01-02', timezone: 'Pacific/Kiritimati' }
+    const dateLineIcs = createIcs([dateLineTask], { taskOccurrenceExceptions: () => [{ occurrenceKey: '2027-01-01T10:00:00.000Z', completedAt: null, deletedAt: '2027-01-01T00:00:00.000Z' }] })
+    expect(dateLineIcs).toContain('EXDATE;VALUE=DATE:20270102')
+  })
+
+  it('maps only lossless recurrence rules and formats timed dates in the task timezone', () => {
+    const simple = { ...task('simple'), repeatRule: { rrule: 'RRULE:FREQ=WEEKLY;INTERVAL=1', mode: 'scheduled' as const } }
+    expect(exportDate(simple, [])).toEqual({ value: 'every week', language: 'en' })
+
+    const warnings: string[] = []
+    const complex = {
+      ...task('complex'),
+      startAt: '2026-09-06T01:00:00.000Z',
+      dueAt: '2026-09-06T01:30:00.000Z',
+      repeatRule: { rrule: 'FREQ=WEEKLY;BYDAY=MO,WE', mode: 'scheduled' as const }
+    }
+    expect(exportDate(complex, warnings)).toMatchObject({
+      value: '2026-09-06 09:30',
+      language: 'en',
+      degradedReason: expect.stringContaining('复杂重复规则')
+    })
+    expect(warnings).toEqual([expect.stringContaining('complex')])
+
+    const counted = { ...task('counted'), localDate: '2026-09-06', repeatRule: { rrule: 'FREQ=DAILY;COUNT=3', mode: 'scheduled' as const } }
+    expect(exportDate(counted, [])).toMatchObject({ value: '2026-09-06', degradedReason: expect.any(String) })
+
+    const zoned = { ...task('zoned'), startAt: '2026-03-07T14:00:00.000Z', dueAt: '2026-03-07T15:00:00.000Z', timezone: 'America/New_York', repeatRule: { rrule: 'FREQ=DAILY;COUNT=2', mode: 'scheduled' as const } }
+    const ics = createIcs([zoned], { taskOccurrenceExceptions: () => [{ occurrenceKey: '2026-03-08T13:00:00.000Z', completedAt: null, deletedAt: '2026-03-08T00:00:00.000Z' }] })
+    expect(ics).toContain('DTSTART;TZID=America/New_York:20260307T090000')
+    expect(ics).toContain('DTEND;TZID=America/New_York:20260307T100000')
+    expect(ics).toContain('EXDATE;TZID=America/New_York:20260308T090000')
+
+    const injected = { ...zoned, id: 'unsafe-rule', repeatRule: { rrule: 'FREQ=DAILY\r\nX-DOIT-INJECTED:YES', mode: 'scheduled' as const } }
+    const injectedWarnings: string[] = []
+    expect(exportDate(injected, injectedWarnings)).toMatchObject({ degradedReason: expect.stringContaining('不安全字符') })
+    const injectedIcs = createIcs([injected], { taskOccurrenceExceptions: () => [{ occurrenceKey: '2026-03-08T13:00:00.000Z', completedAt: null, deletedAt: '2026-03-08T00:00:00.000Z' }] })
+    expect(injectedIcs).not.toContain('RRULE:')
+    expect(injectedIcs).not.toContain('X-DOIT-INJECTED')
+    expect(injectedIcs).not.toContain('EXDATE:')
+  })
+
+  it('reports every unsupported task field instead of silently discarding it', () => {
+    const source = {
+      ...task('lossy'),
+      status: 'completed' as const,
+      pinned: true,
+      startAt: '2026-09-06T01:00:00.000Z',
+      dueAt: '2026-09-06T02:00:00.000Z',
+      repeatRule: { rrule: 'FREQ=DAILY;COUNT=3', mode: 'completion' as const },
+      reminders: [{ id: 'reminder', taskId: 'lossy', triggerAt: '2026-09-06T00:55:00.000Z', kind: 'absolute' as const, offsetMinutes: null }],
+      checkItems: [{ id: 'check', taskId: 'lossy', title: 'check', completed: false, position: 0, dueAt: null, reminderAt: null }],
+      attachments: [{ id: 'attachment', taskId: 'lossy', assetId: 'asset', name: 'proof.pdf', mimeType: 'application/pdf', size: 12, createdAt: '2026-07-16T00:00:00.000Z' }]
+    }
+    const items: Parameters<typeof collectUnsupportedTask>[1] = []
+    collectUnsupportedTask(source, items, 'complex recurrence', [{
+      occurrenceKey: '2026-09-07T01:00:00.000Z', completedAt: '2026-09-07T02:00:00.000Z', deletedAt: '2026-09-07T03:00:00.000Z',
+      overrideStartAt: '2026-09-07T04:00:00.000Z', overrideDueAt: '2026-09-07T05:00:00.000Z'
+    }])
+    expect(items.map((item) => item.type)).toEqual([
+      'task-status', 'attachments', 'check-items', 'reminders', 'pinned', 'scheduled-range', 'repeat-mode', 'repeat-rule',
+      'recurrence-completion', 'recurrence-skip', 'recurrence-override'
+    ])
+  })
+})

@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArchiveRestore, Bell, DatabaseBackup, Download, Hash, Keyboard, Laptop, Moon, Palette, Plus, RotateCcw, Sun, Upload, X } from 'lucide-react'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
-import type { SettingsDTO, ThemeMode } from '../../shared/types'
+import { ArchiveRestore, Bell, CalendarDays, DatabaseBackup, Download, Focus, FolderOpen, Image, Keyboard, Laptop, Moon, Palette, RotateCcw, Sun, Type, Upload, X } from 'lucide-react'
+import { useQuery } from '@tanstack/react-query'
+import type { AppearanceSettingsDTO, FocusSettingsDTO, SettingsDTO, ThemeMode } from '../../shared/types'
 import { unwrap } from '../api'
+import OrganizationSettings from './OrganizationSettings'
 
 interface Props {
   open: boolean
@@ -12,10 +13,10 @@ interface Props {
 }
 
 export default function SettingsDialog({ open, settings, onClose, onChanged }: Props) {
-  const queryClient = useQueryClient()
-  const [tab, setTab] = useState<'appearance' | 'general' | 'backup'>('appearance')
+  const [tab, setTab] = useState<'appearance' | 'general' | 'focus' | 'backup'>('appearance')
   const [shortcut, setShortcut] = useState(settings?.globalShortcut ?? 'CommandOrControl+Shift+A')
-  const [tagName, setTagName] = useState('')
+  const [error, setError] = useState<string | null>(null)
+  const [backupBusy, setBackupBusy] = useState(false)
   const dialogRef = useRef<HTMLDivElement>(null)
   const closeRef = useRef<HTMLButtonElement>(null)
   const settingsReady = Boolean(settings)
@@ -32,8 +33,29 @@ export default function SettingsDialog({ open, settings, onClose, onChanged }: P
   }, [open, settingsReady])
   if (!open || !settings) return null
 
-  const update = async (patch: Partial<SettingsDTO>) => { unwrap(await window.doit.settings.update(patch)); await onChanged() }
-  const createTag = async () => { if (!tagName.trim()) return; unwrap(await window.doit.tags.create(tagName.trim())); setTagName(''); await queryClient.invalidateQueries({ queryKey: ['tags'] }) }
+  const update = async (patch: Partial<SettingsDTO>): Promise<boolean> => {
+    try {
+      unwrap(await window.doit.settings.update(patch))
+      await onChanged()
+      setError(null)
+      return true
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : '设置保存失败，请重试')
+      return false
+    }
+  }
+  const runBackupAction = async (label: string, action: () => Promise<unknown>) => {
+    if (backupBusy) return
+    setBackupBusy(true)
+    try {
+      await action()
+      setError(null)
+    } catch (reason) {
+      setError(`${label}失败：${reason instanceof Error ? reason.message : '请重试'}`)
+    } finally {
+      setBackupBusy(false)
+    }
+  }
   const trapFocus = (event: React.KeyboardEvent<HTMLDivElement>) => {
     if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); onClose(); return }
     if (event.key !== 'Tab') return
@@ -52,34 +74,103 @@ export default function SettingsDialog({ open, settings, onClose, onChanged }: P
           <h2 id="settings-title">设置</h2>
           <button className={tab === 'appearance' ? 'active' : ''} onClick={() => setTab('appearance')}><Palette size={17} />外观</button>
           <button className={tab === 'general' ? 'active' : ''} onClick={() => setTab('general')}><Keyboard size={17} />通用</button>
+          <button className={tab === 'focus' ? 'active' : ''} onClick={() => setTab('focus')}><Focus size={17} />专注</button>
           <button className={tab === 'backup' ? 'active' : ''} onClick={() => setTab('backup')}><DatabaseBackup size={17} />备份与恢复</button>
         </aside>
         <section className="settings-content">
           <button ref={closeRef} className="modal-close" onClick={onClose} aria-label="关闭设置"><X size={18} /></button>
-          {tab === 'appearance' && <Appearance settings={settings} update={update} />}
-          {tab === 'general' && (
-            <div className="settings-page"><header><h3>通用</h3><p>调整 Doit 在 Windows 中的行为。</p></header>
-              <SettingRow icon={<Keyboard size={18} />} title="全局快速添加" description="在其他应用中也能呼出 Doit"><input value={shortcut} onChange={(event) => setShortcut(event.target.value)} onBlur={() => { if (shortcut.trim()) update({ globalShortcut: shortcut.trim() }) }} aria-label="全局快速添加快捷键" /></SettingRow>
-              <SettingRow icon={<Laptop size={18} />} title="开机时启动" description="默认关闭，可随时修改"><Switch checked={settings.launchAtLogin} onChange={(checked) => update({ launchAtLogin: checked })} label="开机时启动" /></SettingRow>
-              <SettingRow icon={<Bell size={18} />} title="桌面提醒" description="允许任务到期时发送 Windows 通知"><Switch checked={settings.notificationsEnabled} onChange={(checked) => update({ notificationsEnabled: checked })} label="桌面提醒" /></SettingRow>
-              <div className="settings-card tag-manager"><div className="setting-copy"><span className="setting-icon"><Hash size={18} /></span><div><strong>标签</strong><p>创建扁平标签，用于任务和笔记分类。</p></div></div><div className="inline-setting-form"><input value={tagName} onChange={(event) => setTagName(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') createTag() }} placeholder="新标签名称" aria-label="新标签名称" /><button onClick={createTag} disabled={!tagName.trim()} aria-label="创建标签"><Plus size={17} /></button></div></div>
-            </div>
-          )}
-          {tab === 'backup' && (
-            <div className="settings-page"><header><h3>备份与恢复</h3><p>每天自动备份，也可以导出完整数据包。</p></header>
-              <div className="backup-actions"><button className="primary-button" onClick={async () => unwrap(await window.doit.backup.export())}><Download size={16} />导出完整备份</button><button className="secondary-button" onClick={async () => { if (window.confirm('导入将替换当前数据，继续吗？')) unwrap(await window.doit.backup.import()) }}><Upload size={16} />导入备份</button></div>
-              <div className="backup-list"><h4>本机备份</h4>{backups.isLoading ? <div className="search-loading"><span className="spinner" />读取中</div> : backups.data?.length ? backups.data.map((backup) => <div className="backup-row" key={backup.fileName}><span className="backup-icon"><ArchiveRestore size={17} /></span><div><strong>{backup.kind === 'daily' ? '每日备份' : backup.kind === 'weekly' ? '每周备份' : '保护备份'}</strong><small>{new Intl.DateTimeFormat('zh-CN', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(backup.createdAt))} · {(backup.size / 1024 / 1024).toFixed(1)} MB</small></div><button onClick={async () => { if (window.confirm('恢复后应用将重新启动，继续吗？')) unwrap(await window.doit.backup.restore(backup.fileName)) }} aria-label={`恢复 ${backup.fileName}`}><RotateCcw size={16} /></button></div>) : <div className="backup-empty"><ArchiveRestore size={22} /><p>自动备份将在首次数据变更后生成</p></div>}</div>
-            </div>
-          )}
+          <div className="settings-scroll">
+            {error && <div className="settings-error" role="alert">{error}</div>}
+            {tab === 'appearance' && <Appearance settings={settings} update={update} />}
+            {tab === 'general' && (
+              <div className="settings-page"><header><h3>通用</h3><p>调整 Doit 在 Windows 中的行为。</p></header>
+                <SettingRow icon={<Keyboard size={18} />} title="全局快速添加" description="在其他应用中也能呼出 Doit"><input value={shortcut} onChange={(event) => setShortcut(event.target.value)} onBlur={() => { if (shortcut.trim()) update({ globalShortcut: shortcut.trim() }) }} aria-label="全局快速添加快捷键" /></SettingRow>
+                <div className="settings-section"><h4>应用内快捷键</h4><div className="shortcut-reference" aria-label="应用内快捷键">
+                  <span><kbd>Ctrl</kbd><kbd>K</kbd><em>搜索与命令</em></span>
+                  <span><kbd>N</kbd><em>聚焦快速添加</em></span>
+                  <span><kbd>Ctrl</kbd><kbd>,</kbd><em>打开设置</em></span>
+                  <span><kbd>Shift</kbd><kbd>F10</kbd><em>任务右键菜单</em></span>
+                  <span><kbd>Esc</kbd><em>关闭当前弹层</em></span>
+                </div></div>
+                <SettingRow icon={<Laptop size={18} />} title="开机时启动" description="默认关闭，可随时修改"><Switch checked={settings.launchAtLogin} onChange={(checked) => update({ launchAtLogin: checked })} label="开机时启动" /></SettingRow>
+                <SettingRow icon={<Bell size={18} />} title="桌面提醒" description="允许任务到期时发送 Windows 通知"><Switch checked={settings.notificationsEnabled} onChange={(checked) => update({ notificationsEnabled: checked })} label="桌面提醒" /></SettingRow>
+                <SettingRow icon={<Bell size={18} />} title="通知声音" description="提醒和专注结束时播放声音"><Switch checked={settings.notificationSoundEnabled ?? true} onChange={(checked) => update({ notificationSoundEnabled: checked })} label="通知声音" /></SettingRow>
+                <SettingRow icon={<Bell size={18} />} title="通知内容" description="控制锁屏和横幅中显示的任务信息"><select aria-label="通知内容" value={settings.notificationDetails ?? 'full'} onChange={(event) => update({ notificationDetails: event.target.value as NonNullable<SettingsDTO['notificationDetails']> })}><option value="full">标题与详情</option><option value="title-only">仅标题</option><option value="private">隐藏任务内容</option></select></SettingRow>
+                <SettingRow icon={<Bell size={18} />} title="持续提醒" description="通知保持显示，直到手动关闭"><Switch checked={settings.persistentReminders ?? false} onChange={(checked) => update({ persistentReminders: checked })} label="持续提醒" /></SettingRow>
+                <SettingRow icon={<Bell size={18} />} title="完成提示音" description="完成任务时播放 Doit 本地合成音"><Switch checked={settings.completionSoundEnabled ?? true} onChange={(checked) => update({ completionSoundEnabled: checked })} label="完成提示音" /></SettingRow>
+                <SettingRow icon={<Bell size={18} />} title="提示音量" description={`${settings.notificationVolume ?? 50}%`}><input aria-label="提示音量" type="range" min="0" max="100" value={settings.notificationVolume ?? 50} onChange={(event) => update({ notificationVolume: Number(event.target.value) })} /></SettingRow>
+                <SettingRow icon={<CalendarDays size={18} />} title="时间格式" description="应用于日历、日程与提醒时间"><select aria-label="时间格式" value={settings.timeFormat ?? 'system'} onChange={(event) => update({ timeFormat: event.target.value as NonNullable<SettingsDTO['timeFormat']> })}><option value="system">跟随系统</option><option value="12h">12 小时制</option><option value="24h">24 小时制</option></select></SettingRow>
+                <SettingRow icon={<CalendarDays size={18} />} title="每周开始日" description="用于日历、重复规则和统计"><select value={settings.weekStartsOn} onChange={(event) => update({ weekStartsOn: Number(event.target.value) as 0 | 1 })}><option value="1">周一</option><option value="0">周日</option></select></SettingRow>
+                <SettingRow icon={<CalendarDays size={18} />} title="显示农历" description="在年、月和日程视图显示农历与节气"><Switch checked={settings.showLunar ?? true} onChange={(checked) => update({ showLunar: checked })} label="显示农历" /></SettingRow>
+                <SettingRow icon={<CalendarDays size={18} />} title="显示周数" description="在日历视图左侧显示周序号"><Switch checked={settings.showWeekNumbers ?? false} onChange={(checked) => update({ showWeekNumbers: checked })} label="显示周数" /></SettingRow>
+                <SettingRow icon={<CalendarDays size={18} />} title="显示任务时区" description="在日期弹层显示任务保存的 IANA 时区"><Switch checked={settings.showTimeZone ?? false} onChange={(checked) => update({ showTimeZone: checked })} label="显示任务时区" /></SettingRow>
+                <SettingRow icon={<CalendarDays size={18} />} title="智能日期识别" description="快速添加时识别日期、清单、标签与优先级"><Switch checked={settings.smartDateParsing ?? true} onChange={(checked) => update({ smartDateParsing: checked })} label="智能日期识别" /></SettingRow>
+                <TaskDefaults settings={settings} update={update} />
+                <FeatureSettings settings={settings} update={update} />
+                <OrganizationSettings onError={setError} />
+              </div>
+            )}
+            {tab === 'focus' && <FocusSettings settings={settings} update={update} />}
+            {tab === 'backup' && (
+              <div className="settings-page"><header><h3>备份与恢复</h3><p>每天自动备份，也可以导出完整数据包。</p></header>
+                <div className="backup-actions"><button className="primary-button" disabled={backupBusy} onClick={() => void runBackupAction('导出完整备份', async () => unwrap(await window.doit.backup.export()))}><Download size={16} />导出完整备份</button><button className="secondary-button" disabled={backupBusy} onClick={() => { if (window.confirm('导入将替换当前数据，继续吗？')) void runBackupAction('导入备份', async () => unwrap(await window.doit.backup.import())) }}><Upload size={16} />导入备份</button><button className="secondary-button" disabled={backupBusy} onClick={() => void runBackupAction('滴答兼容导出', async () => unwrap(await window.doit.exports.ticktickCompat()))}><Download size={16} />滴答兼容导出</button></div>
+                <div className="backup-list"><h4>本机备份</h4>{backups.isLoading ? <div className="search-loading"><span className="spinner" />读取中</div> : backups.isError ? <div className="backup-empty" role="alert"><ArchiveRestore size={22} /><p>读取备份失败</p><button type="button" onClick={() => void backups.refetch()}>重试</button></div> : backups.data?.length ? backups.data.map((backup) => <div className="backup-row" key={backup.fileName}><span className="backup-icon"><ArchiveRestore size={17} /></span><div><strong>{backup.kind === 'daily' ? '每日备份' : backup.kind === 'weekly' ? '每周备份' : '保护备份'}</strong><small>{new Intl.DateTimeFormat('zh-CN', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(backup.createdAt))} · {(backup.size / 1024 / 1024).toFixed(1)} MB</small></div><button disabled={backupBusy} onClick={() => { if (window.confirm('恢复后应用将重新启动，继续吗？')) void runBackupAction('恢复备份', async () => unwrap(await window.doit.backup.restore(backup.fileName))) }} aria-label={`恢复 ${backup.fileName}`}><RotateCcw size={16} /></button></div>) : <div className="backup-empty"><ArchiveRestore size={22} /><p>自动备份将在首次数据变更后生成</p></div>}</div>
+              </div>
+            )}
+          </div>
         </section>
       </div>
     </div>
   )
 }
 
-function Appearance({ settings, update }: { settings: SettingsDTO; update: (patch: Partial<SettingsDTO>) => Promise<void> }) {
+function Appearance({ settings, update }: { settings: SettingsDTO; update: (patch: Partial<SettingsDTO>) => Promise<boolean> }) {
   const themes: Array<{ id: ThemeMode; label: string; icon: typeof Sun }> = [{ id: 'light', label: '浅色', icon: Sun }, { id: 'dark', label: '深色', icon: Moon }, { id: 'system', label: '跟随系统', icon: Laptop }]
-  return <div className="settings-page"><header><h3>外观</h3><p>选择与你的工作环境一致的显示方式。</p></header><fieldset className="theme-options"><legend>主题</legend>{themes.map(({ id, label, icon: Icon }) => <button key={id} className={settings.theme === id ? 'active' : ''} onClick={() => update({ theme: id })} aria-pressed={settings.theme === id}><span className={`theme-preview theme-${id}`}><span /><i /></span><span><Icon size={16} />{label}</span></button>)}</fieldset><div className="accent-preview"><div><strong>Doit 蓝</strong><p>用于选中态、主操作和键盘焦点。</p></div><span className="accent-dot" /></div></div>
+  const appearance: AppearanceSettingsDTO = settings.appearance ?? { interfaceStyle: 'classic', colorTheme: 'blue', accentColor: '#3974F6', backgroundAssetId: null, backgroundBrightness: 100, backgroundBlur: 0, surfaceOpacity: 100, density: 'comfortable', fontFamily: 'Segoe UI Variable, Microsoft YaHei UI, sans-serif', fontAssetId: null, fontSize: 13, showSidebarCounts: true, sidebarCountMode: 'all', completedTaskStyle: 'line-through' }
+  // Older renderer test harnesses and a v3 preload can briefly coexist during an
+  // in-place update. Keep appearance usable until the new font namespace arrives.
+  const fontApi = window.doit?.fonts
+  const systemFonts = useQuery({ queryKey: ['fonts', 'system'], queryFn: async () => fontApi ? unwrap(await fontApi.system()) : [], staleTime: Infinity })
+  const importedFonts = useQuery({ queryKey: ['fonts', 'imported'], queryFn: async () => fontApi ? unwrap(await fontApi.imported()) : [] })
+  const updateAppearance = (patch: Partial<AppearanceSettingsDTO>) => update({ appearance: { ...appearance, ...patch } })
+  const removeAssetQuietly = async (id: string) => { try { unwrap(await window.doit.assets.remove(id)) } catch { /* A retained orphan is safer than removing an active resource. */ } }
+  const palette = [['blue', '#3974F6'], ['mint', '#16A085'], ['purple', '#7C5CFC'], ['amber', '#E39A21']] as const
+  return <div className="settings-page"><header><h3>外观</h3><p>选择界面、主题、字体和背景显示方式。</p></header>
+    <fieldset className="theme-options"><legend>主题</legend>{themes.map(({ id, label, icon: Icon }) => <button key={id} className={settings.theme === id ? 'active' : ''} onClick={() => update({ theme: id })} aria-pressed={settings.theme === id}><span className={`theme-preview theme-${id}`}><span /><i /></span><span><Icon size={16} />{label}</span></button>)}</fieldset>
+    <SettingRow icon={<Palette size={18} />} title="界面样式" description="经典更紧凑，卡片增加分层"><select value={appearance.interfaceStyle} onChange={(event) => updateAppearance({ interfaceStyle: event.target.value as typeof appearance.interfaceStyle })}><option value="classic">经典</option><option value="card">卡片</option></select></SettingRow>
+    <div className="settings-card setting-palette"><div className="setting-copy"><span className="setting-icon"><Palette size={18} /></span><div><strong>强调色</strong><p>用于主操作、选中态和焦点</p></div></div><div>{palette.map(([name, color]) => <button key={name} aria-label={name} aria-pressed={appearance.accentColor.toUpperCase() === color} className={appearance.accentColor.toUpperCase() === color ? 'active' : ''} style={{ background: color }} onClick={() => updateAppearance({ colorTheme: name, accentColor: color })} />)}<input type="color" aria-label="自定义强调色" value={appearance.accentColor} onChange={(event) => updateAppearance({ colorTheme: 'custom', accentColor: event.target.value })} /></div></div>
+    <SettingRow icon={<Type size={18} />} title="字体" description="系统字体或仅在 Doit 中使用的导入字体"><select value={appearance.fontAssetId ? `asset:${appearance.fontAssetId}` : `system:${appearance.fontFamily}`} onChange={(event) => { const separator = event.target.value.indexOf(':'); const kind = event.target.value.slice(0, separator); const value = event.target.value.slice(separator + 1); const font = importedFonts.data?.find((item) => item.id === value); void updateAppearance(kind === 'asset' && font ? { fontFamily: font.family, fontAssetId: font.id } : { fontFamily: value, fontAssetId: null }) }}><optgroup label="推荐"><option value="system:Segoe UI Variable, Microsoft YaHei UI, sans-serif">Segoe UI Variable / 微软雅黑</option></optgroup><optgroup label="系统字体">{systemFonts.data?.map((font) => <option key={font} value={`system:${font}`}>{font}</option>)}</optgroup>{importedFonts.data?.length ? <optgroup label="已导入">{importedFonts.data.map((font) => <option key={font.id} value={`asset:${font.id}`}>{font.family}</option>)}</optgroup> : null}</select></SettingRow>
+    <div className="settings-inline-actions"><button className="secondary-button" disabled={!fontApi} onClick={async () => { if (!fontApi) return; const font = unwrap(await fontApi.import()); if (!font) return; const applied = await updateAppearance({ fontFamily: font.family, fontAssetId: font.id }); if (!applied) await removeAssetQuietly(font.id); await importedFonts.refetch() }}><Upload size={15} />导入 TTF/OTF</button>{appearance.fontAssetId && <button className="secondary-button danger" disabled={!fontApi} onClick={async () => { if (!fontApi) return; const id = appearance.fontAssetId!; if (await updateAppearance({ fontFamily: 'Segoe UI Variable, Microsoft YaHei UI, sans-serif', fontAssetId: null })) { await removeAssetQuietly(id); await importedFonts.refetch() } }}>删除当前字体</button>}</div>
+    <SettingRow icon={<Type size={18} />} title="字号" description={`${appearance.fontSize}px`}><input type="range" min="11" max="20" value={appearance.fontSize} onChange={(event) => updateAppearance({ fontSize: Number(event.target.value) })} /></SettingRow>
+    <SettingRow icon={<Image size={18} />} title="背景图片" description={appearance.backgroundAssetId ? '已使用本地背景' : '未设置背景'}><div className="settings-inline-actions"><button onClick={async () => { const asset = unwrap(await window.doit.assets.importBackground()); if (!asset) return; const previous = appearance.backgroundAssetId; const applied = await updateAppearance({ backgroundAssetId: asset.id }); if (applied && previous && previous !== asset.id) await removeAssetQuietly(previous); if (!applied) await removeAssetQuietly(asset.id) }}>选择图片</button>{appearance.backgroundAssetId && <button onClick={async () => { const id = appearance.backgroundAssetId!; if (await updateAppearance({ backgroundAssetId: null })) await removeAssetQuietly(id) }}>清除</button>}</div></SettingRow>
+    {appearance.backgroundAssetId && <><SettingRow icon={<Sun size={18} />} title="背景亮度" description={`${appearance.backgroundBrightness}%`}><input type="range" min="0" max="100" value={appearance.backgroundBrightness} onChange={(event) => updateAppearance({ backgroundBrightness: Number(event.target.value) })} /></SettingRow><SettingRow icon={<Image size={18} />} title="背景模糊" description={`${appearance.backgroundBlur}px`}><input type="range" min="0" max="40" value={appearance.backgroundBlur} onChange={(event) => updateAppearance({ backgroundBlur: Number(event.target.value) })} /></SettingRow></>}
+    <SettingRow icon={<Palette size={18} />} title="界面透明度" description={`${appearance.surfaceOpacity}%`}><input type="range" min="20" max="100" value={appearance.surfaceOpacity} onChange={(event) => updateAppearance({ surfaceOpacity: Number(event.target.value) })} /></SettingRow>
+    <SettingRow icon={<Palette size={18} />} title="界面密度" description="调整列表和导航间距"><select value={appearance.density} onChange={(event) => updateAppearance({ density: event.target.value as typeof appearance.density })}><option value="compact">紧凑</option><option value="comfortable">舒适</option><option value="spacious">宽松</option></select></SettingRow>
+    <SettingRow icon={<Palette size={18} />} title="完成样式" description="控制已完成任务的表现"><select value={appearance.completedTaskStyle} onChange={(event) => updateAppearance({ completedTaskStyle: event.target.value as typeof appearance.completedTaskStyle })}><option value="line-through">删除线</option><option value="fade">淡化</option><option value="plain">保持原样</option></select></SettingRow>
+    <SettingRow icon={<Palette size={18} />} title="侧栏计数" description="可排除笔记或隐藏全部数量"><select aria-label="侧栏计数方式" value={appearance.sidebarCountMode ?? (appearance.showSidebarCounts ? 'all' : 'hidden')} onChange={(event) => { const mode = event.target.value as NonNullable<AppearanceSettingsDTO['sidebarCountMode']>; void updateAppearance({ sidebarCountMode: mode, showSidebarCounts: mode !== 'hidden' }) }}><option value="all">显示全部</option><option value="tasks">不计笔记</option><option value="hidden">全部隐藏</option></select></SettingRow>
+  </div>
+}
+
+function TaskDefaults({ settings, update }: { settings: SettingsDTO; update: (patch: Partial<SettingsDTO>) => Promise<unknown> }) {
+  const listApi = window.doit?.lists
+  const tagApi = window.doit?.tags
+  const lists = useQuery({ queryKey: ['settings', 'task-default-lists'], queryFn: async () => listApi ? unwrap(await listApi.all()) : { folders: [], lists: [], smartCounts: { inbox: 0, today: 0, tomorrow: 0, next7: 0, all: 0, completed: 0, abandoned: 0, trash: 0 } } })
+  const tags = useQuery({ queryKey: ['settings', 'task-default-tags'], queryFn: async () => tagApi ? unwrap(await tagApi.all()) : [] })
+  const timedReminder = settings.defaultTimedReminderMinutes ?? settings.defaultReminderMinutes
+  const allDayReminder = settings.defaultAllDayReminderMinutes ?? settings.defaultReminderMinutes
+  return <div className="settings-section"><h4>任务默认值</h4><SettingRow icon={<FolderOpen size={18} />} title="默认清单" description="从非清单页面添加任务时使用"><select value={settings.defaultListId || 'inbox'} onChange={(event) => update({ defaultListId: event.target.value })}><option value="inbox">收集箱</option>{lists.data?.lists.filter((list) => list.id !== 'inbox' && list.contentType !== 'note').map((list) => <option key={list.id} value={list.id}>{list.name}</option>)}</select></SettingRow><SettingRow icon={<CalendarDays size={18} />} title="默认日期" description="新任务未指定日期时使用"><select value={settings.defaultDate ?? 'none'} onChange={(event) => update({ defaultDate: event.target.value as NonNullable<SettingsDTO['defaultDate']> })}><option value="none">无日期</option><option value="today">今天</option><option value="tomorrow">明天</option></select></SettingRow><SettingRow icon={<CalendarDays size={18} />} title="默认持续时间" description="只有开始时间、没有结束时间时使用"><input aria-label="默认持续时间" type="number" min="1" max="10080" value={settings.defaultDurationMinutes ?? ''} placeholder="分钟" onChange={(event) => update({ defaultDurationMinutes: event.target.value ? Number(event.target.value) : null })} /></SettingRow><SettingRow icon={<Palette size={18} />} title="默认优先级" description="新任务的初始优先级"><select value={settings.defaultPriority ?? 'none'} onChange={(event) => update({ defaultPriority: event.target.value as NonNullable<SettingsDTO['defaultPriority']> })}><option value="none">无</option><option value="low">低</option><option value="medium">中</option><option value="high">高</option></select></SettingRow><SettingRow icon={<Bell size={18} />} title="定时任务默认提醒" description="相对结束时间，留空表示无提醒"><input aria-label="定时任务默认提醒" type="number" value={timedReminder ?? ''} placeholder="分钟" onChange={(event) => update({ defaultTimedReminderMinutes: event.target.value ? Number(event.target.value) : null, defaultReminderMinutes: null })} /></SettingRow><SettingRow icon={<Bell size={18} />} title="全天任务默认提醒" description="相对全天任务结束时间，留空表示无提醒"><input aria-label="全天任务默认提醒" type="number" value={allDayReminder ?? ''} placeholder="分钟" onChange={(event) => update({ defaultAllDayReminderMinutes: event.target.value ? Number(event.target.value) : null, defaultReminderMinutes: null })} /></SettingRow><SettingRow icon={<FolderOpen size={18} />} title="默认标签" description="按住 Ctrl 可选择多个标签"><select multiple aria-label="默认标签" value={settings.defaultTagIds ?? []} onChange={(event) => update({ defaultTagIds: [...event.currentTarget.selectedOptions].map((option) => option.value) })}>{tags.data?.map((tag) => <option key={tag.id} value={tag.id}>{tag.name}</option>)}</select></SettingRow><SettingRow icon={<FolderOpen size={18} />} title="新任务位置" description="控制任务在手动排序中的初始位置"><select aria-label="新任务位置" value={settings.defaultTaskPosition ?? 'bottom'} onChange={(event) => update({ defaultTaskPosition: event.target.value as NonNullable<SettingsDTO['defaultTaskPosition']> })}><option value="top">列表顶部</option><option value="bottom">列表底部</option></select></SettingRow></div>
+}
+
+function FeatureSettings({ settings, update }: { settings: SettingsDTO; update: (patch: Partial<SettingsDTO>) => Promise<unknown> }) {
+  const features = settings.features ?? { quadrant: true, calendar: true, focus: true, habits: true, search: true }
+  const smartLists = settings.smartLists ?? { inbox: 'show', today: 'show', tomorrow: 'show', next7: 'show', all: 'show', completed: 'show', abandoned: 'nonempty', trash: 'show' }
+  return <div className="settings-section"><h4>功能与智能清单</h4>{([['calendar', '日历'], ['quadrant', '四象限'], ['focus', '专注'], ['habits', '习惯'], ['search', '搜索']] as const).map(([key, label]) => <SettingRow key={key} icon={<Palette size={18} />} title={label} description="在主导航中显示"><Switch checked={features[key]} onChange={(checked) => update({ features: { ...features, [key]: checked } })} label={label} /></SettingRow>)}<div className="smart-list-grid">{(Object.entries({ inbox: '收集箱', today: '今天', tomorrow: '明天', next7: '最近 7 天', all: '全部', completed: '已完成', abandoned: '不会做', trash: '回收站' }) as Array<[keyof typeof smartLists, string]>).map(([key, label]) => { const value = smartLists[key]; const mode = value === true ? 'show' : value === false ? 'hide' : value; return <label key={key}><span>{label}</span><select aria-label={`${label}显示方式`} value={mode} onChange={(event) => update({ smartLists: { ...smartLists, [key]: event.target.value as 'show' | 'hide' | 'nonempty' } })}><option value="show">显示</option><option value="hide">隐藏</option><option value="nonempty">有内容时显示</option></select></label> })}</div></div>
+}
+
+function FocusSettings({ settings, update }: { settings: SettingsDTO; update: (patch: Partial<SettingsDTO>) => Promise<unknown> }) {
+  const focus: FocusSettingsDTO = settings.focus ?? { focusMinutes: 25, shortBreakMinutes: 5, longBreakMinutes: 15, longBreakEvery: 4, autoStartBreak: false, autoStartFocus: false, notificationSound: true, whiteNoise: 'none', whiteNoiseVolume: 35 }
+  const change = (patch: Partial<FocusSettingsDTO>) => update({ focus: { ...focus, ...patch } })
+  return <div className="settings-page"><header><h3>专注</h3><p>设置番茄轮次、休息和白噪声。</p></header>{([['focusMinutes', '专注时长', 1, 180], ['shortBreakMinutes', '短休息', 1, 60], ['longBreakMinutes', '长休息', 1, 120], ['longBreakEvery', '长休息轮次', 1, 12]] as const).map(([key, label, min, max]) => <SettingRow key={key} icon={<Focus size={18} />} title={label} description={key === 'longBreakEvery' ? `每 ${focus[key]} 轮` : `${focus[key]} 分钟`}><input type="number" min={min} max={max} value={focus[key]} onChange={(event) => change({ [key]: Number(event.target.value) })} /></SettingRow>)}<SettingRow icon={<Focus size={18} />} title="自动开始休息" description="专注轮结束后直接进入休息"><Switch checked={focus.autoStartBreak} onChange={(checked) => change({ autoStartBreak: checked })} label="自动开始休息" /></SettingRow><SettingRow icon={<Focus size={18} />} title="自动开始下一轮" description="休息结束后直接开始专注"><Switch checked={focus.autoStartFocus} onChange={(checked) => change({ autoStartFocus: checked })} label="自动开始下一轮" /></SettingRow><SettingRow icon={<Bell size={18} />} title="专注声音" description="本轮结束时提示"><Switch checked={focus.notificationSound} onChange={(checked) => change({ notificationSound: checked })} label="专注声音" /></SettingRow><SettingRow icon={<Focus size={18} />} title="白噪声" description="专注运行时在本地生成"><select value={focus.whiteNoise} onChange={(event) => change({ whiteNoise: event.target.value as typeof focus.whiteNoise })}><option value="none">关闭</option><option value="white">白噪声</option><option value="pink">粉红噪声</option><option value="brown">棕色噪声</option><option value="rain">雨声</option><option value="cafe">咖啡馆</option><option value="water">流水</option></select></SettingRow><SettingRow icon={<Focus size={18} />} title="白噪声音量" description={`${focus.whiteNoiseVolume}%`}><input type="range" min="0" max="100" value={focus.whiteNoiseVolume} onChange={(event) => change({ whiteNoiseVolume: Number(event.target.value) })} /></SettingRow></div>
 }
 
 function SettingRow({ icon, title, description, children }: { icon: React.ReactNode; title: string; description: string; children: React.ReactNode }) {

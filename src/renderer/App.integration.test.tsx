@@ -2,37 +2,43 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
 import { useAppStore } from './store'
+import { createDefaultQuadrantRules } from '../shared/quadrant'
 
 const appTestState = vi.hoisted(() => ({
   tasks: [{
-    id: 'task', listId: 'inbox', title: '任务', description: { type: 'doc', content: [{ type: 'paragraph' }] }, descriptionText: '', status: 'active', priority: 'none', pinned: false,
+    id: 'task', listId: 'inbox', parentTaskId: null, sectionId: null, parentPath: [], title: '任务', description: { type: 'doc', content: [{ type: 'paragraph' }] }, descriptionText: '', status: 'active', priority: 'none', pinned: false,
     startAt: null, dueAt: null, allDay: false, localDate: null, timezone: 'Asia/Shanghai', repeatRule: null, position: 1, revision: 1,
-    createdAt: '2026-07-14', updatedAt: '2026-07-14', completedAt: null, deletedAt: null, tags: [], subtasks: [], reminders: []
+    createdAt: '2026-07-14', updatedAt: '2026-07-14', completedAt: null as string | null, deletedAt: null, tags: [], checkItems: [], reminders: []
   }],
-  openSettingsListener: null as null | (() => void)
+  databaseHealthy: true,
+  databaseHealthError: false,
+  openSettingsListener: null as null | (() => void),
+  setQueryData: vi.fn()
 }))
 
 vi.mock('@tanstack/react-query', () => ({
   useQuery: ({ queryKey }: { queryKey: unknown[] }) => {
     const key = queryKey[0]
     const data = key === 'lists' ? { folders: [], lists: [] }
-      : key === 'tags' ? []
-        : key === 'settings' ? { theme: 'light', globalShortcut: 'Ctrl+Shift+A', launchAtLogin: false, notificationsEnabled: true, defaultListId: 'inbox', weekStartsOn: 1 }
-          : key === 'database-health' ? true
+      : key === 'tags' || key === 'filters' || key === 'sections' ? []
+        : key === 'samples' ? { available: true, installed: false, promptPending: false }
+          : key === 'view-preference' ? { scope: { kind: 'smart', view: 'today' }, layout: 'list', groupMode: 'none', sortMode: 'manual', sortDirection: 'asc', showCompleted: false }
+        : key === 'settings' ? { theme: 'light', globalShortcut: 'Ctrl+Shift+A', launchAtLogin: false, notificationsEnabled: true, defaultListId: 'inbox', weekStartsOn: 1, quadrantRules: createDefaultQuadrantRules() }
+          : key === 'database-health' ? appTestState.databaseHealthy
             : key === 'tasks' ? appTestState.tasks
               : key === 'notes' ? []
                 : key === 'search' ? { tasks: [], lists: [] }
                   : key === 'task-detail' ? appTestState.tasks[0] : undefined
-    return { data, isLoading: false, isFetching: false, isError: false, refetch: vi.fn(async () => ({ isError: false })) }
+    return { data, isLoading: false, isFetching: false, isError: key === 'database-health' && appTestState.databaseHealthError, refetch: vi.fn(async () => ({ isError: false })) }
   },
   useMutation: () => ({ mutate: vi.fn(), mutateAsync: vi.fn() }),
-  useQueryClient: () => ({ invalidateQueries: vi.fn(async () => undefined), fetchQuery: vi.fn(), getQueryData: vi.fn(), setQueryData: vi.fn() })
+  useQueryClient: () => ({ invalidateQueries: vi.fn(async () => undefined), fetchQuery: vi.fn(), getQueryData: vi.fn(), setQueryData: appTestState.setQueryData })
 }))
 
 vi.mock('./components/TitleBar', () => ({ default: ({ onSearch, showNavigationToggle, navigationOpen, navigationButtonRef, onToggleNavigation }: any) => <div><button onClick={onSearch}>顶栏搜索</button>{showNavigationToggle && <button ref={navigationButtonRef} aria-label={navigationOpen ? '收起任务导航' : '展开任务导航'} onClick={onToggleNavigation}>导航</button>}</div> }))
 vi.mock('./components/ActivityRail', () => ({ default: ({ onTasks, onQuadrant, onCalendar, onSettings }: any) => <nav><button onClick={onTasks}>任务模块</button><button onClick={onQuadrant}>四象限模块</button><button onClick={onCalendar}>日历模块</button><button onClick={onSettings}>设置入口</button></nav> }))
 vi.mock('./components/Sidebar', () => ({ default: ({ onAddList, onNavigate }: any) => <aside className="sidebar"><button aria-current="page" onClick={() => onNavigate('today')}>今天导航</button><button onClick={onAddList}>添加清单</button></aside> }))
-vi.mock('./components/ListPane', () => ({ default: ({ tasks, onSelect }: any) => <div>列表视图{tasks.map((task: any) => <button key={task.id} onClick={() => onSelect({ kind: 'task', id: task.id })}>{task.title}</button>)}</div> }))
+vi.mock('./components/ListPane', () => ({ default: ({ tasks, onSelect, onToggleCompletion }: any) => <div>列表视图{tasks.map((task: any) => <span key={task.id}><button onClick={() => onSelect({ kind: 'task', id: task.id })}>{task.title}</button><button aria-label={`切换完成：${task.title}`} onClick={() => onToggleCompletion(task)}>切换</button></span>)}</div> }))
 vi.mock('./components/DetailPanel', () => ({ default: ({ open }: { open: boolean }) => open ? <div role="dialog" aria-label="任务详情">详情</div> : null }))
 vi.mock('./components/CalendarView', () => ({ default: ({ onModalOpenChange }: { onModalOpenChange: (open: boolean) => void }) => <button onClick={() => onModalOpenChange(true)}>打开日历模态</button> }))
 vi.mock('./components/SearchDialog', () => ({ default: ({ open }: { open: boolean }) => open ? <div role="dialog" aria-label="搜索">搜索</div> : null }))
@@ -48,25 +54,45 @@ vi.mock('./components/RecoveryScreen', () => ({ default: () => <div>恢复</div>
 
 beforeEach(() => {
   appTestState.tasks = [{
-    id: 'task', listId: 'inbox', title: '任务', description: { type: 'doc', content: [{ type: 'paragraph' }] }, descriptionText: '', status: 'active', priority: 'none', pinned: false,
+    id: 'task', listId: 'inbox', parentTaskId: null, sectionId: null, parentPath: [], title: '任务', description: { type: 'doc', content: [{ type: 'paragraph' }] }, descriptionText: '', status: 'active', priority: 'none', pinned: false,
     startAt: null, dueAt: null, allDay: false, localDate: null, timezone: 'Asia/Shanghai', repeatRule: null, position: 1, revision: 1,
-    createdAt: '2026-07-14', updatedAt: '2026-07-14', completedAt: null, deletedAt: null, tags: [], subtasks: [], reminders: []
+    createdAt: '2026-07-14', updatedAt: '2026-07-14', completedAt: null, deletedAt: null, tags: [], checkItems: [], reminders: []
   }]
   appTestState.openSettingsListener = null
-  useAppStore.setState({ view: 'today', listId: null, selection: null, detailOpen: false, searchOpen: false, settingsOpen: false, searchQuery: { kind: 'task', text: '' } })
+  appTestState.databaseHealthy = true
+  appTestState.databaseHealthError = false
+  appTestState.setQueryData.mockReset()
+  useAppStore.setState({ view: 'today', listId: null, scope: { kind: 'smart', view: 'today' }, selection: null, detailOpen: false, searchOpen: false, settingsOpen: false, searchQuery: { kind: 'task', text: '' } })
   setViewport(1280)
-  Object.defineProperty(window, 'doit', { configurable: true, value: { events: {
-    onEntityChanged: vi.fn(() => vi.fn()), onQuickAdd: vi.fn(() => vi.fn()), onOpenTask: vi.fn(() => vi.fn()),
+  Object.defineProperty(window, 'doit', { configurable: true, value: { tasks: {
+    list: vi.fn(async () => ({ ok: true, data: appTestState.tasks })),
+    complete: vi.fn(async () => ({ ok: true, data: { ...appTestState.tasks[0], status: 'completed', completedAt: '2026-07-14T12:00:00.000Z', revision: 2 } })),
+    restore: vi.fn(async () => ({ ok: true, data: { ...appTestState.tasks[0], status: 'active', completedAt: null, revision: 2 } }))
+  }, events: {
+    rendererReady: vi.fn(), onEntityChanged: vi.fn(() => vi.fn()), onQuickAdd: vi.fn(() => vi.fn()), onOpenTask: vi.fn(() => vi.fn()),
     onOpenSettings: vi.fn((listener: () => void) => { appTestState.openSettingsListener = listener; return vi.fn() })
   } } })
 })
 
 function setViewport(width: number) {
   Object.defineProperty(window, 'innerWidth', { configurable: true, value: width })
-  Object.defineProperty(window, 'matchMedia', { configurable: true, value: vi.fn(() => ({ matches: width <= 1179, addEventListener: vi.fn(), removeEventListener: vi.fn() })) })
+  Object.defineProperty(window, 'matchMedia', { configurable: true, value: vi.fn(() => ({ matches: width <= 959, addEventListener: vi.fn(), removeEventListener: vi.fn() })) })
 }
 
 describe('App overlay coordination', () => {
+  it('shows only the recovery screen when the database health check fails', () => {
+    appTestState.databaseHealthy = false
+    render(<App />)
+    expect(screen.getByText('恢复')).toBeInTheDocument()
+    expect(screen.queryByText('列表视图')).not.toBeInTheDocument()
+  })
+
+  it('shows the recovery screen when the health check cannot complete', () => {
+    appTestState.databaseHealthError = true
+    render(<App />)
+    expect(screen.getByText('恢复')).toBeInTheDocument()
+  })
+
   it('replaces list settings with search and marks the shell inert', () => {
     const { container } = render(<App />)
     fireEvent.click(screen.getByRole('button', { name: '添加清单' }))
@@ -82,6 +108,12 @@ describe('App overlay coordination', () => {
     fireEvent.click(screen.getByRole('button', { name: '添加清单' }))
     act(() => appTestState.openSettingsListener?.())
     expect(screen.queryByRole('dialog', { name: '清单设置' })).not.toBeInTheDocument()
+    expect(screen.getByRole('dialog', { name: '设置' })).toBeInTheDocument()
+  })
+
+  it('opens settings with Ctrl+comma', () => {
+    render(<App />)
+    fireEvent.keyDown(window, { key: ',', ctrlKey: true })
     expect(screen.getByRole('dialog', { name: '设置' })).toBeInTheDocument()
   })
 
@@ -102,7 +134,16 @@ describe('App overlay coordination', () => {
     await waitFor(() => expect(screen.queryByRole('dialog', { name: '任务详情' })).not.toBeInTheDocument())
   })
 
-  it.each([960, 1179])('uses overlay navigation with focus return at %ipx', async (width) => {
+  it('keeps the task drawer open when a child popover consumes Escape', () => {
+    render(<App />)
+    fireEvent.click(screen.getByRole('button', { name: '任务' }))
+    const escape = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
+    escape.preventDefault()
+    window.dispatchEvent(escape)
+    expect(screen.getByRole('dialog', { name: '任务详情' })).toBeInTheDocument()
+  })
+
+  it.each([760, 959])('uses overlay navigation with focus return at %ipx', async (width) => {
     setViewport(width)
     render(<App />)
     const toggle = screen.getByRole('button', { name: '展开任务导航' })
@@ -114,10 +155,29 @@ describe('App overlay coordination', () => {
     await waitFor(() => expect(toggle).toHaveFocus())
   })
 
-  it('keeps task navigation persistent at 1180px', () => {
-    setViewport(1180)
+  it('keeps task navigation persistent at 960px', () => {
+    setViewport(960)
     render(<App />)
     expect(screen.getByRole('button', { name: '今天导航' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: '展开任务导航' })).not.toBeInTheDocument()
+  })
+
+  it('updates the completed section cache immediately after completing a task', async () => {
+    useAppStore.setState({ view: 'all', scope: { kind: 'smart', view: 'all' } })
+    render(<App />)
+    fireEvent.click(screen.getByRole('button', { name: '切换完成：任务' }))
+    await waitFor(() => expect(appTestState.setQueryData).toHaveBeenCalled())
+    const updater = appTestState.setQueryData.mock.calls.at(-1)?.[1]
+    expect(updater(appTestState.tasks)[0]).toMatchObject({ status: 'completed', revision: 2 })
+  })
+
+  it('updates the completed section cache immediately after restoring a task', async () => {
+    appTestState.tasks = [{ ...appTestState.tasks[0], status: 'completed', completedAt: '2026-07-14T12:00:00.000Z' }]
+    useAppStore.setState({ view: 'all', scope: { kind: 'smart', view: 'all' } })
+    render(<App />)
+    fireEvent.click(screen.getByRole('button', { name: '切换完成：任务' }))
+    await waitFor(() => expect(appTestState.setQueryData).toHaveBeenCalled())
+    const updater = appTestState.setQueryData.mock.calls.at(-1)?.[1]
+    expect(updater(appTestState.tasks)[0]).toMatchObject({ status: 'active', completedAt: null, revision: 2 })
   })
 })

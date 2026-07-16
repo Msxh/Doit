@@ -26,4 +26,4 @@ function validateCombination(value: { contentType?: 'task' | 'note'; viewType?: 
 }
 
 export const createListSchema = z.object(fields).superRefine(validateCombination)
-export const updateListSchema = z.object(fields).partial().superRefine(validateCombination)
+export const updateListSchema = z.object({ ...fields, position: z.number().finite() }).partial().superRefine(validateCombination)

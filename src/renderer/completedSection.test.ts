@@ -4,6 +4,7 @@ import { shouldShowCompletedSection, taskListQueryKey } from './completedSection
 describe('shouldShowCompletedSection', () => {
   it('enables completed sections only for ordinary task list views', () => {
     expect(shouldShowCompletedSection('today', 'list', 'task')).toBe(true)
+    expect(shouldShowCompletedSection('tomorrow', 'list', 'task')).toBe(true)
     expect(shouldShowCompletedSection('inbox', 'list', 'mixed')).toBe(true)
     expect(shouldShowCompletedSection('all', 'board', 'task')).toBe(false)
     expect(shouldShowCompletedSection('all', 'timeline', 'task')).toBe(false)

@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { CalendarItemDTO, CreateTaskInput } from '../../shared/types'
+import { EMPTY_DOCUMENT, type CalendarItemDTO, type CreateTaskInput, type ListDTO, type TaskDTO } from '../../shared/types'
 import CalendarView from './CalendarView'
 import CalendarQuickCreate from './CalendarQuickCreate'
 import CalendarViewDock from './CalendarViewDock'
@@ -11,22 +11,39 @@ const calendarMock = vi.hoisted(() => ({ props: null as any }))
 vi.mock('@fullcalendar/react', () => ({
   default: (props: any) => {
     calendarMock.props = props
-    return <button type="button" onClick={() => props.eventClick({ event: { extendedProps: { taskId: 'task-1' } } })}>模拟日历事件</button>
+    return <><button type="button" onClick={() => props.eventClick({ event: { extendedProps: { taskId: 'task-1' } } })}>模拟日历事件</button><button type="button" onClick={() => props.eventClick({ event: { extendedProps: { taskId: 'task-1', occurrenceKey: null }, start: new Date('2026-09-06T09:00:00.000Z'), end: new Date('2026-09-06T10:00:00.000Z'), allDay: false }, jsEvent: { ctrlKey: true, metaKey: false, shiftKey: false } })}>模拟多选日历事件</button></>
   }
 }))
 
-const calendarItem: CalendarItemDTO = {
-  id: 'event-1', taskId: 'task-1', occurrenceKey: null, title: '产品评审', start: '2026-09-06T09:00:00.000Z', end: '2026-09-06T10:00:00.000Z',
-  allDay: false, priority: 'high', completed: false, listColor: '#12AB34'
+vi.mock('@fullcalendar/interaction', () => ({
+  default: {},
+  Draggable: class { destroy() {} }
+}))
+
+const workList: ListDTO = { id: 'work', folderId: null, name: '工作', color: '#12AB34', icon: 'work', system: false, position: 0, itemCount: 2, viewType: 'list', contentType: 'task', smartVisibility: 'all' }
+const unscheduledTask: TaskDTO = {
+  id: 'unscheduled', listId: 'work', parentTaskId: null, sectionId: null, parentPath: [], title: '等待安排', description: EMPTY_DOCUMENT, descriptionText: '', status: 'active', priority: 'none', pinned: false,
+  startAt: null, dueAt: null, allDay: false, localDate: null, timezone: 'Asia/Shanghai', repeatRule: null, position: 1, revision: 1,
+  createdAt: '2026-09-01T00:00:00.000Z', updatedAt: '2026-09-01T00:00:00.000Z', completedAt: null, deletedAt: null, tags: [], checkItems: [], reminders: []
 }
 
-function renderCalendar(overrides: Partial<{ onSelectTask: (id: string) => void; onCreateTask: (input: CreateTaskInput) => Promise<void>; onError: (message: string) => void; onModalOpenChange: (open: boolean) => void }> = {}) {
+const calendarItem: CalendarItemDTO = {
+  kind: 'task', id: 'event-1', taskId: 'task-1', listId: 'work', occurrenceKey: null, title: '产品评审', start: '2026-09-06T09:00:00.000Z', end: '2026-09-06T10:00:00.000Z',
+  allDay: false, priority: 'high', completed: false, listColor: '#12AB34', parentPath: []
+}
+
+const duplicateTask: TaskDTO = {
+  ...unscheduledTask, id: 'duplicate', title: '产品评审', startAt: '2026-09-06T09:00:00.000Z', dueAt: '2026-09-06T10:00:00.000Z', revision: 4
+}
+
+function renderCalendar(overrides: Partial<{ onSelectTask: (id: string) => void; onCreateTask: (input: CreateTaskInput) => Promise<void>; onError: (message: string) => void; onModalOpenChange: (open: boolean) => void; timeFormat: 'system' | '12h' | '24h'; initialShowLunar: boolean; showWeekNumbers: boolean; onShowLunarChange: (visible: boolean) => Promise<void> }> = {}) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   const props = {
     onSelectTask: vi.fn(),
     onCreateTask: vi.fn().mockResolvedValue(undefined),
     onError: vi.fn(),
     weekStartsOn: 1 as const,
+    lists: [workList],
     ...overrides
   }
   render(<QueryClientProvider client={queryClient}><CalendarView {...props} /></QueryClientProvider>)
@@ -41,6 +58,13 @@ beforeEach(() => {
       calendar: {
         range: vi.fn().mockResolvedValue({ ok: true, data: [calendarItem] }),
         updateOccurrence: vi.fn().mockResolvedValue({ ok: true, data: undefined })
+      },
+      tasks: {
+        list: vi.fn().mockResolvedValue({ ok: true, data: [unscheduledTask] }),
+        duplicate: vi.fn().mockResolvedValue({ ok: true, data: duplicateTask }),
+        update: vi.fn().mockResolvedValue({ ok: true, data: { ...duplicateTask, title: '产品评审（副本）', revision: 5 } }),
+        complete: vi.fn().mockResolvedValue({ ok: true, data: duplicateTask }),
+        skipOccurrence: vi.fn().mockResolvedValue({ ok: true, data: undefined })
       }
     }
   })
@@ -64,11 +88,66 @@ describe('CalendarView', () => {
     await screen.findByRole('button', { name: '模拟日历事件' })
     await waitFor(() => expect(calendarMock.props.events[0].extendedProps.listColor).toBe('#12AB34'))
     expect(calendarMock.props.firstDay).toBe(1)
+    expect(calendarMock.props.editable).toBe(true)
+    expect(calendarMock.props.eventStartEditable).toBe(true)
+    expect(calendarMock.props.eventDurationEditable).toBe(true)
+    expect(calendarMock.props.eventResizableFromStart).toBe(true)
+    expect(calendarMock.props.selectable).toBe(true)
+    expect(calendarMock.props.selectMinDistance).toBe(4)
+    expect(calendarMock.props.slotDuration).toBe('00:15:00')
+    expect(calendarMock.props.snapDuration).toBe('00:15:00')
+    expect(calendarMock.props.weekNumberContent({ num: 29 })).toBe('W29')
     expect(calendarMock.props.events[0].classNames).toContain('calendar-priority-high')
     render(calendarMock.props.eventContent({ event: { title: '产品评审', extendedProps: calendarMock.props.events[0].extendedProps }, timeText: '09:00' }))
     expect(screen.getByLabelText('高优先级')).toHaveClass('priority-high')
     fireEvent.click(screen.getByRole('button', { name: '模拟日历事件' }))
     expect(onSelectTask).toHaveBeenCalledWith('task-1')
+  })
+
+  it('applies persisted calendar display options and saves lunar toggles', async () => {
+    const onShowLunarChange = vi.fn().mockResolvedValue(undefined)
+    renderCalendar({ timeFormat: '12h', initialShowLunar: false, showWeekNumbers: true, onShowLunarChange })
+    await screen.findByRole('button', { name: '模拟日历事件' })
+    expect(calendarMock.props.weekNumbers).toBe(true)
+    expect(calendarMock.props.eventTimeFormat).toMatchObject({ hour12: true })
+    expect(calendarMock.props.slotLabelFormat).toMatchObject({ hour12: true })
+
+    fireEvent.click(screen.getByRole('button', { name: '更多日历操作' }))
+    fireEvent.click(screen.getByRole('menuitemcheckbox', { name: '显示农历' }))
+    await waitFor(() => expect(onShowLunarChange).toHaveBeenCalledWith(true))
+  })
+
+  it('persists freely dragged and resized timed ranges', async () => {
+    renderCalendar()
+    await screen.findByRole('button', { name: '模拟日历事件' })
+    const updateOccurrence = window.doit.calendar.updateOccurrence as ReturnType<typeof vi.fn>
+    const event = {
+      extendedProps: { taskId: 'task-1', occurrenceKey: null },
+      start: new Date('2026-09-06T11:15:00.000Z'),
+      end: new Date('2026-09-06T13:45:00.000Z'),
+      allDay: false
+    }
+    await calendarMock.props.eventDrop({ event, revert: vi.fn() })
+    await calendarMock.props.eventResize({ event, revert: vi.fn() })
+    expect(updateOccurrence).toHaveBeenCalledTimes(2)
+    expect(updateOccurrence).toHaveBeenLastCalledWith(expect.objectContaining({
+      taskId: 'task-1',
+      startAt: '2026-09-06T11:15:00.000Z',
+      dueAt: '2026-09-06T13:45:00.000Z',
+      allDay: false,
+      scope: 'series'
+    }))
+  })
+
+  it('duplicates selected calendar tasks through the lossless task duplicate API', async () => {
+    renderCalendar()
+    await screen.findByRole('button', { name: '模拟多选日历事件' })
+    fireEvent.click(screen.getByRole('button', { name: '模拟多选日历事件' }))
+    fireEvent.click(screen.getByRole('button', { name: '复制' }))
+    await waitFor(() => expect(window.doit.tasks.duplicate).toHaveBeenCalledWith('task-1'))
+    expect(window.doit.tasks.update).toHaveBeenCalledWith('duplicate', expect.objectContaining({
+      title: '产品评审（副本）', startAt: '2026-09-06T09:00:00.000Z', dueAt: '2026-09-06T10:00:00.000Z', repeatRule: null
+    }), 4)
   })
 
   it('opens a deterministic all-day draft from the toolbar', async () => {
@@ -87,6 +166,27 @@ describe('CalendarView', () => {
     await waitFor(() => expect(onModalOpenChange).toHaveBeenLastCalledWith(true))
     fireEvent.click(screen.getByRole('button', { name: '取消新建' }))
     await waitFor(() => expect(onModalOpenChange).toHaveBeenLastCalledWith(false))
+  })
+
+  it('filters calendar events by list from the title menu', async () => {
+    renderCalendar()
+    await waitFor(() => expect(calendarMock.props.events).toHaveLength(1))
+    fireEvent.click(screen.getByRole('button', { name: '筛选日历清单' }))
+    fireEvent.click(screen.getByRole('menuitemcheckbox', { name: '工作' }))
+    await waitFor(() => expect(calendarMock.props.events).toHaveLength(0))
+  })
+
+  it('opens the arrange panel and schedules an undated task through external drop', async () => {
+    renderCalendar()
+    fireEvent.click(screen.getByRole('button', { name: '更多日历操作' }))
+    fireEvent.click(screen.getByRole('menuitemcheckbox', { name: '安排任务' }))
+    expect(await screen.findByText('等待安排')).toBeInTheDocument()
+    expect(calendarMock.props.droppable).toBe(true)
+    await calendarMock.props.eventReceive({
+      event: { extendedProps: { taskId: 'unscheduled' }, start: new Date('2026-09-06T09:00:00.000Z'), end: new Date('2026-09-06T10:00:00.000Z'), allDay: false, remove: vi.fn() },
+      revert: vi.fn()
+    })
+    expect(window.doit.calendar.updateOccurrence).toHaveBeenCalledWith(expect.objectContaining({ taskId: 'unscheduled', scope: 'series', allDay: false }))
   })
 })
 
@@ -127,11 +227,11 @@ describe('CalendarQuickCreate', () => {
     const dialog = screen.getByRole('dialog', { name: '新建任务' })
     const close = screen.getByRole('button', { name: '取消新建' })
     const create = screen.getByRole('button', { name: '创建' })
-    create.removeAttribute('disabled')
+    fireEvent.change(screen.getByRole('textbox', { name: '任务标题' }), { target: { value: '测试任务' } })
     create.focus()
-    fireEvent.keyDown(dialog, { key: 'Tab' })
+    fireEvent.keyDown(create, { key: 'Tab' })
     expect(close).toHaveFocus()
-    fireEvent.keyDown(dialog, { key: 'Escape' })
+    fireEvent.keyDown(close, { key: 'Escape' })
     expect(onCancel).toHaveBeenCalledOnce()
   })
 })

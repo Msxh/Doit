@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import type { CalendarItemDTO } from '../shared/types'
-import { calendarEventDensity, calendarEventStyle, groupCalendarItems } from './calendarEvents'
+import { calendarEventDensity, calendarEventStyle, calendarEventTime, groupCalendarItems } from './calendarEvents'
 
 const item = (patch: Partial<CalendarItemDTO>): CalendarItemDTO => ({
-  id: 'one', taskId: 'task-one', occurrenceKey: null, title: '任务', start: '2026-09-06', end: null,
-  allDay: true, priority: 'none', completed: false, listColor: '#12AB34', ...patch
+  kind: 'task', id: 'one', taskId: 'task-one', listId: 'work', occurrenceKey: null, title: '任务', start: '2026-09-06', end: null,
+  allDay: true, priority: 'none', completed: false, listColor: '#12AB34', parentPath: [], ...patch
 })
 
 describe('calendar events', () => {
@@ -22,5 +22,13 @@ describe('calendar events', () => {
     expect(calendarEventDensity([item({}), item({ id: 'two' })]).get('2026-09-06')).toBe(2)
     expect(calendarEventStyle('#12AB34')).toMatchObject({ '--calendar-event-color': '#12AB34' })
     expect(calendarEventStyle('invalid')).toMatchObject({ '--calendar-event-color': '#3974F6' })
+  })
+
+  it('formats timed entries with the selected clock convention', () => {
+    const start = new Date(2026, 8, 6, 13, 5).toISOString()
+    const timed = item({ start, end: null, allDay: false })
+    expect(calendarEventTime(timed, '24h')).toMatch(/13:05/)
+    expect(calendarEventTime(timed, '12h')).toMatch(/01:05/)
+    expect(calendarEventTime(item({}), '12h')).toBe('全天')
   })
 })

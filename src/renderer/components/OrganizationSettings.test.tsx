@@ -1,0 +1,91 @@
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { FilterDTO } from '../../shared/types'
+import OrganizationSettings from './OrganizationSettings'
+
+beforeEach(() => {
+  Object.defineProperty(window, 'doit', { configurable: true, value: {
+    tags: {
+      all: vi.fn().mockResolvedValue({ ok: true, data: [] }),
+      create: vi.fn(), update: vi.fn(), remove: vi.fn(), reorder: vi.fn()
+    },
+    lists: { all: vi.fn().mockResolvedValue({ ok: true, data: { folders: [], lists: [] } }) },
+    filters: {
+      list: vi.fn().mockResolvedValue({ ok: true, data: [] }),
+      preview: vi.fn().mockResolvedValue({ ok: true, data: [] }),
+      create: vi.fn(), update: vi.fn(), remove: vi.fn()
+    },
+    templates: {
+      list: vi.fn().mockResolvedValue({ ok: true, data: [] }), remove: vi.fn()
+    },
+    samples: {
+      status: vi.fn().mockResolvedValue({ ok: true, data: { available: true, installed: false, promptPending: false } }),
+      addWorkspace: vi.fn(), removeWorkspace: vi.fn()
+    }
+  } })
+})
+
+describe('OrganizationSettings', () => {
+  it('offers abandoned tasks as a saved-filter status', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(<QueryClientProvider client={client}><OrganizationSettings /></QueryClientProvider>)
+    const row = await screen.findByText('关键词').then((option) => option.closest('.filter-condition-row')!)
+    const selects = within(row).getAllByRole('combobox')
+
+    fireEvent.change(selects[0], { target: { value: 'status' } })
+
+    expect(within(row).getByRole('option', { name: '不会做' })).toHaveValue('abandoned')
+  })
+
+  it('reopens multi-field simple filters without changing them into two advanced groups', async () => {
+    const filter: FilterDTO = {
+      id: 'filter-1', name: '跨字段过滤', position: 0, createdAt: '2026-07-16T00:00:00.000Z', updatedAt: '2026-07-16T00:00:00.000Z',
+      expression: {
+        kind: 'group', operator: 'and', children: [
+          { kind: 'condition', field: 'keyword', operator: 'contains', value: '规划' },
+          { kind: 'group', operator: 'or', children: [
+            { kind: 'condition', field: 'tag', operator: 'any', value: ['tag-a'] },
+            { kind: 'condition', field: 'tag', operator: 'any', value: ['tag-b'] }
+          ] },
+          { kind: 'group', operator: 'or', children: [
+            { kind: 'condition', field: 'priority', operator: 'any-of', value: ['high'] },
+            { kind: 'condition', field: 'priority', operator: 'any-of', value: ['medium'] }
+          ] }
+        ]
+      }
+    }
+    vi.mocked(window.doit.filters.list).mockResolvedValue({ ok: true, data: [filter] })
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(<QueryClientProvider client={client}><OrganizationSettings /></QueryClientProvider>)
+
+    fireEvent.click(await screen.findByRole('button', { name: '编辑' }))
+
+    expect(screen.getByRole('checkbox', { name: '高级表达式' })).not.toBeChecked()
+    expect(screen.getAllByRole('button', { name: '移除条件' })).toHaveLength(5)
+  })
+
+  it('reports failed direct organization actions instead of leaving a rejected promise', async () => {
+    vi.mocked(window.doit.tags.create).mockResolvedValue({ ok: false, error: { code: 'CONFLICT', message: '标签已存在' } })
+    const onError = vi.fn()
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(<QueryClientProvider client={client}><OrganizationSettings onError={onError} /></QueryClientProvider>)
+
+    fireEvent.change(screen.getByRole('textbox', { name: '新标签名称' }), { target: { value: '重复标签' } })
+    fireEvent.click(screen.getByRole('button', { name: '新建标签' }))
+
+    await waitFor(() => expect(onError).toHaveBeenCalledWith('新建标签失败：标签已存在'))
+  })
+
+  it('lists saved task templates in settings so they can be managed', async () => {
+    vi.mocked(window.doit.templates.list).mockResolvedValue({ ok: true, data: [{
+      id: 'template-1', name: '发布模板', snapshot: { title: '发布版本' }, createdAt: '2026-07-16T00:00:00.000Z', updatedAt: '2026-07-16T00:00:00.000Z'
+    }] })
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(<QueryClientProvider client={client}><OrganizationSettings /></QueryClientProvider>)
+
+    expect(await screen.findByText('发布模板')).toBeInTheDocument()
+    expect(screen.getByText('发布版本')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '删除模板：发布模板' })).toBeInTheDocument()
+  })
+})

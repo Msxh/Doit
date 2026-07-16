@@ -1,0 +1,86 @@
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { HabitDTO } from '../../shared/types'
+import HabitsView from './HabitsView'
+
+const habit: HabitDTO = {
+  id: 'read', name: '阅读', encouragement: '翻开一页', icon: '📖', color: '#5B8FF9', section: 'evening',
+  frequency: { type: 'daily', target: 1, daysOfWeek: [], startDate: '2020-01-01', endDate: null }, checkInMode: 'manual', targetAmount: 20, unit: '分钟',
+  reminderTimes: ['21:00'], showInToday: true, showInNext7: true, logsEnabled: true, checkedStyle: 'check', position: 1, archivedAt: null,
+  createdAt: '2026-07-16T00:00:00.000Z', updatedAt: '2026-07-16T00:00:00.000Z'
+}
+
+function renderView() {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  const onError = vi.fn()
+  render(<QueryClientProvider client={queryClient}><HabitsView onError={onError} /></QueryClientProvider>)
+  return { onError }
+}
+
+beforeEach(() => {
+  Object.defineProperty(window, 'doit', { configurable: true, value: {
+    habits: {
+      list: vi.fn().mockResolvedValue({ ok: true, data: [habit] }),
+      create: vi.fn().mockResolvedValue({ ok: true, data: habit }),
+      update: vi.fn().mockResolvedValue({ ok: true, data: habit }),
+      archive: vi.fn().mockResolvedValue({ ok: true, data: habit }),
+      restore: vi.fn().mockResolvedValue({ ok: true, data: habit }),
+      remove: vi.fn().mockResolvedValue({ ok: true, data: undefined }),
+      stats: vi.fn().mockResolvedValue({ ok: true, data: { completedDays: 0, currentStreak: 0, bestStreak: 0, totalAmount: 0, checkIns: [] } })
+    },
+    habitCheckIns: {
+      list: vi.fn().mockResolvedValue({ ok: true, data: [] }),
+      set: vi.fn().mockResolvedValue({ ok: true, data: { id: 'check', habitId: habit.id, localDate: '2026-07-16', amount: 20, completed: true, mood: 'great', note: '状态不错', createdAt: '', updatedAt: '' } }),
+      remove: vi.fn().mockResolvedValue({ ok: true, data: undefined })
+    }
+  } })
+})
+
+describe('HabitsView', () => {
+  it('matches the TickTick add-habit fields and persists a bounded schedule', async () => {
+    renderView()
+    await screen.findByRole('button', { name: '打卡 阅读' }, { timeout: 5_000 })
+    fireEvent.click(screen.getByRole('button', { name: '新习惯' }))
+    expect(screen.getByRole('dialog', { name: '添加习惯' })).toBeInTheDocument()
+    expect(screen.getByLabelText('频率')).toBeInTheDocument()
+    expect(screen.getByLabelText('目标')).toBeInTheDocument()
+    expect(screen.getByLabelText('开始日期')).toBeInTheDocument()
+    expect(screen.getByLabelText('坚持天数')).toBeInTheDocument()
+    expect(screen.getByLabelText('所属分组')).toBeInTheDocument()
+    expect(screen.getByText('自动弹出打卡日志')).toBeInTheDocument()
+
+    fireEvent.change(screen.getByLabelText('习惯名称'), { target: { value: '运动' } })
+    fireEvent.change(screen.getByLabelText('开始日期'), { target: { value: '2026-07-16' } })
+    fireEvent.change(screen.getByLabelText('坚持天数'), { target: { value: 'date' } })
+    fireEvent.change(screen.getByLabelText('截止日期'), { target: { value: '2026-08-16' } })
+    fireEvent.click(screen.getByRole('button', { name: '保存' }))
+    await waitFor(() => expect(window.doit.habits.create).toHaveBeenCalledWith(expect.objectContaining({ name: '运动', frequency: expect.objectContaining({ startDate: '2026-07-16', endDate: '2026-08-16' }) })))
+  }, 10_000)
+
+  it('records quantity, journal, and mood in one check-in flow', async () => {
+    renderView()
+    await screen.findByRole('button', { name: '打卡 阅读' }, { timeout: 5_000 })
+    fireEvent.click(screen.getByRole('button', { name: '打卡 阅读' }))
+    fireEvent.change(screen.getByLabelText(/^记录数量/), { target: { value: '30' } })
+    fireEvent.change(screen.getByLabelText('打卡日志'), { target: { value: '状态不错' } })
+    fireEvent.click(screen.getByRole('button', { name: /很好/ }))
+    fireEvent.click(screen.getByRole('button', { name: '保存' }))
+    await waitFor(() => expect(window.doit.habitCheckIns.set).toHaveBeenCalledWith('read', expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/), 30, '状态不错', 'great'))
+  }, 10_000)
+
+  it('increments auto check-ins by one instead of jumping to the target amount', async () => {
+    const autoHabit: HabitDTO = { ...habit, checkInMode: 'auto', targetAmount: 5, unit: '杯', logsEnabled: false }
+    vi.mocked(window.doit.habits.list).mockResolvedValue({ ok: true, data: [autoHabit] })
+    renderView()
+
+    await screen.findByRole('button', { name: '打卡 阅读' }, { timeout: 5_000 })
+    fireEvent.click(screen.getByRole('button', { name: '打卡 阅读' }))
+    expect(screen.getByText('本次打卡将累计 +1 杯')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '保存' }))
+
+    await waitFor(() => expect(window.doit.habitCheckIns.set).toHaveBeenCalledWith(
+      'read', expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/), 1, '', null
+    ))
+  }, 10_000)
+})

@@ -5,7 +5,7 @@ import { EMPTY_DOCUMENT } from '../../shared/types'
 import SearchDialog from './SearchDialog'
 
 vi.mock('@tanstack/react-query', () => ({ useQuery: () => ({ data: { tasks: [task], lists: [] }, isLoading: false, isError: false, refetch: vi.fn() }) }))
-const task: TaskDTO = { id: 't', listId: 'inbox', title: '搜索任务', description: EMPTY_DOCUMENT, descriptionText: '', status: 'active', priority: 'low', pinned: false, startAt: null, dueAt: null, allDay: false, localDate: null, timezone: 'Asia/Shanghai', repeatRule: null, position: 1, revision: 1, createdAt: '', updatedAt: '', completedAt: null, deletedAt: null, tags: [], subtasks: [], reminders: [] }
+const task: TaskDTO = { id: 't', listId: 'inbox', parentTaskId: null, sectionId: null, parentPath: [], title: '搜索任务', description: EMPTY_DOCUMENT, descriptionText: '', status: 'active', priority: 'low', pinned: false, startAt: null, dueAt: null, allDay: false, localDate: null, timezone: 'Asia/Shanghai', repeatRule: null, position: 1, revision: 1, createdAt: '', updatedAt: '', completedAt: null, deletedAt: null, tags: [], checkItems: [], reminders: [] }
 
 describe('SearchDialog', () => {
   it('uses Enter for full results and a row click for a precise entity hit', () => {
