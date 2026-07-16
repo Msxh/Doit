@@ -9,12 +9,12 @@
 | 标签、过滤器、智能清单显隐与计数 | tags/filters/settings、严格 IPC schema；完成/不会做过滤与搜索 SQL 分离；智能清单三态及任务/笔记分项计数 | Sidebar、OrganizationSettings、可逆简单/高级表达式编辑、直接操作失败反馈、搜索筛选、SettingsDialog | `OrganizationSettings.test.tsx`、`SearchControls.test.tsx`、`search-schema.test.ts`、`Sidebar.test.tsx`、`ipcValidation.test.ts` | 组件与契约自动通过；计数/状态 SQL 待 SQLite ABI |
 | 列表/看板/时间线与按作用域偏好 | `ViewPreferenceDTO`、view_preferences；显式无日期可覆盖全局默认日期 | ViewPreferenceBar、BoardView、TimelineView；看板每列内联新增并写入对应优先级/栏目/清单/标签/日期，失败保留草稿；标签和时间分组支持跨列拖拽并更新对应属性；时间分组及逾期样式按应用时区划界 | `BoardView.test.tsx`、`TimelineView.test.tsx`、`taskGrouping.test.ts`、`ListPane.test.tsx`；默认日期覆盖在 `database.test.ts` | 组件自动通过；默认日期 SQL 待 SQLite ABI |
 | 快速添加、日期识别、模板与默认值 | `TaskTemplateDTO`、templates API、Settings 默认值 | QuickAddBar、解析器、模板选择；设置中查看来源任务并确认删除模板 | `quickAddParser.test.ts`、`QuickAddBar.test.tsx`、`OrganizationSettings.test.tsx` | 自动通过 |
-| 任务详情完整属性 | Task/CheckItem/Attachment/Reminder DTO，v4/v7 表 | DetailPanel、原子日期草稿、多提醒、到期/完成重复、BYDAY/COUNT/UNTIL、高级 RRULE 保留、附件与专注入口 | `TaskSchedulePicker.test.tsx`、`DetailPanel.test.tsx`；`database.test.ts` 覆盖全天 DST、COUNT、跳过及检查项重置 | 组件自动通过；SQLite 重复边界待 ABI |
+| 任务详情完整属性 | Task/CheckItem/Attachment/Reminder DTO，v4/v7 表 | DetailPanel、原子日期草稿、多提醒、到期/完成重复、BYDAY/COUNT/UNTIL、高级 RRULE 保留、置顶、预计专注、附件与专注入口；预计专注和空标题在无效或保存失败时恢复服务端快照 | `TaskSchedulePicker.test.tsx`、`DetailPanel.test.tsx`；`database.test.ts` 覆盖全天 DST、COUNT、跳过及检查项重置 | 组件自动通过；SQLite 重复边界待 ABI |
 | 任务右键菜单 | duplicate/convert/deep-link/sticky-window IPC | 列表、看板、时间线共享光标定位菜单；支持鼠标右键及 Shift+F10/菜单键；日期/优先级/移动/标签/专注/副本/链接/便签/笔记/删除 | `TaskActionsMenu.test.tsx`、`ListPane.test.tsx`、`BoardView.test.tsx`、`TimelineView.test.tsx`、`StickyTaskWindow.test.tsx`、用户 1118×763 截图 | 自动通过；主窗口视觉待手验 |
 | 批量任务操作 | 复用 tasks.update/relocate/complete/remove | Ctrl/Meta、Shift 范围选择及批量工具栏 | `ListPane.test.tsx` | 自动通过 |
 | 日历年/月/周/日/多日/日程与待安排 | 真正可辨识的 `CalendarEntryDTO = task | habit | focus`、occurrence API；v7 occurrence 全天/本地日期覆盖 | FullCalendar、Year/Agenda、ArrangePanel、拖选/移动/缩放/多选/复制；重复实例调整在写入前明确选择“仅本次/整个系列” | `calendarEvents.test.ts`、`CalendarView.test.tsx`、`zonedDate.test.ts`；数据库测试覆盖跨系统/任务时区的全天跨度、跨越视窗的普通/重复任务、DST、移出原范围的单次 occurrence、习惯 `[start,end)` 边界 | 组件自动通过；SQLite occurrence 边界待 ABI |
 | 日历任务/习惯/专注开关 | calendar.entries options | CalendarToolbar 三类开关 | `CalendarView.test.tsx` | 自动通过 |
-| 四象限规则、排序、创建及跨象限拖放 | `QuadrantRulesDTO`、settings、quadrantPatch；独立全任务查询 | QuadrantView、QuadrantRulesDialog、自定义名称/顺序、完成项显隐 | `quadrant.test.ts`、`QuadrantView.test.tsx`、`QuadrantRulesDialog.test.tsx` | 自动通过 |
+| 四象限规则、排序、创建及跨象限拖放 | `QuadrantRulesDTO`、settings、quadrantPatch；独立全任务查询；拖放日期、截止时刻与 IANA 时区原子对齐 | QuadrantView、QuadrantRulesDialog、自定义名称/顺序、完成项显隐 | `quadrant.test.ts`、`QuadrantView.test.tsx`、`QuadrantRulesDialog.test.tsx`，含 DST 跨时区补丁 | 自动通过 |
 | 番茄/正计时、恢复、休息轮次与统计 | focus_sessions/focus_records、FocusScheduler、focus API；独立全任务查询 | FocusView、任务/习惯关联、编辑/补录、白噪声设置；未启动表盘显示当前阶段设置时长，长时正计时显示小时段；当月记录不截断且均可编辑 | `focusTime.test.ts`、`FocusView.test.tsx` | 自动通过；睡眠/通知待启动手验 |
 | 习惯频率、三种打卡、日志/心情/补签/归档/统计 | habits/checkins/reminder_fires、habits API | HabitsView 创建、早晨/下午/晚上/其他分组、完成样式、可关闭日志弹层、打卡、月历、年度热力图；今天/最近 7 天复用完整数量、日志与心情打卡弹层 | `habitSchedule.test.ts`、`HabitsView.test.tsx`、`smartHabits.test.ts`、`ListPane.test.tsx` | 自动通过 |
 | 主题、界面、密度、色板、背景与完成样式 | `AppearanceSettingsDTO`、settings | SettingsDialog 与 CSS 设计令牌 | `SettingsDialog.test.tsx`、`styles.test.ts` | 自动通过；深色/四宽度视觉待手验 |
@@ -28,7 +28,7 @@
 
 ## 当前自动验证结果
 
-- 非 SQLite 全量：57 个测试文件、239 个测试全部通过。
+- 非 SQLite 全量：57 个测试文件、242 个测试全部通过。
 - 数据库测试文件可完整编译收集：55 项；因本机 Node/Electron `better-sqlite3` ABI 不一致未执行。
 - 三种任务视图共享右键菜单、专注关联与完整月记录、四象限全量任务源、完整恢复备份列表、跨时区全天范围与 App 回归均已纳入上述全量测试。
 - 路径安全、兼容导出与 Renderer 原点隔离均包含在上述全量回归中。
