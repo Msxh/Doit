@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { EMPTY_DOCUMENT, type CalendarItemDTO, type CreateTaskInput, type ListDTO, type TaskDTO } from '../../shared/types'
@@ -127,7 +127,7 @@ describe('CalendarView', () => {
       end: new Date('2026-09-06T13:45:00.000Z'),
       allDay: false
     }
-    await calendarMock.props.eventDrop({ event, revert: vi.fn() })
+    await act(async () => calendarMock.props.eventDrop({ event, revert: vi.fn() }))
     await calendarMock.props.eventResize({ event, revert: vi.fn() })
     expect(updateOccurrence).toHaveBeenCalledTimes(2)
     expect(updateOccurrence).toHaveBeenLastCalledWith(expect.objectContaining({
@@ -137,6 +137,34 @@ describe('CalendarView', () => {
       allDay: false,
       scope: 'series'
     }))
+  })
+
+  it('requires an explicit scope when moving a repeating occurrence', async () => {
+    renderCalendar()
+    await screen.findByRole('button', { name: '模拟日历事件' })
+    const updateOccurrence = window.doit.calendar.updateOccurrence as ReturnType<typeof vi.fn>
+    const event = {
+      extendedProps: { taskId: 'task-1', occurrenceKey: '2026-09-06T09:00:00.000Z' },
+      start: new Date('2026-09-07T11:15:00.000Z'),
+      end: new Date('2026-09-07T12:45:00.000Z'),
+      allDay: false
+    }
+
+    await act(async () => calendarMock.props.eventDrop({ event, revert: vi.fn() }))
+    expect(await screen.findByRole('dialog', { name: '修改重复任务' })).toBeInTheDocument()
+    expect(updateOccurrence).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: '仅本次' }))
+    await waitFor(() => expect(updateOccurrence).toHaveBeenLastCalledWith(expect.objectContaining({
+      taskId: 'task-1',
+      occurrenceKey: '2026-09-06T09:00:00.000Z',
+      startAt: '2026-09-07T11:15:00.000Z',
+      dueAt: '2026-09-07T12:45:00.000Z',
+      scope: 'occurrence'
+    })))
+
+    await act(async () => calendarMock.props.eventDrop({ event, revert: vi.fn() }))
+    fireEvent.click(await screen.findByRole('button', { name: '整个系列' }))
+    await waitFor(() => expect(updateOccurrence).toHaveBeenLastCalledWith(expect.objectContaining({ scope: 'series' })))
   })
 
   it('duplicates selected calendar tasks through the lossless task duplicate API', async () => {
