@@ -15,12 +15,12 @@
 | 日历年/月/周/日/多日/日程与待安排 | 真正可辨识的 `CalendarEntryDTO = task | habit | focus`、occurrence API；v7 occurrence 全天/本地日期覆盖 | FullCalendar、Year/Agenda、ArrangePanel、拖选/移动/缩放/多选/复制；重复实例调整在写入前明确选择“仅本次/整个系列” | `calendarEvents.test.ts`、`CalendarView.test.tsx`、`zonedDate.test.ts`；数据库测试覆盖跨系统/任务时区的全天跨度、跨越视窗的普通/重复任务、DST、移出原范围的单次 occurrence、习惯 `[start,end)` 边界 | 组件自动通过；SQLite occurrence 边界待 ABI |
 | 日历任务/习惯/专注开关 | calendar.entries options | CalendarToolbar 三类开关 | `CalendarView.test.tsx` | 自动通过 |
 | 四象限规则、排序、创建及跨象限拖放 | `QuadrantRulesDTO`、settings、quadrantPatch；独立全任务查询；拖放日期、截止时刻与 IANA 时区原子对齐 | QuadrantView、QuadrantRulesDialog、自定义名称/顺序、完成项显隐 | `quadrant.test.ts`、`QuadrantView.test.tsx`、`QuadrantRulesDialog.test.tsx`，含 DST 跨时区补丁 | 自动通过 |
-| 番茄/正计时、恢复、休息轮次与统计 | focus_sessions/focus_records、FocusScheduler、focus API；独立全任务查询 | FocusView、任务/习惯关联、编辑/补录、白噪声设置；未启动表盘显示当前阶段设置时长，长时正计时显示小时段；当月记录不截断且均可编辑 | `focusTime.test.ts`、`FocusView.test.tsx` | 自动通过；睡眠/通知待启动手验 |
-| 习惯频率、三种打卡、日志/心情/补签/归档/统计 | habits/checkins/reminder_fires、habits API | HabitsView 创建、早晨/下午/晚上/其他分组、完成样式、可关闭日志弹层、打卡、月历、年度热力图；今天/最近 7 天复用完整数量、日志与心情打卡弹层 | `habitSchedule.test.ts`、`HabitsView.test.tsx`、`smartHabits.test.ts`、`ListPane.test.tsx` | 自动通过 |
+| 番茄/正计时、恢复、休息轮次与统计 | focus_sessions/focus_records、FocusScheduler、focus API；独立全任务查询 | FocusView、任务/习惯关联、编辑/补录、白噪声设置；未启动表盘显示当前阶段设置时长，长时正计时显示小时段；当月记录不截断且均可编辑；当前会话恢复失败时禁止启动竞争会话并提供重试 | `focusTime.test.ts`、`FocusView.test.tsx` | 自动通过；睡眠/通知待启动手验 |
+| 习惯频率、三种打卡、日志/心情/补签/归档/统计 | habits/checkins/reminder_fires、habits API | HabitsView 创建、早晨/下午/晚上/其他分组、完成样式、可关闭日志弹层、打卡、月历、年度热力图；今天/最近 7 天复用完整数量、日志与心情打卡弹层；习惯读取失败与真实空工作区明确区分并可重试 | `habitSchedule.test.ts`、`HabitsView.test.tsx`、`smartHabits.test.ts`、`ListPane.test.tsx` | 自动通过 |
 | 主题、界面、密度、色板、背景与完成样式 | `AppearanceSettingsDTO`、settings | SettingsDialog 与 CSS 设计令牌 | `SettingsDialog.test.tsx`、`styles.test.ts` | 自动通过；深色/四宽度视觉待手验 |
-| Windows 字体与导入字体 | Asset/Font DTO、`font-list@2.1.0`、assets API | 字体枚举、导入/删除与回退 | 路径测试、设置组件测试 | 代码完成/手验待办 |
+| Windows 字体与导入字体 | Asset/Font DTO、`font-list@2.1.0`、assets API | 字体枚举、导入/删除与回退；字体与背景资源操作防重入，文件读取/校验失败统一显示在设置页并恢复按钮供重试 | 路径测试、`SettingsDialog.test.tsx` | 代码完成/手验待办 |
 | 附件/背景/字体资源安全 | assets/task_attachments、magic/hash/配额/引用计数 | DetailPanel、SettingsDialog | `pathSecurity.test.ts`；引用计数及清空回收站零引用回收在 `database.test.ts` | 路径自动通过；SQLite ABI 待手验 |
-| v1/v2 备份、保护备份与崩溃恢复 | BackupManifest v2、restore-state 状态机、恢复模式 IPC 白名单；完整/保护归档在原子替换前重新打开并核对 manifest、payload 数量、大小及 SHA-256 | SettingsDialog 防重入及操作/列表错误反馈、RecoveryScreen；全部可用备份均可访问 | `SettingsDialog.test.tsx`、`pathSecurity.test.ts`、`RecoveryScreen.test.tsx`；数据库/归档集成待 ABI | 路径、写后自校验与 UI 自动通过；归档恢复手验待办 |
+| v1/v2 备份、保护备份与崩溃恢复 | BackupManifest v2、restore-state 状态机、恢复模式 IPC 白名单；完整/保护归档在原子替换前重新打开并核对 manifest、payload 数量、大小及 SHA-256 | SettingsDialog 防重入及操作/列表错误反馈、RecoveryScreen；全部可用备份均可访问，备份目录读取失败不会误报为空并可重新读取 | `SettingsDialog.test.tsx`、`pathSecurity.test.ts`、`RecoveryScreen.test.tsx`；数据库/归档集成待 ABI | 路径、写后自校验与 UI 自动通过；归档恢复手验待办 |
 | v4→v7 无损迁移与整段回滚 | schema_migrations、嵌套事务、迁移前 v2 保护包 | RecoveryScreen | `database.test.ts` 新增 v7 晚期失败整段回滚 | SQLite ABI 待手验 |
 | 滴答兼容导出 | Todoist CSV、ICS、manifest、unsupported；文件夹/布局/标签层级/过滤器/模板/occurrence 降级明示；空清单/空栏目、大小写标签冲突及每个跨分片父子关系均明确降级；任务、不会做和回收站查询逐页读取，不受单次 10,000 项数据库上限截断；manifest 列出每个任务/笔记分片、条目数、树降级及哈希 | 设置中的兼容导出 | `compatExport.test.ts` 8 项，含无截断分页、CSV/ICS 注入、跨时区、跨多日全天结束边界、标签唯一化、重复起始日期降级与任务树分片 | 自动通过；合成包导入滴答待手验 |
 | 日期时间、提醒通知与任务默认值 | Settings schema；时间格式/周首/农历/周数/时区；隐私/持续提醒/音量；持续时间/分类提醒/标签/位置默认值 | SettingsDialog、日历/日程/日期弹层、系统通知与本地合成完成音 | `timeFormat.test.ts`、`reminders.test.ts`、`feedbackSound.test.ts`、`SettingsDialog.test.tsx`；默认值 SQL 在 `database.test.ts` | 组件与契约自动通过；默认值 SQL 待 SQLite ABI |
@@ -28,7 +28,7 @@
 
 ## 当前自动验证结果
 
-- 非 SQLite 全量：58 个测试文件、254 个测试全部通过。
+- 非 SQLite 全量：58 个测试文件、258 个测试全部通过。
 - 数据库测试文件可完整编译收集：55 项；因本机 Node/Electron `better-sqlite3` ABI 不一致未执行。
 - 三种任务视图共享右键菜单、专注关联与完整月记录、四象限全量任务源、完整恢复备份列表、跨时区全天范围与 App 回归均已纳入上述全量测试。
 - Renderer 的命名流程已不再调用系统 `window.prompt`；过滤器、模板、标签、文件夹及拖放合并均使用应用内可重试编辑器。
