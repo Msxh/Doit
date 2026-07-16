@@ -29,7 +29,7 @@ import HabitsView from './components/HabitsView'
 import { buildDateShortcutPatch, runtimeTimeZone, todayDateKey } from './taskDates'
 import { playCompletionSound } from './feedbackSound'
 import { addCalendarDays } from '../shared/zonedDate'
-import { buildSmartHabitEntries } from './smartHabits'
+import { buildSmartHabitEntries, countSmartHabitEntries } from './smartHabits'
 
 const VIEW_TITLES: Record<ViewId, string> = {
   inbox: '收集箱', today: '今天', tomorrow: '明天', next7: '最近 7 天', all: '任务', completed: '已完成', abandoned: '不会做', trash: '回收站', quadrant: '四象限', calendar: '日历', focus: '专注', habits: '习惯', search: '搜索'
@@ -57,19 +57,27 @@ export default function App() {
   const samplesQuery = useQuery({ queryKey: ['samples'], queryFn: async () => unwrap(await window.doit.samples.status()), enabled: databaseHealthy })
   const settingsQuery = useQuery({ queryKey: ['settings'], queryFn: async () => unwrap(await window.doit.settings.get()), enabled: databaseHealthy })
   const moduleHabitsQuery = useQuery({ queryKey: ['habits', 'module-links'], queryFn: async () => unwrap(await window.doit.habits.list(false)), enabled: databaseHealthy && view === 'focus' })
+  const smartHabitsEnabled = settingsQuery.data?.features?.habits !== false
   const smartHabitScope = view === 'today' ? 'today' : view === 'next7' ? 'next7' : null
   const smartHabitStart = todayDateKey()
   const smartHabitEnd = addCalendarDays(smartHabitStart, smartHabitScope === 'today' ? 1 : 7)
-  const smartHabitsQuery = useQuery({ queryKey: ['habits', 'smart-lists'], queryFn: async () => unwrap(await window.doit.habits.list(false)), enabled: databaseHealthy && Boolean(smartHabitScope) })
-  const smartHabitIds = (smartHabitsQuery.data ?? []).map((habit) => habit.id)
+  const smartHabitsQuery = useQuery({ queryKey: ['habits', 'smart-lists'], queryFn: async () => unwrap(await window.doit.habits.list(false)), enabled: databaseHealthy && smartHabitsEnabled })
+  const smartHabits = smartHabitsEnabled ? smartHabitsQuery.data ?? [] : []
+  const smartHabitIds = smartHabits.map((habit) => habit.id)
   const smartHabitCheckInsQuery = useQuery({
     queryKey: ['habit-checkins', 'smart-lists', smartHabitStart, smartHabitEnd, smartHabitIds],
-    queryFn: async () => (await Promise.all((smartHabitsQuery.data ?? []).map(async (habit) => unwrap(await window.doit.habitCheckIns.list(habit.id, smartHabitStart, smartHabitEnd))))).flat(),
+    queryFn: async () => (await Promise.all(smartHabits.map(async (habit) => unwrap(await window.doit.habitCheckIns.list(habit.id, smartHabitStart, smartHabitEnd))))).flat(),
     enabled: databaseHealthy && Boolean(smartHabitScope) && smartHabitIds.length > 0
   })
   const smartHabitEntries = useMemo(() => smartHabitScope
-    ? buildSmartHabitEntries(smartHabitsQuery.data ?? [], smartHabitCheckInsQuery.data ?? [], smartHabitScope, smartHabitStart)
-    : [], [smartHabitCheckInsQuery.data, smartHabitScope, smartHabitStart, smartHabitsQuery.data])
+    ? buildSmartHabitEntries(smartHabits, smartHabitCheckInsQuery.data ?? [], smartHabitScope, smartHabitStart)
+    : [], [smartHabitCheckInsQuery.data, smartHabitScope, smartHabitStart, smartHabits])
+  const smartHabitCounts = useMemo(() => countSmartHabitEntries(smartHabits, smartHabitStart), [smartHabitStart, smartHabits])
+  const combinedSmartCounts = useMemo(() => {
+    const counts = listsQuery.data?.smartCounts
+    if (!counts) return undefined
+    return { ...counts, today: counts.today + smartHabitCounts.today, next7: counts.next7 + smartHabitCounts.next7 }
+  }, [listsQuery.data?.smartCounts, smartHabitCounts])
   const [listDialog, setListDialog] = useState<{ mode: 'create' | 'edit'; list: ListDTO | null; defaultFolderId: string | null } | null>(null)
   const [listSaving, setListSaving] = useState(false)
   const [listError, setListError] = useState<string | null>(null)
@@ -722,7 +730,7 @@ export default function App() {
               tags={tagsQuery.data ?? []}
               filters={filtersQuery.data ?? []}
               smartLists={settingsQuery.data?.smartLists}
-              smartCounts={listsQuery.data?.smartCounts}
+              smartCounts={combinedSmartCounts}
               countMode={settingsQuery.data?.appearance?.sidebarCountMode ?? (settingsQuery.data?.appearance?.showSidebarCounts === false ? 'hidden' : 'all')}
               showCounts={settingsQuery.data?.appearance?.showSidebarCounts}
               onNavigate={(nextView, nextListId) => { setView(nextView, nextListId); closeNavigation(narrowNavigation) }}

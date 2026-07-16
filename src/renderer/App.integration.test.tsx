@@ -12,6 +12,7 @@ const appTestState = vi.hoisted(() => ({
   }],
   habits: [] as any[],
   habitCheckIns: [] as any[],
+  habitsEnabled: true,
   databaseHealthy: true,
   databaseHealthError: false,
   openSettingsListener: null as null | (() => void),
@@ -21,11 +22,11 @@ const appTestState = vi.hoisted(() => ({
 vi.mock('@tanstack/react-query', () => ({
   useQuery: ({ queryKey }: { queryKey: unknown[] }) => {
     const key = queryKey[0]
-    const data = key === 'lists' ? { folders: [], lists: [] }
+    const data = key === 'lists' ? { folders: [], lists: [], smartCounts: { inbox: 0, today: 0, tomorrow: 0, next7: 0, all: 0, completed: 0, abandoned: 0, trash: 0 } }
       : key === 'tags' || key === 'filters' || key === 'sections' ? []
         : key === 'samples' ? { available: true, installed: false, promptPending: false }
           : key === 'view-preference' ? { scope: { kind: 'smart', view: 'today' }, layout: 'list', groupMode: 'none', sortMode: 'manual', sortDirection: 'asc', showCompleted: false }
-        : key === 'settings' ? { theme: 'light', globalShortcut: 'Ctrl+Shift+A', launchAtLogin: false, notificationsEnabled: true, defaultListId: 'inbox', weekStartsOn: 1, quadrantRules: createDefaultQuadrantRules() }
+        : key === 'settings' ? { theme: 'light', globalShortcut: 'Ctrl+Shift+A', launchAtLogin: false, notificationsEnabled: true, defaultListId: 'inbox', weekStartsOn: 1, quadrantRules: createDefaultQuadrantRules(), features: { quadrant: true, calendar: true, focus: true, habits: appTestState.habitsEnabled, search: true } }
           : key === 'database-health' ? appTestState.databaseHealthy
             : key === 'tasks' ? appTestState.tasks
               : key === 'habits' ? appTestState.habits
@@ -41,7 +42,7 @@ vi.mock('@tanstack/react-query', () => ({
 
 vi.mock('./components/TitleBar', () => ({ default: ({ onSearch, showNavigationToggle, navigationOpen, navigationButtonRef, onToggleNavigation }: any) => <div><button onClick={onSearch}>顶栏搜索</button>{showNavigationToggle && <button ref={navigationButtonRef} aria-label={navigationOpen ? '收起任务导航' : '展开任务导航'} onClick={onToggleNavigation}>导航</button>}</div> }))
 vi.mock('./components/ActivityRail', () => ({ default: ({ onTasks, onQuadrant, onCalendar, onSettings }: any) => <nav><button onClick={onTasks}>任务模块</button><button onClick={onQuadrant}>四象限模块</button><button onClick={onCalendar}>日历模块</button><button onClick={onSettings}>设置入口</button></nav> }))
-vi.mock('./components/Sidebar', () => ({ default: ({ onAddList, onNavigate }: any) => <aside className="sidebar"><button aria-current="page" onClick={() => onNavigate('today')}>今天导航</button><button onClick={onAddList}>添加清单</button></aside> }))
+vi.mock('./components/Sidebar', () => ({ default: ({ onAddList, onNavigate, smartCounts }: any) => <aside className="sidebar"><button aria-current="page" onClick={() => onNavigate('today')}>今天导航</button><span>今天计数：{smartCounts?.today ?? 0}</span><button onClick={onAddList}>添加清单</button></aside> }))
 vi.mock('./components/ListPane', () => ({ default: ({ tasks, habitEntries = [], onSelect, onToggleCompletion }: any) => <div>列表视图{tasks.map((task: any) => <span key={task.id}><button onClick={() => onSelect({ kind: 'task', id: task.id })}>{task.title}</button><button aria-label={`切换完成：${task.title}`} onClick={() => onToggleCompletion(task)}>切换</button></span>)}{habitEntries.map((entry: any) => <span key={entry.id}>智能习惯：{entry.habit.name}</span>)}</div> }))
 vi.mock('./components/DetailPanel', () => ({ default: ({ open }: { open: boolean }) => open ? <div role="dialog" aria-label="任务详情">详情</div> : null }))
 vi.mock('./components/CalendarView', () => ({ default: ({ onModalOpenChange }: { onModalOpenChange: (open: boolean) => void }) => <button onClick={() => onModalOpenChange(true)}>打开日历模态</button> }))
@@ -64,6 +65,7 @@ beforeEach(() => {
   }]
   appTestState.habits = []
   appTestState.habitCheckIns = []
+  appTestState.habitsEnabled = true
   appTestState.openSettingsListener = null
   appTestState.databaseHealthy = true
   appTestState.databaseHealthError = false
@@ -131,6 +133,19 @@ describe('App overlay coordination', () => {
     }]
     render(<App />)
     expect(screen.getByText('智能习惯：阅读')).toBeInTheDocument()
+    expect(screen.getByText('今天计数：1')).toBeInTheDocument()
+  })
+
+  it('removes smart-list habit entries and counts when the habit feature is disabled', () => {
+    appTestState.habits = [{
+      id: 'read', name: '阅读', encouragement: '', icon: '📖', color: '#5B8FF9', section: 'evening',
+      frequency: { type: 'daily', target: 1, daysOfWeek: [], startDate: '2000-01-01', endDate: null }, checkInMode: 'complete', targetAmount: 1, unit: '次',
+      reminderTimes: [], showInToday: true, showInNext7: true, logsEnabled: true, checkedStyle: 'check', position: 1, archivedAt: null, createdAt: '', updatedAt: ''
+    }]
+    appTestState.habitsEnabled = false
+    render(<App />)
+    expect(screen.queryByText('智能习惯：阅读')).not.toBeInTheDocument()
+    expect(screen.getByText('今天计数：0')).toBeInTheDocument()
   })
 
   it('blocks global search while a calendar-owned modal is active', () => {

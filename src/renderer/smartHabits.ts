@@ -26,3 +26,10 @@ export function buildSmartHabitEntries(habits: HabitDTO[], checkIns: HabitCheckI
       checkIn: byHabitAndDate.get(`${habit.id}:${localDate}`) ?? null
     })))
 }
+
+export function countSmartHabitEntries(habits: HabitDTO[], today: string): { today: number; next7: number } {
+  return {
+    today: buildSmartHabitEntries(habits, [], 'today', today).length,
+    next7: buildSmartHabitEntries(habits, [], 'next7', today).length
+  }
+}

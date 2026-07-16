@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { HabitCheckInDTO, HabitDTO } from '../shared/types'
-import { buildSmartHabitEntries } from './smartHabits'
+import { buildSmartHabitEntries, countSmartHabitEntries } from './smartHabits'
 
 const habit: HabitDTO = {
   id: 'read', name: '阅读', encouragement: '', icon: '📖', color: '#5B8FF9', section: 'evening',
@@ -25,5 +25,10 @@ describe('smart habit entries', () => {
     const weekdays: HabitDTO = { ...habit, id: 'weekdays', frequency: { ...habit.frequency, type: 'specific-days', daysOfWeek: [1, 2, 3, 4, 5] } }
     const entries = buildSmartHabitEntries([weekdays], [], 'next7', '2026-07-16')
     expect(entries.map((item) => item.localDate)).toEqual(['2026-07-16', '2026-07-17', '2026-07-20', '2026-07-21', '2026-07-22'])
+  })
+
+  it('counts the same scheduled entries shown in both smart lists', () => {
+    const todayOnly = { ...habit, id: 'today-only', showInNext7: false }
+    expect(countSmartHabitEntries([habit, todayOnly], '2026-07-16')).toEqual({ today: 2, next7: 7 })
   })
 })
