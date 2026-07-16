@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { FocusRecordDTO, HabitDTO, TaskDTO } from '../../shared/types'
@@ -99,6 +99,26 @@ describe('FocusView', () => {
     await waitFor(() => expect(window.doit.focus.addRecord).toHaveBeenCalledWith(expect.objectContaining({
       linkedKind: 'task', linkedId: task.id, linkedTitle: task.title
     })))
+  })
+
+  it('blocks duplicate manual records and closing while a save is pending', async () => {
+    let resolveAdd!: (value: { ok: true; data: FocusRecordDTO }) => void
+    window.doit.focus.addRecord = vi.fn(() => new Promise((resolve) => { resolveAdd = resolve }))
+    renderView()
+    fireEvent.click(screen.getByRole('button', { name: '补录专注' }))
+    const dialog = screen.getByRole('dialog', { name: '补录专注' })
+
+    fireEvent.submit(dialog)
+    fireEvent.submit(dialog)
+
+    expect(window.doit.focus.addRecord).toHaveBeenCalledTimes(1)
+    expect(dialog).toHaveAttribute('aria-busy', 'true')
+    expect(within(dialog).getByRole('button', { name: '保存中…' })).toBeDisabled()
+    fireEvent.keyDown(dialog, { key: 'Escape' })
+    expect(screen.getByRole('dialog', { name: '补录专注' })).toBeInTheDocument()
+
+    await act(async () => resolveAdd({ ok: true, data: record }))
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: '补录专注' })).not.toBeInTheDocument())
   })
 
   it('preserves a historical association that is no longer in the active entity lists', async () => {

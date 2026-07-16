@@ -56,22 +56,13 @@ export default function DetailPanel(props: Props) {
 
   if (!props.open) return null
 
-  const trapFocus = (event: React.KeyboardEvent<HTMLElement>) => {
+  const handlePanelKeyDown = (event: React.KeyboardEvent<HTMLElement>) => {
     if (!event.currentTarget.contains(event.target as Node)) return
     if (event.key === 'Escape') { event.preventDefault(); props.onClose(); return }
-    if (event.key !== 'Tab') return
-    const items = [...event.currentTarget.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), textarea:not(:disabled), select:not(:disabled), [tabindex]:not([tabindex="-1"])')]
-    if (!items.length) return
-    const first = items[0]
-    const last = items[items.length - 1]
-    if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus() }
-    else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus() }
   }
 
   return (
-    <>
-      <button className="detail-scrim" onClick={props.onClose} aria-label="关闭详情" />
-      <aside ref={panelRef} className="detail-panel open" role="dialog" aria-modal="true" aria-labelledby="detail-dialog-label" onKeyDown={trapFocus}>
+    <aside ref={panelRef} className="detail-panel open" role="dialog" aria-labelledby="detail-dialog-label" onKeyDown={handlePanelKeyDown}>
         <h2 id="detail-dialog-label" className="sr-only">{props.task ? '任务详情' : '笔记详情'}</h2>
         {props.task ? (
           <TaskDetail key={props.task.id} task={props.task} lists={props.lists} sections={props.sections ?? []} tags={props.tags} weekStartsOn={props.weekStartsOn ?? 1} timeFormat={props.timeFormat ?? 'system'} showTimeZone={props.showTimeZone ?? false} onClose={props.onClose} onUpdate={props.onUpdateTask} onRemove={props.onRemoveTask} onRestore={props.onRestoreTask} onAbandon={props.onAbandonTask ?? (async () => undefined)} onStartFocus={props.onStartFocus ?? (async () => undefined)} onRelocate={props.onRelocateTask ?? (async () => undefined)} onCreateChildTask={props.onCreateChildTask ?? (async () => props.task!)} onOpenTask={props.onOpenTask ?? (() => undefined)} onRelationsChanged={props.onRelationsChanged ?? (async () => undefined)} onError={props.onError ?? (() => undefined)} />
@@ -80,8 +71,7 @@ export default function DetailPanel(props: Props) {
         ) : (
           <div className="detail-empty"><span><FileText size={24} /></span><p>选择一项查看详情</p></div>
         )}
-      </aside>
-    </>
+    </aside>
   )
 }
 
