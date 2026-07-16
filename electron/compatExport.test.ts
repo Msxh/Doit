@@ -1,7 +1,7 @@
 // @vitest-environment node
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { EMPTY_DOCUMENT, type TaskDTO } from '../src/shared/types'
-import { addIcsDay, chunkTasks, collectEmptySectionDowngrades, collectUnsupportedList, collectUnsupportedTask, createIcs, createTagNameMap, csvRow, escapeCsv, exportDate, foldIcsLine, layoutTaskChunk, orderTaskTree, safeSpreadsheetText, sanitizeFileName } from './compatExport'
+import { addIcsDay, chunkTasks, collectEmptySectionDowngrades, collectUnsupportedList, collectUnsupportedTask, createIcs, createTagNameMap, csvRow, escapeCsv, exportDate, foldIcsLine, layoutTaskChunk, listAllTaskPages, orderTaskTree, safeSpreadsheetText, sanitizeFileName } from './compatExport'
 
 function task(id: string, parentTaskId: string | null = null, position = 0, parentPath: TaskDTO['parentPath'] = []): TaskDTO {
   return {
@@ -13,6 +13,13 @@ function task(id: string, parentTaskId: string | null = null, position = 0, pare
 }
 
 describe('TickTick compatible export helpers', () => {
+  it('reads every task page instead of truncating exports at the database page limit', () => {
+    const tasks = Array.from({ length: 5 }, (_, index) => task(`task-${index}`))
+    const listTasks = vi.fn((query: { offset?: number; limit?: number }) => tasks.slice(query.offset ?? 0, (query.offset ?? 0) + (query.limit ?? 2)))
+    expect(listAllTaskPages({ listTasks } as never, { scope: { kind: 'list', listId: 'list' } }, 2).map((item) => item.id)).toEqual(tasks.map((item) => item.id))
+    expect(listTasks.mock.calls.map(([query]) => query.offset)).toEqual([0, 2, 4])
+  })
+
   it('reports list configuration and empty projects instead of silently dropping them', () => {
     const items: Parameters<typeof collectUnsupportedList>[2] = []
     collectUnsupportedList({ id: 'empty', folderId: 'folder', name: '空清单', color: '#3974F6', icon: 'list', system: false, position: 0, itemCount: 0, viewType: 'board', contentType: 'task', smartVisibility: 'all' }, false, items)
@@ -96,7 +103,8 @@ describe('TickTick compatible export helpers', () => {
 
   it('maps only lossless recurrence rules and formats timed dates in the task timezone', () => {
     const simple = { ...task('simple'), repeatRule: { rrule: 'RRULE:FREQ=WEEKLY;INTERVAL=1', mode: 'scheduled' as const } }
-    expect(exportDate(simple, [])).toEqual({ value: 'every week', language: 'en' })
+    expect(exportDate(simple, [])).toEqual({ value: 'every week', language: 'en', recurrenceStartLost: false })
+    expect(exportDate({ ...simple, localDate: '2026-09-06', allDay: true }, [])).toEqual({ value: 'every week', language: 'en', recurrenceStartLost: true })
 
     const warnings: string[] = []
     const complex = {
@@ -146,9 +154,9 @@ describe('TickTick compatible export helpers', () => {
     collectUnsupportedTask(source, items, 'complex recurrence', [{
       occurrenceKey: '2026-09-07T01:00:00.000Z', completedAt: '2026-09-07T02:00:00.000Z', deletedAt: '2026-09-07T03:00:00.000Z',
       overrideStartAt: '2026-09-07T04:00:00.000Z', overrideDueAt: '2026-09-07T05:00:00.000Z'
-    }])
+    }], true)
     expect(items.map((item) => item.type)).toEqual([
-      'task-status', 'attachments', 'check-items', 'reminders', 'pinned', 'scheduled-range', 'repeat-mode', 'repeat-rule',
+      'task-status', 'attachments', 'check-items', 'reminders', 'pinned', 'scheduled-range', 'repeat-mode', 'recurrence-start', 'repeat-rule',
       'recurrence-completion', 'recurrence-skip', 'recurrence-override'
     ])
   })

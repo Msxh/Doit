@@ -4,7 +4,7 @@ import { basename, dirname, join } from 'node:path'
 import { dialog } from 'electron'
 import AdmZip from 'adm-zip'
 import rrule from 'rrule'
-import type { ListDTO, TaskDTO, TickTickCompatExportDTO } from '../src/shared/types'
+import type { ListDTO, TaskDTO, TaskQuery, TickTickCompatExportDTO } from '../src/shared/types'
 import { addCalendarDays, allDayExclusiveEndDate, dateKeyInTimeZone } from '../src/shared/zonedDate'
 import { DoitDatabase } from './database'
 import { isWindowsReservedPathPart } from './windowsPaths'
@@ -14,6 +14,8 @@ const { rrulestr } = rrule
 
 export interface UnsupportedItem { entityId: string; type: string; reason: string; details?: Record<string, unknown> }
 interface ExportFile { path: string; data: Buffer }
+interface CompatShard { listId: string; path: string; kind: 'tasks' | 'notes'; index: number; itemCount: number }
+interface TaskTreeDowngrade { taskId: string; originalParentId: string | null; originalPath: string; originalDepth: number }
 
 export class TickTickCompatExporter {
   constructor(private readonly database: DoitDatabase) {}
@@ -29,11 +31,14 @@ export class TickTickCompatExporter {
     const unsupported: UnsupportedItem[] = []
     const warnings: string[] = []
     const files: ExportFile[] = []
+    const shards: CompatShard[] = []
+    const taskTreeDowngrades: TaskTreeDowngrade[] = []
     const usedListNames = new Set<string>()
     const exportedListIds = new Set<string>()
     const calendarTasks = new Map<string, TaskDTO>()
     const tags = this.database.getTags()
     const tagNames = createTagNameMap(tags, warnings)
+    const abandonedTasks = listAllTaskPages(this.database, { scope: { kind: 'smart', view: 'abandoned' } })
     let exportedTasks = 0
     let exportedNotes = 0
 
@@ -43,7 +48,7 @@ export class TickTickCompatExporter {
     for (const template of this.database.listTemplates()) unsupported.push({ entityId: template.id, type: 'task-template', reason: 'Todoist CSV/ICS 不能导入 Doit 任务模板', details: { name: template.name } })
 
     for (const list of lists) {
-      const allTasks = this.tasksForList(list.id)
+      const allTasks = this.tasksForList(list.id, abandonedTasks)
       const notes = this.database.getNotes(list.id, 'active')
       const sections = this.database.getSections(list.id)
       collectUnsupportedList(list, Boolean(allTasks.length || notes.length), unsupported)
@@ -70,9 +75,11 @@ export class TickTickCompatExporter {
           const originalPath = task.parentPath.map((item) => item.title).join(' / ')
           const descriptionParts = [task.descriptionText]
           if (promoted) {
-            const downgrade = `原父任务：${task.parentTaskId ?? '(无)'}；原父路径：${originalPath || '(根任务)'}；原层级：${task.parentPath.length + 1}`
+            const downgradeDetails = { taskId: task.id, originalParentId: task.parentTaskId, originalPath, originalDepth: task.parentPath.length + 1 }
+            const downgrade = `原父任务：${downgradeDetails.originalParentId ?? '(无)'}；原父路径：${downgradeDetails.originalPath || '(根任务)'}；原层级：${downgradeDetails.originalDepth}`
             descriptionParts.push(`[Doit 分片降级] ${downgrade}`)
-            unsupported.push({ entityId: task.id, type: 'task-tree-split', reason: '任务树跨越 300 项分片边界，节点已提升为分片根任务', details: { originalParentId: task.parentTaskId, originalPath, originalDepth: task.parentPath.length + 1 } })
+            taskTreeDowngrades.push(downgradeDetails)
+            unsupported.push({ entityId: task.id, type: 'task-tree-split', reason: '任务树跨越 300 项分片边界，节点已提升为分片根任务', details: downgradeDetails })
           }
           if (task.parentPath.length + 1 > 4) {
             warnings.push(`任务 ${task.id} 原层级为 ${task.parentPath.length + 1}，已压缩到 INDENT=4`)
@@ -89,11 +96,13 @@ export class TickTickCompatExporter {
             durationUnit: task.estimatedFocusMinutes && task.estimatedFocusMinutes > 0 ? 'minute' : 'None'
           }))
           exportedTasks += 1
-          collectUnsupportedTask(task, unsupported, date.degradedReason, this.database.taskOccurrenceExceptions(task.id))
+          collectUnsupportedTask(task, unsupported, date.degradedReason, this.database.taskOccurrenceExceptions(task.id), date.recurrenceStartLost)
         }
         const suffix = chunks.length > 1 ? `-${String(index + 1).padStart(3, '0')}` : ''
+        const path = `lists/${safeListName}${suffix}.csv`
         const csv = `\uFEFF${[CSV_HEADER, ...rows].map((row) => row.map(escapeCsv).join(',')).join('\r\n')}\r\n`
-        files.push({ path: `lists/${safeListName}${suffix}.csv`, data: Buffer.from(csv, 'utf8') })
+        files.push({ path, data: Buffer.from(csv, 'utf8') })
+        shards.push({ listId: list.id, path, kind: 'tasks', index: index + 1, itemCount: chunk.tasks.length })
       })
 
       const orderedNotes = sectionIds.flatMap((sectionId) => notes.filter((note) => note.sectionId === sectionId))
@@ -112,12 +121,14 @@ export class TickTickCompatExporter {
           }
           const labels = note.tags.map((tag) => `@${tagNames.get(tag.id) ?? sanitizeLabel(tag.name)}`)
           rows.push(csvRow({ type: 'task', content: labels.length ? `${note.title} ${labels.join(' ')}` : note.title, description: note.contentText }))
-          unsupported.push({ entityId: note.id, type: 'note-converted-to-task', reason: 'Todoist CSV 的 note 行表示上一任务的评论；独立 Doit 笔记已降级为普通任务', details: { pinned: note.pinned } })
+          unsupported.push({ entityId: note.id, type: 'note-converted-to-task', reason: 'Todoist CSV 的 note 行表示上一任务的评论；独立 Doit 笔记已降级为普通任务，富文本仅保留纯文本', details: { pinned: note.pinned } })
           exportedNotes += 1
         }
         const suffix = noteChunks.length > 1 ? `-${String(index + 1).padStart(3, '0')}` : ''
+        const path = `lists/${noteBase}${suffix}.csv`
         const csv = `\uFEFF${[CSV_HEADER, ...rows].map((row) => row.map(escapeCsv).join(',')).join('\r\n')}\r\n`
-        files.push({ path: `lists/${noteBase}${suffix}.csv`, data: Buffer.from(csv, 'utf8') })
+        files.push({ path, data: Buffer.from(csv, 'utf8') })
+        shards.push({ listId: list.id, path, kind: 'notes', index: index + 1, itemCount: chunk.length })
       })
     }
 
@@ -127,14 +138,14 @@ export class TickTickCompatExporter {
     if (currentFocus) unsupported.push({ entityId: currentFocus.id, type: 'focus-session', reason: '正在进行或暂停的专注会话不写入兼容包' })
     const settings = this.database.getSettings()
     unsupported.push({ entityId: 'settings', type: 'appearance', reason: '兼容包不包含主题、背景、字体、密度和完成样式', details: { theme: settings.theme, appearance: settings.appearance } })
-    for (const task of this.database.listTasks({ scope: { kind: 'smart', view: 'trash' }, limit: 10000 })) unsupported.push({ entityId: task.id, type: 'deleted-task', reason: '回收站任务不写入兼容导入包' })
+    for (const task of listAllTaskPages(this.database, { scope: { kind: 'smart', view: 'trash' } })) unsupported.push({ entityId: task.id, type: 'deleted-task', reason: '回收站任务不写入兼容导入包' })
     for (const note of this.database.getNotes(undefined, 'deleted')) unsupported.push({ entityId: note.id, type: 'deleted-note', reason: '回收站笔记不写入兼容导入包' })
 
     files.push({ path: 'calendar.ics', data: Buffer.from(createIcs([...calendarTasks.values()], this.database), 'utf8') })
     files.push({ path: 'unsupported.json', data: Buffer.from(JSON.stringify({ version: 1, items: unsupported }, null, 2), 'utf8') })
     const manifest = {
       format: 'doit-ticktick-compat', version: 1, createdAt: new Date().toISOString(),
-      exportedLists: exportedListIds.size,
+      exportedLists: exportedListIds.size, shards, taskTreeDowngrades,
       exportedTasks, exportedNotes, warnings, tagMapping: Object.fromEntries(tagNames),
       files: files.map((file) => ({ path: file.path, size: file.data.byteLength, sha256: sha256(file.data) }))
     }
@@ -144,10 +155,20 @@ export class TickTickCompatExporter {
     return { filePath: result.filePath, exportedLists: manifest.exportedLists, exportedTasks, warnings }
   }
 
-  private tasksForList(listId: string): TaskDTO[] {
-    const activeAndCompleted = this.database.listTasks({ scope: { kind: 'list', listId }, includeCompleted: true, limit: 10000 })
-    const abandoned = this.database.listTasks({ scope: { kind: 'smart', view: 'abandoned' }, limit: 10000 }).filter((task) => task.listId === listId)
+  private tasksForList(listId: string, abandonedTasks: TaskDTO[]): TaskDTO[] {
+    const activeAndCompleted = listAllTaskPages(this.database, { scope: { kind: 'list', listId }, includeCompleted: true })
+    const abandoned = abandonedTasks.filter((task) => task.listId === listId)
     return [...activeAndCompleted, ...abandoned]
+  }
+}
+
+export function listAllTaskPages(database: Pick<DoitDatabase, 'listTasks'>, query: TaskQuery, pageSize = 10_000): TaskDTO[] {
+  if (!Number.isInteger(pageSize) || pageSize < 1 || pageSize > 10_000) throw new RangeError('Invalid task export page size')
+  const result: TaskDTO[] = []
+  for (let offset = 0; ; offset += pageSize) {
+    const page = database.listTasks({ ...query, limit: pageSize, offset })
+    result.push(...page)
+    if (page.length < pageSize) return result
   }
 }
 
@@ -166,7 +187,8 @@ export function collectUnsupportedTask(
   task: TaskDTO,
   items: UnsupportedItem[],
   repeatDegradedReason?: string,
-  occurrences: Array<{ occurrenceKey: string; completedAt: string | null; deletedAt: string | null; overrideStartAt?: string | null; overrideDueAt?: string | null; overrideAllDay?: boolean | null; overrideLocalDate?: string | null }> = []
+  occurrences: Array<{ occurrenceKey: string; completedAt: string | null; deletedAt: string | null; overrideStartAt?: string | null; overrideDueAt?: string | null; overrideAllDay?: boolean | null; overrideLocalDate?: string | null }> = [],
+  recurrenceStartLost = false
 ): void {
   if (task.status === 'completed' || task.status === 'abandoned') items.push({ entityId: task.id, type: 'task-status', reason: `公开导入格式不能保留 ${task.status === 'completed' ? '已完成' : '不会做'} 状态，导入后将成为未完成任务` })
   if (task.attachments?.length) items.push({ entityId: task.id, type: 'attachments', reason: '附件二进制未写入兼容包', details: { count: task.attachments.length, names: task.attachments.map((item) => item.name) } })
@@ -177,6 +199,7 @@ export function collectUnsupportedTask(
     && allDayExclusiveEndDate(task.localDate, task.dueAt, task.timezone) !== addCalendarDays(task.localDate, 1))
   if (multiDayAllDay || task.startAt && task.dueAt && task.startAt !== task.dueAt) items.push({ entityId: task.id, type: 'scheduled-range', reason: 'CSV DATE 只能保留一个调度时间，完整起止区间仅保留在 ICS' })
   if (task.repeatRule?.mode === 'completion') items.push({ entityId: task.id, type: 'repeat-mode', reason: '公开导入格式不能表达“完成后重复”语义' })
+  if (recurrenceStartLost) items.push({ entityId: task.id, type: 'recurrence-start', reason: 'Todoist CSV 的简单重复表达不能保留原起始日期；起始日期与完整规则保留在 ICS', details: { localDate: task.localDate, startAt: task.startAt, dueAt: task.dueAt } })
   if (repeatDegradedReason) items.push({ entityId: task.id, type: 'repeat-rule', reason: repeatDegradedReason, details: { rrule: task.repeatRule?.rrule } })
   for (const occurrence of occurrences) {
     const entityId = `${task.id}:${occurrence.occurrenceKey}`
@@ -245,7 +268,7 @@ function splitTrees(tasks: TaskDTO[]): TaskDTO[][] {
   return result
 }
 
-export function exportDate(task: TaskDTO, warnings: string[]): { value: string; language: 'en' | 'zh_CN'; degradedReason?: string } {
+export function exportDate(task: TaskDTO, warnings: string[]): { value: string; language: 'en' | 'zh_CN'; degradedReason?: string; recurrenceStartLost?: boolean } {
   if (task.repeatRule) {
     if (!safeIcsRRule(task.repeatRule.rrule)) {
       const degradedReason = '重复规则无效或包含不安全字符，CSV/ICS 均仅保留首次日期'
@@ -254,7 +277,7 @@ export function exportDate(task: TaskDTO, warnings: string[]): { value: string; 
     }
     const rrule = task.repeatRule.rrule.replace(/^RRULE:/i, '').toUpperCase().replace(/;INTERVAL=1(?=;|$)/, '')
     const value = rrule === 'FREQ=DAILY' ? 'every day' : rrule === 'FREQ=WEEKLY' ? 'every week' : rrule === 'FREQ=MONTHLY' ? 'every month' : rrule === 'FREQ=YEARLY' ? 'every year' : null
-    if (value) return { value, language: 'en' }
+    if (value) return { value, language: 'en', recurrenceStartLost: Boolean(staticExportDate(task)) }
     const degradedReason = '复杂重复规则无法无损映射，CSV 仅保留首次日期，完整 RRULE 保留在 ICS'
     warnings.push(`任务 ${task.id} 的${degradedReason}`)
     return { value: staticExportDate(task), language: 'en', degradedReason }
