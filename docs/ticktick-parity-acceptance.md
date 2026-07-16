@@ -4,7 +4,7 @@
 
 | 计划条目 | DTO / 表 / 主进程接口 | Renderer / 交互落点 | 自动证据 | 状态 |
 | --- | --- | --- | --- | --- |
-| 今天、明天、最近 7 天、收集箱、全部及状态清单 | `TaskScope`、`listTasks()`、本地日期 SQL | `Sidebar`、`ListPane`、完成分组；按习惯自身开关在今天/连续七日本地日期中展示并直接打卡 | `database.test.ts`、`completedSection.test.ts`、`smartHabits.test.ts`、`ListPane.test.tsx`、`App.integration.test.tsx` | 任务/习惯组件自动通过；任务 SQL 待 SQLite ABI |
+| 今天、明天、最近 7 天、收集箱、全部及状态清单 | `TaskScope`、`listTasks()`、本地日期 SQL | `Sidebar`、`ListPane`、完成分组；按习惯自身开关在今天/连续七日本地日期中展示并直接打卡，侧栏计数合并相同日程且“有内容时显示”不会遗漏仅含习惯的清单 | `database.test.ts`、`completedSection.test.ts`、`smartHabits.test.ts`、`ListPane.test.tsx`、`App.integration.test.tsx` | 任务/习惯组件自动通过；任务 SQL 待 SQLite ABI |
 | 文件夹→清单→栏目→任务→子任务 | folders/lists/sections、`parent_task_id`、relocate API | Sidebar 拖放、SectionManager、任务树缩进/展开 | `Sidebar.test.tsx`、`ListPane.test.tsx` | 自动通过 |
 | 标签、过滤器、智能清单显隐与计数 | tags/filters/settings、严格 IPC schema；完成/不会做过滤与搜索 SQL 分离；智能清单三态及任务/笔记分项计数 | Sidebar、OrganizationSettings、可逆简单/高级表达式编辑、直接操作失败反馈、搜索筛选、SettingsDialog | `OrganizationSettings.test.tsx`、`SearchControls.test.tsx`、`search-schema.test.ts`、`Sidebar.test.tsx`、`ipcValidation.test.ts` | 组件与契约自动通过；计数/状态 SQL 待 SQLite ABI |
 | 列表/看板/时间线与按作用域偏好 | `ViewPreferenceDTO`、view_preferences；显式无日期可覆盖全局默认日期 | ViewPreferenceBar、BoardView、TimelineView；看板每列内联新增并写入对应优先级/栏目/清单/标签/日期，失败保留草稿；标签和时间分组支持跨列拖拽并更新对应属性；时间分组及逾期样式按应用时区划界 | `BoardView.test.tsx`、`TimelineView.test.tsx`、`taskGrouping.test.ts`、`ListPane.test.tsx`；默认日期覆盖在 `database.test.ts` | 组件自动通过；默认日期 SQL 待 SQLite ABI |
@@ -28,7 +28,7 @@
 
 ## 当前自动验证结果
 
-- 非 SQLite 全量：57 个测试文件、237 个测试全部通过。
+- 非 SQLite 全量：57 个测试文件、239 个测试全部通过。
 - 数据库测试文件可完整编译收集：55 项；因本机 Node/Electron `better-sqlite3` ABI 不一致未执行。
 - 三种任务视图共享右键菜单、专注关联与完整月记录、四象限全量任务源、完整恢复备份列表、跨时区全天范围与 App 回归均已纳入上述全量测试。
 - 路径安全、兼容导出与 Renderer 原点隔离均包含在上述全量回归中。
