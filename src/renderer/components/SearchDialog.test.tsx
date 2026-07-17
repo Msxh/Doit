@@ -16,4 +16,17 @@ describe('SearchDialog', () => {
     fireEvent.click(screen.getByRole('button', { name: /搜索任务/ }))
     expect(onOpenTask).toHaveBeenCalledWith(expect.anything(), 't')
   })
+
+  it('lists local commands and executes an explicit command query with Enter', () => {
+    const onClose = vi.fn()
+    const run = vi.fn()
+    render(<SearchDialog open lists={[]} tags={[]} initialQuery={{ kind: 'task', text: '' }} onClose={onClose} onOpenTask={vi.fn()} onOpenList={vi.fn()} commands={[{
+      id: 'settings', label: '打开设置', description: '调整外观和通用选项', keywords: ['偏好'], shortcut: 'Ctrl ,', run
+    }]} />)
+    expect(screen.getByRole('button', { name: /打开设置/ })).toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText('搜索关键词'), { target: { value: '>偏好' } })
+    fireEvent.keyDown(screen.getByLabelText('搜索关键词'), { key: 'Enter' })
+    expect(onClose).toHaveBeenCalledTimes(1)
+    expect(run).toHaveBeenCalledTimes(1)
+  })
 })

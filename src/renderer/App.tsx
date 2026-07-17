@@ -15,7 +15,7 @@ import DetailPanel from './components/DetailPanel'
 import QuadrantView from './components/QuadrantView'
 import QuadrantRulesDialog from './components/QuadrantRulesDialog'
 import CalendarView from './components/CalendarView'
-import SearchDialog from './components/SearchDialog'
+import SearchDialog, { type SearchCommand } from './components/SearchDialog'
 import SearchResultsView from './components/SearchResultsView'
 import { hasSearchCriteria } from './components/SearchControls'
 import SettingsDialog from './components/SettingsDialog'
@@ -699,6 +699,19 @@ export default function App() {
 
   // TickTick keeps the task list interactive while the details drawer is open.
   const shellModalOpen = rulesOpen || Boolean(listDialog) || searchOpen || settingsOpen
+  const features = settingsQuery.data?.features
+  const searchCommands: SearchCommand[] = [
+    { id: 'new-task', label: '新建任务', description: '在收集箱快速添加任务', keywords: ['添加', '收集箱'], shortcut: 'N', run: () => { setView('inbox'); focusQuickAdd() } },
+    { id: 'new-list', label: '新建清单', description: '创建任务或笔记清单', keywords: ['添加', '列表'], run: () => { setListError(null); setListDialog({ mode: 'create', list: null, defaultFolderId: null }) } },
+    { id: 'today', label: '打开今天', description: '查看逾期和今天的任务', keywords: ['今日'], run: () => setView('today') },
+    { id: 'inbox', label: '打开收集箱', description: '查看尚未整理的任务', keywords: ['inbox'], run: () => setView('inbox') },
+    { id: 'next7', label: '打开最近 7 天', description: '查看未来七个本地日期', keywords: ['七天', '未来'], run: () => setView('next7') },
+    ...(features?.calendar === false ? [] : [{ id: 'calendar', label: '打开日历', description: '切换到日历视图', keywords: ['日期'], run: () => setView('calendar') }]),
+    ...(features?.quadrant === false ? [] : [{ id: 'quadrant', label: '打开四象限', description: '按重要和紧急程度决策', keywords: ['矩阵'], run: () => setView('quadrant') }]),
+    ...(features?.focus === false ? [] : [{ id: 'focus', label: '打开专注', description: '开始番茄或正向计时', keywords: ['番茄', '计时'], run: () => setView('focus') }]),
+    ...(features?.habits === false ? [] : [{ id: 'habits', label: '打开习惯', description: '打卡并查看连续记录', keywords: ['打卡'], run: () => setView('habits') }]),
+    { id: 'settings', label: '打开设置', description: '调整外观、任务默认值和备份', keywords: ['偏好', '字体', '主题'], shortcut: 'Ctrl ,', run: openSettingsModal }
+  ]
 
   return (
     <div className={`app-root${view === 'quadrant' ? ' quadrant-mode' : ''}`}>
@@ -891,6 +904,7 @@ export default function App() {
           else showSearchResults(query)
         }}
         onOpenList={(id) => { setView('all', id); openSearch(false) }}
+        commands={searchCommands}
       />
       <SettingsDialog open={settingsOpen} settings={settingsQuery.data} onClose={() => openSettings(false)} onChanged={async () => { await queryClient.invalidateQueries({ queryKey: ['settings'] }) }} />
       <ListSettingsDialog open={Boolean(listDialog)} mode={listDialog?.mode ?? 'create'} list={listDialog?.list ?? null} defaultFolderId={listDialog?.defaultFolderId ?? null} folders={listsQuery.data?.folders ?? []} saving={listSaving} error={listError} onClose={() => setListDialog(null)} onSubmit={saveList} />

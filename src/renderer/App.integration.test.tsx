@@ -46,7 +46,7 @@ vi.mock('./components/Sidebar', () => ({ default: ({ onAddList, onNavigate, smar
 vi.mock('./components/ListPane', () => ({ default: ({ tasks, habitEntries = [], onSelect, onToggleCompletion }: any) => <div>列表视图{tasks.map((task: any) => <span key={task.id}><button onClick={() => onSelect({ kind: 'task', id: task.id })}>{task.title}</button><button aria-label={`切换完成：${task.title}`} onClick={() => onToggleCompletion(task)}>切换</button></span>)}{habitEntries.map((entry: any) => <span key={entry.id}>智能习惯：{entry.habit.name}</span>)}</div> }))
 vi.mock('./components/DetailPanel', () => ({ default: ({ open }: { open: boolean }) => open ? <div role="dialog" aria-label="任务详情">详情</div> : null }))
 vi.mock('./components/CalendarView', () => ({ default: ({ onModalOpenChange }: { onModalOpenChange: (open: boolean) => void }) => <button onClick={() => onModalOpenChange(true)}>打开日历模态</button> }))
-vi.mock('./components/SearchDialog', () => ({ default: ({ open }: { open: boolean }) => open ? <div role="dialog" aria-label="搜索">搜索</div> : null }))
+vi.mock('./components/SearchDialog', () => ({ default: ({ open, commands = [] }: { open: boolean; commands?: Array<{ id: string; label: string; run: () => void }> }) => open ? <div role="dialog" aria-label="搜索">搜索{commands.map((command) => <button key={command.id} onClick={command.run}>{command.label}</button>)}</div> : null }))
 vi.mock('./components/SettingsDialog', () => ({ default: ({ open }: { open: boolean }) => open ? <div role="dialog" aria-label="设置">设置</div> : null }))
 vi.mock('./components/ListSettingsDialog', () => ({ default: ({ open }: { open: boolean }) => open ? <div role="dialog" aria-label="清单设置">清单设置</div> : null }))
 vi.mock('./components/QuadrantView', () => ({ default: () => <div>四象限视图</div> }))
@@ -122,6 +122,14 @@ describe('App overlay coordination', () => {
   it('opens settings with Ctrl+comma', () => {
     render(<App />)
     fireEvent.keyDown(window, { key: ',', ctrlKey: true })
+    expect(screen.getByRole('dialog', { name: '设置' })).toBeInTheDocument()
+  })
+
+  it('wires Ctrl+K commands to application navigation and settings', () => {
+    render(<App />)
+    fireEvent.keyDown(window, { key: 'k', ctrlKey: true })
+    fireEvent.click(screen.getByRole('button', { name: '打开设置' }))
+    expect(screen.queryByRole('dialog', { name: '搜索' })).not.toBeInTheDocument()
     expect(screen.getByRole('dialog', { name: '设置' })).toBeInTheDocument()
   })
 

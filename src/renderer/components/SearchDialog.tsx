@@ -1,6 +1,6 @@
 import { useDeferredValue, useEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { CheckSquare2, CircleX, Search, X } from 'lucide-react'
+import { CheckSquare2, CircleX, Command, Search, X } from 'lucide-react'
 import type { ListDTO, SearchQuery, TagDTO, TaskSearchQuery } from '../../shared/types'
 import { unwrap } from '../api'
 import {
@@ -19,14 +19,31 @@ interface Props {
   onClose: () => void
   onOpenTask: (query: TaskSearchQuery, taskId?: string) => void
   onOpenList: (listId: string) => void
+  commands?: SearchCommand[]
 }
 
-export default function SearchDialog({ open, lists, tags, initialQuery, onClose, onOpenTask, onOpenList }: Props) {
+export interface SearchCommand {
+  id: string
+  label: string
+  description: string
+  keywords?: string[]
+  shortcut?: string
+  run: () => void
+}
+
+export default function SearchDialog({ open, lists, tags, initialQuery, onClose, onOpenTask, onOpenList, commands = [] }: Props) {
   const [query, setQuery] = useState<SearchQuery>(initialQuery)
   const [taskFiltersOpen, setTaskFiltersOpen] = useState(hasTaskFilters(initialQuery))
   const inputRef = useRef<HTMLInputElement>(null)
   const deferredQuery = useDeferredValue(query)
-  const canSearch = hasSearchCriteria(deferredQuery)
+  const canShowCommands = deferredQuery.kind === 'task' && !hasTaskFilters(deferredQuery)
+  const commandText = canShowCommands ? deferredQuery.text?.trim() ?? '' : ''
+  const commandMode = commandText.startsWith('>')
+  const commandNeedle = (commandMode ? commandText.slice(1) : commandText).trim().toLocaleLowerCase()
+  const matchingCommands = canShowCommands
+    ? commands.filter((command) => [command.label, command.description, ...(command.keywords ?? [])].join(' ').toLocaleLowerCase().includes(commandNeedle)).slice(0, 9)
+    : []
+  const canSearch = hasSearchCriteria(deferredQuery) && !commandMode
   const searchQuery = useQuery({
     queryKey: ['search', 'dialog', deferredQuery],
     queryFn: async () => unwrap(await window.doit.search.query(deferredQuery)),
@@ -64,7 +81,16 @@ export default function SearchDialog({ open, lists, tags, initialQuery, onClose,
     setTaskFiltersOpen(false)
   }
 
+  const executeCommand = (command: SearchCommand) => {
+    onClose()
+    command.run()
+  }
+
   const submit = () => {
+    if (matchingCommands[0] && (commandMode || !canSearch)) {
+      executeCommand(matchingCommands[0])
+      return
+    }
     if (!hasSearchCriteria(deferredQuery)) return
     if (deferredQuery.kind === 'list') {
       const first = results?.lists[0]
@@ -119,7 +145,16 @@ export default function SearchDialog({ open, lists, tags, initialQuery, onClose,
         </div>
 
         <div className="search-results" aria-live="polite">
-          {!canSearch ? (
+          {matchingCommands.length > 0 && <section className="search-result-section search-command-section" aria-labelledby="dialog-command-results">
+            <h2 id="dialog-command-results">快捷命令</h2>
+            {matchingCommands.map((command) => <button className="search-command-row" type="button" key={command.id} onClick={() => executeCommand(command)}>
+              <span><Command size={15} aria-hidden="true" /></span><span><strong>{command.label}</strong><small>{command.description}</small></span>{command.shortcut && <kbd>{command.shortcut}</kbd>}
+            </button>)}
+          </section>}
+          {commandMode ? (
+            matchingCommands.length === 0 ? <div className="no-results"><Command size={23} /><p>没有匹配的命令</p><span>试试“&gt;今天”或“&gt;设置”</span></div> : null
+          ) : !canSearch ? (
+            matchingCommands.length > 0 ? <p className="search-command-hint">输入关键词搜索任务，输入 “&gt;” 仅查看命令</p> :
             <div className="search-hint"><SearchEmptyIllustration /><p>输入关键词即可搜索</p></div>
           ) : searchQuery.isLoading ? (
             <div className="search-loading"><span className="spinner" />正在搜索</div>

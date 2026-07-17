@@ -413,6 +413,15 @@ button.search-result-check:hover { color: var(--primary); }
 .search-list-result small { display: flex; align-items: center; gap: 4px; color: var(--text-muted); }
 .search-dialog-footer { position: absolute; left: 0; right: 0; bottom: 12px; margin: 0; color: var(--text-muted); font-size: 11px; text-align: center; }
 .search-result-section { position: relative; }
+.search-command-section { min-height: 0; padding-bottom: 8px; }
+.search-command-row { width: 100%; min-height: 46px; padding: 5px 10px; border: 0; border-radius: 8px; display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; align-items: center; gap: 8px; background: transparent; color: var(--text); text-align: left; }
+.search-command-row:hover, .search-command-row:focus-visible { background: var(--surface-muted); }
+.search-command-row > span:first-child { width: 28px; height: 28px; display: grid; place-items: center; border-radius: 7px; background: var(--primary-soft); color: var(--primary); }
+.search-command-row > span:nth-child(2) { min-width: 0; display: grid; gap: 1px; }
+.search-command-row strong { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 13px; font-weight: 600; }
+.search-command-row small { overflow: hidden; color: var(--text-muted); white-space: nowrap; text-overflow: ellipsis; font-size: 11px; }
+.search-command-row kbd { min-width: 28px; padding: 2px 5px; border: 1px solid var(--border); border-radius: 5px; background: var(--surface); color: var(--text-muted); font: 10px/1.3 inherit; text-align: center; }
+.search-command-hint { margin: 8px 10px; color: var(--text-muted); font-size: 11px; text-align: center; }
 .no-results { flex-direction: column; }
 .no-results p { margin: 10px 0 2px; color: var(--text-secondary); }
 .no-results span { font-size: 12px; }
