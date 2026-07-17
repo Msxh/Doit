@@ -1,7 +1,12 @@
 // @vitest-environment node
+import { createHash } from 'node:crypto'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import AdmZip from 'adm-zip'
 import { describe, expect, it, vi } from 'vitest'
 import { EMPTY_DOCUMENT, type TaskDTO } from '../src/shared/types'
-import { addIcsDay, chunkTasks, collectUnsupportedList, collectUnsupportedTask, createIcs, createTagNameMap, csvRow, escapeCsv, exportDate, foldIcsLine, layoutTaskChunk, listAllTaskPages, orderTaskTree, safeSpreadsheetText, sanitizeFileName, sectionRows } from './compatExport'
+import { addIcsDay, chunkTasks, collectUnsupportedList, collectUnsupportedTask, createIcs, createTagNameMap, csvRow, escapeCsv, exportDate, foldIcsLine, layoutTaskChunk, listAllTaskPages, orderTaskTree, safeSpreadsheetText, sanitizeFileName, sectionRows, validateCompatArchiveFile, type CompatManifest } from './compatExport'
 
 function task(id: string, parentTaskId: string | null = null, position = 0, parentPath: TaskDTO['parentPath'] = []): TaskDTO {
   return {
@@ -75,6 +80,30 @@ describe('TickTick compatible export helpers', () => {
     expect(row).toContain('"a,""b"""')
     expect(sanitizeFileName('CON')).toBe('_CON')
     expect(sanitizeFileName('季度/计划. ')).toBe('季度_计划')
+  })
+
+  it('reopens a compatibility archive and verifies every manifest payload hash', () => {
+    const root = mkdtempSync(join(tmpdir(), 'doit-compat-verify-'))
+    try {
+      const archive = join(root, 'compat.zip')
+      const calendar = Buffer.from('BEGIN:VCALENDAR\r\nEND:VCALENDAR\r\n')
+      const manifest: CompatManifest = {
+        format: 'doit-ticktick-compat', version: 1, createdAt: '2026-07-17T00:00:00.000Z', exportedLists: 0,
+        shards: [], taskTreeDowngrades: [], exportedTasks: 0, exportedNotes: 0, warnings: [], tagMapping: {},
+        files: [{ path: 'calendar.ics', size: calendar.byteLength, sha256: createHash('sha256').update(calendar).digest('hex') }]
+      }
+      const zip = new AdmZip()
+      zip.addFile('calendar.ics', calendar)
+      zip.addFile('manifest.json', Buffer.from(JSON.stringify(manifest, null, 2), 'utf8'))
+      zip.writeZip(archive)
+      expect(() => validateCompatArchiveFile(archive, manifest)).not.toThrow()
+
+      const corrupted = new AdmZip()
+      corrupted.addFile('calendar.ics', Buffer.from('corrupted'))
+      corrupted.addFile('manifest.json', Buffer.from(JSON.stringify(manifest, null, 2), 'utf8'))
+      corrupted.writeZip(archive)
+      expect(() => validateCompatArchiveFile(archive, manifest)).toThrow('大小不一致')
+    } finally { rmSync(root, { recursive: true, force: true }) }
   })
 
   it('uses exclusive all-day DTEND, exports skipped occurrences, and folds UTF-8 by octets', () => {

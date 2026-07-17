@@ -16,6 +16,19 @@ export interface UnsupportedItem { entityId: string; type: string; reason: strin
 interface ExportFile { path: string; data: Buffer }
 interface CompatShard { listId: string; path: string; kind: 'tasks' | 'notes'; index: number; itemCount: number }
 interface TaskTreeDowngrade { taskId: string; originalParentId: string | null; originalPath: string; originalDepth: number }
+export interface CompatManifest {
+  format: 'doit-ticktick-compat'
+  version: 1
+  createdAt: string
+  exportedLists: number
+  shards: CompatShard[]
+  taskTreeDowngrades: TaskTreeDowngrade[]
+  exportedTasks: number
+  exportedNotes: number
+  warnings: string[]
+  tagMapping: Record<string, string>
+  files: Array<{ path: string; size: number; sha256: string }>
+}
 
 export class TickTickCompatExporter {
   constructor(private readonly database: DoitDatabase) {}
@@ -149,7 +162,7 @@ export class TickTickCompatExporter {
 
     files.push({ path: 'calendar.ics', data: Buffer.from(createIcs([...calendarTasks.values()], this.database), 'utf8') })
     files.push({ path: 'unsupported.json', data: Buffer.from(JSON.stringify({ version: 1, items: unsupported }, null, 2), 'utf8') })
-    const manifest = {
+    const manifest: CompatManifest = {
       format: 'doit-ticktick-compat', version: 1, createdAt: new Date().toISOString(),
       exportedLists: exportedListIds.size, shards, taskTreeDowngrades,
       exportedTasks, exportedNotes, warnings, tagMapping: Object.fromEntries(tagNames),
@@ -157,7 +170,7 @@ export class TickTickCompatExporter {
     }
     files.push({ path: 'manifest.json', data: Buffer.from(JSON.stringify(manifest, null, 2), 'utf8') })
 
-    writeZipAtomically(result.filePath, files)
+    writeZipAtomically(result.filePath, files, manifest)
     return { filePath: result.filePath, exportedLists: manifest.exportedLists, exportedTasks, warnings }
   }
 
@@ -469,7 +482,7 @@ export function foldIcsLine(line: string): string[] {
 function localDateKey(date: Date): string { return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}` }
 function sha256(value: Buffer): string { return createHash('sha256').update(value).digest('hex') }
 
-function writeZipAtomically(destination: string, files: ExportFile[]): void {
+function writeZipAtomically(destination: string, files: ExportFile[], manifest: CompatManifest): void {
   const temporary = join(dirname(destination), `.${basename(destination)}.${randomUUID()}.tmp`)
   const previous = join(dirname(destination), `.${basename(destination)}.${randomUUID()}.previous`)
   const zip = new AdmZip()
@@ -479,6 +492,7 @@ function writeZipAtomically(destination: string, files: ExportFile[]): void {
   try {
     zip.writeZip(temporary)
     const descriptor = openSync(temporary, 'r'); try { fsyncSync(descriptor) } finally { closeSync(descriptor) }
+    validateCompatArchiveFile(temporary, manifest)
     if (existsSync(destination)) {
       renameSync(destination, previous)
       movedPrevious = true
@@ -486,6 +500,7 @@ function writeZipAtomically(destination: string, files: ExportFile[]): void {
     try {
       renameSync(temporary, destination)
       committed = true
+      fsyncDirectory(dirname(destination))
     } catch (error) {
       if (movedPrevious && !existsSync(destination) && existsSync(previous)) renameSync(previous, destination)
       throw error
@@ -494,4 +509,32 @@ function writeZipAtomically(destination: string, files: ExportFile[]): void {
     rmSync(temporary, { force: true })
     if (committed) rmSync(previous, { force: true })
   }
+}
+
+export function validateCompatArchiveFile(source: string, expected: CompatManifest): void {
+  if (expected.format !== 'doit-ticktick-compat' || expected.version !== 1 || !Array.isArray(expected.files)) throw new Error('兼容包清单无效')
+  const zip = new AdmZip(source)
+  const entries = zip.getEntries().filter((entry) => !entry.isDirectory)
+  const names = new Set(entries.map((entry) => entry.entryName))
+  if (names.size !== entries.length || names.size !== expected.files.length + 1 || !names.has('manifest.json')) throw new Error('兼容包文件清单不一致')
+  const declared = new Set(expected.files.map((file) => file.path))
+  if (declared.size !== expected.files.length || [...declared].some((path) => !names.has(path))) throw new Error('兼容包声明包含重复或缺失文件')
+  const manifestEntry = zip.getEntry('manifest.json')
+  if (!manifestEntry || manifestEntry.isDirectory || manifestEntry.header.size > 5 * 1024 * 1024) throw new Error('兼容包 manifest.json 无效')
+  let actual: CompatManifest
+  try { actual = JSON.parse(manifestEntry.getData().toString('utf8')) as CompatManifest }
+  catch { throw new Error('兼容包 manifest.json 无法解析') }
+  if (JSON.stringify(actual) !== JSON.stringify(expected)) throw new Error('兼容包 manifest.json 校验失败')
+  for (const file of expected.files) {
+    if (!Number.isSafeInteger(file.size) || file.size < 0 || !/^[a-f0-9]{64}$/.test(file.sha256)) throw new Error('兼容包文件元数据无效')
+    const entry = zip.getEntry(file.path)
+    if (!entry || entry.isDirectory || entry.header.size !== file.size) throw new Error(`兼容包文件 ${file.path} 大小不一致`)
+    const data = entry.getData()
+    if (data.byteLength !== file.size || sha256(data) !== file.sha256) throw new Error(`兼容包文件 ${file.path} 校验失败`)
+  }
+}
+
+function fsyncDirectory(directory: string): void {
+  try { const descriptor = openSync(directory, 'r'); try { fsyncSync(descriptor) } finally { closeSync(descriptor) } }
+  catch { /* Windows may reject directory fsync. */ }
 }

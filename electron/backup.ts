@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto'
-import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { closeSync, existsSync, fsyncSync, lstatSync, mkdirSync, openSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join, relative, resolve, sep } from 'node:path'
 import { app, dialog } from 'electron'
 import AdmZip from 'adm-zip'
@@ -100,18 +100,18 @@ export class BackupManager {
 
   async runAutomaticBackup(): Promise<void> {
     const today = dateKey(new Date())
-    const existing = readdirSync(this.backupDir).some((file) => file.startsWith(`daily-${today}`))
+    const backupFiles = listBackupFileNames(this.backupDir)
+    const existing = backupFiles.some((file) => file.startsWith(`daily-${today}`))
     if (!existing) await this.createAutomaticBackup('daily', today)
     const week = localWeekStartKey(new Date())
-    const weeklyExists = readdirSync(this.backupDir).some((file) => file.startsWith(`weekly-${week}`))
+    const weeklyExists = backupFiles.some((file) => file.startsWith(`weekly-${week}`))
     if (!weeklyExists) await this.createAutomaticBackup('weekly', week)
     this.prune('daily', 7)
     this.prune('weekly', 4)
   }
 
   list(): BackupInfoDTO[] {
-    return readdirSync(this.backupDir)
-      .filter((file) => file.endsWith('.db') || file.endsWith('.doit-backup'))
+    return listBackupFileNames(this.backupDir)
       .map((file) => {
         const stats = statSync(join(this.backupDir, file))
         const kind: BackupInfoDTO['kind'] = file.startsWith('weekly-') ? 'weekly' : file.startsWith('protection-') ? 'protection' : 'daily'
@@ -149,8 +149,11 @@ export class BackupManager {
 
   async restore(fileName: string): Promise<boolean> {
     const safeName = basename(fileName)
+    if (safeName !== fileName || !isBackupFileName(safeName)) throw new AppException('BACKUP_ERROR', '备份文件名无效')
     const source = join(this.backupDir, safeName)
     if (!existsSync(source)) throw new AppException('BACKUP_ERROR', '备份文件不存在')
+    const sourceStats = lstatSync(source)
+    if (!sourceStats.isFile() || sourceStats.isSymbolicLink()) throw new AppException('BACKUP_ERROR', '备份文件不是普通文件')
     if (source.endsWith('.doit-backup')) await this.importArchive(source)
     else if (source.endsWith('.db')) {
       this.validateDatabase(source)
@@ -319,7 +322,7 @@ export class BackupManager {
   }
 
   private prune(kind: 'daily' | 'weekly', keep: number): void {
-    const files = readdirSync(this.backupDir).filter((file) => file.startsWith(`${kind}-`) && (file.endsWith('.db') || file.endsWith('.doit-backup')))
+    const files = listBackupFileNames(this.backupDir).filter((file) => file.startsWith(`${kind}-`))
       .map((file) => ({ file, time: statSync(join(this.backupDir, file)).mtimeMs })).sort((a, b) => b.time - a.time)
     for (const item of files.slice(keep)) rmSync(join(this.backupDir, item.file), { force: true })
   }
@@ -500,6 +503,16 @@ function listFiles(root: string): string[] {
     else if (entry.isFile() && !entry.name.endsWith('.tmp')) result.push(target)
   }
   return result
+}
+
+function isBackupFileName(fileName: string): boolean {
+  return fileName.endsWith('.db') || fileName.endsWith('.doit-backup')
+}
+
+function listBackupFileNames(root: string): string[] {
+  return readdirSync(root, { withFileTypes: true })
+    .filter((entry) => entry.isFile() && isBackupFileName(entry.name))
+    .map((entry) => entry.name)
 }
 
 function fsyncFile(file: string): void { const descriptor = openSync(file, 'r'); try { fsyncSync(descriptor) } finally { closeSync(descriptor) } }

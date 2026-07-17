@@ -6,7 +6,7 @@ import { join, resolve } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import AdmZip from 'adm-zip'
 import type { BackupManifest } from '../src/shared/types'
-import { AssetManager, validateAssetRelativePath } from './assets'
+import { AssetManager, inspectAssetFile, validateAssetRelativePath } from './assets'
 import { BackupManager, localWeekStartKey, safeChild, validatePayloadPath, validateV2ArchiveFile } from './backup'
 
 const directories: string[] = []
@@ -33,6 +33,34 @@ describe('resource and backup path security', () => {
     directories.push(dataDir)
     const manager = new AssetManager({} as never, dataDir)
     expect(manager.assetPath('font/custom.ttf')).toBe(resolve(dataDir, 'assets', 'font', 'custom.ttf'))
+  })
+
+  it('validates resource contents and hashes the accepted payload', () => {
+    const root = mkdtempSync(join(tmpdir(), 'doit-assets-inspect-'))
+    directories.push(root)
+    const png = join(root, 'background.png')
+    const payload = Buffer.from([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00])
+    writeFileSync(png, payload)
+    expect(inspectAssetFile(png, 'background')).toEqual({
+      extension: '.png',
+      mimeType: 'image/png',
+      size: payload.byteLength,
+      sha256: createHash('sha256').update(payload).digest('hex')
+    })
+    const disguised = join(root, 'background.jpg')
+    writeFileSync(disguised, payload)
+    expect(() => inspectAssetFile(disguised, 'background')).toThrow('扩展名与文件内容不一致')
+  })
+
+  it('lists and restores only ordinary backup files from the backup directory', async () => {
+    const dataDir = mkdtempSync(join(tmpdir(), 'doit-backup-files-'))
+    directories.push(dataDir)
+    const manager = new BackupManager({} as never, dataDir)
+    mkdirSync(join(dataDir, 'backups', 'daily-fake.doit-backup'))
+    writeFileSync(join(dataDir, 'backups', 'daily-real.db'), Buffer.from('not a database'))
+    expect(manager.list().map((backup) => backup.fileName)).toEqual(['daily-real.db'])
+    await expect(manager.restore('../daily-real.db')).rejects.toThrow('备份文件名无效')
+    await expect(manager.restore('daily-fake.doit-backup')).rejects.toThrow('备份文件不是普通文件')
   })
 
   it('keeps every backup payload beneath its staging directory', () => {

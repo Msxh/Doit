@@ -20,22 +20,22 @@
 | 习惯频率、三种打卡、日志/心情/补签/归档/统计 | habits/checkins/reminder_fires、habits API；年度完成/热力图按请求范围，累计量与当前/最佳连续按完整历史；非计划日、未来日期和归档习惯拒绝新增打卡 | HabitsView 创建、早晨/下午/晚上/其他分组、完成样式、可关闭日志弹层、打卡、月历、年度热力图；今天未完成不会提前清零昨日连续，跨年连续不截断；今天/最近 7 天复用完整数量、日志与心情打卡弹层；习惯读取失败与真实空工作区明确区分并可重试 | `habitSchedule.test.ts`、`HabitsView.test.tsx`、`smartHabits.test.ts`、`ListPane.test.tsx`；全历史统计与打卡写入约束在 `database.test.ts` | 纯函数与组件自动通过；SQLite 写入/聚合待 ABI |
 | 主题、界面、密度、色板、背景与完成样式 | `AppearanceSettingsDTO`、settings | SettingsDialog 与 CSS 设计令牌 | `SettingsDialog.test.tsx`、`styles.test.ts` | 自动通过；深色/四宽度视觉待手验 |
 | Windows 字体与导入字体 | Asset/Font DTO、`font-list@2.1.0`、assets API | 字体枚举、导入/删除与回退；字体与背景资源操作防重入，文件读取/校验失败统一显示在设置页并恢复按钮供重试 | 路径测试、`SettingsDialog.test.tsx` | 代码完成/手验待办 |
-| 附件/背景/字体资源安全 | assets/task_attachments、magic/hash/配额/引用计数；备份生成与恢复均重新核对数据库快照中的资源类别、文件头、MIME、大小及 SHA-256 | DetailPanel、SettingsDialog | `pathSecurity.test.ts`；引用计数及清空回收站零引用回收在 `database.test.ts` | 路径自动通过；SQLite ABI 待手验 |
-| v1/v2 备份、保护备份与崩溃恢复 | BackupManifest v2、restore-state 状态机、恢复模式 IPC 白名单；新建每日/每周、手动与保护备份均为含数据库和资源的 v2，每周备份在本周首次启动生成；继续列出、恢复并轮换旧 `.db`；完整/保护归档在原子替换前重新打开并核对 manifest、payload 数量、大小及 SHA-256 | SettingsDialog 防重入及操作/列表错误反馈、RecoveryScreen；全部可用备份均可访问，备份目录读取失败不会误报为空并可重新读取 | `SettingsDialog.test.tsx`、`pathSecurity.test.ts`、`RecoveryScreen.test.tsx`；数据库/归档集成待 ABI | 路径、写后自校验与 UI 自动通过；归档恢复手验待办 |
+| 附件/背景/字体资源安全 | assets/task_attachments、magic/hash/配额/引用计数；文件头与 SHA-256 共享一次受大小上限约束的读取；备份生成与恢复均重新核对数据库快照中的资源类别、文件头、MIME、大小及 SHA-256 | DetailPanel、SettingsDialog | `pathSecurity.test.ts`；引用计数及清空回收站零引用回收在 `database.test.ts` | 路径/文件内容自动通过；SQLite ABI 待手验 |
+| v1/v2 备份、保护备份与崩溃恢复 | BackupManifest v2、restore-state 状态机、恢复模式 IPC 白名单；新建每日/每周、手动与保护备份均为含数据库和资源的 v2，每周备份在本周首次启动生成；备份发现、恢复与轮换只接受备份目录内的普通 `.db` / `.doit-backup` 文件；完整/保护归档在原子替换前重新打开并核对 manifest、payload 数量、大小及 SHA-256 | SettingsDialog 防重入及操作/列表错误反馈、RecoveryScreen；全部可用备份均可访问，备份目录读取失败不会误报为空并可重新读取 | `SettingsDialog.test.tsx`、`pathSecurity.test.ts`、`RecoveryScreen.test.tsx`；数据库/归档集成待 ABI | 路径、写后自校验与 UI 自动通过；归档恢复手验待办 |
 | v4→v7 无损迁移与整段回滚 | schema_migrations、嵌套事务、迁移前 v2 保护包 | RecoveryScreen | `database.test.ts` 新增 v7 晚期失败整段回滚 | SQLite ABI 待手验 |
-| 滴答兼容导出 | Todoist CSV、ICS、manifest、unsupported；每个清单至少一个 CSV，空清单保留表头、空栏目写为 `section` 行；文件夹/布局/标签层级/过滤器/模板/occurrence 降级明示；大小写标签冲突及每个跨分片父子关系均明确降级；任务、不会做和回收站查询逐页读取，不受单次 10,000 项数据库上限截断；manifest 列出每个任务/笔记分片、条目数、树降级及哈希 | 设置中的兼容导出 | `compatExport.test.ts` 8 项，含空结构保留、无截断分页、CSV/ICS 注入、跨时区、跨多日全天结束边界、标签唯一化、重复起始日期降级与任务树分片 | 自动通过；合成包导入滴答待手验 |
+| 滴答兼容导出 | Todoist CSV、ICS、manifest、unsupported；每个清单至少一个 CSV，空清单保留表头、空栏目写为 `section` 行；文件夹/布局/标签层级/过滤器/模板/occurrence 降级明示；大小写标签冲突及每个跨分片父子关系均明确降级；任务、不会做和回收站查询逐页读取，不受单次 10,000 项数据库上限截断；manifest 列出每个任务/笔记分片、条目数、树降级及哈希；替换目标 ZIP 前重新打开并逐项核对 manifest、数量、大小和 SHA-256 | 设置中的兼容导出 | `compatExport.test.ts` 9 项，含空结构保留、无截断分页、CSV/ICS 注入、跨时区、跨多日全天结束边界、标签唯一化、重复起始日期降级、任务树分片及成品哈希校验 | 自动通过；合成包导入滴答待手验 |
 | 日期时间、提醒通知与任务默认值 | Settings schema；时间格式/周首/农历/周数/时区；隐私/持续提醒/音量；持续时间/分类提醒/标签/位置默认值 | SettingsDialog、日历/日程/日期弹层、系统通知与本地合成完成音；应用跨本地午夜后自动刷新任务范围/侧栏计数、日历、习惯与专注统计；即使未来 48 小时无候选也在下一本地日边界重新扫描，通知动作失败不逃逸到主进程 | `timeFormat.test.ts`、`useLocalDay.test.tsx`、`reminders.test.ts`、`feedbackSound.test.ts`、`SettingsDialog.test.tsx`；默认值 SQL 在 `database.test.ts` | 组件与契约自动通过；默认值 SQL 待 SQLite ABI |
 | IPC、深链与窗口隔离 | Zod schema、恢复模式白名单、真实日期/时区/RRULE/体积校验；排序 ID 去重、完成 occurrence ISO 校验；日历展开限 400 天、习惯逐日统计限 370 天；拥有窗口/顶层 frame/精确本地 Renderer 原点校验、`doit://task/` | 主窗口、便签窗口、首次启动握手 | `ipcValidation.test.ts`、`trustedRenderer.test.ts`、`deepLinks.test.ts`、App/便签测试 | 自动通过 |
 
 ## 当前自动验证结果
 
-- 非 SQLite 全量：60 个测试文件、278 个测试全部通过。
+- 非 SQLite 全量：60 个测试文件、281 个测试全部通过。
 - 数据库测试文件现有 58 项；因本机 Node/Electron `better-sqlite3` ABI 不一致未执行。
 - 三种任务视图共享右键菜单、专注关联与完整月记录、四象限全量任务源、完整恢复备份列表、跨时区全天范围与 App 回归均已纳入上述全量测试。
 - 任务详情已能显示并操作已有直接子任务；本地午夜时钟会推动日期敏感查询跨日，专注记录范围使用完整自然月而非滚动 30 天。
 - 2026-07-17 对本机滴答清单 Windows 8.1.2 做了只读参考采集，确认了 1140×780 下的白色活动轨/中性侧栏、四象限、专注、习惯、七种日历视图及设置页智能清单布局；未创建、修改或删除用户数据。
 - Renderer 的命名流程已不再调用系统 `window.prompt`；过滤器、模板、标签、文件夹及拖放合并均使用应用内可重试编辑器。
-- 路径安全、兼容导出与 Renderer 原点隔离均包含在上述全量回归中。
+- 路径安全、普通备份文件边界、兼容导出成品哈希与 Renderer 原点隔离均包含在上述全量回归中。
 - `git diff --check`：无补丁空白错误；仅 Git 的既有 CRLF 提示。
 - 未运行 `typecheck`、build、package、install 或 launch，遵守仓库的用户手动构建政策。
 

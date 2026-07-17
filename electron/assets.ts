@@ -195,9 +195,10 @@ export function inspectAssetFile(file: string, kind: ImportKind): InspectedFile 
   const max = kind === 'background' ? MAX_BACKGROUND_BYTES : kind === 'font' ? MAX_FONT_BYTES : MAX_ATTACHMENT_BYTES
   if (stats.size <= 0 || stats.size > max) throw new AppException('VALIDATION_ERROR', `文件大小必须在 1 字节到 ${max / 1024 / 1024} MB 之间`)
   const extension = extname(file).toLowerCase()
-  const header = readFileSync(file).subarray(0, 16)
+  const data = readFileSync(file)
+  const header = data.subarray(0, 16)
   const mimeType = detectMime(extension, header, kind)
-  const sha256 = createHash('sha256').update(readFileSync(file)).digest('hex')
+  const sha256 = createHash('sha256').update(data).digest('hex')
   return { extension, mimeType, size: stats.size, sha256 }
 }
 
