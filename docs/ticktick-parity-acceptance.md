@@ -6,7 +6,7 @@
 | --- | --- | --- | --- | --- |
 | 今天、明天、最近 7 天、收集箱、全部及状态清单 | `TaskScope`、`listTasks()`、本地日期 SQL | `Sidebar`、`ListPane`、完成分组；按习惯自身开关在今天/连续七日本地日期中展示并直接打卡，侧栏计数合并相同日程且“有内容时显示”不会遗漏仅含习惯的清单 | `database.test.ts`、`completedSection.test.ts`、`smartHabits.test.ts`、`ListPane.test.tsx`、`App.integration.test.tsx` | 任务/习惯组件自动通过；任务 SQL 待 SQLite ABI |
 | 文件夹→清单→栏目→任务→子任务 | folders/lists/sections、`parent_task_id`、relocate API | Sidebar 拖放、SectionManager、任务树缩进/展开；拖放两个未分组清单后在侧栏内命名文件夹，文件夹与栏目重命名使用 Enter/失焦提交、Escape 取消的行内编辑，失败保留草稿供重试 | `Sidebar.test.tsx`、`SectionManager.test.tsx`、`ListPane.test.tsx` | 自动通过 |
-| 标签、过滤器、智能清单显隐与计数 | tags/filters/settings、严格 IPC schema；完成/不会做过滤与搜索 SQL 分离；智能清单三态及任务/笔记分项计数 | Sidebar、OrganizationSettings、可逆简单/高级表达式编辑、标签行内重命名、搜索页内命名并保存过滤器、直接操作失败反馈、搜索筛选、SettingsDialog | `OrganizationSettings.test.tsx`、`SearchResultsView.test.tsx`、`SearchControls.test.tsx`、`search-schema.test.ts`、`Sidebar.test.tsx`、`ipcValidation.test.ts` | 组件与契约自动通过；计数/状态 SQL 待 SQLite ABI |
+| 标签、过滤器、智能清单显隐与计数 | tags/filters/settings、严格 IPC schema；完成/不会做过滤与搜索 SQL 分离；智能清单三态及任务/笔记分项计数；标签与过滤器侧栏分区可独立显隐，设置使用嵌套字段增量合并避免连续修改互相覆盖 | Sidebar、OrganizationSettings、可逆简单/高级表达式编辑、标签行内重命名、搜索页内命名并保存过滤器、直接操作失败反馈、搜索筛选、SettingsDialog | `OrganizationSettings.test.tsx`、`SearchResultsView.test.tsx`、`SearchControls.test.tsx`、`search-schema.test.ts`、`Sidebar.test.tsx`、`SettingsDialog.test.tsx`、`ipcValidation.test.ts` | 组件与契约自动通过；计数/状态 SQL 待 SQLite ABI |
 | 列表/看板/时间线与按作用域偏好 | `ViewPreferenceDTO`、view_preferences；显式无日期可覆盖全局默认日期 | ViewPreferenceBar、BoardView、TimelineView；任务源逐页读取，不在 10,000 项截断；看板每列内联新增并写入对应优先级/栏目/清单/标签/日期，失败保留草稿；标签和时间分组支持跨列拖拽并更新对应属性；时间分组及逾期样式按应用时区划界 | `taskPages.test.ts`、`BoardView.test.tsx`、`TimelineView.test.tsx`、`taskGrouping.test.ts`、`ListPane.test.tsx`；默认日期覆盖在 `database.test.ts` | 组件自动通过；默认日期 SQL 待 SQLite ABI |
 | 快速添加、日期识别、模板与默认值 | `TaskTemplateDTO`、templates API、Settings 默认值 | QuickAddBar、解析器、模板选择；任务详情使用锚定弹层命名并保存模板，失败保留名称供重试；设置中查看来源任务并确认删除模板 | `quickAddParser.test.ts`、`QuickAddBar.test.tsx`、`DetailPanel.test.tsx`、`OrganizationSettings.test.tsx` | 自动通过 |
 | 应用内快捷键与命令面板 | Renderer 本地命令，不新增高权限 IPC | `Ctrl+K` 同时搜索与执行命令；空输入列出常用命令，`>` 前缀可按名称/描述/关键词筛选并回车执行；覆盖新建任务/清单、智能清单、日历、四象限、专注、习惯和设置，服从功能开关 | `SearchDialog.test.tsx`、App 键盘回归 | 自动通过 |
@@ -29,9 +29,10 @@
 
 ## 当前自动验证结果
 
-- 非 SQLite 全量：59 个测试文件、272 个测试全部通过。
-- 数据库测试文件现有 57 项；因本机 Node/Electron `better-sqlite3` ABI 不一致未执行。
+- 非 SQLite 全量：59 个测试文件、274 个测试全部通过。
+- 数据库测试文件现有 58 项；因本机 Node/Electron `better-sqlite3` ABI 不一致未执行。
 - 三种任务视图共享右键菜单、专注关联与完整月记录、四象限全量任务源、完整恢复备份列表、跨时区全天范围与 App 回归均已纳入上述全量测试。
+- 2026-07-17 对本机滴答清单 Windows 8.1.2 做了只读参考采集，确认了 1140×780 下的白色活动轨/中性侧栏、四象限、专注、习惯、七种日历视图及设置页智能清单布局；未创建、修改或删除用户数据。
 - Renderer 的命名流程已不再调用系统 `window.prompt`；过滤器、模板、标签、文件夹及拖放合并均使用应用内可重试编辑器。
 - 路径安全、兼容导出与 Renderer 原点隔离均包含在上述全量回归中。
 - `git diff --check`：无补丁空白错误；仅 Git 的既有 CRLF 提示。
@@ -39,7 +40,7 @@
 
 ## 完成交付前仍需关闭
 
-1. 用户为 Node ABI 137 重建 `better-sqlite3` 后执行 `electron/database.test.ts`（当前 57 项），验证 v1→v7、晚期失败整段回滚、恢复只读打开、附件引用计数/回收站清理，以及全天 DST/跨时区/跨视窗区间、单次 occurrence 移动、任务日期不变量、习惯日历开区间、完成/不会做过滤与搜索、有限重复、跳过边界、任务默认值及习惯全历史统计；随后再按 Electron ABI 146 重建用于应用启动。
+1. 用户为 Node ABI 137 重建 `better-sqlite3` 后执行 `electron/database.test.ts`（当前 58 项），验证 v1→v7、晚期失败整段回滚、恢复只读打开、附件引用计数/回收站清理，以及全天 DST/跨时区/跨视窗区间、单次 occurrence 移动、任务日期不变量、习惯日历开区间、完成/不会做过滤与搜索、有限重复、跳过边界、任务默认值、侧栏分区显隐持久化及习惯全历史统计；随后再按 Electron ABI 146 重建用于应用启动。
 2. 用户手动构建并启动后，在 1140×768、1064×694、960/1366 宽度及浅/深色模式采集 Doit 截图；按设计规格执行稳定区域 1px/2% 差异验收，重点核对本次 200×573px 任务右键菜单和独立便签窗口。
 3. 用纯合成数据导出兼容 ZIP，经滴答清单“导入 Todoist”通道验收 CSV 分片、栏目、层级、标签、日期和 ICS；核对 `unsupported.json` 明确列出所有降级项。
 4. 完成全 diff、可访问性、性能和恢复中断演练后，再按阶段创建 conventional commits 并推送 `origin/codex/ticktick-parity`。
