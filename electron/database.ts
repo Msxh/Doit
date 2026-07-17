@@ -55,7 +55,7 @@ import type {
 } from '../src/shared/types'
 import { EMPTY_DOCUMENT } from '../src/shared/types'
 import { isCustomListIcon, normalizeListIcon } from '../src/shared/listIcons'
-import { isHabitScheduledOn, validateHabitDateRange } from '../src/shared/habitSchedule'
+import { habitStreakSummary, isHabitScheduledOn, validateHabitDateRange } from '../src/shared/habitSchedule'
 import { createDefaultQuadrantRules } from '../src/shared/quadrant'
 import { nextUnprocessedRepeatOccurrence, repeatOccurrencesBetween } from '../src/shared/recurrence'
 import { addCalendarDays, allDayDueAtFromExclusiveEnd, allDayExclusiveEndDate, dateKeyInTimeZone, localDateToEndIso, zonedMidnightToUtc } from '../src/shared/zonedDate'
@@ -2120,7 +2120,8 @@ export class DoitDatabase {
 
   setHabitCheckIn(habitId: string, localDate: string, amount: number, note = '', mood: HabitCheckInDTO['mood'] = null): HabitCheckInDTO {
     const habit = this.getHabit(habitId)
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(localDate)) throw new AppException('VALIDATION_ERROR', '打卡日期无效')
+    if (!isHabitScheduled(habit, localDate) || localDate > dateToLocalKey(new Date())) throw new AppException('VALIDATION_ERROR', '该日期不能打卡')
+    if (habit.archivedAt) throw new AppException('CONFLICT', '已归档习惯不能新增打卡')
     const existing = this.db.prepare('SELECT amount FROM habit_checkins WHERE habit_id = ? AND local_date = ?').get(habitId, localDate) as { amount: number } | undefined
     const nextAmount = habit.checkInMode === 'auto' ? (existing?.amount ?? 0) + 1 : habit.checkInMode === 'complete' ? habit.targetAmount : amount
     if (!Number.isFinite(nextAmount) || nextAmount < 0 || nextAmount > 1_000_000) throw new AppException('VALIDATION_ERROR', '打卡数量无效')
@@ -2142,34 +2143,15 @@ export class DoitDatabase {
   habitStats(id: string, start: string, end: string): HabitStatsDTO {
     const habit = this.getHabit(id)
     const checkIns = this.listHabitCheckIns(id, start, end)
-    const completed = new Set(checkIns.filter((item) => item.completed).map((item) => item.localDate))
-    if (habit.frequency.type === 'weekly') {
-      const weeks = [...new Set(localDateRange(start, end).map(weekKey))].sort()
-      const counts = new Map<string, number>()
-      for (const date of completed) counts.set(weekKey(date), (counts.get(weekKey(date)) ?? 0) + 1)
-      const met = (week: string) => (counts.get(week) ?? 0) >= habit.frequency.target
-      let bestStreak = 0; let running = 0
-      for (const week of weeks) { if (met(week)) { running += 1; bestStreak = Math.max(bestStreak, running) } else running = 0 }
-      const currentWeek = weekKey(dateToLocalKey(new Date()))
-      const eligible = weeks.filter((week) => week <= currentWeek)
-      if (eligible.at(-1) === currentWeek && !met(currentWeek)) eligible.pop()
-      let currentStreak = 0
-      for (let index = eligible.length - 1; index >= 0 && met(eligible[index]); index -= 1) currentStreak += 1
-      return { completedDays: completed.size, currentStreak, bestStreak, totalAmount: checkIns.reduce((sum, item) => sum + item.amount, 0), checkIns }
+    const history = this.listHabitCheckIns(id)
+    const completed = history.filter((item) => item.completed).map((item) => item.localDate)
+    const streaks = habitStreakSummary(habit.frequency, completed, dateToLocalKey(new Date()))
+    return {
+      completedDays: checkIns.filter((item) => item.completed).length,
+      ...streaks,
+      totalAmount: history.reduce((sum, item) => sum + item.amount, 0),
+      checkIns
     }
-    let currentStreak = 0
-    let bestStreak = 0
-    let running = 0
-    for (const date of localDateRange(start, end)) {
-      if (!isHabitScheduled(habit, date)) continue
-      if (completed.has(date)) { running += 1; bestStreak = Math.max(bestStreak, running) } else running = 0
-    }
-    const scheduledThroughToday = localDateRange(start, minLocalDate(end, addLocalDays(dateToLocalKey(new Date()), 1))).filter((date) => isHabitScheduled(habit, date))
-    for (let index = scheduledThroughToday.length - 1; index >= 0; index -= 1) {
-      if (!completed.has(scheduledThroughToday[index])) break
-      currentStreak += 1
-    }
-    return { completedDays: completed.size, currentStreak, bestStreak, totalAmount: checkIns.reduce((sum, item) => sum + item.amount, 0), checkIns }
   }
 
   calendarEntries(startIso: string, endIso: string, options: CalendarEntryOptions = {}): CalendarEntryDTO[] {
@@ -2766,10 +2748,6 @@ function localDateRange(start: string, end: string): string[] {
   const result: string[] = []
   for (let cursor = start, guard = 0; cursor < end && guard < 4000; cursor = addLocalDays(cursor, 1), guard += 1) result.push(cursor)
   return result
-}
-
-function minLocalDate(first: string, second: string): string {
-  return first < second ? first : second
 }
 
 function weekKey(localDate: string): string {

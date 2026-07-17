@@ -1038,6 +1038,36 @@ describe('DoitDatabase', () => {
     database.close()
   })
 
+  it('keeps cumulative habit totals and streaks outside the requested heatmap range', () => {
+    const database = createDatabase()
+    const habit = database.createHabit({
+      name: '跨年阅读',
+      checkInMode: 'manual',
+      targetAmount: 1,
+      frequency: { type: 'daily', target: 1, daysOfWeek: [], startDate: '2025-12-30', endDate: '2026-01-01' }
+    })
+    database.setHabitCheckIn(habit.id, '2025-12-30', 2)
+    database.setHabitCheckIn(habit.id, '2025-12-31', 3)
+    database.setHabitCheckIn(habit.id, '2026-01-01', 4)
+
+    expect(database.habitStats(habit.id, '2026-01-01', '2026-01-02')).toMatchObject({
+      completedDays: 1,
+      bestStreak: 3,
+      totalAmount: 9,
+      checkIns: [expect.objectContaining({ localDate: '2026-01-01' })]
+    })
+    database.close()
+  })
+
+  it('rejects check-ins outside a habit schedule or after archival', () => {
+    const database = createDatabase()
+    const habit = database.createHabit({ name: '周一复盘', frequency: { type: 'specific-days', target: 1, daysOfWeek: [1], startDate: '2026-07-01', endDate: null } })
+    expect(() => database.setHabitCheckIn(habit.id, '2026-07-14', 1)).toThrow('该日期不能打卡')
+    database.archiveHabit(habit.id)
+    expect(() => database.setHabitCheckIn(habit.id, '2026-07-13', 1)).toThrow('已归档习惯不能新增打卡')
+    database.close()
+  })
+
   it('keeps habit calendar entries inside the exclusive range end', () => {
     const database = createDatabase()
     const habit = database.createHabit({ name: '阅读', frequency: { type: 'daily', target: 1, daysOfWeek: [], startDate: '2026-07-01', endDate: null } })
