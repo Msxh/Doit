@@ -48,8 +48,9 @@ describe('IPC validation boundaries', () => {
   })
 
   it('accepts tri-state smart lists and sidebar count modes while keeping legacy booleans compatible', () => {
-    expect(settingsPatchSchema.safeParse({ smartLists: { abandoned: 'nonempty', tomorrow: 'hide', today: true }, appearance: { sidebarCountMode: 'tasks' } }).success).toBe(true)
+    expect(settingsPatchSchema.safeParse({ smartLists: { abandoned: 'nonempty', tomorrow: 'hide', today: true }, sidebarSections: { tags: false }, appearance: { sidebarCountMode: 'tasks' } }).success).toBe(true)
     expect(settingsPatchSchema.safeParse({ smartLists: { abandoned: 'sometimes' } }).success).toBe(false)
+    expect(settingsPatchSchema.safeParse({ sidebarSections: { filters: 'sometimes' } }).success).toBe(false)
     expect(settingsPatchSchema.safeParse({ appearance: { sidebarCountMode: 'notes' } }).success).toBe(false)
   })
 

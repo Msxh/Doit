@@ -154,6 +154,14 @@ describe('DoitDatabase', () => {
     database.close()
   })
 
+  it('keeps sidebar organization visibility backward compatible and persistent', () => {
+    const database = createDatabase()
+    expect(database.getSettings().sidebarSections).toEqual({ tags: true, filters: true })
+    database.updateSettings({ sidebarSections: { tags: false, filters: true } })
+    expect(database.getSettings().sidebarSections).toEqual({ tags: false, filters: true })
+    database.close()
+  })
+
   it('does not delete a user tag reused by an optional sample workspace', () => {
     const database = createDatabase(true)
     database.removeSampleWorkspace()

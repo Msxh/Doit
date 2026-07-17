@@ -153,7 +153,8 @@ export const settingsPatchSchema = z.object({
   defaultAllDayReminderMinutes: z.number().int().min(-525600).max(525600).nullable().optional(),
   defaultTagIds: z.array(idSchema).max(100).optional(),
   defaultTaskPosition: z.enum(['top', 'bottom']).optional(),
-  smartLists: z.object({ inbox: smartListVisibilitySchema, today: smartListVisibilitySchema, tomorrow: smartListVisibilitySchema, next7: smartListVisibilitySchema, all: smartListVisibilitySchema, completed: smartListVisibilitySchema, abandoned: smartListVisibilitySchema, trash: smartListVisibilitySchema }).partial().optional()
+  smartLists: z.object({ inbox: smartListVisibilitySchema, today: smartListVisibilitySchema, tomorrow: smartListVisibilitySchema, next7: smartListVisibilitySchema, all: smartListVisibilitySchema, completed: smartListVisibilitySchema, abandoned: smartListVisibilitySchema, trash: smartListVisibilitySchema }).partial().optional(),
+  sidebarSections: z.object({ tags: z.boolean(), filters: z.boolean() }).partial().optional()
 })
 
 export const focusSessionSchema = z.object({
@@ -413,7 +414,8 @@ export function registerIpc(options: IpcOptions): void {
       features: parsed.features ? { ...current.features!, ...parsed.features } : undefined,
       appearance: parsed.appearance ? { ...current.appearance!, ...parsed.appearance } : undefined,
       focus: parsed.focus ? { ...current.focus!, ...parsed.focus } : undefined,
-      smartLists: parsed.smartLists ? { ...current.smartLists!, ...parsed.smartLists } : undefined
+      smartLists: parsed.smartLists ? { ...current.smartLists!, ...parsed.smartLists } : undefined,
+      sidebarSections: parsed.sidebarSections ? { ...current.sidebarSections!, ...parsed.sidebarSections } : undefined
     })
     onSettingsChanged(settings)
     onDataChanged({ entity: 'settings' })

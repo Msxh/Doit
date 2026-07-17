@@ -747,6 +747,8 @@ export default function App() {
               smartCounts={combinedSmartCounts}
               countMode={settingsQuery.data?.appearance?.sidebarCountMode ?? (settingsQuery.data?.appearance?.showSidebarCounts === false ? 'hidden' : 'all')}
               showCounts={settingsQuery.data?.appearance?.showSidebarCounts}
+              showTags={settingsQuery.data?.sidebarSections?.tags}
+              showFilters={settingsQuery.data?.sidebarSections?.filters}
               onNavigate={(nextView, nextListId) => { setView(nextView, nextListId); closeNavigation(narrowNavigation) }}
               onNavigateScope={(nextScope) => { setScope(nextScope); closeNavigation(narrowNavigation) }}
               onAddList={(folderId) => openListDialog('create', null, folderId ?? null)}

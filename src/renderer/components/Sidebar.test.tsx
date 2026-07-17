@@ -48,6 +48,18 @@ describe('Sidebar', () => {
     expect(screen.getByRole('button', { name: '不会做' })).toHaveAttribute('aria-current', 'page')
   })
 
+  it('independently hides tag and filter sections from the task navigation', () => {
+    const tags = [{ id: 'tag', name: '重点', color: '#EF4444', parentTagId: null, position: 0, pinned: false }]
+    const filters = [{ id: 'filter', name: '本周重点', expression: { kind: 'condition' as const, field: 'tag' as const, operator: 'any' as const, value: ['tag'] }, position: 0, createdAt: '', updatedAt: '' }]
+    const { rerender } = render(<Sidebar {...baseProps} tags={tags} filters={filters} showTags={false} showFilters={false} />)
+    expect(screen.queryByRole('button', { name: '重点' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '本周重点' })).not.toBeInTheDocument()
+
+    rerender(<Sidebar {...baseProps} tags={tags} filters={filters} showTags showFilters />)
+    expect(screen.getByRole('button', { name: '重点' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '本周重点' })).toBeInTheDocument()
+  })
+
   it('can exclude note counts without hiding task counts', () => {
     const mixedInbox = { ...baseProps.lists[0], itemCount: 3, taskCount: 1, noteCount: 2 }
     const noteList = { id: 'notes', folderId: null, name: '笔记清单', color: '#16A085', icon: 'list' as const, system: false, position: 1, itemCount: 4, taskCount: 0, noteCount: 4, viewType: 'list' as const, contentType: 'note' as const, smartVisibility: 'all' as const }

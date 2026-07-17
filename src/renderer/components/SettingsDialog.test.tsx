@@ -114,6 +114,19 @@ describe('SettingsDialog', () => {
     expect(update).toHaveBeenCalledWith({ defaultTaskPosition: 'top' })
   })
 
+  it('saves independent sidebar visibility for tags and filters', async () => {
+    const update = vi.fn(async () => ({ ok: true as const, data: settings }))
+    Object.defineProperty(window, 'doit', { configurable: true, value: { settings: { update } } })
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(<QueryClientProvider client={queryClient}><SettingsDialog open settings={settings} onClose={vi.fn()} onChanged={vi.fn()} /></QueryClientProvider>)
+    fireEvent.click(screen.getByRole('button', { name: '通用' }))
+    fireEvent.change(screen.getByRole('combobox', { name: '标签区域显示方式' }), { target: { value: 'hide' } })
+    fireEvent.change(screen.getByRole('combobox', { name: '过滤器区域显示方式' }), { target: { value: 'hide' } })
+
+    await waitFor(() => expect(update).toHaveBeenCalledWith({ sidebarSections: { tags: false } }))
+    expect(update).toHaveBeenCalledWith({ sidebarSections: { filters: false } })
+  })
+
   it('reports backup action failures without leaving controls disabled', async () => {
     const exportBackup = vi.fn(async () => ({ ok: false as const, error: { code: 'EXPORT_FAILED', message: '磁盘空间不足' } }))
     Object.defineProperty(window, 'doit', { configurable: true, value: {

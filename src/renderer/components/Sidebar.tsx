@@ -29,6 +29,8 @@ interface Props {
   smartCounts?: SmartListCountsDTO
   countMode?: SidebarCountMode
   showCounts?: boolean
+  showTags?: boolean
+  showFilters?: boolean
 }
 
 const smartItems = [
@@ -194,8 +196,8 @@ export default function Sidebar(props: Props) {
           </div>
         ))}
 
-        {tags.length > 0 && <><div className="sidebar-heading"><span>标签</span></div>{tags.map((tag) => <NavButton key={tag.id} active={scope.kind === 'tag' && scope.tagId === tag.id} onClick={() => navigateScope({ kind: 'tag', tagId: tag.id })} icon={<Hash size={16} style={{ color: tag.color }} />} label={`${tag.parentTagId ? '　' : ''}${tag.name}`} />)}</>}
-        {filters.length > 0 && <><div className="sidebar-heading"><span>过滤器</span></div>{filters.map((filter) => <NavButton key={filter.id} active={scope.kind === 'filter' && scope.filterId === filter.id} onClick={() => navigateScope({ kind: 'filter', filterId: filter.id })} icon={<Filter size={16} />} label={filter.name} />)}</>}
+        {props.showTags !== false && tags.length > 0 && <><div className="sidebar-heading"><span>标签</span></div>{tags.map((tag) => <NavButton key={tag.id} active={scope.kind === 'tag' && scope.tagId === tag.id} onClick={() => navigateScope({ kind: 'tag', tagId: tag.id })} icon={<Hash size={16} style={{ color: tag.color }} />} label={`${tag.parentTagId ? '　' : ''}${tag.name}`} />)}</>}
+        {props.showFilters !== false && filters.length > 0 && <><div className="sidebar-heading"><span>过滤器</span></div>{filters.map((filter) => <NavButton key={filter.id} active={scope.kind === 'filter' && scope.filterId === filter.id} onClick={() => navigateScope({ kind: 'filter', filterId: filter.id })} icon={<Filter size={16} />} label={filter.name} />)}</>}
       </nav>
       <nav className="sidebar-footer" aria-label="任务归档">
         {isSmartVisible('completed') && <NavButton active={scope.kind === 'smart' && scope.view === 'completed'} onClick={() => props.onNavigate('completed')} icon={<CheckCircle2 size={18} />} label="已完成" count={navCount('completed')} />}

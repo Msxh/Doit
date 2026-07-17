@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { ArchiveRestore, Bell, CalendarDays, DatabaseBackup, Download, Focus, FolderOpen, Image, Keyboard, Laptop, Moon, Palette, RotateCcw, Sun, Type, Upload, X } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
-import type { AppearanceSettingsDTO, FocusSettingsDTO, SettingsDTO, ThemeMode } from '../../shared/types'
+import type { AppearanceSettingsDTO, FocusSettingsDTO, SettingsDTO, SettingsPatchDTO, ThemeMode } from '../../shared/types'
 import { unwrap } from '../api'
 import OrganizationSettings from './OrganizationSettings'
 
@@ -33,7 +33,7 @@ export default function SettingsDialog({ open, settings, onClose, onChanged }: P
   }, [open, settingsReady])
   if (!open || !settings) return null
 
-  const update = async (patch: Partial<SettingsDTO>): Promise<boolean> => {
+  const update = async (patch: SettingsPatchDTO): Promise<boolean> => {
     try {
       unwrap(await window.doit.settings.update(patch))
       await onChanged()
@@ -124,7 +124,7 @@ export default function SettingsDialog({ open, settings, onClose, onChanged }: P
   )
 }
 
-function Appearance({ settings, update, onError }: { settings: SettingsDTO; update: (patch: Partial<SettingsDTO>) => Promise<boolean>; onError: (message: string | null) => void }) {
+function Appearance({ settings, update, onError }: { settings: SettingsDTO; update: (patch: SettingsPatchDTO) => Promise<boolean>; onError: (message: string | null) => void }) {
   const [resourceBusy, setResourceBusy] = useState(false)
   const resourceBusyRef = useRef(false)
   const themes: Array<{ id: ThemeMode; label: string; icon: typeof Sun }> = [{ id: 'light', label: '浅色', icon: Sun }, { id: 'dark', label: '深色', icon: Moon }, { id: 'system', label: '跟随系统', icon: Laptop }]
@@ -134,7 +134,7 @@ function Appearance({ settings, update, onError }: { settings: SettingsDTO; upda
   const fontApi = window.doit?.fonts
   const systemFonts = useQuery({ queryKey: ['fonts', 'system'], queryFn: async () => fontApi ? unwrap(await fontApi.system()) : [], staleTime: Infinity })
   const importedFonts = useQuery({ queryKey: ['fonts', 'imported'], queryFn: async () => fontApi ? unwrap(await fontApi.imported()) : [] })
-  const updateAppearance = (patch: Partial<AppearanceSettingsDTO>) => update({ appearance: { ...appearance, ...patch } })
+  const updateAppearance = (patch: Partial<AppearanceSettingsDTO>) => update({ appearance: patch })
   const removeAssetQuietly = async (id: string) => { try { unwrap(await window.doit.assets.remove(id)) } catch { /* A retained orphan is safer than removing an active resource. */ } }
   const runResourceAction = async (label: string, action: () => Promise<void>) => {
     if (resourceBusyRef.current) return
@@ -162,7 +162,7 @@ function Appearance({ settings, update, onError }: { settings: SettingsDTO; upda
   </div>
 }
 
-function TaskDefaults({ settings, update }: { settings: SettingsDTO; update: (patch: Partial<SettingsDTO>) => Promise<unknown> }) {
+function TaskDefaults({ settings, update }: { settings: SettingsDTO; update: (patch: SettingsPatchDTO) => Promise<unknown> }) {
   const listApi = window.doit?.lists
   const tagApi = window.doit?.tags
   const lists = useQuery({ queryKey: ['settings', 'task-default-lists'], queryFn: async () => listApi ? unwrap(await listApi.all()) : { folders: [], lists: [], smartCounts: { inbox: 0, today: 0, tomorrow: 0, next7: 0, all: 0, completed: 0, abandoned: 0, trash: 0 } } })
@@ -172,15 +172,16 @@ function TaskDefaults({ settings, update }: { settings: SettingsDTO; update: (pa
   return <div className="settings-section"><h4>任务默认值</h4><SettingRow icon={<FolderOpen size={18} />} title="默认清单" description="从非清单页面添加任务时使用"><select value={settings.defaultListId || 'inbox'} onChange={(event) => update({ defaultListId: event.target.value })}><option value="inbox">收集箱</option>{lists.data?.lists.filter((list) => list.id !== 'inbox' && list.contentType !== 'note').map((list) => <option key={list.id} value={list.id}>{list.name}</option>)}</select></SettingRow><SettingRow icon={<CalendarDays size={18} />} title="默认日期" description="新任务未指定日期时使用"><select value={settings.defaultDate ?? 'none'} onChange={(event) => update({ defaultDate: event.target.value as NonNullable<SettingsDTO['defaultDate']> })}><option value="none">无日期</option><option value="today">今天</option><option value="tomorrow">明天</option></select></SettingRow><SettingRow icon={<CalendarDays size={18} />} title="默认持续时间" description="只有开始时间、没有结束时间时使用"><input aria-label="默认持续时间" type="number" min="1" max="10080" value={settings.defaultDurationMinutes ?? ''} placeholder="分钟" onChange={(event) => update({ defaultDurationMinutes: event.target.value ? Number(event.target.value) : null })} /></SettingRow><SettingRow icon={<Palette size={18} />} title="默认优先级" description="新任务的初始优先级"><select value={settings.defaultPriority ?? 'none'} onChange={(event) => update({ defaultPriority: event.target.value as NonNullable<SettingsDTO['defaultPriority']> })}><option value="none">无</option><option value="low">低</option><option value="medium">中</option><option value="high">高</option></select></SettingRow><SettingRow icon={<Bell size={18} />} title="定时任务默认提醒" description="相对结束时间，留空表示无提醒"><input aria-label="定时任务默认提醒" type="number" value={timedReminder ?? ''} placeholder="分钟" onChange={(event) => update({ defaultTimedReminderMinutes: event.target.value ? Number(event.target.value) : null, defaultReminderMinutes: null })} /></SettingRow><SettingRow icon={<Bell size={18} />} title="全天任务默认提醒" description="相对全天任务结束时间，留空表示无提醒"><input aria-label="全天任务默认提醒" type="number" value={allDayReminder ?? ''} placeholder="分钟" onChange={(event) => update({ defaultAllDayReminderMinutes: event.target.value ? Number(event.target.value) : null, defaultReminderMinutes: null })} /></SettingRow><SettingRow icon={<FolderOpen size={18} />} title="默认标签" description="按住 Ctrl 可选择多个标签"><select multiple aria-label="默认标签" value={settings.defaultTagIds ?? []} onChange={(event) => update({ defaultTagIds: [...event.currentTarget.selectedOptions].map((option) => option.value) })}>{tags.data?.map((tag) => <option key={tag.id} value={tag.id}>{tag.name}</option>)}</select></SettingRow><SettingRow icon={<FolderOpen size={18} />} title="新任务位置" description="控制任务在手动排序中的初始位置"><select aria-label="新任务位置" value={settings.defaultTaskPosition ?? 'bottom'} onChange={(event) => update({ defaultTaskPosition: event.target.value as NonNullable<SettingsDTO['defaultTaskPosition']> })}><option value="top">列表顶部</option><option value="bottom">列表底部</option></select></SettingRow></div>
 }
 
-function FeatureSettings({ settings, update }: { settings: SettingsDTO; update: (patch: Partial<SettingsDTO>) => Promise<unknown> }) {
+function FeatureSettings({ settings, update }: { settings: SettingsDTO; update: (patch: SettingsPatchDTO) => Promise<unknown> }) {
   const features = settings.features ?? { quadrant: true, calendar: true, focus: true, habits: true, search: true }
   const smartLists = settings.smartLists ?? { inbox: 'show', today: 'show', tomorrow: 'show', next7: 'show', all: 'show', completed: 'show', abandoned: 'nonempty', trash: 'show' }
-  return <div className="settings-section"><h4>功能与智能清单</h4>{([['calendar', '日历'], ['quadrant', '四象限'], ['focus', '专注'], ['habits', '习惯'], ['search', '搜索']] as const).map(([key, label]) => <SettingRow key={key} icon={<Palette size={18} />} title={label} description="在主导航中显示"><Switch checked={features[key]} onChange={(checked) => update({ features: { ...features, [key]: checked } })} label={label} /></SettingRow>)}<div className="smart-list-grid">{(Object.entries({ inbox: '收集箱', today: '今天', tomorrow: '明天', next7: '最近 7 天', all: '全部', completed: '已完成', abandoned: '不会做', trash: '回收站' }) as Array<[keyof typeof smartLists, string]>).map(([key, label]) => { const value = smartLists[key]; const mode = value === true ? 'show' : value === false ? 'hide' : value; return <label key={key}><span>{label}</span><select aria-label={`${label}显示方式`} value={mode} onChange={(event) => update({ smartLists: { ...smartLists, [key]: event.target.value as 'show' | 'hide' | 'nonempty' } })}><option value="show">显示</option><option value="hide">隐藏</option><option value="nonempty">有内容时显示</option></select></label> })}</div></div>
+  const sidebarSections = settings.sidebarSections ?? { tags: true, filters: true }
+  return <div className="settings-section"><h4>功能与智能清单</h4>{([['calendar', '日历'], ['quadrant', '四象限'], ['focus', '专注'], ['habits', '习惯'], ['search', '搜索']] as const).map(([key, label]) => <SettingRow key={key} icon={<Palette size={18} />} title={label} description="在主导航中显示"><Switch checked={features[key]} onChange={(checked) => update({ features: { [key]: checked } })} label={label} /></SettingRow>)}<div className="smart-list-grid">{(Object.entries({ inbox: '收集箱', today: '今天', tomorrow: '明天', next7: '最近 7 天', all: '全部', completed: '已完成', abandoned: '不会做', trash: '回收站' }) as Array<[keyof typeof smartLists, string]>).map(([key, label]) => { const value = smartLists[key]; const mode = value === true ? 'show' : value === false ? 'hide' : value; return <label key={key}><span>{label}</span><select aria-label={`${label}显示方式`} value={mode} onChange={(event) => update({ smartLists: { [key]: event.target.value as 'show' | 'hide' | 'nonempty' } })}><option value="show">显示</option><option value="hide">隐藏</option><option value="nonempty">有内容时显示</option></select></label> })}<label><span>标签</span><select aria-label="标签区域显示方式" value={sidebarSections.tags ? 'show' : 'hide'} onChange={(event) => update({ sidebarSections: { tags: event.target.value === 'show' } })}><option value="show">显示</option><option value="hide">隐藏</option></select></label><label><span>过滤器</span><select aria-label="过滤器区域显示方式" value={sidebarSections.filters ? 'show' : 'hide'} onChange={(event) => update({ sidebarSections: { filters: event.target.value === 'show' } })}><option value="show">显示</option><option value="hide">隐藏</option></select></label></div></div>
 }
 
-function FocusSettings({ settings, update }: { settings: SettingsDTO; update: (patch: Partial<SettingsDTO>) => Promise<unknown> }) {
+function FocusSettings({ settings, update }: { settings: SettingsDTO; update: (patch: SettingsPatchDTO) => Promise<unknown> }) {
   const focus: FocusSettingsDTO = settings.focus ?? { focusMinutes: 25, shortBreakMinutes: 5, longBreakMinutes: 15, longBreakEvery: 4, autoStartBreak: false, autoStartFocus: false, notificationSound: true, whiteNoise: 'none', whiteNoiseVolume: 35 }
-  const change = (patch: Partial<FocusSettingsDTO>) => update({ focus: { ...focus, ...patch } })
+  const change = (patch: Partial<FocusSettingsDTO>) => update({ focus: patch })
   return <div className="settings-page"><header><h3>专注</h3><p>设置番茄轮次、休息和白噪声。</p></header>{([['focusMinutes', '专注时长', 1, 180], ['shortBreakMinutes', '短休息', 1, 60], ['longBreakMinutes', '长休息', 1, 120], ['longBreakEvery', '长休息轮次', 1, 12]] as const).map(([key, label, min, max]) => <SettingRow key={key} icon={<Focus size={18} />} title={label} description={key === 'longBreakEvery' ? `每 ${focus[key]} 轮` : `${focus[key]} 分钟`}><input type="number" min={min} max={max} value={focus[key]} onChange={(event) => change({ [key]: Number(event.target.value) })} /></SettingRow>)}<SettingRow icon={<Focus size={18} />} title="自动开始休息" description="专注轮结束后直接进入休息"><Switch checked={focus.autoStartBreak} onChange={(checked) => change({ autoStartBreak: checked })} label="自动开始休息" /></SettingRow><SettingRow icon={<Focus size={18} />} title="自动开始下一轮" description="休息结束后直接开始专注"><Switch checked={focus.autoStartFocus} onChange={(checked) => change({ autoStartFocus: checked })} label="自动开始下一轮" /></SettingRow><SettingRow icon={<Bell size={18} />} title="专注声音" description="本轮结束时提示"><Switch checked={focus.notificationSound} onChange={(checked) => change({ notificationSound: checked })} label="专注声音" /></SettingRow><SettingRow icon={<Focus size={18} />} title="白噪声" description="专注运行时在本地生成"><select value={focus.whiteNoise} onChange={(event) => change({ whiteNoise: event.target.value as typeof focus.whiteNoise })}><option value="none">关闭</option><option value="white">白噪声</option><option value="pink">粉红噪声</option><option value="brown">棕色噪声</option><option value="rain">雨声</option><option value="cafe">咖啡馆</option><option value="water">流水</option></select></SettingRow><SettingRow icon={<Focus size={18} />} title="白噪声音量" description={`${focus.whiteNoiseVolume}%`}><input type="range" min="0" max="100" value={focus.whiteNoiseVolume} onChange={(event) => change({ whiteNoiseVolume: Number(event.target.value) })} /></SettingRow></div>
 }
 

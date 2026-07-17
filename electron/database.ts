@@ -120,7 +120,8 @@ const DEFAULT_SETTINGS: SettingsDTO = {
   defaultAllDayReminderMinutes: null,
   defaultTagIds: [],
   defaultTaskPosition: 'bottom',
-  smartLists: { inbox: 'show', today: 'show', tomorrow: 'show', next7: 'show', all: 'show', completed: 'show', abandoned: 'nonempty', trash: 'show' }
+  smartLists: { inbox: 'show', today: 'show', tomorrow: 'show', next7: 'show', all: 'show', completed: 'show', abandoned: 'nonempty', trash: 'show' },
+  sidebarSections: { tags: true, filters: true }
 }
 
 export class DoitDatabase {
@@ -2258,7 +2259,8 @@ export class DoitDatabase {
       features: { ...DEFAULT_SETTINGS.features!, ...(result.features ?? {}) },
       appearance: { ...DEFAULT_SETTINGS.appearance!, ...(result.appearance ?? {}) },
       focus: { ...DEFAULT_SETTINGS.focus!, ...(result.focus ?? {}) },
-      smartLists: { ...DEFAULT_SETTINGS.smartLists!, ...(result.smartLists ?? {}) }
+      smartLists: { ...DEFAULT_SETTINGS.smartLists!, ...(result.smartLists ?? {}) },
+      sidebarSections: { ...DEFAULT_SETTINGS.sidebarSections!, ...(result.sidebarSections ?? {}) }
     }
   }
 

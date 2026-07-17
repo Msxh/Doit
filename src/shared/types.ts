@@ -468,6 +468,11 @@ export interface FeatureSettingsDTO {
   search: boolean
 }
 
+export interface SidebarSectionSettingsDTO {
+  tags: boolean
+  filters: boolean
+}
+
 export type SmartListKey = 'inbox' | 'today' | 'tomorrow' | 'next7' | 'all' | 'completed' | 'abandoned' | 'trash'
 export type SmartListVisibility = 'show' | 'hide' | 'nonempty'
 export type SmartListSettingsDTO = Record<SmartListKey, SmartListVisibility | boolean>
@@ -527,6 +532,17 @@ export interface SettingsDTO {
   defaultTagIds?: ID[]
   defaultTaskPosition?: 'top' | 'bottom'
   smartLists?: SmartListSettingsDTO
+  sidebarSections?: SidebarSectionSettingsDTO
+}
+
+type NestedSettingsKey = 'features' | 'appearance' | 'focus' | 'smartLists' | 'sidebarSections'
+
+export type SettingsPatchDTO = Omit<Partial<SettingsDTO>, NestedSettingsKey> & {
+  features?: Partial<FeatureSettingsDTO>
+  appearance?: Partial<AppearanceSettingsDTO>
+  focus?: Partial<FocusSettingsDTO>
+  smartLists?: Partial<SmartListSettingsDTO>
+  sidebarSections?: Partial<SidebarSectionSettingsDTO>
 }
 
 export interface BackupManifest {
@@ -792,7 +808,7 @@ export interface DoitAPI {
   }
   settings: {
     get(): Promise<Result<SettingsDTO>>
-    update(patch: Partial<SettingsDTO>): Promise<Result<SettingsDTO>>
+    update(patch: SettingsPatchDTO): Promise<Result<SettingsDTO>>
   }
   window: {
     minimize(): void
