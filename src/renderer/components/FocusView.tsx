@@ -34,7 +34,6 @@ export default function FocusView({ tasks, habits, settings, timeFormat = 'syste
   const session = currentQuery.data ?? null
   useEffect(() => { const timer = window.setInterval(() => setNow(Date.now()), 1000); return () => window.clearInterval(timer) }, [])
   useEffect(() => { if (session) { setMode(session.mode); setPhase(session.phase) } }, [session?.id, session?.mode, session?.phase])
-  useWhiteNoise(session?.status === 'running' ? settings?.whiteNoise ?? 'none' : 'none', settings?.whiteNoiseVolume ?? 35)
 
   const elapsed = session ? focusElapsedSeconds(session, now) : 0
   const idleTargetSeconds = mode === 'pomodoro'
@@ -141,21 +140,3 @@ function formatCompactDuration(seconds: number): string { const minutes = Math.r
 function phaseLabel(phase: FocusPhase): string { return phase === 'focus' ? '专注' : phase === 'short-break' ? '短休息' : '长休息' }
 function toLocalInput(date: Date): string { const offset = date.getTimezoneOffset() * 60_000; return new Date(date.getTime() - offset).toISOString().slice(0, 16) }
 function linkedName(link: string, tasks: TaskDTO[], habits: HabitDTO[]): string { const [kind, id] = link.split(':'); return kind === 'task' ? tasks.find((task) => task.id === id)?.title ?? '专注' : habits.find((habit) => habit.id === id)?.name ?? '专注' }
-
-function useWhiteNoise(type: FocusSettingsDTO['whiteNoise'], volume: number): void {
-  const contextRef = useRef<AudioContext | null>(null)
-  useEffect(() => {
-    if (type === 'none') return
-    const Context = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
-    if (!Context) return
-    const context = new Context(); contextRef.current = context
-    const seconds = 2; const buffer = context.createBuffer(1, context.sampleRate * seconds, context.sampleRate); const data = buffer.getChannelData(0)
-    let brown = 0
-    for (let index = 0; index < data.length; index += 1) { const white = Math.random() * 2 - 1; brown = (brown + 0.02 * white) / 1.02; data[index] = type === 'brown' || type === 'water' ? brown * 3.5 : type === 'pink' || type === 'rain' ? white * 0.6 + brown : white }
-    const source = context.createBufferSource(); source.buffer = buffer; source.loop = true
-    const filter = context.createBiquadFilter(); filter.type = type === 'cafe' ? 'bandpass' : type === 'water' ? 'lowpass' : 'allpass'; filter.frequency.value = type === 'cafe' ? 850 : 1600
-    const gain = context.createGain(); gain.gain.value = Math.max(0, Math.min(1, volume / 100)) * 0.12
-    source.connect(filter).connect(gain).connect(context.destination); source.start()
-    return () => { source.stop(); void context.close(); contextRef.current = null }
-  }, [type, volume])
-}

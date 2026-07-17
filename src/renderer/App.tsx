@@ -32,6 +32,7 @@ import { addCalendarDays } from '../shared/zonedDate'
 import { buildSmartHabitEntries, countSmartHabitEntries } from './smartHabits'
 import { listAllTasks } from './taskPages'
 import { useLocalDayKey } from './useLocalDay'
+import { useWhiteNoise } from './focusAudio'
 
 const VIEW_TITLES: Record<ViewId, string> = {
   inbox: '收集箱', today: '今天', tomorrow: '明天', next7: '最近 7 天', all: '任务', completed: '已完成', abandoned: '不会做', trash: '回收站', quadrant: '四象限', calendar: '日历', focus: '专注', habits: '习惯', search: '搜索'
@@ -58,6 +59,11 @@ export default function App() {
   const filtersQuery = useQuery({ queryKey: ['filters'], queryFn: async () => unwrap(await window.doit.filters.list()), enabled: databaseHealthy })
   const samplesQuery = useQuery({ queryKey: ['samples'], queryFn: async () => unwrap(await window.doit.samples.status()), enabled: databaseHealthy })
   const settingsQuery = useQuery({ queryKey: ['settings'], queryFn: async () => unwrap(await window.doit.settings.get()), enabled: databaseHealthy })
+  const focusAudioSessionQuery = useQuery({ queryKey: ['focus', 'current'], queryFn: async () => unwrap(await window.doit.focus.current()), enabled: databaseHealthy })
+  useWhiteNoise(
+    focusAudioSessionQuery.data?.status === 'running' ? settingsQuery.data?.focus?.whiteNoise ?? 'none' : 'none',
+    settingsQuery.data?.focus?.whiteNoiseVolume ?? 35
+  )
   const moduleHabitsQuery = useQuery({ queryKey: ['habits', 'module-links'], queryFn: async () => unwrap(await window.doit.habits.list(false)), enabled: databaseHealthy && view === 'focus' })
   const localDay = useLocalDayKey()
   const previousLocalDay = useRef(localDay)
