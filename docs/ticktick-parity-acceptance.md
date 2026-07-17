@@ -1,6 +1,6 @@
 # Doit 对齐滴答清单 8.1.2：需求追踪与验收台账
 
-更新时间：2026-07-16。状态说明：`自动通过` 表示已由不触发构建的测试验证；`代码完成/手验待办` 表示实现已落地，但依仓库政策仍需用户手动构建、启动或在本机滴答清单中做最终验收。
+更新时间：2026-07-17。状态说明：`自动通过` 表示已由不触发构建的测试验证；`代码完成/手验待办` 表示实现已落地，但依仓库政策仍需用户手动构建、启动或在本机滴答清单中做最终验收。
 
 | 计划条目 | DTO / 表 / 主进程接口 | Renderer / 交互落点 | 自动证据 | 状态 |
 | --- | --- | --- | --- | --- |
@@ -9,6 +9,7 @@
 | 标签、过滤器、智能清单显隐与计数 | tags/filters/settings、严格 IPC schema；完成/不会做过滤与搜索 SQL 分离；智能清单三态及任务/笔记分项计数 | Sidebar、OrganizationSettings、可逆简单/高级表达式编辑、标签行内重命名、搜索页内命名并保存过滤器、直接操作失败反馈、搜索筛选、SettingsDialog | `OrganizationSettings.test.tsx`、`SearchResultsView.test.tsx`、`SearchControls.test.tsx`、`search-schema.test.ts`、`Sidebar.test.tsx`、`ipcValidation.test.ts` | 组件与契约自动通过；计数/状态 SQL 待 SQLite ABI |
 | 列表/看板/时间线与按作用域偏好 | `ViewPreferenceDTO`、view_preferences；显式无日期可覆盖全局默认日期 | ViewPreferenceBar、BoardView、TimelineView；任务源逐页读取，不在 10,000 项截断；看板每列内联新增并写入对应优先级/栏目/清单/标签/日期，失败保留草稿；标签和时间分组支持跨列拖拽并更新对应属性；时间分组及逾期样式按应用时区划界 | `taskPages.test.ts`、`BoardView.test.tsx`、`TimelineView.test.tsx`、`taskGrouping.test.ts`、`ListPane.test.tsx`；默认日期覆盖在 `database.test.ts` | 组件自动通过；默认日期 SQL 待 SQLite ABI |
 | 快速添加、日期识别、模板与默认值 | `TaskTemplateDTO`、templates API、Settings 默认值 | QuickAddBar、解析器、模板选择；任务详情使用锚定弹层命名并保存模板，失败保留名称供重试；设置中查看来源任务并确认删除模板 | `quickAddParser.test.ts`、`QuickAddBar.test.tsx`、`DetailPanel.test.tsx`、`OrganizationSettings.test.tsx` | 自动通过 |
+| 应用内快捷键与命令面板 | Renderer 本地命令，不新增高权限 IPC | `Ctrl+K` 同时搜索与执行命令；空输入列出常用命令，`>` 前缀可按名称/描述/关键词筛选并回车执行；覆盖新建任务/清单、智能清单、日历、四象限、专注、习惯和设置，服从功能开关 | `SearchDialog.test.tsx`、App 键盘回归 | 自动通过 |
 | 任务详情完整属性 | Task/CheckItem/Attachment/Reminder DTO，v4/v7 表 | DetailPanel、原子日期草稿、多提醒、到期/完成重复、BYDAY/COUNT/UNTIL、高级 RRULE 保留、置顶、预计专注、附件与专注入口；预计专注和空标题在无效或保存失败时恢复服务端快照；检查事项标题使用 Enter/失焦保存、Escape 取消的行内编辑，不调用系统 prompt | `TaskSchedulePicker.test.tsx`、`DetailPanel.test.tsx`；`database.test.ts` 覆盖全天 DST、COUNT、跳过及检查项重置 | 组件自动通过；SQLite 重复边界待 ABI |
 | 任务右键菜单 | duplicate/convert/deep-link/sticky-window IPC | 列表、看板、时间线共享光标定位菜单；支持鼠标右键及 Shift+F10/菜单键；日期/优先级/移动/标签/专注/副本/链接/便签/笔记/删除 | `TaskActionsMenu.test.tsx`、`ListPane.test.tsx`、`BoardView.test.tsx`、`TimelineView.test.tsx`、`StickyTaskWindow.test.tsx`、用户 1118×763 截图 | 自动通过；主窗口视觉待手验 |
 | 批量任务操作 | 复用 tasks.update/relocate/complete/remove | Ctrl/Meta、Shift 范围选择及批量工具栏 | `ListPane.test.tsx` | 自动通过 |
@@ -16,7 +17,7 @@
 | 日历任务/习惯/专注开关 | calendar.entries options | CalendarToolbar 三类开关 | `CalendarView.test.tsx` | 自动通过 |
 | 四象限规则、排序、创建及跨象限拖放 | `QuadrantRulesDTO`、settings、quadrantPatch；独立全任务查询；拖放日期、截止时刻与 IANA 时区原子对齐 | QuadrantView、QuadrantRulesDialog、自定义名称/顺序、完成项显隐 | `quadrant.test.ts`、`QuadrantView.test.tsx`、`QuadrantRulesDialog.test.tsx`，含 DST 跨时区补丁 | 自动通过 |
 | 番茄/正计时、恢复、休息轮次与统计 | focus_sessions/focus_records、FocusScheduler、focus API；独立全任务查询 | FocusView、任务/习惯关联、编辑/补录、白噪声设置；未启动表盘显示当前阶段设置时长，长时正计时显示小时段；当月记录不截断且均可编辑；当前会话恢复失败时禁止启动竞争会话并提供重试 | `focusTime.test.ts`、`FocusView.test.tsx` | 自动通过；睡眠/通知待启动手验 |
-| 习惯频率、三种打卡、日志/心情/补签/归档/统计 | habits/checkins/reminder_fires、habits API | HabitsView 创建、早晨/下午/晚上/其他分组、完成样式、可关闭日志弹层、打卡、月历、年度热力图；今天/最近 7 天复用完整数量、日志与心情打卡弹层；习惯读取失败与真实空工作区明确区分并可重试 | `habitSchedule.test.ts`、`HabitsView.test.tsx`、`smartHabits.test.ts`、`ListPane.test.tsx` | 自动通过 |
+| 习惯频率、三种打卡、日志/心情/补签/归档/统计 | habits/checkins/reminder_fires、habits API；年度完成/热力图按请求范围，累计量与当前/最佳连续按完整历史；非计划日、未来日期和归档习惯拒绝新增打卡 | HabitsView 创建、早晨/下午/晚上/其他分组、完成样式、可关闭日志弹层、打卡、月历、年度热力图；今天未完成不会提前清零昨日连续，跨年连续不截断；今天/最近 7 天复用完整数量、日志与心情打卡弹层；习惯读取失败与真实空工作区明确区分并可重试 | `habitSchedule.test.ts`、`HabitsView.test.tsx`、`smartHabits.test.ts`、`ListPane.test.tsx`；全历史统计与打卡写入约束在 `database.test.ts` | 纯函数与组件自动通过；SQLite 写入/聚合待 ABI |
 | 主题、界面、密度、色板、背景与完成样式 | `AppearanceSettingsDTO`、settings | SettingsDialog 与 CSS 设计令牌 | `SettingsDialog.test.tsx`、`styles.test.ts` | 自动通过；深色/四宽度视觉待手验 |
 | Windows 字体与导入字体 | Asset/Font DTO、`font-list@2.1.0`、assets API | 字体枚举、导入/删除与回退；字体与背景资源操作防重入，文件读取/校验失败统一显示在设置页并恢复按钮供重试 | 路径测试、`SettingsDialog.test.tsx` | 代码完成/手验待办 |
 | 附件/背景/字体资源安全 | assets/task_attachments、magic/hash/配额/引用计数；备份生成与恢复均重新核对数据库快照中的资源类别、文件头、MIME、大小及 SHA-256 | DetailPanel、SettingsDialog | `pathSecurity.test.ts`；引用计数及清空回收站零引用回收在 `database.test.ts` | 路径自动通过；SQLite ABI 待手验 |
@@ -28,8 +29,8 @@
 
 ## 当前自动验证结果
 
-- 非 SQLite 全量：59 个测试文件、266 个测试全部通过。
-- 数据库测试文件可完整编译收集：55 项；因本机 Node/Electron `better-sqlite3` ABI 不一致未执行。
+- 非 SQLite 全量：59 个测试文件、272 个测试全部通过。
+- 数据库测试文件现有 57 项；因本机 Node/Electron `better-sqlite3` ABI 不一致未执行。
 - 三种任务视图共享右键菜单、专注关联与完整月记录、四象限全量任务源、完整恢复备份列表、跨时区全天范围与 App 回归均已纳入上述全量测试。
 - Renderer 的命名流程已不再调用系统 `window.prompt`；过滤器、模板、标签、文件夹及拖放合并均使用应用内可重试编辑器。
 - 路径安全、兼容导出与 Renderer 原点隔离均包含在上述全量回归中。
