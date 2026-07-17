@@ -50,6 +50,25 @@ describe('DetailPanel list compatibility', () => {
     await waitFor(() => expect(onUpdateTask).toHaveBeenCalledWith('task', { priority: 'high' }, 1))
   })
 
+  it('shows direct child tasks with progress, navigation and completion controls', async () => {
+    const childTasks: TaskDTO[] = [
+      { ...task, id: 'active-child', parentTaskId: 'task', parentPath: [{ id: 'task', title: '任务' }], title: '进行中的子任务', priority: 'high', position: 1 },
+      { ...task, id: 'completed-child', parentTaskId: 'task', parentPath: [{ id: 'task', title: '任务' }], title: '完成的子任务', status: 'completed', completedAt: '2026-07-17T01:00:00.000Z', position: 2 },
+      { ...task, id: 'abandoned-child', parentTaskId: 'task', parentPath: [{ id: 'task', title: '任务' }], title: '不会做的子任务', status: 'abandoned', abandonedAt: '2026-07-17T02:00:00.000Z', position: 3 }
+    ]
+    const onToggleChildTask = vi.fn(async () => undefined)
+    const onOpenTask = vi.fn()
+    render(<DetailPanel open task={task} note={null} childTasks={childTasks} lists={lists} tags={[]} {...callbacks} onToggleChildTask={onToggleChildTask} onOpenTask={onOpenTask} />)
+
+    expect(screen.getByText('1/3 · 1/5 级')).toBeInTheDocument()
+    expect(screen.getByRole('checkbox', { name: '恢复子任务：完成的子任务' })).toBeChecked()
+    expect(screen.getByRole('button', { name: '恢复不会做子任务：不会做的子任务' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('checkbox', { name: '完成子任务：进行中的子任务' }))
+    await waitFor(() => expect(onToggleChildTask).toHaveBeenCalledWith(childTasks[0]))
+    fireEvent.click(screen.getByRole('button', { name: '打开子任务：进行中的子任务' }))
+    expect(onOpenTask).toHaveBeenCalledWith('active-child')
+  })
+
   it('updates the task pin state from the detail properties', async () => {
     const onUpdateTask = vi.fn(async (_id, patch, revision) => ({ ...task, ...patch, revision: revision + 1 }))
     const { rerender } = render(<DetailPanel open task={task} note={null} lists={lists} tags={[]} {...callbacks} onUpdateTask={onUpdateTask} />)

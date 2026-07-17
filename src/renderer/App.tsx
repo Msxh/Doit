@@ -26,11 +26,12 @@ import BoardView from './components/BoardView'
 import TimelineView from './components/TimelineView'
 import FocusView from './components/FocusView'
 import HabitsView from './components/HabitsView'
-import { buildDateShortcutPatch, runtimeTimeZone, todayDateKey } from './taskDates'
+import { runtimeTimeZone } from './taskDates'
 import { playCompletionSound } from './feedbackSound'
 import { addCalendarDays } from '../shared/zonedDate'
 import { buildSmartHabitEntries, countSmartHabitEntries } from './smartHabits'
 import { listAllTasks } from './taskPages'
+import { useLocalDayKey } from './useLocalDay'
 
 const VIEW_TITLES: Record<ViewId, string> = {
   inbox: '收集箱', today: '今天', tomorrow: '明天', next7: '最近 7 天', all: '任务', completed: '已完成', abandoned: '不会做', trash: '回收站', quadrant: '四象限', calendar: '日历', focus: '专注', habits: '习惯', search: '搜索'
@@ -58,9 +59,11 @@ export default function App() {
   const samplesQuery = useQuery({ queryKey: ['samples'], queryFn: async () => unwrap(await window.doit.samples.status()), enabled: databaseHealthy })
   const settingsQuery = useQuery({ queryKey: ['settings'], queryFn: async () => unwrap(await window.doit.settings.get()), enabled: databaseHealthy })
   const moduleHabitsQuery = useQuery({ queryKey: ['habits', 'module-links'], queryFn: async () => unwrap(await window.doit.habits.list(false)), enabled: databaseHealthy && view === 'focus' })
+  const localDay = useLocalDayKey()
+  const previousLocalDay = useRef(localDay)
   const smartHabitsEnabled = settingsQuery.data?.features?.habits !== false
   const smartHabitScope = view === 'today' ? 'today' : view === 'next7' ? 'next7' : null
-  const smartHabitStart = todayDateKey()
+  const smartHabitStart = localDay
   const smartHabitEnd = addCalendarDays(smartHabitStart, smartHabitScope === 'today' ? 1 : 7)
   const smartHabitsQuery = useQuery({ queryKey: ['habits', 'smart-lists'], queryFn: async () => unwrap(await window.doit.habits.list(false)), enabled: databaseHealthy && smartHabitsEnabled })
   const smartHabits = smartHabitsEnabled ? smartHabitsQuery.data ?? [] : []
@@ -79,6 +82,20 @@ export default function App() {
     if (!counts) return undefined
     return { ...counts, today: counts.today + smartHabitCounts.today, next7: counts.next7 + smartHabitCounts.next7 }
   }, [listsQuery.data?.smartCounts, smartHabitCounts])
+  useEffect(() => {
+    if (previousLocalDay.current === localDay) return
+    previousLocalDay.current = localDay
+    void Promise.all([
+      queryClient.invalidateQueries({ queryKey: ['tasks'] }),
+      queryClient.invalidateQueries({ queryKey: ['lists'] }),
+      queryClient.invalidateQueries({ queryKey: ['search'] }),
+      queryClient.invalidateQueries({ queryKey: ['calendar'] }),
+      queryClient.invalidateQueries({ queryKey: ['focus'] }),
+      queryClient.invalidateQueries({ queryKey: ['habits'] }),
+      queryClient.invalidateQueries({ queryKey: ['habit-checkins'] }),
+      queryClient.invalidateQueries({ queryKey: ['habit-stats'] })
+    ])
+  }, [localDay, queryClient])
   const [listDialog, setListDialog] = useState<{ mode: 'create' | 'edit'; list: ListDTO | null; defaultFolderId: string | null } | null>(null)
   const [listSaving, setListSaving] = useState(false)
   const [listError, setListError] = useState<string | null>(null)
@@ -150,6 +167,15 @@ export default function App() {
     const tasks = view === 'search' ? searchResultsQuery.data?.tasks : view === 'quadrant' ? quadrantTasksQuery.data : tasksQuery.data
     return tasks?.find((task) => task.id === selection.id) ?? null
   }, [selection, tasksQuery.data, quadrantTasksQuery.data, searchResultsQuery.data, selectedCalendarTaskQuery.data, view])
+  const selectedTaskChildrenQuery = useQuery({
+    queryKey: ['tasks', 'children', selectedTask?.listId, selectedTask?.id],
+    queryFn: async () => {
+      if (!selectedTask) return []
+      const listTasks = await listAllTasks({ scope: { kind: 'list', listId: selectedTask.listId }, includeCompleted: true, sort: 'manual' })
+      return listTasks.filter((task) => task.parentTaskId === selectedTask.id)
+    },
+    enabled: databaseHealthy && detailOpen && Boolean(selectedTask)
+  })
   const selectedNote = useMemo(() => selection?.kind === 'note' ? notesQuery.data?.find((note) => note.id === selection.id) ?? null : null, [selection, notesQuery.data])
 
   const invalidate = async () => {
@@ -236,9 +262,9 @@ export default function App() {
 
   const defaultTaskListId = scope.kind === 'list' ? scope.listId : scope.kind === 'folder' ? lists.find((list) => list.folderId === scope.folderId && list.contentType !== 'note')?.id : undefined
   const quickAddDefaultDate = scope.kind === 'smart' && scope.view === 'today'
-    ? todayDateKey()
+    ? localDay
     : scope.kind === 'smart' && scope.view === 'tomorrow'
-      ? buildDateShortcutPatch('tomorrow', new Date(), settingsQuery.data?.weekStartsOn ?? 1).localDate ?? null
+      ? addCalendarDays(localDay, 1)
       : null
   const createTask = useMutation({ mutationFn: async (input: CreateTaskInput) => unwrap(await window.doit.tasks.create({ ...input, listId: input.listId ?? defaultTaskListId })), onSuccess: async (task) => { await invalidate(); openDetail({ kind: 'task', id: task.id }) }, onError: (error) => showToast({ message: `任务创建失败：${error.message}` }) })
   const createTaskFromTemplate = async (templateId: string, overrides: Partial<CreateTaskInput>) => {
@@ -873,6 +899,9 @@ export default function App() {
         open={detailOpen}
         task={selectedTask}
         note={selectedNote}
+        childTasks={selectedTaskChildrenQuery.data ?? []}
+        childTasksLoading={selectedTaskChildrenQuery.isLoading || selectedTaskChildrenQuery.isFetching}
+        childTasksError={selectedTaskChildrenQuery.isError}
         lists={lists}
         tags={tagsQuery.data ?? []}
         sections={sectionsQuery.data ?? []}
@@ -891,6 +920,8 @@ export default function App() {
         onRestoreNote={restoreNote}
         onRelocateTask={relocateTask}
         onCreateChildTask={createChildTask}
+        onToggleChildTask={toggleTaskCompletion}
+        onRetryChildTasks={() => { void selectedTaskChildrenQuery.refetch() }}
         onOpenTask={(id) => { void openEntity({ kind: 'task', id }) }}
         onRelationsChanged={invalidate}
         onError={(message) => showToast({ message })}

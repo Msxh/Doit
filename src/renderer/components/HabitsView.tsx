@@ -3,8 +3,10 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Archive, Check, Flame, Pencil, Plus, RotateCcw, Settings2, SmilePlus, Trash2 } from 'lucide-react'
 import type { CreateHabitInput, HabitCheckInDTO, HabitDTO } from '../../shared/types'
 import { isHabitScheduledOn } from '../../shared/habitSchedule'
+import { addCalendarDays } from '../../shared/zonedDate'
 import { unwrap } from '../api'
 import { trapModalKeyDown } from '../dialogFocus'
+import { localDayKey as localDateKey, useLocalDayKey } from '../useLocalDay'
 
 interface HabitsViewProps { onError: (message: string) => void }
 type HabitFormTarget = { mode: 'create' } | { mode: 'edit'; habit: HabitDTO }
@@ -21,9 +23,8 @@ export default function HabitsView({ onError }: HabitsViewProps) {
   const habitsQuery = useQuery({ queryKey: ['habits', showArchived], queryFn: async () => unwrap(await window.doit.habits.list(showArchived)) })
   const habits = habitsQuery.data ?? []
   const selected = habits.find((habit) => habit.id === selectedId) ?? habits[0] ?? null
-  const today = localDateKey(new Date())
-  const tomorrowDate = new Date(); tomorrowDate.setDate(tomorrowDate.getDate() + 1)
-  const tomorrow = localDateKey(tomorrowDate)
+  const today = useLocalDayKey()
+  const tomorrow = addCalendarDays(today, 1)
   const todayQuery = useQuery({ queryKey: ['habit-checkins', 'today', today, habits.map((habit) => habit.id)], queryFn: async () => (await Promise.all(habits.map(async (habit) => unwrap(await window.doit.habitCheckIns.list(habit.id, today, tomorrow))))).flat(), enabled: habits.length > 0 })
   const todayByHabit = new Map((todayQuery.data ?? []).map((item) => [item.habitId, item]))
   const statsYear = month.getFullYear()
@@ -206,6 +207,5 @@ export function HabitCheckInDialog({ target, onClose, onSave, onRemove }: { targ
 }
 
 function frequencyLabel(habit: HabitDTO): string { return habit.frequency.type === 'daily' ? '每天' : habit.frequency.type === 'weekly' ? `每周 ${habit.frequency.target} 次` : `每周 ${habit.frequency.daysOfWeek.length} 天` }
-function localDateKey(date: Date): string { return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}` }
 function moodEmoji(mood: NonNullable<HabitCheckInDTO['mood']>): string { return mood === 'great' ? '😄' : mood === 'good' ? '🙂' : mood === 'neutral' ? '😐' : '😔' }
 function moodLabel(mood: NonNullable<HabitCheckInDTO['mood']>): string { return mood === 'great' ? '很好' : mood === 'good' ? '不错' : mood === 'neutral' ? '一般' : '低落' }

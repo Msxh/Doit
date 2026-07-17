@@ -6,6 +6,7 @@ import { focusElapsedSeconds } from '../../shared/focusTime'
 import { unwrap } from '../api'
 import { trapModalKeyDown } from '../dialogFocus'
 import { timeFormatOptions } from '../timeFormat'
+import { localMonthWindow, useLocalDayKey } from '../useLocalDay'
 
 interface FocusViewProps {
   tasks: TaskDTO[]
@@ -24,9 +25,9 @@ export default function FocusView({ tasks, habits, settings, timeFormat = 'syste
   const [note, setNote] = useState('')
   const [manualOpen, setManualOpen] = useState(false)
   const [editingRecord, setEditingRecord] = useState<FocusRecordDTO | null>(null)
+  const todayKey = useLocalDayKey()
   const currentQuery = useQuery({ queryKey: ['focus', 'current'], queryFn: async () => unwrap(await window.doit.focus.current()) })
-  const monthStart = useMemo(() => { const date = new Date(); date.setDate(date.getDate() - 29); date.setHours(0, 0, 0, 0); return date.toISOString() }, [])
-  const monthEnd = useMemo(() => { const date = new Date(); date.setDate(date.getDate() + 1); date.setHours(0, 0, 0, 0); return date.toISOString() }, [])
+  const { start: monthStart, end: monthEnd } = useMemo(() => localMonthWindow(todayKey), [todayKey])
   const recordsQuery = useQuery({ queryKey: ['focus', 'records', monthStart, monthEnd], queryFn: async () => unwrap(await window.doit.focus.records(monthStart, monthEnd)) })
   const statsQuery = useQuery({ queryKey: ['focus', 'stats', monthStart, monthEnd], queryFn: async () => unwrap(await window.doit.focus.stats(monthStart, monthEnd)) })
   const totalStatsQuery = useQuery({ queryKey: ['focus', 'stats', 'all'], queryFn: async () => unwrap(await window.doit.focus.stats('1970-01-01T00:00:00.000Z', monthEnd)) })
@@ -43,7 +44,6 @@ export default function FocusView({ tasks, habits, settings, timeFormat = 'syste
     ? session.targetSeconds === null ? elapsed : Math.max(0, session.targetSeconds - elapsed)
     : idleTargetSeconds
   const progress = session?.targetSeconds ? Math.min(1, elapsed / session.targetSeconds) : 0
-  const todayKey = localDateKey(new Date())
   const todayStats = statsQuery.data?.daily.find((day) => day.date === todayKey)
 
   const refresh = async () => Promise.all([
@@ -140,7 +140,6 @@ function formatDuration(seconds: number): string { const minutes = Math.round(se
 function formatCompactDuration(seconds: number): string { const minutes = Math.round(seconds / 60); return minutes >= 60 ? `${Math.floor(minutes / 60)}h ${minutes % 60}m` : `${minutes}m` }
 function phaseLabel(phase: FocusPhase): string { return phase === 'focus' ? '专注' : phase === 'short-break' ? '短休息' : '长休息' }
 function toLocalInput(date: Date): string { const offset = date.getTimezoneOffset() * 60_000; return new Date(date.getTime() - offset).toISOString().slice(0, 16) }
-function localDateKey(date: Date): string { return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}` }
 function linkedName(link: string, tasks: TaskDTO[], habits: HabitDTO[]): string { const [kind, id] = link.split(':'); return kind === 'task' ? tasks.find((task) => task.id === id)?.title ?? '专注' : habits.find((habit) => habit.id === id)?.name ?? '专注' }
 
 function useWhiteNoise(type: FocusSettingsDTO['whiteNoise'], volume: number): void {

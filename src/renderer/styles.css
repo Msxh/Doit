@@ -319,6 +319,15 @@ kbd { min-width: 22px; padding: 1px 5px; border: 1px solid var(--border-strong);
 .subtask-section h3 span { margin-left: 4px; color: var(--text-muted); font-weight: 400; }
 .subtask-row { min-height: 36px; display: flex; align-items: center; gap: 9px; border-bottom: 1px solid var(--border); }
 .subtask-row input { width: 16px; height: 16px; accent-color: var(--primary); }.subtask-row input:checked + span, .subtask-row input:checked + .check-item-title { color: var(--text-muted); text-decoration: line-through; }
+.subtask-row > .child-task-title { min-width: 0; width: auto; height: 35px; flex: 1; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0; border: 0; background: transparent; color: var(--text); text-align: left; }
+.child-task-title > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.child-task-row.status-completed .child-task-title, .child-task-row.status-abandoned .child-task-title { color: var(--text-muted); }
+.child-task-row.status-completed .child-task-title > span { text-decoration: line-through; }
+.subtask-row > .child-task-status { width: 18px; height: 18px; flex: 0 0 auto; display: grid; place-items: center; padding: 0; border: 1px solid var(--border-strong); border-radius: 5px; background: transparent; color: var(--text-muted); }
+.child-task-status.abandoned { border-color: transparent; color: var(--text-muted); }
+.subtask-state { min-height: 36px; display: flex; align-items: center; gap: 7px; color: var(--text-muted); font-size: 12px; }
+.subtask-state.error { justify-content: space-between; color: var(--danger); }
+.subtask-state button { min-height: 28px; padding: 0 9px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--text-secondary); }
 .subtask-add { height: 38px; display: flex; align-items: center; gap: 8px; color: var(--primary); }.subtask-add input { min-width: 0; flex: 1; height: 100%; border: 0; background: transparent; color: var(--text); }
 .detail-footer { min-height: 52px; flex: 0 0 auto; display: flex; align-items: center; padding: 6px 12px; border-top: 1px solid var(--border); }
 .detail-empty { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; color: var(--text-muted); }

@@ -35,6 +35,19 @@ describe('FocusView', () => {
     expect(formatFocusSeconds(3661)).toBe('01:01:01')
   })
 
+  it('queries every record in the current local calendar month', async () => {
+    renderView()
+    await waitFor(() => expect(window.doit.focus.records).toHaveBeenCalled())
+    const [start, end] = vi.mocked(window.doit.focus.records).mock.calls[0]
+    const startDate = new Date(start!)
+    const endDate = new Date(end!)
+    expect(startDate.getDate()).toBe(1)
+    expect(startDate.getHours()).toBe(0)
+    expect(endDate.getDate()).toBe(1)
+    expect(endDate.getHours()).toBe(0)
+    expect(endDate.getMonth()).toBe((startDate.getMonth() + 1) % 12)
+  })
+
   it('does not start a competing session when current-session recovery fails', async () => {
     vi.mocked(window.doit.focus.current)
       .mockResolvedValueOnce({ ok: false, error: { code: 'READ_FAILED', message: '数据库暂不可用' } })

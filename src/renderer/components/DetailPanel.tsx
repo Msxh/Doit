@@ -19,6 +19,9 @@ interface Props {
   open: boolean
   task: TaskDTO | null
   note: NoteDTO | null
+  childTasks?: TaskDTO[]
+  childTasksLoading?: boolean
+  childTasksError?: boolean
   lists: ListDTO[]
   tags: TagDTO[]
   sections?: SectionDTO[]
@@ -37,6 +40,8 @@ interface Props {
   onRestoreNote: (id: string) => Promise<void>
   onRelocateTask?: (task: TaskDTO, patch: Omit<RelocateTaskInput, 'taskId' | 'expectedRevision'>) => Promise<void>
   onCreateChildTask?: (parent: TaskDTO, title: string) => Promise<TaskDTO>
+  onToggleChildTask?: (task: TaskDTO) => Promise<void>
+  onRetryChildTasks?: () => void
   onOpenTask?: (id: string) => void
   onRelationsChanged?: () => Promise<void>
   onError?: (message: string) => void
@@ -65,7 +70,7 @@ export default function DetailPanel(props: Props) {
     <aside ref={panelRef} className="detail-panel open" role="dialog" aria-labelledby="detail-dialog-label" onKeyDown={handlePanelKeyDown}>
         <h2 id="detail-dialog-label" className="sr-only">{props.task ? '任务详情' : '笔记详情'}</h2>
         {props.task ? (
-          <TaskDetail key={props.task.id} task={props.task} lists={props.lists} sections={props.sections ?? []} tags={props.tags} weekStartsOn={props.weekStartsOn ?? 1} timeFormat={props.timeFormat ?? 'system'} showTimeZone={props.showTimeZone ?? false} onClose={props.onClose} onUpdate={props.onUpdateTask} onRemove={props.onRemoveTask} onRestore={props.onRestoreTask} onAbandon={props.onAbandonTask ?? (async () => undefined)} onStartFocus={props.onStartFocus ?? (async () => undefined)} onRelocate={props.onRelocateTask ?? (async () => undefined)} onCreateChildTask={props.onCreateChildTask ?? (async () => props.task!)} onOpenTask={props.onOpenTask ?? (() => undefined)} onRelationsChanged={props.onRelationsChanged ?? (async () => undefined)} onError={props.onError ?? (() => undefined)} />
+          <TaskDetail key={props.task.id} task={props.task} childTasks={props.childTasks ?? []} childTasksLoading={props.childTasksLoading ?? false} childTasksError={props.childTasksError ?? false} lists={props.lists} sections={props.sections ?? []} tags={props.tags} weekStartsOn={props.weekStartsOn ?? 1} timeFormat={props.timeFormat ?? 'system'} showTimeZone={props.showTimeZone ?? false} onClose={props.onClose} onUpdate={props.onUpdateTask} onRemove={props.onRemoveTask} onRestore={props.onRestoreTask} onAbandon={props.onAbandonTask ?? (async () => undefined)} onStartFocus={props.onStartFocus ?? (async () => undefined)} onRelocate={props.onRelocateTask ?? (async () => undefined)} onCreateChildTask={props.onCreateChildTask ?? (async () => props.task!)} onToggleChildTask={props.onToggleChildTask ?? (async () => undefined)} onRetryChildTasks={props.onRetryChildTasks ?? (() => undefined)} onOpenTask={props.onOpenTask ?? (() => undefined)} onRelationsChanged={props.onRelationsChanged ?? (async () => undefined)} onError={props.onError ?? (() => undefined)} />
         ) : props.note ? (
           <NoteDetail key={props.note.id} note={props.note} lists={props.lists} sections={props.sections ?? []} tags={props.tags} onClose={props.onClose} onUpdate={props.onUpdateNote} onRemove={props.onRemoveNote} onRestore={props.onRestoreNote} />
         ) : (
@@ -75,12 +80,14 @@ export default function DetailPanel(props: Props) {
   )
 }
 
-function TaskDetail({ task, lists, sections, tags, weekStartsOn, timeFormat, showTimeZone, onClose, onUpdate, onRemove, onRestore, onAbandon, onStartFocus, onRelocate, onCreateChildTask, onOpenTask, onRelationsChanged, onError }: {
-  task: TaskDTO; lists: ListDTO[]; sections: SectionDTO[]; tags: TagDTO[]; weekStartsOn: 0 | 1; timeFormat: TimeFormat; showTimeZone: boolean; onClose: () => void
+function TaskDetail({ task, childTasks, childTasksLoading, childTasksError, lists, sections, tags, weekStartsOn, timeFormat, showTimeZone, onClose, onUpdate, onRemove, onRestore, onAbandon, onStartFocus, onRelocate, onCreateChildTask, onToggleChildTask, onRetryChildTasks, onOpenTask, onRelationsChanged, onError }: {
+  task: TaskDTO; childTasks: TaskDTO[]; childTasksLoading: boolean; childTasksError: boolean; lists: ListDTO[]; sections: SectionDTO[]; tags: TagDTO[]; weekStartsOn: 0 | 1; timeFormat: TimeFormat; showTimeZone: boolean; onClose: () => void
   onUpdate: (id: string, patch: TaskPatchInput, revision: number) => Promise<TaskDTO>; onRemove: (id: string) => Promise<void>; onRestore: (id: string) => Promise<void>
   onAbandon: (task: TaskDTO) => Promise<void>; onStartFocus: (task: TaskDTO) => Promise<void>
   onRelocate: (task: TaskDTO, patch: Omit<RelocateTaskInput, 'taskId' | 'expectedRevision'>) => Promise<void>
   onCreateChildTask: (parent: TaskDTO, title: string) => Promise<TaskDTO>
+  onToggleChildTask: (task: TaskDTO) => Promise<void>
+  onRetryChildTasks: () => void
   onOpenTask: (id: string) => void
   onRelationsChanged: () => Promise<void>
   onError: (message: string) => void
@@ -99,6 +106,7 @@ function TaskDetail({ task, lists, sections, tags, weekStartsOn, timeFormat, sho
   const [templateName, setTemplateName] = useState(task.title)
   const [templateSaving, setTemplateSaving] = useState(false)
   const [templateError, setTemplateError] = useState('')
+  const [busyChildId, setBusyChildId] = useState<string | null>(null)
   const revision = useRef(task.revision)
   const queue = useRef(Promise.resolve())
   const editorTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -140,6 +148,12 @@ function TaskDetail({ task, lists, sections, tags, weekStartsOn, timeFormat, sho
       await onCreateChildTask(task, newSubtask.trim())
       setNewSubtask('')
     } catch (error) { onError(operationError('添加子任务', error)) }
+  }
+  const toggleChildTask = async (child: TaskDTO) => {
+    if (busyChildId) return
+    setBusyChildId(child.id)
+    try { await onToggleChildTask(child) }
+    finally { setBusyChildId(null) }
   }
   const addCheckItem = async () => {
     if (!newCheckItem.trim()) return
@@ -278,7 +292,15 @@ function TaskDetail({ task, lists, sections, tags, weekStartsOn, timeFormat, sho
         </div>
 
         <section className="subtask-section" aria-labelledby="child-task-title">
-          <h3 id="child-task-title">子任务 <span>{task.parentPath.length + 1}/5 级</span></h3>
+          <h3 id="child-task-title">子任务 <span>{childTasks.filter((child) => child.status === 'completed').length}/{childTasks.length} · {task.parentPath.length + 1}/5 级</span></h3>
+          {childTasksLoading && childTasks.length === 0 && <div className="subtask-state"><span className="spinner" />读取中</div>}
+          {childTasksError && childTasks.length === 0 && <div className="subtask-state error" role="alert"><span>子任务读取失败</span><button type="button" onClick={onRetryChildTasks}>重试</button></div>}
+          {childTasks.map((child) => <div className={`subtask-row child-task-row status-${child.status}`} key={child.id}>
+            {child.status === 'abandoned'
+              ? <button type="button" className="child-task-status abandoned" disabled={busyChildId === child.id || task.status === 'deleted'} aria-label={`恢复不会做子任务：${child.title}`} onClick={() => void toggleChildTask(child)}><Ban size={15} /></button>
+              : <input type="checkbox" aria-label={`${child.status === 'completed' ? '恢复' : '完成'}子任务：${child.title}`} disabled={busyChildId === child.id || task.status === 'deleted'} checked={child.status === 'completed'} onChange={() => void toggleChildTask(child)} />}
+            <button type="button" className="child-task-title" onClick={() => onOpenTask(child.id)} aria-label={`打开子任务：${child.title}`}><span>{child.title}</span>{child.priority !== 'none' && <Flag size={13} className={`priority-${child.priority}`} fill="currentColor" aria-label={PRIORITY_META[child.priority].label} />}</button>
+          </div>)}
           {task.status === 'active' && task.parentPath.length < 4 && <div className="subtask-add"><Plus size={16} /><input data-subtask-focus value={newSubtask} onChange={(event) => setNewSubtask(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') void addSubtask() }} placeholder="添加完整子任务" aria-label="新子任务标题" /></div>}
         </section>
 
