@@ -30,7 +30,7 @@ describe('OrganizationSettings', () => {
   it('offers abandoned tasks as a saved-filter status', async () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     render(<QueryClientProvider client={client}><OrganizationSettings /></QueryClientProvider>)
-    const row = await screen.findByText('关键词').then((option) => option.closest('.filter-condition-row')!)
+    const row = await screen.findByText('关键词').then((option) => option.closest('.filter-condition-row') as HTMLElement)
     const selects = within(row).getAllByRole('combobox')
 
     fireEvent.change(selects[0], { target: { value: 'status' } })
@@ -81,7 +81,7 @@ describe('OrganizationSettings', () => {
     const tag = { id: 'tag-1', name: '旧标签', color: '#2563EB', parentTagId: null, pinned: false, position: 0, createdAt: '2026-07-16T00:00:00.000Z', updatedAt: '2026-07-16T00:00:00.000Z' }
     vi.mocked(window.doit.tags.all).mockResolvedValue({ ok: true, data: [tag] })
     vi.mocked(window.doit.tags.update)
-      .mockResolvedValueOnce({ ok: false, error: { code: 'IO_ERROR', message: '写入失败' } })
+      .mockResolvedValueOnce({ ok: false, error: { code: 'DATABASE_ERROR', message: '写入失败' } })
       .mockResolvedValueOnce({ ok: true, data: { ...tag, name: '新标签' } })
     const onError = vi.fn()
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })

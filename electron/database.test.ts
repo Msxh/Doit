@@ -104,14 +104,14 @@ describe('DoitDatabase', () => {
     expect(database.getLists().lists.find((list) => list.id === 'inbox')).toBeTruthy()
     expect(database.listTasks({ scope: { kind: 'smart', view: 'all' } }).length).toBeGreaterThan(0)
     expect(database.getLists().folders.some((folder) => folder.name === '示例工作区')).toBe(true)
-    expect(database.schemaVersion()).toBe(7)
+    expect(database.schemaVersion()).toBe(8)
     expect(database.getLists().lists.find((list) => list.id === 'inbox')).toMatchObject({ contentType: 'mixed', viewType: 'list', smartVisibility: 'all' })
     database.close()
   })
 
   it('reports smart-list and per-content sidebar counts', () => {
     const database = createDatabase()
-    const mixed = createList(database, '混合计数', { contentType: 'mixed' })
+    const mixed = database.getLists().lists.find((list) => list.id === 'inbox')!
     database.createTask({ title: '计数任务', listId: mixed.id })
     database.createNote({ title: '计数笔记', listId: mixed.id })
     const abandoned = database.createTask({ title: '不会做计数', listId: mixed.id })
@@ -198,7 +198,7 @@ describe('DoitDatabase', () => {
     expect(lists['notes-only'].contentType).toBe('note')
     expect(lists.mixed.contentType).toBe('mixed')
     expect(lists.empty.contentType).toBe('task')
-    expect(database.schemaVersion()).toBe(7)
+    expect(database.schemaVersion()).toBe(8)
     database.close()
   })
 
@@ -218,20 +218,20 @@ describe('DoitDatabase', () => {
     inspected.close()
   })
 
-  it('rolls back the complete v1-to-v7 sequence when a later migration fails', () => {
-    const directory = mkdtempSync(join(tmpdir(), 'doit-v7-sequence-fail-'))
+  it('rolls back the complete v1-to-v8 sequence when the latest migration fails', () => {
+    const directory = mkdtempSync(join(tmpdir(), 'doit-v8-sequence-fail-'))
     directories.push(directory)
     const file = join(directory, 'doit.db')
     const raw = createV1Database(file)
     raw.exec(`
-      CREATE TRIGGER fail_v7_migration
+      CREATE TRIGGER fail_v8_migration
       BEFORE INSERT ON schema_migrations
-      WHEN NEW.version = 7
-      BEGIN SELECT RAISE(ABORT, 'migration-v7-test'); END;
+      WHEN NEW.version = 8
+      BEGIN SELECT RAISE(ABORT, 'migration-v8-test'); END;
     `)
     raw.close()
 
-    expect(() => new DoitDatabase(file)).toThrow('migration-v7-test')
+    expect(() => new DoitDatabase(file)).toThrow('migration-v8-test')
     const inspected = new Database(file, { readonly: true })
     expect((inspected.prepare('SELECT MAX(version) AS version FROM schema_migrations').get() as { version: number }).version).toBe(1)
     expect((inspected.pragma('table_info(lists)') as Array<{ name: string }>).map((column) => column.name)).not.toContain('content_type')
@@ -239,6 +239,66 @@ describe('DoitDatabase', () => {
     expect(inspected.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'habits'").get()).toBeUndefined()
     expect(inspected.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'assets'").get()).toBeUndefined()
     inspected.close()
+  })
+
+  it('rejects a future schema before running any initialization SQL', () => {
+    const directory = mkdtempSync(join(tmpdir(), 'doit-future-schema-'))
+    directories.push(directory)
+    const file = join(directory, 'doit.db')
+    const raw = new Database(file)
+    raw.exec(`
+      CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL);
+      INSERT INTO schema_migrations(version, applied_at) VALUES (9, '2026-07-17T00:00:00.000Z');
+      CREATE TABLE future_marker (value TEXT NOT NULL);
+      INSERT INTO future_marker(value) VALUES ('preserve-me');
+    `)
+    raw.close()
+
+    expect(() => new DoitDatabase(file)).toThrow('数据库来自更高版本')
+
+    const inspected = new Database(file, { readonly: true })
+    expect(inspected.prepare('SELECT value FROM future_marker').pluck().get()).toBe('preserve-me')
+    expect(inspected.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'folders'").get()).toBeUndefined()
+    inspected.close()
+  })
+
+  it('migrates v7 focus records to explicit pomodoro counts', () => {
+    const directory = mkdtempSync(join(tmpdir(), 'doit-v7-focus-'))
+    directories.push(directory)
+    const file = join(directory, 'doit.db')
+    new DoitDatabase(file).close()
+    const raw = new Database(file)
+    raw.exec(`
+      DROP INDEX idx_focus_records_started;
+      ALTER TABLE focus_records RENAME TO focus_records_v8;
+      CREATE TABLE focus_records (
+        id TEXT PRIMARY KEY,
+        mode TEXT NOT NULL CHECK(mode IN ('pomodoro','stopwatch')),
+        linked_kind TEXT,
+        linked_id TEXT,
+        linked_title TEXT,
+        started_at TEXT NOT NULL,
+        ended_at TEXT NOT NULL,
+        duration_seconds INTEGER NOT NULL,
+        note TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL
+      );
+      INSERT INTO focus_records(id, mode, started_at, ended_at, duration_seconds, created_at) VALUES
+        ('old-pomodoro', 'pomodoro', '2026-07-16T08:00:00.000Z', '2026-07-16T08:25:00.000Z', 1500, '2026-07-16T08:25:00.000Z'),
+        ('old-stopwatch', 'stopwatch', '2026-07-16T09:00:00.000Z', '2026-07-16T09:30:00.000Z', 1800, '2026-07-16T09:30:00.000Z');
+      DROP TABLE focus_records_v8;
+      CREATE INDEX idx_focus_records_started ON focus_records(started_at);
+      DELETE FROM schema_migrations WHERE version = 8;
+    `)
+    raw.close()
+
+    const migrated = new DoitDatabase(file)
+    expect(migrated.schemaVersion()).toBe(8)
+    expect(migrated.listFocusRecords().map((record) => ({ id: record.id, pomodoroCount: record.pomodoroCount }))).toEqual([
+      { id: 'old-stopwatch', pomodoroCount: 0 },
+      { id: 'old-pomodoro', pomodoroCount: 1 }
+    ])
+    migrated.close()
   })
 
   it('opens recovery mode without running initialization SQL when migration protection fails', () => {
@@ -267,7 +327,7 @@ describe('DoitDatabase', () => {
     const target = join(directory, 'doit.db')
     copyFileSync(source, target)
     const database = new DoitDatabase(target)
-    expect(database.schemaVersion()).toBe(7)
+    expect(database.schemaVersion()).toBe(8)
     expect(database.getLists().lists.find((list) => list.id === 'inbox')?.contentType).toBe('mixed')
     database.close()
   })
@@ -287,9 +347,9 @@ describe('DoitDatabase', () => {
 
     const database = new DoitDatabase(file)
     expect(database.getTask('legacy-task').checkItems).toEqual([
-      { id: 'legacy-check', taskId: 'legacy-task', title: '旧检查事项', completed: true, position: 7 }
+      { id: 'legacy-check', taskId: 'legacy-task', title: '旧检查事项', completed: true, position: 7, dueAt: null, reminderAt: null }
     ])
-    expect(database.schemaVersion()).toBe(7)
+    expect(database.schemaVersion()).toBe(8)
     database.close()
 
     const inspected = new Database(file, { readonly: true })
@@ -601,9 +661,9 @@ describe('DoitDatabase', () => {
     const tomorrow = new Date(today)
     tomorrow.setDate(tomorrow.getDate() + 1)
     const lastNext7Day = new Date(today)
-    lastNext7Day.setDate(lastNext7Day.getDate() + 7)
+    lastNext7Day.setDate(lastNext7Day.getDate() + 6)
     const outsideNext7 = new Date(today)
-    outsideNext7.setDate(outsideNext7.getDate() + 8)
+    outsideNext7.setDate(outsideNext7.getDate() + 7)
     const localDate = (date: Date) => [date.getFullYear(), String(date.getMonth() + 1).padStart(2, '0'), String(date.getDate()).padStart(2, '0')].join('-')
     const active = database.createTask({ title: '进行中', listId: list.id, localDate: localDate(today), allDay: true })
     const completedToday = database.createTask({ title: '今天完成', listId: list.id, localDate: localDate(today), allDay: true })
@@ -878,7 +938,7 @@ describe('DoitDatabase', () => {
     const database = new DoitDatabase(file, true, false)
     expect(database.schemaVersion()).toBe(1)
     database.migrateToLatest()
-    expect(database.schemaVersion()).toBe(7)
+    expect(database.schemaVersion()).toBe(8)
     database.close()
   })
 
@@ -1032,13 +1092,15 @@ describe('DoitDatabase', () => {
     expect(database.pauseFocus().status).toBe('paused')
     expect(database.resumeFocus().status).toBe('running')
     const targetEnd = new Date(Date.parse(session.startedAt) + 60_000).toISOString()
-    expect(database.finishFocus(undefined, { endedAt: targetEnd, durationSeconds: 60 })).toMatchObject({ linkedId: task.id, linkedTitle: task.title, endedAt: targetEnd, durationSeconds: 60 })
+    expect(database.finishFocus(undefined, { endedAt: targetEnd, durationSeconds: 60 })).toMatchObject({ linkedId: task.id, linkedTitle: task.title, endedAt: targetEnd, durationSeconds: 60, pomodoroCount: 1 })
     const rest = database.startFocus({ mode: 'pomodoro', phase: 'short-break', targetSeconds: 60 })
     expect(database.finishFocus()).toBeNull()
     expect(database.currentFocus()).toBeNull()
     expect(rest.phase).toBe('short-break')
     expect(database.startFocus({ mode: 'stopwatch', phase: 'long-break' }).phase).toBe('focus')
-    expect(database.finishFocus()).toMatchObject({ mode: 'stopwatch' })
+    const immediateStopwatch = database.finishFocus()!
+    expect(immediateStopwatch).toMatchObject({ mode: 'stopwatch', durationSeconds: 1, pomodoroCount: 0 })
+    expect(Date.parse(immediateStopwatch.endedAt) - Date.parse(immediateStopwatch.startedAt)).toBeGreaterThanOrEqual(1000)
     database.close()
   })
 
@@ -1057,7 +1119,7 @@ describe('DoitDatabase', () => {
       durationSeconds: 120
     })
     const inside = database.addFocusRecord({
-      mode: 'stopwatch',
+      mode: 'pomodoro',
       startedAt: '2026-07-17T00:01:00.000Z',
       endedAt: '2026-07-17T00:02:00.000Z',
       durationSeconds: 60
@@ -1066,6 +1128,31 @@ describe('DoitDatabase', () => {
     expect(database.listFocusRecords('2026-07-17T00:00:00.000Z', '2026-07-18T00:00:00.000Z').map((record) => record.id)).toEqual([inside.id])
     expect(database.focusStats('2026-07-17T00:00:00.000Z', '2026-07-18T00:00:00.000Z')).toMatchObject({ totalSeconds: 60, sessionCount: 1 })
     expect(database.calendarEntries('2026-07-17T00:00:00.000Z', '2026-07-18T00:00:00.000Z', { tasks: false, habits: false, focus: true }).map((entry) => entry.id)).toEqual([`focus:${inside.id}`, `focus:${overlapping.id}`])
+    database.close()
+  })
+
+  it('counts stored tomatoes instead of stopwatch records in focus statistics', () => {
+    const database = createDatabase()
+    database.addFocusRecord({
+      mode: 'pomodoro',
+      startedAt: '2026-07-17T08:00:00.000Z',
+      endedAt: '2026-07-17T09:00:00.000Z',
+      durationSeconds: 3600,
+      pomodoroCount: 3
+    })
+    database.addFocusRecord({
+      mode: 'stopwatch',
+      startedAt: '2026-07-17T09:00:00.000Z',
+      endedAt: '2026-07-17T10:00:00.000Z',
+      durationSeconds: 3600,
+      pomodoroCount: 0
+    })
+
+    expect(database.focusStats('2026-07-17T00:00:00.000Z', '2026-07-18T00:00:00.000Z')).toMatchObject({
+      totalSeconds: 7200,
+      sessionCount: 3,
+      daily: [{ seconds: 7200, sessions: 3 }]
+    })
     database.close()
   })
 
@@ -1120,6 +1207,25 @@ describe('DoitDatabase', () => {
 
     expect(entries.map((entry) => entry.start)).toEqual(['2026-07-01T09:00:00', '2026-07-02T09:00:00'])
     expect(entries.some((entry) => entry.id === `habit:${habit.id}:2026-07-03`)).toBe(false)
+    database.close()
+  })
+
+  it('schedules interval habits from their local start-date anchor', () => {
+    const database = createDatabase()
+    const habit = database.createHabit({ name: '隔天复盘', frequency: { type: 'interval', target: 1, daysOfWeek: [], intervalDays: 2, startDate: '2026-07-01', endDate: null } })
+
+    const entries = database.calendarEntries(
+      new Date(2026, 6, 1).toISOString(),
+      new Date(2026, 6, 6).toISOString(),
+      { tasks: false, habits: true, focus: false }
+    )
+
+    expect(entries.map((entry) => entry.id)).toEqual([
+      `habit:${habit.id}:2026-07-01`,
+      `habit:${habit.id}:2026-07-03`,
+      `habit:${habit.id}:2026-07-05`
+    ])
+    expect(() => database.setHabitCheckIn(habit.id, '2026-07-02', 1)).toThrow('该日期不能打卡')
     database.close()
   })
 

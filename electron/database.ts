@@ -64,6 +64,8 @@ import { AppException } from './errors'
 type Sqlite = Database.Database
 type Row = Record<string, unknown>
 
+export const LATEST_SCHEMA_VERSION = 8
+
 export interface ReminderCandidate {
   kind: 'task' | 'check-item'
   reminderId: string
@@ -99,13 +101,14 @@ const DEFAULT_SETTINGS: SettingsDTO = {
   timeFormat: 'system',
   showLunar: true,
   showWeekNumbers: false,
+  showHolidays: true,
   showTimeZone: false,
   quadrantRules: createDefaultQuadrantRules(),
   features: { quadrant: true, calendar: true, focus: true, habits: true, search: true },
   appearance: {
     interfaceStyle: 'classic', colorTheme: 'blue', accentColor: '#3974F6', backgroundAssetId: null,
     backgroundBrightness: 100, backgroundBlur: 0, surfaceOpacity: 100, density: 'comfortable',
-    fontFamily: 'Segoe UI Variable, Microsoft YaHei UI, sans-serif', fontAssetId: null, fontSize: 13, showSidebarCounts: true, completedTaskStyle: 'line-through'
+    fontFamily: 'Segoe UI Variable, Microsoft YaHei UI, sans-serif', fontAssetId: null, fontSize: 13, showListColors: true, showSidebarCounts: true, completedTaskStyle: 'line-through'
   },
   focus: {
     focusMinutes: 25, shortBreakMinutes: 5, longBreakMinutes: 15, longBreakEvery: 4,
@@ -146,6 +149,11 @@ export class DoitDatabase {
   }
 
   private initialize(autoMigrate: boolean): void {
+    const hasMigrationTable = this.db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'schema_migrations'").get()
+    if (hasMigrationTable) {
+      const currentVersion = Number((this.db.prepare('SELECT MAX(version) AS version FROM schema_migrations').get() as { version?: number }).version ?? 0)
+      if (!Number.isInteger(currentVersion) || currentVersion > LATEST_SCHEMA_VERSION) throw new AppException('MIGRATION_ERROR', '数据库来自更高版本的 Doit，当前版本不能修改该数据库')
+    }
     this.db.pragma('journal_mode = WAL')
     this.db.pragma('foreign_keys = ON')
     this.db.pragma('busy_timeout = 5000')
@@ -512,6 +520,13 @@ export class DoitDatabase {
         CREATE INDEX idx_assets_kind ON assets(kind, created_at);
       `)
       this.db.prepare('INSERT INTO schema_migrations(version, applied_at) VALUES (7, ?)').run(new Date().toISOString())
+    })()
+    if (this.schemaVersion() < 8) this.db.transaction(() => {
+      this.db.exec(`
+        ALTER TABLE focus_records ADD COLUMN pomodoro_count INTEGER NOT NULL DEFAULT 0 CHECK(pomodoro_count BETWEEN 0 AND 10000);
+        UPDATE focus_records SET pomodoro_count = 1 WHERE mode = 'pomodoro';
+      `)
+      this.db.prepare('INSERT INTO schema_migrations(version, applied_at) VALUES (8, ?)').run(new Date().toISOString())
     })()
   }
 
@@ -1896,12 +1911,14 @@ export class DoitDatabase {
 
   finishFocus(note?: string, completion?: { endedAt: string; durationSeconds: number }): FocusRecordDTO | null {
     const current = this.requireFocus()
-    const endedAt = completion?.endedAt ?? new Date().toISOString()
+    const finishedAt = Date.now()
+    const startedAt = Date.parse(current.startedAt)
     const currentPause = current.status === 'paused' && current.pausedAt
-      ? Math.max(0, Math.floor((Date.now() - new Date(current.pausedAt).getTime()) / 1000))
+      ? Math.max(0, Math.floor((finishedAt - new Date(current.pausedAt).getTime()) / 1000))
       : 0
-    const durationSeconds = completion?.durationSeconds ?? Math.max(1, Math.floor((Date.now() - new Date(current.startedAt).getTime()) / 1000) - current.pausedSeconds - currentPause)
-    if (!Number.isInteger(durationSeconds) || durationSeconds <= 0 || durationSeconds > 604_800 || !Number.isFinite(Date.parse(endedAt)) || Date.parse(endedAt) < Date.parse(current.startedAt)) throw new AppException('VALIDATION_ERROR', '专注完成时间无效')
+    const durationSeconds = completion?.durationSeconds ?? Math.max(1, Math.floor((finishedAt - startedAt) / 1000) - current.pausedSeconds - currentPause)
+    const endedAt = completion?.endedAt ?? new Date(Math.max(finishedAt, startedAt + durationSeconds * 1000)).toISOString()
+    if (!Number.isInteger(durationSeconds) || durationSeconds <= 0 || durationSeconds > 604_800 || !Number.isFinite(Date.parse(endedAt)) || Date.parse(endedAt) <= startedAt) throw new AppException('VALIDATION_ERROR', '专注完成时间无效')
     let record: FocusRecordDTO | null = null
     this.db.transaction(() => {
       if (current.phase === 'focus') {
@@ -1913,6 +1930,7 @@ export class DoitDatabase {
           startedAt: current.startedAt,
           endedAt,
           durationSeconds,
+          pomodoroCount: current.mode === 'pomodoro' ? 1 : 0,
           note: note?.trim() ?? current.note
         })
       }
@@ -1949,14 +1967,16 @@ export class DoitDatabase {
     const endedAt = new Date(input.endedAt)
     if (!Number.isFinite(startedAt.getTime()) || !Number.isFinite(endedAt.getTime()) || endedAt <= startedAt) throw new AppException('VALIDATION_ERROR', '专注记录时间无效')
     if (!Number.isInteger(input.durationSeconds) || input.durationSeconds <= 0 || input.durationSeconds > 604_800) throw new AppException('VALIDATION_ERROR', '专注记录时长无效')
-    validateFocusLink(input.linkKind, input.linkId)
-    const linkedTitle = input.linkKind && input.linkId ? input.linkedTitle ?? this.resolveLinkedTitle(input.linkKind, input.linkId) : null
+    const pomodoroCount = input.pomodoroCount ?? (input.mode === 'pomodoro' ? 1 : 0)
+    validatePomodoroCount(input.mode, pomodoroCount)
+    validateFocusLink(input.linkedKind, input.linkedId)
+    const linkedTitle = input.linkedKind && input.linkedId ? input.linkedTitle ?? this.resolveLinkedTitle(input.linkedKind, input.linkedId) : null
     const id = randomUUID()
     const createdAt = new Date().toISOString()
     this.db.prepare(`
-      INSERT INTO focus_records(id, mode, linked_kind, linked_id, linked_title, started_at, ended_at, duration_seconds, note, created_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `).run(id, input.mode, input.linkKind ?? null, input.linkId ?? null, linkedTitle, input.startedAt, input.endedAt, input.durationSeconds, input.note?.trim() ?? '', createdAt)
+      INSERT INTO focus_records(id, mode, linked_kind, linked_id, linked_title, started_at, ended_at, duration_seconds, pomodoro_count, note, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(id, input.mode, input.linkedKind ?? null, input.linkedId ?? null, linkedTitle, input.startedAt, input.endedAt, input.durationSeconds, pomodoroCount, input.note?.trim() ?? '', createdAt)
     return this.getFocusRecord(id)
   }
 
@@ -1970,12 +1990,14 @@ export class DoitDatabase {
       startedAt: patch.startedAt ?? current.startedAt,
       endedAt: patch.endedAt ?? current.endedAt,
       durationSeconds: patch.durationSeconds ?? current.durationSeconds,
+      pomodoroCount: patch.pomodoroCount ?? (patch.mode === 'stopwatch' ? 0 : current.pomodoroCount),
       note: patch.note ?? current.note
     }
     const startedAt = new Date(next.startedAt)
     const endedAt = new Date(next.endedAt)
     if (!Number.isFinite(startedAt.getTime()) || !Number.isFinite(endedAt.getTime()) || endedAt <= startedAt) throw new AppException('VALIDATION_ERROR', '专注记录时间无效')
     if (!Number.isInteger(next.durationSeconds) || next.durationSeconds <= 0 || next.durationSeconds > 604_800) throw new AppException('VALIDATION_ERROR', '专注记录时长无效')
+    validatePomodoroCount(next.mode, next.pomodoroCount ?? 0)
     validateFocusLink(next.linkedKind, next.linkedId)
     const linkedTitle = next.linkedKind && next.linkedId
       ? patch.linkedTitle !== undefined
@@ -1984,8 +2006,8 @@ export class DoitDatabase {
           ? this.resolveLinkedTitle(next.linkedKind, next.linkedId)
           : next.linkedTitle
       : null
-    this.db.prepare(`UPDATE focus_records SET mode = ?, linked_kind = ?, linked_id = ?, linked_title = ?, started_at = ?, ended_at = ?, duration_seconds = ?, note = ? WHERE id = ?`)
-      .run(next.mode, next.linkedKind ?? null, next.linkedId ?? null, linkedTitle, next.startedAt, next.endedAt, next.durationSeconds, next.note?.trim() ?? '', id)
+    this.db.prepare(`UPDATE focus_records SET mode = ?, linked_kind = ?, linked_id = ?, linked_title = ?, started_at = ?, ended_at = ?, duration_seconds = ?, pomodoro_count = ?, note = ? WHERE id = ?`)
+      .run(next.mode, next.linkedKind ?? null, next.linkedId ?? null, linkedTitle, next.startedAt, next.endedAt, next.durationSeconds, next.pomodoroCount ?? 0, next.note?.trim() ?? '', id)
     return this.getFocusRecord(id)
   }
 
@@ -2001,14 +2023,14 @@ export class DoitDatabase {
     for (const record of records) {
       const date = dateToLocalKey(new Date(record.startedAt))
       const day = daily.get(date) ?? { seconds: 0, sessions: 0 }
-      day.seconds += record.durationSeconds; day.sessions += 1; daily.set(date, day)
+      day.seconds += record.durationSeconds; day.sessions += record.pomodoroCount; daily.set(date, day)
       const key = record.linkedKind && record.linkedId ? `${record.linkedKind}:${record.linkedId}` : 'unlinked'
       const entity = byEntity.get(key) ?? { kind: record.linkedKind ?? 'unlinked', id: record.linkedId, title: record.linkedTitle ?? '未关联', seconds: 0 }
       entity.seconds += record.durationSeconds; byEntity.set(key, entity)
     }
     return {
       totalSeconds: records.reduce((sum, item) => sum + item.durationSeconds, 0),
-      sessionCount: records.length,
+      sessionCount: records.reduce((sum, item) => sum + item.pomodoroCount, 0),
       focusedDays: daily.size,
       daily: [...daily].sort(([a], [b]) => a.localeCompare(b)).map(([date, value]) => ({ date, ...value })),
       byEntity: [...byEntity.values()].sort((a, b) => b.seconds - a.seconds)
@@ -2495,7 +2517,9 @@ export class DoitDatabase {
   }
 
   private taskDepth(id: string): number {
-    return this.parentPath(id).length
+    const row = this.db.prepare('SELECT parent_task_id FROM tasks WHERE id = ?').get(id) as { parent_task_id: string | null } | undefined
+    if (!row) throw new AppException('NOT_FOUND', '任务不存在')
+    return this.parentPath(row.parent_task_id).length
   }
 
   private subtreeIds(id: string): string[] {
@@ -2646,6 +2670,12 @@ function validateFocusLink(kind: CreateFocusRecordInput['linkedKind'], id: strin
   if (Boolean(kind) !== Boolean(id)) throw new AppException('VALIDATION_ERROR', '专注关联类型与对象必须同时提供')
 }
 
+function validatePomodoroCount(mode: FocusMode, count: number): void {
+  if (!Number.isInteger(count) || count < 0 || count > 10_000 || mode === 'stopwatch' && count !== 0) {
+    throw new AppException('VALIDATION_ERROR', '番茄个数无效')
+  }
+}
+
 function assertTaskSchedule(allDay: boolean, localDate: string | null, startAt: string | null, dueAt: string | null): void {
   if (allDay !== Boolean(localDate)) throw new AppException('VALIDATION_ERROR', '全天任务需要有效的本地日期，定时任务不能保留全天日期')
   if (allDay && startAt) throw new AppException('VALIDATION_ERROR', '全天任务不能同时保存开始时刻')
@@ -2676,6 +2706,7 @@ function hydrateFocusRecord(row: Row): FocusRecordDTO {
     startedAt: String(row.started_at),
     endedAt: String(row.ended_at),
     durationSeconds: Number(row.duration_seconds),
+    pomodoroCount: Number(row.pomodoro_count),
     note: String(row.note ?? ''),
     createdAt: String(row.created_at)
   }
@@ -2720,13 +2751,19 @@ function hydrateHabitCheckIn(row: Row): HabitCheckInDTO {
 }
 
 function validateHabitFrequency(frequency: HabitDTO['frequency']): void {
-  if (!['daily', 'weekly', 'specific-days'].includes(frequency.type)) throw new AppException('VALIDATION_ERROR', '习惯频率无效')
+  if (!['daily', 'weekly', 'specific-days', 'interval'].includes(frequency.type)) throw new AppException('VALIDATION_ERROR', '习惯频率无效')
   if (!Number.isInteger(frequency.target) || frequency.target < 1 || frequency.target > 7) throw new AppException('VALIDATION_ERROR', '习惯频率目标无效')
   if (frequency.daysOfWeek.some((day) => !Number.isInteger(day) || day < 0 || day > 6) || new Set(frequency.daysOfWeek).size !== frequency.daysOfWeek.length) {
     throw new AppException('VALIDATION_ERROR', '习惯星期设置无效')
   }
   if (!validateHabitDateRange(frequency)) throw new AppException('VALIDATION_ERROR', '习惯开始/结束日期无效')
   if (frequency.type === 'specific-days' && frequency.daysOfWeek.length === 0) throw new AppException('VALIDATION_ERROR', '请至少选择一天')
+  if (frequency.type === 'interval') {
+    const intervalDays = frequency.intervalDays
+    if (!frequency.startDate || intervalDays === undefined || !Number.isInteger(intervalDays) || intervalDays < 1 || intervalDays > 3650) {
+      throw new AppException('VALIDATION_ERROR', '习惯时间间隔无效')
+    }
+  }
 }
 
 function validateHabitReminderTimes(values: string[]): void {
@@ -2898,5 +2935,3 @@ function nullableNumber(value: unknown): number | null {
 function identity(value: unknown): unknown {
   return value
 }
-
-export type { ReminderCandidate }

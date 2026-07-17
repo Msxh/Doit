@@ -7,7 +7,7 @@ import { Ban, CalendarDays, Check, CheckCircle2, ChevronDown, ChevronRight, Circ
 import type { CreateTaskInput, EntityKind, GroupMode, HabitCheckInDTO, ListContentType, ListDTO, NoteDTO, RelocateTaskInput, SectionDTO, SettingsDTO, SortDirection, SortMode, TagDTO, TaskDTO, TaskPatchInput, ViewId } from '../../shared/types'
 import { priorityClass } from '../../shared/priority'
 import { dateKeyInTimeZone } from '../../shared/zonedDate'
-import { formatDate } from '../api'
+import { formatDate, unwrap } from '../api'
 import { buildAllDayPatch } from '../taskDates'
 import { useAppStore } from '../store'
 import QuickAddBar from './QuickAddBar'
@@ -17,6 +17,7 @@ import ListIcon from './ListIcon'
 import { flattenTaskTree, groupTasks } from '../taskGrouping'
 import type { SmartHabitEntry } from '../smartHabits'
 import { HabitCheckInDialog, type HabitCheckInTarget } from './HabitsView'
+import { useConfirmDialog } from './ConfirmDialog'
 
 type Selection = { kind: EntityKind; id: string } | null
 const EMPTY_SMART_HABIT_ENTRIES: SmartHabitEntry[] = []
@@ -47,6 +48,9 @@ interface Props {
   contentType: ListContentType
   defaultTaskDate?: string | null
   settings?: SettingsDTO
+  creationBlockedReason?: string | null
+  emptyActionLabel?: string
+  onEmptyAction?: () => void
   showCompletedSection: boolean
   completedCollapsed: boolean
   onToggleCompletedCollapsed: () => void
@@ -59,6 +63,7 @@ interface Props {
   onRemoveHabitCheckIn?: (habitId: string, localDate: string) => Promise<unknown>
   onToggleCompletion: (task: TaskDTO) => Promise<void>
   onAbandonTask?: (task: TaskDTO) => Promise<void>
+  onSkipTaskOccurrence?: (task: TaskDTO, occurrenceKey: string) => Promise<void>
   onStartTaskFocus?: (task: TaskDTO, mode: 'pomodoro' | 'stopwatch') => Promise<void>
   onDuplicateTask?: (task: TaskDTO) => Promise<void>
   onCopyTaskLink?: (task: TaskDTO) => Promise<void>
@@ -78,6 +83,7 @@ interface Props {
 }
 
 export default function ListPane(props: Props) {
+  const { confirm: confirmAction, dialog: confirmDialog } = useConfirmDialog()
   const [collapsedTasks, setCollapsedTasks] = useState<Set<string>>(() => new Set())
   const [batchSelected, setBatchSelected] = useState<Set<string>>(() => new Set())
   const [batchAnchor, setBatchAnchor] = useState<string | null>(null)
@@ -199,7 +205,7 @@ export default function ListPane(props: Props) {
           <span className="list-header-count">{primaryTasks.length + props.notes.length + habitEntries.length} 项</span>
         </div>
         <div className="list-actions">
-          {props.view === 'trash' && items.length > 0 && <button className="danger-button" onClick={() => { if (window.confirm('永久删除回收站中的全部内容？此操作无法撤销。')) props.onEmptyTrash() }}><Trash2 size={15} />清空</button>}
+          {props.view === 'trash' && items.length > 0 && <button className="danger-button" onClick={() => void (async () => { if (await confirmAction({ title: '清空回收站', message: '回收站中的全部内容将被永久删除，此操作无法撤销。', confirmLabel: '永久删除', tone: 'danger' })) await props.onEmptyTrash() })()}><Trash2 size={15} />清空</button>}
           {props.groupMode === 'custom' && <SectionManager sections={props.sections} onCreate={props.onCreateSection} onUpdate={props.onUpdateSection} onRemove={props.onRemoveSection} onReorder={props.onReorderSections ?? (async () => undefined)} />}
         </div>
       </header>
@@ -212,15 +218,15 @@ export default function ListPane(props: Props) {
         <label title="批量移动"><FolderInput size={15} /><select aria-label="批量移动到" defaultValue="" disabled={batchBusy} onChange={(event) => { const listId = event.target.value; if (listId) void runBatch((task) => props.onRelocate(task, { listId, sectionId: null, parentTaskId: null })); event.currentTarget.value = '' }}><option value="" disabled>移动到</option>{props.lists.filter((list) => list.contentType !== 'note').map((list) => <option key={list.id} value={list.id}>{list.name}</option>)}</select></label>
         <label title="批量标签"><Tags size={15} /><select aria-label="批量添加标签" defaultValue="" disabled={batchBusy} onChange={(event) => { const tagId = event.target.value; if (tagId) void runBatch((task) => props.onUpdateTask(task, { tags: [...new Set([...task.tags.map((tag) => tag.id), tagId])] })); event.currentTarget.value = '' }}><option value="" disabled>添加标签</option>{props.tags.map((tag) => <option key={tag.id} value={tag.id}>{tag.name}</option>)}</select></label>
         <label className="batch-date" title="批量日期"><CalendarDays size={15} /><span>日期</span><input type="date" aria-label="批量设置日期" disabled={batchBusy} onChange={(event) => { if (event.target.value) void runBatch((task) => props.onUpdateTask(task, buildAllDayPatch(event.target.value, props.timeZone))) }} /></label>
-        <button className="danger" type="button" disabled={batchBusy} onClick={() => { if (window.confirm(`将选中的 ${selectedTasks.length} 个任务移至回收站？`)) void runBatch((task) => props.onRemoveTask(task)) }}><Trash2 size={15} />删除</button>
+        <button className="danger" type="button" disabled={batchBusy} onClick={() => void (async () => { if (await confirmAction({ title: `删除 ${selectedTasks.length} 个任务`, message: '选中的任务将移至回收站，可从回收站恢复。', confirmLabel: '移至回收站', tone: 'danger' })) await runBatch((task) => props.onRemoveTask(task)) })()}><Trash2 size={15} />删除</button>
         <button className="batch-close" type="button" disabled={batchBusy} aria-label="取消批量选择" onClick={() => { setBatchSelected(new Set()); setBatchAnchor(null) }}><X size={15} /></button>
       </div>}
 
-      {!['completed', 'abandoned', 'trash'].includes(props.view) && (
+      {!['completed', 'abandoned', 'trash'].includes(props.view) && !props.creationBlockedReason && (
         <QuickAddBar contentType={props.contentType} focusSignal={quickAddSignal} defaultTaskDate={props.defaultTaskDate} lists={props.lists} tags={props.tags} settings={props.settings} onCreateTask={props.onCreateTask} onCreateFromTemplate={props.onCreateFromTemplate} onCreateNote={props.onCreateNote} />
       )}
 
-      {props.loading ? <ListSkeleton /> : items.length === 0 ? <EmptyState view={props.view} onAdd={focusQuickAdd} /> : (
+      {props.loading ? <ListSkeleton /> : items.length === 0 ? <EmptyState view={props.view} onAdd={props.onEmptyAction ?? focusQuickAdd} actionLabel={props.emptyActionLabel} blockedReason={props.creationBlockedReason} /> : (
         <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={dragEnd}>
           <SortableContext items={primaryTasks.filter((task) => task.status === 'active').map((task) => `task:${task.id}`)} strategy={verticalListSortingStrategy}>
             <div className="item-scroll" ref={scrollRef}>
@@ -254,7 +260,7 @@ export default function ListPane(props: Props) {
       )}
       {menuState && (() => {
         const task = props.tasks.find((item) => item.id === menuState.taskId)
-        return task ? <TaskActionsMenu task={task} anchor={menuState.anchor} anchorPoint={menuState.anchorPoint} lists={props.lists} tags={props.tags} weekStartsOn={props.weekStartsOn} timeZone={props.timeZone} onClose={() => setMenuState(null)} onUpdate={(patch) => props.onUpdateTask(task, patch)} onRelocate={(patch) => props.onRelocate(task, patch)} onComplete={() => props.onToggleCompletion(task)} onAbandon={props.onAbandonTask ? () => props.onAbandonTask!(task) : undefined} onRestore={() => props.onRestoreTask(task)} onRemove={() => props.onRemoveTask(task)} onOpenSubtask={() => props.onOpenSubtask(task)} onStartFocus={props.onStartTaskFocus ? (mode) => props.onStartTaskFocus!(task, mode) : undefined} onDuplicate={props.onDuplicateTask ? () => props.onDuplicateTask!(task) : undefined} onCopyLink={props.onCopyTaskLink ? () => props.onCopyTaskLink!(task) : undefined} onOpenStickyNote={() => props.onOpenTaskStickyNote ? props.onOpenTaskStickyNote(task) : Promise.resolve(props.onSelect({ kind: 'task', id: task.id }))} onConvertToNote={props.onConvertTaskToNote ? () => props.onConvertTaskToNote!(task) : undefined} /> : null
+        return task ? <TaskActionsMenu task={task} anchor={menuState.anchor} anchorPoint={menuState.anchorPoint} lists={props.lists} tags={props.tags} weekStartsOn={props.weekStartsOn} timeZone={props.timeZone} focusMinutes={props.settings?.focus?.focusMinutes ?? 25} onLoadSections={async (targetListId) => unwrap(await window.doit.sections.list(targetListId))} onClose={() => setMenuState(null)} onUpdate={(patch) => props.onUpdateTask(task, patch)} onRelocate={(patch) => props.onRelocate(task, patch)} onComplete={() => props.onToggleCompletion(task)} onAbandon={props.onAbandonTask ? () => props.onAbandonTask!(task) : undefined} onSkipOccurrence={props.onSkipTaskOccurrence ? (occurrenceKey) => props.onSkipTaskOccurrence!(task, occurrenceKey) : undefined} onRestore={() => props.onRestoreTask(task)} onRemove={() => props.onRemoveTask(task)} onOpenSubtask={() => props.onOpenSubtask(task)} onStartFocus={props.onStartTaskFocus ? (mode) => props.onStartTaskFocus!(task, mode) : undefined} onDuplicate={props.onDuplicateTask ? () => props.onDuplicateTask!(task) : undefined} onCopyLink={props.onCopyTaskLink ? () => props.onCopyTaskLink!(task) : undefined} onOpenStickyNote={() => props.onOpenTaskStickyNote ? props.onOpenTaskStickyNote(task) : Promise.resolve(props.onSelect({ kind: 'task', id: task.id }))} onConvertToNote={props.onConvertTaskToNote ? () => props.onConvertTaskToNote!(task) : undefined} /> : null
       })()}
       {habitCheckInTarget && props.onSetHabitCheckIn && <HabitCheckInDialog target={habitCheckInTarget} onClose={() => setHabitCheckInTarget(null)} onSave={async (amount, note, mood) => {
         try { await props.onSetHabitCheckIn!(habitCheckInTarget.habit.id, habitCheckInTarget.localDate, amount, note, mood); setHabitCheckInTarget(null) }
@@ -263,6 +269,7 @@ export default function ListPane(props: Props) {
         try { await props.onRemoveHabitCheckIn!(habitCheckInTarget.habit.id, habitCheckInTarget.localDate); setHabitCheckInTarget(null) }
         catch { /* App-level feedback keeps the dialog available for retry. */ }
       } : undefined} />}
+      {confirmDialog}
     </section>
   )
 }
@@ -351,14 +358,14 @@ function NoteRow({ note, showTags, selected, onSelect }: { note: NoteDTO; showTa
   )
 }
 
-function EmptyState({ view, onAdd }: { view: ViewId; onAdd: () => void }) {
+function EmptyState({ view, onAdd, actionLabel = '添加第一项', blockedReason }: { view: ViewId; onAdd: () => void; actionLabel?: string; blockedReason?: string | null }) {
   const readOnly = view === 'completed' || view === 'abandoned' || view === 'trash'
   return (
     <div className="empty-state">
       <span className="empty-illustration"><SearchX size={28} /></span>
-      <h2>{readOnly ? '这里还没有内容' : '从一件小事开始'}</h2>
-      <p>{readOnly ? '完成或删除的任务会出现在这里。' : '把脑海中的事项先记录下来，再慢慢安排。'}</p>
-      {!readOnly && <button className="primary-button" onClick={onAdd}><Plus size={16} />添加第一项</button>}
+      <h2>{readOnly ? '这里还没有内容' : blockedReason ? '先创建一个任务清单' : '从一件小事开始'}</h2>
+      <p>{readOnly ? '完成或删除的任务会出现在这里。' : blockedReason ?? '把脑海中的事项先记录下来，再慢慢安排。'}</p>
+      {!readOnly && <button className="primary-button" type="button" onClick={onAdd}><Plus size={16} />{actionLabel}</button>}
     </div>
   )
 }

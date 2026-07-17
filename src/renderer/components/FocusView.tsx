@@ -87,7 +87,7 @@ export default function FocusView({ tasks, habits, settings, timeFormat = 'syste
           <h2>概览</h2>
           <div className="focus-stat-grid"><Stat value={String(todayStats?.sessions ?? 0)} label="今日番茄" /><Stat value={formatCompactDuration(todayStats?.seconds ?? 0)} label="今日专注时长" /><Stat value={String(totalStatsQuery.data?.sessionCount ?? 0)} label="总番茄" /><Stat value={formatCompactDuration(totalStatsQuery.data?.totalSeconds ?? 0)} label="总专注时长" /></div>
           <h3>专注记录</h3>
-          <div className="focus-records">{(recordsQuery.data ?? []).map((record) => <article key={record.id}><div><strong>{record.linkedTitle ?? '自由专注'}</strong><span>{new Intl.DateTimeFormat('zh-CN', { month: 'numeric', day: 'numeric', ...timeFormatOptions(timeFormat) }).format(new Date(record.startedAt))} · {formatDuration(record.durationSeconds)}</span></div><span className="focus-record-actions"><button type="button" aria-label={`编辑专注记录：${record.linkedTitle ?? '自由专注'}`} onClick={() => { setEditingRecord(record); setManualOpen(true) }}><Pencil size={14} /></button><button type="button" aria-label={`删除专注记录：${record.linkedTitle ?? '自由专注'}`} onClick={() => void run(async () => unwrap(await window.doit.focus.removeRecord(record.id)))}><Trash2 size={14} /></button></span></article>)}{recordsQuery.data?.length === 0 && <p>完成第一轮专注后，统计会显示在这里。</p>}</div>
+          <div className="focus-records">{(recordsQuery.data ?? []).map((record) => <article key={record.id}><div><strong>{record.linkedTitle ?? '自由专注'}</strong><span>{new Intl.DateTimeFormat('zh-CN', { month: 'numeric', day: 'numeric', ...timeFormatOptions(timeFormat) }).format(new Date(record.startedAt))} · {formatDuration(record.durationSeconds)}{record.mode === 'pomodoro' ? ` · ${record.pomodoroCount} 个番茄` : ''}</span></div><span className="focus-record-actions"><button type="button" aria-label={`编辑专注记录：${record.linkedTitle ?? '自由专注'}`} onClick={() => { setEditingRecord(record); setManualOpen(true) }}><Pencil size={14} /></button><button type="button" aria-label={`删除专注记录：${record.linkedTitle ?? '自由专注'}`} onClick={() => void run(async () => unwrap(await window.doit.focus.removeRecord(record.id)))}><Trash2 size={14} /></button></span></article>)}{recordsQuery.data?.length === 0 && <p>完成第一轮专注后，统计会显示在这里。</p>}</div>
           <div className="focus-bars" aria-label="每日专注统计">{(statsQuery.data?.daily ?? []).slice(-14).map((day) => <div key={day.date} title={`${day.date} ${formatDuration(day.seconds)}`}><i style={{ height: `${Math.max(6, Math.min(100, day.seconds / 36))}%` }} /><span>{day.date.slice(8)}</span></div>)}</div>
         </aside>
       </div>
@@ -100,18 +100,18 @@ export default function FocusView({ tasks, habits, settings, timeFormat = 'syste
 }
 
 function ManualFocusForm({ initial, tasks, habits, onClose, onSave }: { initial: FocusRecordDTO | null; tasks: TaskDTO[]; habits: HabitDTO[]; onClose: () => void; onSave: (input: CreateFocusRecordInput) => Promise<void> }) {
-  const defaultEnd = initial ? new Date(initial.endedAt) : new Date(); const defaultStart = initial ? new Date(initial.startedAt) : new Date(defaultEnd.getTime() - 25 * 60_000)
-  const initialStartedAtInput = toLocalInput(defaultStart)
-  const initialEndedAtInput = toLocalInput(defaultEnd)
+  const initialStartedAtInput = initial ? toLocalInput(new Date(initial.startedAt)) : ''
+  const initialEndedAtInput = initial ? toLocalInput(new Date(initial.endedAt)) : ''
   const initialLink = initial?.linkedKind && initial.linkedId ? `${initial.linkedKind}:${initial.linkedId}` : ''
   const initialLinkUnavailable = Boolean(initialLink) && (initial?.linkedKind === 'task'
     ? !tasks.some((task) => task.id === initial.linkedId)
     : !habits.some((habit) => habit.id === initial?.linkedId))
-  const [mode, setMode] = useState<'pomodoro' | 'stopwatch'>(initial?.mode ?? 'stopwatch')
+  const [mode, setMode] = useState<'pomodoro' | 'stopwatch'>(initial?.mode ?? 'pomodoro')
+  const [pomodoroCount, setPomodoroCount] = useState(initial?.pomodoroCount ?? 0)
   const [link, setLink] = useState(initialLink)
   const [startedAt, setStartedAt] = useState(initialStartedAtInput); const [endedAt, setEndedAt] = useState(initialEndedAtInput); const [note, setNote] = useState(initial?.note ?? ''); const [error, setError] = useState(''); const [saving, setSaving] = useState(false)
   const savingRef = useRef(false)
-  const title = initial ? '编辑专注记录' : '补录专注'
+  const title = initial ? '编辑专注记录' : '添加专注记录'
   const close = () => { if (!savingRef.current) onClose() }
   return <div className="module-dialog-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) close() }}><form className="module-dialog focus-record-dialog" role="dialog" aria-modal="true" aria-label={title} aria-busy={saving || undefined} onKeyDown={(event) => trapModalKeyDown(event, close)} onSubmit={async (event) => {
     event.preventDefault(); const started = new Date(startedAt); const ended = new Date(endedAt)
@@ -121,6 +121,7 @@ function ManualFocusForm({ initial, tasks, habits, onClose, onSave }: { initial:
     const timesUnchanged = Boolean(initial) && nextStartedAt === initial?.startedAt && nextEndedAt === initial?.endedAt
     const durationSeconds = timesUnchanged ? initial!.durationSeconds : Math.round((Date.parse(nextEndedAt) - Date.parse(nextStartedAt)) / 1000)
     if (!Number.isFinite(durationSeconds) || durationSeconds <= 0) { setError('结束时间必须晚于开始时间'); return }
+    if (mode === 'pomodoro' && (!Number.isInteger(pomodoroCount) || pomodoroCount < 0 || pomodoroCount > 10_000)) { setError('番茄个数必须是 0 到 10000 的整数'); return }
     const [linkedKind, linkedId] = link ? link.split(':') as ['task' | 'habit', string] : [null, null]
     const linkedTitle = linkedKind === 'task'
       ? tasks.find((task) => task.id === linkedId)?.title ?? initial?.linkedTitle ?? null
@@ -129,9 +130,9 @@ function ManualFocusForm({ initial, tasks, habits, onClose, onSave }: { initial:
         : null
     if (savingRef.current) return
     setError(''); savingRef.current = true; setSaving(true)
-    try { await onSave({ mode, linkedKind, linkedId, linkedTitle, startedAt: nextStartedAt, endedAt: nextEndedAt, durationSeconds, note: note.trim() }) }
+    try { await onSave({ mode, linkedKind, linkedId, linkedTitle, startedAt: nextStartedAt, endedAt: nextEndedAt, durationSeconds, pomodoroCount: mode === 'pomodoro' ? pomodoroCount : 0, note: note.trim() }) }
     finally { savingRef.current = false; setSaving(false) }
-  }}><h2>{title}</h2><label>模式<select value={mode} disabled={saving} onChange={(event) => setMode(event.target.value as 'pomodoro' | 'stopwatch')} autoFocus><option value="pomodoro">番茄专注</option><option value="stopwatch">正向计时</option></select></label><label>关联<select value={link} disabled={saving} onChange={(event) => setLink(event.target.value)}><option value="">不关联</option>{initialLinkUnavailable && <option value={initialLink}>{initial?.linkedTitle ?? '原关联项目'}（历史）</option>}<optgroup label="任务">{tasks.filter((task) => task.status === 'active' || task.id === initial?.linkedId).map((task) => <option key={task.id} value={`task:${task.id}`}>{task.title}</option>)}</optgroup><optgroup label="习惯">{habits.filter((habit) => !habit.archivedAt || habit.id === initial?.linkedId).map((habit) => <option key={habit.id} value={`habit:${habit.id}`}>{habit.name}</option>)}</optgroup></select></label><label>开始<input type="datetime-local" value={startedAt} disabled={saving} onChange={(event) => setStartedAt(event.target.value)} required /></label><label>结束<input type="datetime-local" value={endedAt} disabled={saving} onChange={(event) => setEndedAt(event.target.value)} required /></label><label>笔记<textarea value={note} disabled={saving} maxLength={5000} onChange={(event) => setNote(event.target.value)} /></label>{error && <p className="form-error" role="alert">{error}</p>}<footer><button type="button" disabled={saving} onClick={close}>取消</button><button className="primary-button" type="submit" disabled={saving}>{saving ? '保存中…' : '保存'}</button></footer></form></div>
+  }}><h2>{title}</h2><label>专注任务<select value={link} disabled={saving} onChange={(event) => setLink(event.target.value)} autoFocus><option value="">不关联</option>{initialLinkUnavailable && <option value={initialLink}>{initial?.linkedTitle ?? '原关联项目'}（历史）</option>}<optgroup label="任务">{tasks.filter((task) => task.status === 'active' || task.id === initial?.linkedId).map((task) => <option key={task.id} value={`task:${task.id}`}>{task.title}</option>)}</optgroup><optgroup label="习惯">{habits.filter((habit) => !habit.archivedAt || habit.id === initial?.linkedId).map((habit) => <option key={habit.id} value={`habit:${habit.id}`}>{habit.name}</option>)}</optgroup></select></label><label>开始时间<input type="datetime-local" value={startedAt} disabled={saving} onChange={(event) => setStartedAt(event.target.value)} required /></label><label>结束时间<input type="datetime-local" value={endedAt} disabled={saving} onChange={(event) => setEndedAt(event.target.value)} required /></label><label>类型<select value={mode} disabled={saving} onChange={(event) => setMode(event.target.value as 'pomodoro' | 'stopwatch')}><option value="pomodoro">番茄计时 · {pomodoroCount} 个番茄</option><option value="stopwatch">正计时</option></select></label>{mode === 'pomodoro' && <label>番茄个数<input type="number" min="0" max="10000" step="1" value={pomodoroCount} disabled={saving} onChange={(event) => setPomodoroCount(Number(event.target.value))} /></label>}<label>专注笔记<textarea value={note} disabled={saving} maxLength={5000} onChange={(event) => setNote(event.target.value)} placeholder="记录你的想法…" /></label>{error && <p className="form-error" role="alert">{error}</p>}<footer><button className="primary-button" type="submit" disabled={saving || !startedAt || !endedAt}>{saving ? '保存中…' : '保存'}</button><button type="button" disabled={saving} onClick={close}>取消</button></footer></form></div>
 }
 
 function Stat({ value, label }: { value: string; label: string }) { return <div><strong>{value}</strong><span>{label}</span></div> }

@@ -68,7 +68,7 @@ function scheduleInput(title: string, schedule: TaskScheduleValue): CreateTaskIn
 
 function consumeNamedTokens(value: string, marker: '#' | '~', accept: (name: string) => boolean): string {
   const expression = marker === '#' ? /(^|\s)#(?:"([^"]+)"|([^\s#~!]+))/gu : /(^|\s)~(?:"([^"]+)"|([^\s#~!]+))/gu
-  return value.replace(expression, (token, prefix: string, quoted: string | undefined, plain: string | undefined) => accept((quoted ?? plain).trim()) ? prefix : token)
+  return value.replace(expression, (token, prefix: string, quoted: string | undefined, plain: string | undefined) => accept((quoted ?? plain ?? '').trim()) ? prefix : token)
 }
 
 function resolveDateWord(word: string | undefined, now: Date): string {

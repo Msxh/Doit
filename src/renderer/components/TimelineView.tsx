@@ -27,6 +27,7 @@ interface Props {
   onRelocate?: (task: TaskDTO, patch: Omit<RelocateTaskInput, 'taskId' | 'expectedRevision'>) => Promise<unknown>
   onToggleCompletion?: (task: TaskDTO) => Promise<unknown>
   onAbandonTask?: (task: TaskDTO) => Promise<unknown>
+  onSkipTaskOccurrence?: (task: TaskDTO, occurrenceKey: string) => Promise<unknown>
   onRestoreTask?: (task: TaskDTO) => Promise<unknown>
   onRemoveTask?: (task: TaskDTO) => Promise<unknown>
   onOpenSubtask?: (task: TaskDTO) => void
@@ -41,7 +42,7 @@ interface Props {
   onReorderSections?: (ids: string[]) => Promise<void>
 }
 
-export default function TimelineView({ title, tasks, lists = [], sections = [], tags = [], settings, groupMode = 'none', loading, onSelect, defaultTaskDate, onCreateTask, onCreateFromTemplate, weekStartsOn = 1, timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone, onUpdate, onRelocate, onToggleCompletion, onAbandonTask, onRestoreTask, onRemoveTask, onOpenSubtask, onStartTaskFocus, onDuplicateTask, onCopyTaskLink, onOpenTaskStickyNote, onConvertTaskToNote, onCreateSection, onUpdateSection, onRemoveSection, onReorderSections }: Props) {
+export default function TimelineView({ title, tasks, lists = [], sections = [], tags = [], settings, groupMode = 'none', loading, onSelect, defaultTaskDate, onCreateTask, onCreateFromTemplate, weekStartsOn = 1, timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone, onUpdate, onRelocate, onToggleCompletion, onAbandonTask, onSkipTaskOccurrence, onRestoreTask, onRemoveTask, onOpenSubtask, onStartTaskFocus, onDuplicateTask, onCopyTaskLink, onOpenTaskStickyNote, onConvertTaskToNote, onCreateSection, onUpdateSection, onRemoveSection, onReorderSections }: Props) {
   const quickAddSignal = useAppStore((state) => state.quickAddSignal)
   const [menuState, setMenuState] = useState<TaskViewMenuState | null>(null)
   const model = buildTimelineModel(tasks)
@@ -92,7 +93,7 @@ export default function TimelineView({ title, tasks, lists = [], sections = [], 
           {tasks.length === 0 && <div className="timeline-empty">还没有任务，先添加一项。</div>}
         </div>
       )}
-      <TaskViewActionsMenu state={menuState} tasks={tasks} lists={lists} tags={tags} weekStartsOn={weekStartsOn} timeZone={timeZone} onClose={() => setMenuState(null)} onSelect={onSelect} onUpdate={onUpdate ? (task, patch) => onUpdate(task.id, patch, task.revision) : undefined} onRelocate={onRelocate} onToggleCompletion={onToggleCompletion} onAbandonTask={onAbandonTask} onRestoreTask={onRestoreTask} onRemoveTask={onRemoveTask} onOpenSubtask={onOpenSubtask} onStartTaskFocus={onStartTaskFocus} onDuplicateTask={onDuplicateTask} onCopyTaskLink={onCopyTaskLink} onOpenTaskStickyNote={onOpenTaskStickyNote} onConvertTaskToNote={onConvertTaskToNote} />
+      <TaskViewActionsMenu state={menuState} tasks={tasks} lists={lists} tags={tags} weekStartsOn={weekStartsOn} timeZone={timeZone} focusMinutes={settings?.focus?.focusMinutes ?? 25} onClose={() => setMenuState(null)} onSelect={onSelect} onUpdate={onUpdate ? (task, patch) => onUpdate(task.id, patch, task.revision) : undefined} onRelocate={onRelocate} onToggleCompletion={onToggleCompletion} onAbandonTask={onAbandonTask} onSkipTaskOccurrence={onSkipTaskOccurrence} onRestoreTask={onRestoreTask} onRemoveTask={onRemoveTask} onOpenSubtask={onOpenSubtask} onStartTaskFocus={onStartTaskFocus} onDuplicateTask={onDuplicateTask} onCopyTaskLink={onCopyTaskLink} onOpenTaskStickyNote={onOpenTaskStickyNote} onConvertTaskToNote={onConvertTaskToNote} />
     </section>
   )
 }

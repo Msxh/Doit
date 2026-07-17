@@ -17,7 +17,7 @@ interface Props {
 }
 
 const DEFAULT_COLOR = '#3974F6'
-const COLORS = ['#FF5D5D', '#FFA12B', '#FFC928', '#D8DF31', '#35C97A', '#42A5F5', '#6976F2', '#7B66E8']
+const COLORS = ['#FF5D5D', '#FFA12B', '#FFC928', '#D8DF31', '#35C97A', '#42A5F5', '#6976F2']
 
 export default function ListSettingsDialog({ open, mode, list, defaultFolderId = null, folders, saving, error, onClose, onSubmit }: Props) {
   const [name, setName] = useState('')

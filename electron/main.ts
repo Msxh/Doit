@@ -4,8 +4,7 @@ import { pathToFileURL } from 'node:url'
 import { app, BrowserWindow, globalShortcut, Menu, nativeImage, nativeTheme, net, protocol, shell, Tray, type NativeImage } from 'electron'
 import { BackupManager } from './backup'
 import { AssetManager } from './assets'
-import { TickTickCompatExporter } from './compatExport'
-import { DoitDatabase } from './database'
+import { DoitDatabase, LATEST_SCHEMA_VERSION } from './database'
 import { broadcast, registerIpc } from './ipc'
 import { configureLogger, log } from './logger'
 import { ReminderScheduler } from './reminders'
@@ -46,7 +45,7 @@ app.whenReady().then(async () => {
   const existingDatabase = existsSync(databasePath) && statSync(databasePath).size > 0
   let migrationProtectionFailed = false
   if (existingDatabase) {
-    try { await BackupManager.createPreflightMigrationProtectionBackup(dataDir, databasePath, 7) }
+    try { await BackupManager.createPreflightMigrationProtectionBackup(dataDir, databasePath, LATEST_SCHEMA_VERSION) }
     catch (error) {
       migrationProtectionFailed = true
       log.error('Database migration protection failed', { name: error instanceof Error ? error.name : 'Unknown', message: error instanceof Error ? error.message : String(error) })
@@ -61,7 +60,6 @@ app.whenReady().then(async () => {
       return net.fetch(pathToFileURL(assets.fileForAsset(id)).toString())
     } catch { return new Response('Not found', { status: 404 }) }
   })
-  const tickTickExporter = new TickTickCompatExporter(database)
   if (migrationProtectionFailed) database.enterRecoveryMode()
   if (!database.requiresRecovery()) {
     try {
@@ -101,7 +99,6 @@ app.whenReady().then(async () => {
     database,
     backups,
     assets,
-    tickTickExporter,
     getWindow: () => mainWindow,
     openStickyTask,
     consumePendingTaskLink: () => {

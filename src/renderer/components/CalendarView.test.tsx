@@ -36,7 +36,7 @@ const duplicateTask: TaskDTO = {
   ...unscheduledTask, id: 'duplicate', title: '产品评审', startAt: '2026-09-06T09:00:00.000Z', dueAt: '2026-09-06T10:00:00.000Z', revision: 4
 }
 
-function renderCalendar(overrides: Partial<{ onSelectTask: (id: string) => void; onCreateTask: (input: CreateTaskInput) => Promise<void>; onError: (message: string) => void; onModalOpenChange: (open: boolean) => void; timeFormat: 'system' | '12h' | '24h'; initialShowLunar: boolean; showWeekNumbers: boolean; onShowLunarChange: (visible: boolean) => Promise<void> }> = {}) {
+function renderCalendar(overrides: Partial<{ onSelectTask: (id: string) => void; onCreateTask: (input: CreateTaskInput) => Promise<void>; onError: (message: string) => void; onModalOpenChange: (open: boolean) => void; timeFormat: 'system' | '12h' | '24h'; initialShowLunar: boolean; initialShowHolidays: boolean; showWeekNumbers: boolean; onShowLunarChange: (visible: boolean) => Promise<void>; onShowHolidaysChange: (visible: boolean) => Promise<void> }> = {}) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   const props = {
     onSelectTask: vi.fn(),
@@ -104,9 +104,10 @@ describe('CalendarView', () => {
     expect(onSelectTask).toHaveBeenCalledWith('task-1')
   })
 
-  it('applies persisted calendar display options and saves lunar toggles', async () => {
+  it('applies persisted calendar display options and saves lunar and holiday toggles', async () => {
     const onShowLunarChange = vi.fn().mockResolvedValue(undefined)
-    renderCalendar({ timeFormat: '12h', initialShowLunar: false, showWeekNumbers: true, onShowLunarChange })
+    const onShowHolidaysChange = vi.fn().mockResolvedValue(undefined)
+    renderCalendar({ timeFormat: '12h', initialShowLunar: false, initialShowHolidays: false, showWeekNumbers: true, onShowLunarChange, onShowHolidaysChange })
     await screen.findByRole('button', { name: '模拟日历事件' })
     expect(calendarMock.props.weekNumbers).toBe(true)
     expect(calendarMock.props.eventTimeFormat).toMatchObject({ hour12: true })
@@ -115,6 +116,11 @@ describe('CalendarView', () => {
     fireEvent.click(screen.getByRole('button', { name: '更多日历操作' }))
     fireEvent.click(screen.getByRole('menuitemcheckbox', { name: '显示农历' }))
     await waitFor(() => expect(onShowLunarChange).toHaveBeenCalledWith(true))
+    fireEvent.click(screen.getByRole('button', { name: '更多日历操作' }))
+    fireEvent.click(screen.getByRole('menuitemcheckbox', { name: '显示节假日调休' }))
+    await waitFor(() => expect(onShowHolidaysChange).toHaveBeenCalledWith(true))
+    render(calendarMock.props.dayCellContent({ date: new Date(2026, 5, 20, 12) }))
+    expect(screen.getByText('休')).toBeInTheDocument()
   })
 
   it('persists freely dragged and resized timed ranges', async () => {

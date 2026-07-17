@@ -2,14 +2,14 @@
 
 ## 目标与边界
 
-Doit 在保留本地优先、单用户、离线运行和自有品牌的前提下，对齐本机滴答清单 Windows 8.1.2 的桌面信息架构、交互与视觉。范围覆盖任务、智能清单、文件夹/清单/栏目、列表/看板/时间线、日历、四象限、专注、习惯、完整任务详情、外观、字体、设置、备份和滴答兼容导出。
+Doit 在保留本地优先、单用户、离线运行和自有品牌的前提下，对齐本机滴答清单 Windows 8.1.2 的桌面信息架构、交互与视觉。范围覆盖任务、智能清单、文件夹/清单/栏目、列表/看板/时间线、日历、四象限、专注、习惯、完整任务详情、外观、字体、设置及 Doit 本地备份恢复。2026-07-17 经滴答清单桌面端与官方通道核对后，用户确认取消滴答兼容导出及导入验收，不在产品中保留相关入口或 API。
 
 不实现账号、云同步、多人协作、订阅、第三方日历、位置提醒、倒数日，也不复制滴答清单的商标、头像、插画、主题照片或音频素材。现有笔记、搜索、标签和过滤器继续保留并服务于本期功能，但不扩展为新的一级模块。
 
 ## 架构与数据
 
 - 继续使用 Electron 主进程、隔离 preload、React renderer 和 SQLite；按任务/清单、日历、四象限、专注、习惯、资源/外观、导出拆分领域服务。
-- 从 schema v3 顺序迁移：v4 任务扩展/附件/模板，v5 专注，v6 习惯，v7 资源/字体/外观。启动顺序固定为：在打开任何 SQLite 连接前处理 `restore-state.json`；随后以 `migrate:false` 打开现有数据库并只读确定 schema 版本；若需要升级，先由启动协调器生成包含当前 DB 与 assets 的在线 v2 保护备份，确认归档可重新校验后才调用显式 `database.migrate()`。每步迁移在事务内完成，失败时不更新版本并保留保护备份。首次启动没有现有数据库时直接创建 v7，不生成空保护备份。
+- 从 schema v3 顺序迁移：v4 任务扩展/附件/模板，v5 专注，v6 习惯，v7 资源/字体/外观，v8 专注记录番茄个数。启动顺序固定为：在打开任何 SQLite 连接前处理 `restore-state.json`；随后以 `migrate:false` 打开现有数据库并只读确定 schema 版本；若需要升级，先由启动协调器生成包含当前 DB 与 assets 的在线 v2 保护备份，确认归档可重新校验后才调用显式 `database.migrate()`。每步迁移在事务内完成，失败时不更新版本并保留保护备份。首次启动没有现有数据库时直接创建 v8，不生成空保护备份。
 - 附件、导入字体和主题背景统一存入 `userData/assets`，数据库保存相对路径、哈希、MIME、大小和引用信息。资源使用临时复制、文件头校验和原子改名。
 - 专注计时在主进程运行，以持久化时间戳计算，renderer 只显示状态；系统睡眠、窗口隐藏和 renderer 重载不丢计时。
 - 任务、习惯打卡和专注记录使用同一时区与本地日期规则，通过统一实体变更事件驱动 React Query 刷新。
@@ -86,7 +86,6 @@ interface DoitAPIExtension {
     import(): Promise<Result<FontAssetDTO | null>>
     remove(id: ID): Promise<Result<void>>
   }
-  exports: { ticktickCompat(): Promise<Result<TickTickCompatExportDTO | null>> }
 }
 
 type ExtendedEntityChangedEvent = {
@@ -125,11 +124,11 @@ interface FocusSessionDTO {
 }
 interface FocusRecordDTO {
   id: ID; mode: 'pomodoro' | 'stopwatch'; linkedKind: FocusLinkKind | null; linkedId: ID | null; linkedTitle: string | null
-  startedAt: string; endedAt: string; durationSeconds: number; note: string; createdAt: string
+  startedAt: string; endedAt: string; durationSeconds: number; pomodoroCount: number; note: string; createdAt: string
 }
 interface CreateFocusRecordInput {
   mode: 'pomodoro' | 'stopwatch'; linkedKind?: FocusLinkKind | null; linkedId?: ID | null; linkedTitle?: string | null
-  startedAt: string; endedAt: string; durationSeconds: number; note?: string
+  startedAt: string; endedAt: string; durationSeconds: number; pomodoroCount?: number; note?: string
 }
 interface FocusStatsDTO {
   totalSeconds: number; sessionCount: number; focusedDays: number
@@ -142,7 +141,10 @@ interface FocusSettingsDTO {
   whiteNoise: 'none' | 'white' | 'pink' | 'brown' | 'rain' | 'cafe' | 'water'; whiteNoiseVolume: number
 }
 
-interface HabitFrequencyDTO { type: 'daily' | 'weekly' | 'specific-days'; target: number; daysOfWeek: number[] }
+interface HabitFrequencyDTO {
+  type: 'daily' | 'weekly' | 'specific-days' | 'interval'; target: number; daysOfWeek: number[]
+  intervalDays?: number; startDate?: string; endDate?: string | null
+}
 interface HabitDTO {
   id: ID; name: string; encouragement: string; icon: string; color: string; section: 'morning' | 'afternoon' | 'evening' | 'other'
   frequency: HabitFrequencyDTO; checkInMode: 'auto' | 'manual' | 'complete'; targetAmount: number; unit: string
@@ -160,9 +162,8 @@ interface TaskTemplateDTO { id: ID; name: string; snapshot: CreateTaskInput; cre
 interface AssetDTO { id: ID; kind: 'attachment' | 'background' | 'font'; relativePath: string; mimeType: string; size: number; sha256: string; createdAt: string }
 interface FontAssetDTO extends AssetDTO { kind: 'font'; family: string }
 interface AttachmentDTO { id: ID; taskId: ID; assetId: ID; name: string; mimeType: string; size: number; createdAt: string }
-interface TickTickCompatExportDTO { path: string; listCount: number; taskCount: number; warnings: string[] }
 interface AppearanceSettingsDTO {
-  interfaceStyle: 'classic' | 'card'; colorTheme: 'blue' | 'mint' | 'purple' | 'amber' | 'custom'; accentColor: string
+  interfaceStyle: 'classic' | 'card'; colorTheme: 'blue' | 'sky' | 'mint' | 'teal' | 'reed' | 'amber' | 'rose' | 'purple' | 'brown' | 'navy' | 'gray' | 'custom'; accentColor: string
   backgroundAssetId: ID | null; backgroundBrightness: number; backgroundBlur: number; surfaceOpacity: number
   density: 'compact' | 'comfortable' | 'spacious'; fontFamily: string; fontAssetId: ID | null; fontSize: number
   showSidebarCounts: boolean; completedTaskStyle: 'line-through' | 'fade' | 'plain'
@@ -179,7 +180,6 @@ interface SettingsDTO {
 ```
 - 新领域变更分别广播 `template/focus/habit/asset/settings` 事件；focus 当前会话通过 `focus.current()` 拉取，计时显示由持久化时间戳推导，不发送高频秒级 IPC。
 - `.doit-backup` 升级到 v2，包含数据库和资源；导入同时接受 v1 和 v2。
-- 滴答兼容包使用 Todoist CSV 公开格式：每个清单独立 CSV，最多 300 个任务一片，栏目映射 section，任务层级映射 INDENT，标签写入标题中的 `@标签`；同时附 ICS、manifest 和 unsupported 报告，不静默丢弃不可表达的数据。
 
 ## 确定状态模型
 
@@ -194,11 +194,11 @@ interface SettingsDTO {
 
 - 数据库同时最多存在一个 `focus_sessions` 行。状态为 running 或 paused，phase 为 focus/short-break/long-break；start 在已有会话时返回 CONFLICT。
 - pause 写 `paused_at`；resume 把暂停秒数累加到 `paused_seconds` 并清空 paused_at；显示耗时为 `now-startedAt-pausedSeconds-currentPause`。睡眠期间 running 会话继续计时，paused 会话不计；重启后按同一公式恢复。
-- finish 将有效专注秒数写入不可变历史记录并删除会话；cancel 只删除会话；休息阶段不写专注记录。番茄目标取开始时的设置快照，后续设置修改不影响已运行会话。
+- finish 将有效专注秒数写入不可变历史记录并删除会话；cancel 只删除会话；休息阶段不写专注记录。每条番茄记录保存非负整数 `pomodoroCount`，正计时固定为 0，统计与长休轮次按该值累计；v8 将旧番茄记录迁移为 1、旧正计时迁移为 0。番茄目标取开始时的设置快照，后续设置修改不影响已运行会话。
 
 ### 习惯
 
-- 频率固定为 daily、weekly(target 次/周) 或 specific-days(daysOfWeek)。日期使用 `YYYY-MM-DD`，每个习惯每天最多一个 check-in。
+- 频率支持 daily、weekly(target 次/周)、specific-days(daysOfWeek) 或 interval(intervalDays)。间隔频率以 `startDate` 为锚点按日历日计算，跨 DST 不偏移。日期使用 `YYYY-MM-DD`，每个习惯每天最多一个 check-in。
 - complete 模式任意正值即完成；auto 模式每次操作累加 1；manual 模式写入用户输入量；完成条件统一为 amount >= targetAmount。补签与当天打卡走同一 upsert，移除打卡删除该日期记录。
 - 归档仅写 archived_at 并保留历史；恢复清空 archived_at；删除级联删除打卡。连续天数只对该频率应执行的日期计算，非计划日不打断 streak。
 
@@ -211,30 +211,23 @@ interface SettingsDTO {
 - 应用在任何数据库打开或创建之前检查 `restore-state.json` 并按逐项阶段幂等处理：`staged` 清理 staging 并保留旧数据；两个 `old-*-renamed` 阶段把已经改名的项目逐项回滚；两个 `new-*-installed` 阶段先校验已安装的新项目，二者齐全且校验成功则前滚到 verified，否则先移走已安装的新项目再逐项恢复 rollback；`verified` 清理 rollback、staging 和状态日志。所有动作都以源/目标是否存在为前置条件，重复执行得到相同结果。由此即使在任一单项 rename 后进程崩溃，下一次启动也不会在缺失的正式路径创建空数据库。切换前另创建当前 DB 与 assets 的 v2 保护备份；可捕获异常立即执行相同恢复流程。
 - v1 恢复只替换数据库并保留当前 assets；缺失引用按无资源处理并生成警告。v2 恢复拒绝缺失资源，允许归档中存在未引用资源但恢复后清理。自动 `.db` 备份仍只用于数据库快速恢复，完整导出/保护备份使用 v2 归档。
 
-## 滴答兼容导出协议
-
-- ZIP 根目录包含 `manifest.json`、`unsupported.json`、`calendar.ics` 和 `lists/*.csv`。同名清单以稳定 ID 后缀消歧；每清单按父任务前置、同级 position 顺序输出，优先按完整任务树装入分片，所有分片严格不超过 300 个 task 行。单棵任务树超过剩余容量或自身超过 300 项时在边界拆分：后续分片中的第一个溢出节点提升为该分片的根任务（`INDENT=1`），其 DESCRIPTION、manifest 和 unsupported 都记录原父任务 ID、原层级和完整父路径；其后代层级相对平移，仍限制为 4。section 行不计 task 上限；独立 Doit 笔记按最多 300 条一片另存 CSV 并显式降级为 task。
-- CSV 使用 UTF-8 BOM、CRLF 和 RFC 4180 双引号转义，固定表头为 `TYPE,CONTENT,DESCRIPTION,PRIORITY,INDENT,AUTHOR,RESPONSIBLE,DATE,DATE_LANG,TIMEZONE,DURATION,DURATION_UNIT`。生成内容使用 task/section；Todoist 的 note 行表示上一条任务的评论，不能承载独立 Doit 笔记，因此不得把独立笔记错误写成 note。父任务 INDENT=1，最多四级导出，超深层级压到 4 并写 warning；优先级高/中/低/无映射 1/2/3/4；标签转成内容末尾的 `@escaped_label`，空格和保留字符替换为下划线并在 manifest 记录映射。
-- DATE 使用 Todoist 可解析的 ISO 本地日期时间或 RRULE 对应英文表达：英文重复表达逐行写 `DATE_LANG=en`，中文自然语言才写 `zh_CN`，静态 ISO 日期统一写 `en`；TIMEZONE 写任务 IANA 时区。DURATION 有正整数预计专注分钟时写数值且 `DURATION_UNIT=minute`，无时长时两列分别写空值和 `None`。描述保留换行并正确 CSV 转义。公式前缀 `=,+,-,@` 的用户文本前置单引号，防止 CSV 注入。
-- 标签先转为安全名称；若多个原标签映射到同一名称，第二个起追加稳定标签 ID 的前 8 位后缀，manifest 记录一对一映射和冲突 warning，禁止静默合并。
-- ICS 使用稳定 `UID=doit-task-id@local`、UTC DTSTAMP、全天 VALUE=DATE、定时 UTC DTSTART/DTEND、RRULE 与 EXDATE；文本按 RFC 5545 转义并按 UTF-8 八位组折行。
-- manifest 版本为 1，列出生成时间、分片、数量、标签映射、哈希和 warning。unsupported 按实体 ID/类型/原因列出完成/不会做状态、习惯、专注、主题、附件二进制及无法表达字段。验收通过滴答官方 Todoist 导入通道导入合成包并在 Windows 客户端核对，不使用真实数据。
-
 ## 设置、视觉与可验证性
 
-- 设置覆盖功能开关、任务默认日期/清单/优先级/提醒、智能日期识别、周起始日、通知声音、全局/应用快捷键、智能清单显隐、主题/密度/计数/完成样式、系统与导入字体、背景资源、专注参数、备份恢复和兼容导出。旧设置缺少字段时使用下表默认值；系统主题变化实时更新，用户显式主题不跟随系统。
+- 设置覆盖功能开关、任务默认日期/清单/优先级/提醒、智能日期识别、周起始日、农历/周数/节假日调休、通知声音、全局/应用快捷键、智能清单显隐、主题/密度/清单颜色/计数/完成样式、系统与导入字体、背景资源、专注参数及 Doit 本地备份恢复。旧设置缺少字段时使用下表默认值；系统主题变化实时更新，用户显式主题不跟随系统。已发布的 2026 中国法定休班表按[国务院办公厅通知](https://zwfw.gansu.gov.cn/huixian/zczx/tzgg/art/2025/art_715c16a75e4d4c289c295e77772c7274.html)离线内置；农历显示与节日名称/休班标记分别显隐。
 
 | 设置 | 默认值 |
 | --- | --- |
 | 功能开关 | 日历、四象限、专注、习惯、搜索全部开启 |
 | 主题/界面/密度 | `system` / `classic` / `comfortable` |
 | 字体/字号 | `Segoe UI Variable, Microsoft YaHei UI, sans-serif` / `13px` |
+| 清单颜色/侧栏计数 | 显示 / 显示全部 |
 | 色板/强调色 | `blue` / `#3974F6` |
 | 背景 | 无；亮度 100；模糊 0；表面不透明度 100 |
 | 计数/完成样式 | 显示计数 / 删除线 |
 | 默认任务 | 收集箱 / 无日期 / 无优先级 / 无提醒 |
 | 智能日期识别 | 开启 |
 | 周起始日 | 周一 |
+| 农历/周数/节假日调休/时区 | 开启 / 关闭 / 开启 / 关闭 |
 | 通知/声音 | 开启 / 开启 |
 | 智能清单显隐 | 收集箱、今天、明天、最近 7 天、全部、已完成、不会做、回收站全部显示 |
 | 专注 | 25 分钟；短休息 5 分钟；长休息 15 分钟；每 4 轮长休；不自动开始；白噪声关闭；音量 35 |
@@ -250,4 +243,4 @@ interface SettingsDTO {
 - 完成后执行需求映射、全 diff、迁移/恢复、IPC/路径安全、时区、可访问性、性能、视觉和导出兼容 Review，修复阻塞项后再提交。
 - 采用 `codex/ticktick-parity` 功能分支和 conventional commits，最终推送该分支，不直接更新远端 main。
 - 保留开始时 main 的脏工作树，不 reset 或覆盖用户改动；`.playwright-cli/`、`output/` 和临时截图不提交。
-- 已知 `better-sqlite3` ABI 146/137 不匹配会阻断数据库测试；依赖重装、原生模块重建、构建、安装和启动由用户手动执行，Codex只运行不触发安装/构建的静态或测试命令并根据用户输出修复。
+- 本机普通 Node ABI 137 与当前 `better-sqlite3` ABI 146 不匹配；数据库测试固定通过 Electron 42.6.1 的 Node 模式运行，从而复用 ABI 146 且不重装、不重建原生模块。依赖安装、原生模块重建与打包仍由用户显式授权后执行；用户已授权并完成本轮 typecheck、构建和开发应用启动验证。

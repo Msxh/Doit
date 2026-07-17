@@ -7,7 +7,7 @@ import FocusView, { formatFocusSeconds } from './FocusView'
 const record: FocusRecordDTO = {
   id: 'record-1', mode: 'pomodoro', linkedKind: null, linkedId: null, linkedTitle: null,
   startedAt: '2026-07-16T01:00:00.000Z', endedAt: '2026-07-16T01:25:00.000Z',
-  durationSeconds: 1500, note: '原笔记', createdAt: '2026-07-16T01:25:00.000Z'
+  durationSeconds: 1500, pomodoroCount: 1, note: '原笔记', createdAt: '2026-07-16T01:25:00.000Z'
 }
 
 const task = { id: 'task-1', title: '撰写报告', status: 'active' } as TaskDTO
@@ -50,7 +50,7 @@ describe('FocusView', () => {
 
   it('does not start a competing session when current-session recovery fails', async () => {
     vi.mocked(window.doit.focus.current)
-      .mockResolvedValueOnce({ ok: false, error: { code: 'READ_FAILED', message: '数据库暂不可用' } })
+      .mockResolvedValueOnce({ ok: false, error: { code: 'DATABASE_ERROR', message: '数据库暂不可用' } })
       .mockResolvedValueOnce({ ok: true, data: null })
     renderView()
 
@@ -85,7 +85,7 @@ describe('FocusView', () => {
     expect(screen.getByRole('tab', { name: '正计时' })).toHaveAttribute('aria-selected', 'false')
     fireEvent.click(await screen.findByRole('button', { name: '编辑专注记录：自由专注' }))
     const dialog = screen.getByRole('dialog', { name: '编辑专注记录' })
-    fireEvent.change(within(dialog).getByLabelText('笔记'), { target: { value: '新笔记' } })
+    fireEvent.change(within(dialog).getByLabelText('专注笔记'), { target: { value: '新笔记' } })
     fireEvent.click(within(dialog).getByRole('button', { name: '保存' }))
     await waitFor(() => expect(window.doit.focus.updateRecord).toHaveBeenCalledWith('record-1', expect.objectContaining({ mode: 'pomodoro', durationSeconds: 1500, note: '新笔记' })))
     await waitFor(() => expect(screen.queryByRole('dialog', { name: '编辑专注记录' })).not.toBeInTheDocument())
@@ -104,7 +104,7 @@ describe('FocusView', () => {
 
     fireEvent.click(await screen.findByRole('button', { name: '编辑专注记录：自由专注' }))
     const dialog = screen.getByRole('dialog', { name: '编辑专注记录' })
-    fireEvent.change(within(dialog).getByLabelText('笔记'), { target: { value: '只改备注' } })
+    fireEvent.change(within(dialog).getByLabelText('专注笔记'), { target: { value: '只改备注' } })
     fireEvent.click(within(dialog).getByRole('button', { name: '保存' }))
 
     await waitFor(() => expect(window.doit.focus.updateRecord).toHaveBeenCalledWith('record-1', expect.objectContaining({
@@ -119,8 +119,8 @@ describe('FocusView', () => {
     renderView()
     fireEvent.click(await screen.findByRole('button', { name: '编辑专注记录：自由专注' }))
     const dialog = screen.getByRole('dialog', { name: '编辑专注记录' })
-    fireEvent.change(within(dialog).getByLabelText('结束'), { target: { value: '2026-07-16T08:00' } })
-    fireEvent.change(within(dialog).getByLabelText('开始'), { target: { value: '2026-07-16T09:00' } })
+    fireEvent.change(within(dialog).getByLabelText('结束时间'), { target: { value: '2026-07-16T08:00' } })
+    fireEvent.change(within(dialog).getByLabelText('开始时间'), { target: { value: '2026-07-16T09:00' } })
     fireEvent.click(within(dialog).getByRole('button', { name: '保存' }))
     expect(within(dialog).getByRole('alert')).toHaveTextContent('结束时间必须晚于开始时间')
     expect(window.doit.focus.updateRecord).not.toHaveBeenCalled()
@@ -130,20 +130,44 @@ describe('FocusView', () => {
     window.doit.focus.addRecord = vi.fn().mockResolvedValue({ ok: true, data: { ...record, id: 'record-2', linkedKind: 'task', linkedId: task.id, linkedTitle: task.title } })
     renderView(vi.fn(), [task], [habit])
     fireEvent.click(screen.getByRole('button', { name: '补录专注' }))
-    const dialog = screen.getByRole('dialog', { name: '补录专注' })
-    fireEvent.change(within(dialog).getByLabelText('关联'), { target: { value: `task:${task.id}` } })
+    const dialog = screen.getByRole('dialog', { name: '添加专注记录' })
+    expect(within(dialog).getByLabelText('开始时间')).toHaveValue('')
+    expect(within(dialog).getByLabelText('结束时间')).toHaveValue('')
+    expect(within(dialog).getByLabelText('类型')).toHaveValue('pomodoro')
+    expect(within(dialog).getByLabelText('番茄个数')).toHaveValue(0)
+    expect(within(dialog).getByRole('button', { name: '保存' })).toBeDisabled()
+    fireEvent.change(within(dialog).getByLabelText('专注任务'), { target: { value: `task:${task.id}` } })
+    fireEvent.change(within(dialog).getByLabelText('开始时间'), { target: { value: '2026-07-16T09:00' } })
+    fireEvent.change(within(dialog).getByLabelText('结束时间'), { target: { value: '2026-07-16T09:25' } })
     fireEvent.click(within(dialog).getByRole('button', { name: '保存' }))
     await waitFor(() => expect(window.doit.focus.addRecord).toHaveBeenCalledWith(expect.objectContaining({
       linkedKind: 'task', linkedId: task.id, linkedTitle: task.title
     })))
   })
 
-  it('blocks duplicate manual records and closing while a save is pending', async () => {
-    let resolveAdd!: (value: { ok: true; data: FocusRecordDTO }) => void
-    window.doit.focus.addRecord = vi.fn(() => new Promise((resolve) => { resolveAdd = resolve }))
+  it('stores the manual pomodoro count shown by TickTick', async () => {
+    window.doit.focus.addRecord = vi.fn().mockResolvedValue({ ok: true, data: { ...record, id: 'record-3', pomodoroCount: 3 } })
     renderView()
     fireEvent.click(screen.getByRole('button', { name: '补录专注' }))
-    const dialog = screen.getByRole('dialog', { name: '补录专注' })
+    const dialog = screen.getByRole('dialog', { name: '添加专注记录' })
+    fireEvent.change(within(dialog).getByLabelText('开始时间'), { target: { value: '2026-07-16T09:00' } })
+    fireEvent.change(within(dialog).getByLabelText('结束时间'), { target: { value: '2026-07-16T10:15' } })
+    fireEvent.change(within(dialog).getByLabelText('番茄个数'), { target: { value: '3' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: '保存' }))
+
+    await waitFor(() => expect(window.doit.focus.addRecord).toHaveBeenCalledWith(expect.objectContaining({
+      mode: 'pomodoro', pomodoroCount: 3
+    })))
+  })
+
+  it('blocks duplicate manual records and closing while a save is pending', async () => {
+    let resolveAdd!: (value: { ok: true; data: FocusRecordDTO }) => void
+    window.doit.focus.addRecord = vi.fn(() => new Promise<{ ok: true; data: FocusRecordDTO }>((resolve) => { resolveAdd = resolve }))
+    renderView()
+    fireEvent.click(screen.getByRole('button', { name: '补录专注' }))
+    const dialog = screen.getByRole('dialog', { name: '添加专注记录' })
+    fireEvent.change(within(dialog).getByLabelText('开始时间'), { target: { value: '2026-07-16T09:00' } })
+    fireEvent.change(within(dialog).getByLabelText('结束时间'), { target: { value: '2026-07-16T09:25' } })
 
     fireEvent.submit(dialog)
     fireEvent.submit(dialog)
@@ -152,10 +176,10 @@ describe('FocusView', () => {
     expect(dialog).toHaveAttribute('aria-busy', 'true')
     expect(within(dialog).getByRole('button', { name: '保存中…' })).toBeDisabled()
     fireEvent.keyDown(dialog, { key: 'Escape' })
-    expect(screen.getByRole('dialog', { name: '补录专注' })).toBeInTheDocument()
+    expect(screen.getByRole('dialog', { name: '添加专注记录' })).toBeInTheDocument()
 
     await act(async () => resolveAdd({ ok: true, data: record }))
-    await waitFor(() => expect(screen.queryByRole('dialog', { name: '补录专注' })).not.toBeInTheDocument())
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: '添加专注记录' })).not.toBeInTheDocument())
   })
 
   it('preserves a historical association that is no longer in the active entity lists', async () => {
@@ -165,7 +189,7 @@ describe('FocusView', () => {
     renderView()
     fireEvent.click(await screen.findByRole('button', { name: '编辑专注记录：已完成旧任务' }))
     const dialog = screen.getByRole('dialog', { name: '编辑专注记录' })
-    expect(within(dialog).getByLabelText('关联')).toHaveValue('task:completed-task')
+    expect(within(dialog).getByLabelText('专注任务')).toHaveValue('task:completed-task')
     fireEvent.click(within(dialog).getByRole('button', { name: '保存' }))
     await waitFor(() => expect(window.doit.focus.updateRecord).toHaveBeenCalledWith('record-1', expect.objectContaining({
       linkedKind: 'task', linkedId: 'completed-task', linkedTitle: '已完成旧任务'

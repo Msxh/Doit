@@ -140,7 +140,7 @@ export class AssetManager {
     try {
       copyFileSync(source, temporary)
       fsyncFile(temporary)
-      const copied = inspectAssetFile(temporary, kind)
+      const copied = inspectAssetFile(temporary, kind, inspected.extension)
       if (copied.size !== inspected.size || copied.sha256 !== inspected.sha256) throw new AppException('PERMISSION_ERROR', '资源复制校验失败')
       renameSync(temporary, destination)
       const asset = this.database.createAsset({ kind, relativePath, originalName: basename(source), mimeType: inspected.mimeType, size: inspected.size, sha256: inspected.sha256 }, metadata)
@@ -189,12 +189,12 @@ function assertRealPathInside(root: string, target: string): void {
   if (resolvedTarget !== resolvedRoot && !resolvedTarget.startsWith(`${resolvedRoot}${sep}`)) throw new AppException('PERMISSION_ERROR', '资源路径越界')
 }
 
-export function inspectAssetFile(file: string, kind: ImportKind): InspectedFile {
+export function inspectAssetFile(file: string, kind: ImportKind, expectedExtension?: string): InspectedFile {
   const stats = statSync(file)
   if (!stats.isFile()) throw new AppException('VALIDATION_ERROR', '请选择普通文件')
   const max = kind === 'background' ? MAX_BACKGROUND_BYTES : kind === 'font' ? MAX_FONT_BYTES : MAX_ATTACHMENT_BYTES
   if (stats.size <= 0 || stats.size > max) throw new AppException('VALIDATION_ERROR', `文件大小必须在 1 字节到 ${max / 1024 / 1024} MB 之间`)
-  const extension = extname(file).toLowerCase()
+  const extension = expectedExtension ?? extname(file).toLowerCase()
   const data = readFileSync(file)
   const header = data.subarray(0, 16)
   const mimeType = detectMime(extension, header, kind)
@@ -239,6 +239,6 @@ function listFiles(root: string): string[] {
 }
 
 function fsyncFile(file: string): void {
-  const descriptor = openSync(file, 'r')
+  const descriptor = openSync(file, 'r+')
   try { fsyncSync(descriptor) } finally { closeSync(descriptor) }
 }

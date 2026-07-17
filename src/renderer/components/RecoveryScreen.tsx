@@ -2,13 +2,15 @@ import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { AlertTriangle, ArchiveRestore, Power, RotateCcw } from 'lucide-react'
 import { unwrap } from '../api'
+import { useConfirmDialog } from './ConfirmDialog'
 
 export default function RecoveryScreen() {
+  const { confirm: confirmAction, dialog: confirmDialog } = useConfirmDialog()
   const [restoring, setRestoring] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const backups = useQuery({ queryKey: ['recovery-backups'], queryFn: async () => unwrap(await window.doit.backup.list()) })
   const restore = async (fileName: string) => {
-    if (!window.confirm('恢复此备份并重新启动 Doit？')) return
+    if (!await confirmAction({ title: '恢复备份', message: '恢复会替换当前本地数据并重新启动 Doit。是否继续？', confirmLabel: '恢复并重启', tone: 'danger' })) return
     setRestoring(fileName)
     setError(null)
     try { unwrap(await window.doit.backup.restore(fileName)) }
@@ -17,7 +19,7 @@ export default function RecoveryScreen() {
       setError(reason instanceof Error ? reason.message : '恢复失败，请保留数据目录并重试')
     }
   }
-  return (
+  return <>
     <main className="recovery-screen">
       <div className="recovery-card">
         <span className="recovery-icon"><AlertTriangle size={30} /></span>
@@ -37,5 +39,6 @@ export default function RecoveryScreen() {
         <button className="secondary-button recovery-exit" onClick={window.doit.window.close}><Power size={16} />退出到系统托盘</button>
       </div>
     </main>
-  )
+    {confirmDialog}
+  </>
 }

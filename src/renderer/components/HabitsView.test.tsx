@@ -40,7 +40,7 @@ beforeEach(() => {
 describe('HabitsView', () => {
   it('does not mistake a failed habits query for an empty workspace', async () => {
     vi.mocked(window.doit.habits.list)
-      .mockResolvedValueOnce({ ok: false, error: { code: 'READ_FAILED', message: '数据库暂不可用' } })
+      .mockResolvedValueOnce({ ok: false, error: { code: 'DATABASE_ERROR', message: '数据库暂不可用' } })
       .mockResolvedValueOnce({ ok: true, data: [habit] })
     renderView()
 
@@ -81,6 +81,36 @@ describe('HabitsView', () => {
     fireEvent.click(screen.getByRole('button', { name: '保存' }))
 
     await waitFor(() => expect(window.doit.habits.create).toHaveBeenCalledWith(expect.objectContaining({ icon: '🏃🏽‍♀️' })))
+  }, 10_000)
+
+  it('creates an interval habit anchored to its start date', async () => {
+    renderView()
+    await screen.findByRole('button', { name: '打卡 阅读' }, { timeout: 5_000 })
+    fireEvent.click(screen.getByRole('button', { name: '新习惯' }))
+    fireEvent.change(screen.getByLabelText('习惯名称'), { target: { value: '每三天整理' } })
+    fireEvent.change(screen.getByLabelText('频率'), { target: { value: 'interval' } })
+    fireEvent.change(screen.getByLabelText('时间间隔天数'), { target: { value: '3' } })
+    fireEvent.change(screen.getByLabelText('开始日期'), { target: { value: '2026-07-17' } })
+    fireEvent.click(screen.getByRole('button', { name: '保存' }))
+
+    await waitFor(() => expect(window.doit.habits.create).toHaveBeenCalledWith(expect.objectContaining({
+      frequency: expect.objectContaining({ type: 'interval', intervalDays: 3, startDate: '2026-07-17' })
+    })))
+  }, 10_000)
+
+  it('adds a visible start-date anchor when a legacy habit changes to interval', async () => {
+    const legacyHabit = { ...habit, frequency: { type: 'daily' as const, target: 1, daysOfWeek: [], endDate: null } }
+    vi.mocked(window.doit.habits.list).mockResolvedValue({ ok: true, data: [legacyHabit] })
+    renderView()
+    await screen.findByRole('button', { name: '打卡 阅读' }, { timeout: 5_000 })
+    fireEvent.click(screen.getByRole('button', { name: '编辑习惯' }))
+    fireEvent.change(screen.getByLabelText('频率'), { target: { value: 'interval' } })
+    const startDate = (screen.getByLabelText('开始日期') as HTMLInputElement).value
+    fireEvent.click(screen.getByRole('button', { name: '保存' }))
+
+    await waitFor(() => expect(window.doit.habits.update).toHaveBeenCalledWith(legacyHabit.id, expect.objectContaining({
+      frequency: expect.objectContaining({ type: 'interval', intervalDays: 2, startDate })
+    })))
   }, 10_000)
 
   it('records quantity, journal, and mood in one check-in flow', async () => {

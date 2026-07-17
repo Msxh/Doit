@@ -13,7 +13,7 @@ import { listAllTasks } from '../taskPages'
 import { buildAllDayPatch } from '../taskDates'
 import { calendarEventStyle, calendarEventTime } from '../calendarEvents'
 import { calendarRange, calendarTitle, createDraftFromSelection, FULL_CALENDAR_VIEW, localDateKey, moveCalendarAnchor, type CalendarCreateDraft, type CalendarViewId } from '../calendarDates'
-import { calendarSecondaryLabel } from '../calendarLunar'
+import { calendarSecondaryLabel, chinaHolidayStatus } from '../calendarLunar'
 import CalendarAgendaView from './CalendarAgendaView'
 import CalendarArrangePanel from './CalendarArrangePanel'
 import CalendarQuickCreate from './CalendarQuickCreate'
@@ -24,6 +24,12 @@ import CalendarYearView from './CalendarYearView'
 interface PendingChange {
   input: Omit<UpdateTaskOccurrenceInput, 'scope'>
   revert: () => void
+}
+
+function CalendarDayLabel({ date, showLunar, showHolidays }: { date: Date; showLunar: boolean; showHolidays: boolean }) {
+  const holidayStatus = showHolidays ? chinaHolidayStatus(date) : null
+  const secondary = calendarSecondaryLabel(date, { showLunar, showHolidays })
+  return <span className="calendar-day-label"><span className="calendar-day-number">{date.getDate()}</span>{holidayStatus && <i className={`calendar-holiday-status ${holidayStatus}`}>{holidayStatus === 'rest' ? '休' : '班'}</i>}{secondary && <small>{secondary}</small>}</span>
 }
 
 interface CalendarTaskSelection {
@@ -44,19 +50,22 @@ interface CalendarViewProps {
   lists: ListDTO[]
   timeFormat?: TimeFormat
   initialShowLunar?: boolean
+  initialShowHolidays?: boolean
   showWeekNumbers?: boolean
   onShowLunarChange?: (visible: boolean) => Promise<void>
+  onShowHolidaysChange?: (visible: boolean) => Promise<void>
   onModalOpenChange?: (open: boolean) => void
 }
 
 const CALENDAR_UPDATE_ERROR = '日历更新失败，请重试'
 
-export default function CalendarView({ onSelectTask, onCreateTask, onError, weekStartsOn, lists, timeFormat = 'system', initialShowLunar = true, showWeekNumbers = false, onShowLunarChange, onModalOpenChange }: CalendarViewProps) {
+export default function CalendarView({ onSelectTask, onCreateTask, onError, weekStartsOn, lists, timeFormat = 'system', initialShowLunar = true, initialShowHolidays = true, showWeekNumbers = false, onShowLunarChange, onShowHolidaysChange, onModalOpenChange }: CalendarViewProps) {
   const queryClient = useQueryClient()
   const [activeView, setActiveView] = useState<CalendarViewId>('month')
   const [anchorDate, setAnchorDate] = useState(() => new Date())
   const [range, setRange] = useState(() => calendarRange('month', new Date(), weekStartsOn))
   const [showLunar, setShowLunar] = useState(initialShowLunar)
+  const [showHolidays, setShowHolidays] = useState(initialShowHolidays)
   const [arranging, setArranging] = useState(false)
   const [hiddenListIds, setHiddenListIds] = useState<Set<string>>(() => new Set())
   const [entryVisibility, setEntryVisibility] = useState({ tasks: true, habits: true, focus: true })
@@ -75,6 +84,7 @@ export default function CalendarView({ onSelectTask, onCreateTask, onError, week
   }, [activeView, anchorDate, weekStartsOn])
 
   useEffect(() => { setShowLunar(initialShowLunar) }, [initialShowLunar])
+  useEffect(() => { setShowHolidays(initialShowHolidays) }, [initialShowHolidays])
 
   useEffect(() => {
     const valid = new Set(lists.filter((list) => list.contentType !== 'note').map((list) => list.id))
@@ -338,6 +348,15 @@ export default function CalendarView({ onSelectTask, onCreateTask, onError, week
       onError('农历显示设置保存失败，请重试')
     })
   }
+  const toggleHolidays = () => {
+    const previous = showHolidays
+    const next = !previous
+    setShowHolidays(next)
+    if (onShowHolidaysChange) void onShowHolidaysChange(next).catch(() => {
+      setShowHolidays(previous)
+      onError('节假日调休显示设置保存失败，请重试')
+    })
+  }
   const renderEventContent = (info: any) => {
     const priority = (info.event.extendedProps.priority ?? 'none') as Priority
     const parentPath = (info.event.extendedProps.parentPath ?? []) as Array<{ id: string; title: string }>
@@ -356,8 +375,8 @@ export default function CalendarView({ onSelectTask, onCreateTask, onError, week
   const content = () => {
     if (calendarQuery.isLoading) return <div className="calendar-loading" aria-label="正在加载日历"><span /><span /><span /></div>
     if (calendarQuery.isError) return <div className="calendar-error"><strong>日历加载失败</strong><span>请检查数据后重试。</span><button className="secondary-button" type="button" onClick={() => calendarQuery.refetch()}>重试</button></div>
-    if (activeView === 'year') return <CalendarYearView year={anchorDate.getFullYear()} items={items} showLunar={showLunar} weekStartsOn={weekStartsOn} onSelectMonth={selectMonth} onSelectDate={selectDate} />
-    if (activeView === 'agenda') return <CalendarAgendaView items={items} showLunar={showLunar} timeFormat={timeFormat} onSelectTask={onSelectTask} />
+    if (activeView === 'year') return <CalendarYearView year={anchorDate.getFullYear()} items={items} showLunar={showLunar} showHolidays={showHolidays} weekStartsOn={weekStartsOn} onSelectMonth={selectMonth} onSelectDate={selectDate} />
+    if (activeView === 'agenda') return <CalendarAgendaView items={items} showLunar={showLunar} showHolidays={showHolidays} timeFormat={timeFormat} onSelectTask={onSelectTask} />
     if (!fullCalendarView) return null
 
     return (
@@ -417,12 +436,7 @@ export default function CalendarView({ onSelectTask, onCreateTask, onError, week
         eventDrop={requestChange}
         eventResize={requestChange}
         eventReceive={receiveExternalTask}
-        dayCellContent={(info) => (
-          <span className="calendar-day-label">
-            <span className="calendar-day-number">{info.date.getDate()}</span>
-            {showLunar && <small>{calendarSecondaryLabel(info.date)}</small>}
-          </span>
-        )}
+        dayCellContent={(info) => <CalendarDayLabel date={info.date} showLunar={showLunar} showHolidays={showHolidays} />}
         dayHeaderContent={(info) => <span>{new Intl.DateTimeFormat('zh-CN', { weekday: 'short' }).format(info.date)}</span>}
         eventDidMount={(info) => {
           const style = calendarEventStyle(String(info.event.extendedProps.listColor))
@@ -443,6 +457,7 @@ export default function CalendarView({ onSelectTask, onCreateTask, onError, week
         title={calendarTitle(activeView, anchorDate)}
         activeView={activeView}
         showLunar={showLunar}
+        showHolidays={showHolidays}
         lists={lists}
         hiddenListIds={hiddenListIds}
         arranging={arranging}
@@ -453,6 +468,7 @@ export default function CalendarView({ onSelectTask, onCreateTask, onError, week
         onToday={() => setAnchorDate(new Date())}
         onNext={() => setAnchorDate((date) => moveCalendarAnchor(activeView, date, 1))}
         onToggleLunar={toggleLunar}
+        onToggleHolidays={toggleHolidays}
         onToggleList={(targetListId) => setHiddenListIds((current) => {
           const next = new Set(current)
           if (next.has(targetListId)) next.delete(targetListId)

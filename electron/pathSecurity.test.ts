@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import AdmZip from 'adm-zip'
 import type { BackupManifest } from '../src/shared/types'
 import { AssetManager, inspectAssetFile, validateAssetRelativePath } from './assets'
-import { BackupManager, localWeekStartKey, safeChild, validatePayloadPath, validateV2ArchiveFile } from './backup'
+import { BackupManager, cleanupOrphanedArchiveSnapshots, localWeekStartKey, safeChild, validatePayloadPath, validateV2ArchiveFile } from './backup'
 
 const directories: string[] = []
 
@@ -61,6 +61,20 @@ describe('resource and backup path security', () => {
     expect(manager.list().map((backup) => backup.fileName)).toEqual(['daily-real.db'])
     await expect(manager.restore('../daily-real.db')).rejects.toThrow('备份文件名无效')
     await expect(manager.restore('daily-fake.doit-backup')).rejects.toThrow('备份文件不是普通文件')
+  })
+
+  it('removes only orphaned internal archive snapshots and their SQLite sidecars', () => {
+    const root = mkdtempSync(join(tmpdir(), 'doit-backup-orphans-'))
+    directories.push(root)
+    const token = '384c1f0b-1239-4d54-92f6-367d8207ab79'
+    for (const suffix of ['.db', '.db-wal', '.db-shm']) writeFileSync(join(root, `archive-${token}${suffix}`), suffix)
+    const retained = ['daily-2026-07-17.doit-backup', 'archive-not-a-uuid.db-wal', `manual-${token}.db-shm`]
+    for (const name of retained) writeFileSync(join(root, name), name)
+
+    cleanupOrphanedArchiveSnapshots(root)
+
+    for (const suffix of ['.db', '.db-wal', '.db-shm']) expect(existsSync(join(root, `archive-${token}${suffix}`))).toBe(false)
+    for (const name of retained) expect(existsSync(join(root, name))).toBe(true)
   })
 
   it('keeps every backup payload beneath its staging directory', () => {

@@ -6,7 +6,7 @@ import AdmZip from 'adm-zip'
 import Database from 'better-sqlite3'
 import type { BackupInfoDTO, BackupManifest } from '../src/shared/types'
 import { AppException } from './errors'
-import { DoitDatabase } from './database'
+import { DoitDatabase, LATEST_SCHEMA_VERSION } from './database'
 import { inspectAssetFile, validateAssetRelativePath } from './assets'
 import { isWindowsReservedPathPart } from './windowsPaths'
 
@@ -54,7 +54,8 @@ export class BackupManager {
     try {
       const hasMigrations = source.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'schema_migrations'").get()
       sourceVersion = hasMigrations ? Number((source.prepare('SELECT MAX(version) AS version FROM schema_migrations').get() as { version?: number }).version ?? 0) : 0
-      if (sourceVersion >= targetSchemaVersion) return null
+      if (sourceVersion > targetSchemaVersion) throw new AppException('BACKUP_ERROR', '数据库来自更高版本的 Doit，当前版本只能以恢复模式打开')
+      if (sourceVersion === targetSchemaVersion) return null
       if (source.pragma('integrity_check', { simple: true }) !== 'ok') throw new AppException('BACKUP_ERROR', '迁移前数据库完整性校验失败')
       await source.backup(temporary)
     } finally { source.close() }
@@ -73,7 +74,7 @@ export class BackupManager {
       }
       writeZipAtomically(destination, payload, manifest)
       return destination
-    } finally { rmSync(temporary, { force: true }) }
+    } finally { removeDatabaseSnapshotArtifacts(temporary) }
   }
 
   static recoverInterruptedRestore(dataDir: string): void {
@@ -99,6 +100,7 @@ export class BackupManager {
   }
 
   async runAutomaticBackup(): Promise<void> {
+    cleanupOrphanedArchiveSnapshots(this.backupDir)
     const today = dateKey(new Date())
     const backupFiles = listBackupFileNames(this.backupDir)
     const existing = backupFiles.some((file) => file.startsWith(`daily-${today}`))
@@ -131,7 +133,7 @@ export class BackupManager {
   }
 
   async createMigrationProtectionBackup(): Promise<string> {
-    const destination = join(this.backupDir, `protection-migration-v7-${dateKey(new Date())}-${Date.now()}.doit-backup`)
+    const destination = join(this.backupDir, `protection-migration-v${LATEST_SCHEMA_VERSION}-${dateKey(new Date())}-${Date.now()}.doit-backup`)
     await this.writeV2Archive(destination)
     return destination
   }
@@ -197,7 +199,7 @@ export class BackupManager {
         files: payload.map((item) => ({ path: item.path, size: item.data.byteLength, sha256: sha256(item.data) }))
       }
       writeZipAtomically(destination, payload, manifest)
-    } finally { rmSync(temporary, { force: true }) }
+    } finally { removeDatabaseSnapshotArtifacts(temporary) }
   }
 
   private async importArchive(source: string): Promise<void> {
@@ -220,7 +222,7 @@ export class BackupManager {
     if (manifestEntry.header.size > 5 * 1024 * 1024) throw new AppException('BACKUP_ERROR', '备份清单异常过大')
     const manifest = JSON.parse(manifestEntry.getData().toString('utf8')) as BackupManifest
     if (manifest.format !== 'doit-backup' || ![1, 2].includes(manifest.version)) throw new AppException('BACKUP_ERROR', '不支持的备份格式')
-    if (!Number.isInteger(manifest.schemaVersion) || manifest.schemaVersion < 0 || manifest.schemaVersion > 7) throw new AppException('BACKUP_ERROR', '备份数据库版本无效或来自更高版本的 Doit')
+    if (!Number.isInteger(manifest.schemaVersion) || manifest.schemaVersion < 0 || manifest.schemaVersion > LATEST_SCHEMA_VERSION) throw new AppException('BACKUP_ERROR', '备份数据库版本无效或来自更高版本的 Doit')
     const staging = this.createStagingDirectory()
     try {
       if (manifest.version === 1) {
@@ -515,7 +517,21 @@ function listBackupFileNames(root: string): string[] {
     .map((entry) => entry.name)
 }
 
-function fsyncFile(file: string): void { const descriptor = openSync(file, 'r'); try { fsyncSync(descriptor) } finally { closeSync(descriptor) } }
+export function cleanupOrphanedArchiveSnapshots(root: string): void {
+  if (!existsSync(root)) return
+  const archiveArtifact = /^archive-[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.db(?:-(?:wal|shm))?$/i
+  for (const entry of readdirSync(root, { withFileTypes: true })) {
+    if (entry.isFile() && archiveArtifact.test(entry.name)) rmSync(join(root, entry.name), { force: true })
+  }
+}
+
+function removeDatabaseSnapshotArtifacts(databasePath: string): void {
+  rmSync(databasePath, { force: true })
+  rmSync(`${databasePath}-wal`, { force: true })
+  rmSync(`${databasePath}-shm`, { force: true })
+}
+
+function fsyncFile(file: string): void { const descriptor = openSync(file, 'r+'); try { fsyncSync(descriptor) } finally { closeSync(descriptor) } }
 function fsyncDirectory(directory: string): void { try { const descriptor = openSync(directory, 'r'); try { fsyncSync(descriptor) } finally { closeSync(descriptor) } } catch { /* Windows may reject directory fsync. */ } }
 function sha256(value: Buffer): string { return createHash('sha256').update(value).digest('hex') }
 function dateKey(date: Date): string { return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}` }

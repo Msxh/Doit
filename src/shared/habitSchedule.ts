@@ -7,6 +7,11 @@ export function isHabitScheduledOn(frequency: HabitFrequencyDTO, localDate: stri
   if (frequency.startDate && localDate < frequency.startDate) return false
   if (frequency.endDate && localDate > frequency.endDate) return false
   if (frequency.type === 'daily' || frequency.type === 'weekly') return true
+  if (frequency.type === 'interval') {
+    const intervalDays = frequency.intervalDays
+    if (!frequency.startDate || intervalDays === undefined || !Number.isInteger(intervalDays) || intervalDays < 1) return false
+    return localDayDistance(frequency.startDate, localDate) % intervalDays === 0
+  }
   const day = new Date(`${localDate}T12:00:00`).getDay()
   return frequency.daysOfWeek.includes(day)
 }
@@ -66,6 +71,12 @@ function inclusiveLocalDateRange(start: string, end: string): string[] {
 
 function localDateKey(date: Date): string {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
+}
+
+function localDayDistance(start: string, end: string): number {
+  const [startYear, startMonth, startDay] = start.split('-').map(Number)
+  const [endYear, endMonth, endDay] = end.split('-').map(Number)
+  return Math.round((Date.UTC(endYear, endMonth - 1, endDay) - Date.UTC(startYear, startMonth - 1, startDay)) / 86_400_000)
 }
 
 function isRealLocalDate(value: string): boolean {

@@ -31,6 +31,7 @@ interface Props {
   timeZone?: string
   onToggleCompletion?: (task: TaskDTO) => Promise<unknown>
   onAbandonTask?: (task: TaskDTO) => Promise<unknown>
+  onSkipTaskOccurrence?: (task: TaskDTO, occurrenceKey: string) => Promise<unknown>
   onRestoreTask?: (task: TaskDTO) => Promise<unknown>
   onRemoveTask?: (task: TaskDTO) => Promise<unknown>
   onOpenSubtask?: (task: TaskDTO) => void
@@ -46,7 +47,7 @@ interface Props {
   onRefresh: () => Promise<void>
 }
 
-export default function BoardView({ title, tasks, lists = [], sections = [], tags = [], settings, groupMode = 'none', loading, onSelect, defaultTaskDate, onCreateTask, onCreateFromTemplate, onUpdate, onRelocate = async () => undefined, weekStartsOn = 1, timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone, onToggleCompletion, onAbandonTask, onRestoreTask, onRemoveTask, onOpenSubtask, onStartTaskFocus, onDuplicateTask, onCopyTaskLink, onOpenTaskStickyNote, onConvertTaskToNote, onCreateSection, onUpdateSection, onRemoveSection, onReorderSections, onRefresh }: Props) {
+export default function BoardView({ title, tasks, lists = [], sections = [], tags = [], settings, groupMode = 'none', loading, onSelect, defaultTaskDate, onCreateTask, onCreateFromTemplate, onUpdate, onRelocate = async () => undefined, weekStartsOn = 1, timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone, onToggleCompletion, onAbandonTask, onSkipTaskOccurrence, onRestoreTask, onRemoveTask, onOpenSubtask, onStartTaskFocus, onDuplicateTask, onCopyTaskLink, onOpenTaskStickyNote, onConvertTaskToNote, onCreateSection, onUpdateSection, onRemoveSection, onReorderSections, onRefresh }: Props) {
   const quickAddSignal = useAppStore((state) => state.quickAddSignal)
   const [menuState, setMenuState] = useState<TaskViewMenuState | null>(null)
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 8 } }), useSensor(KeyboardSensor))
@@ -78,7 +79,7 @@ export default function BoardView({ title, tasks, lists = [], sections = [], tag
       const defaults = boardGroupTaskDefaults(effectiveGroup, group.value, defaultTaskDate, timeZone)
       return <BoardColumn key={group.id} group={group} mutable={mutable} onSelect={onSelect} onCreate={defaults ? (taskTitle) => onCreateTask({ title: taskTitle, ...defaults }) : undefined} onOpenMenu={(task, anchor, anchorPoint) => setMenuState(contextMenuState(task, anchor, anchorPoint))} />
     })}</div></DndContext>}
-    <TaskViewActionsMenu state={menuState} tasks={tasks} lists={lists} tags={tags} weekStartsOn={weekStartsOn} timeZone={timeZone} onClose={() => setMenuState(null)} onSelect={onSelect} onUpdate={(task, patch) => onUpdate(task.id, patch, task.revision)} onRelocate={onRelocate} onToggleCompletion={onToggleCompletion} onAbandonTask={onAbandonTask} onRestoreTask={onRestoreTask} onRemoveTask={onRemoveTask} onOpenSubtask={onOpenSubtask} onStartTaskFocus={onStartTaskFocus} onDuplicateTask={onDuplicateTask} onCopyTaskLink={onCopyTaskLink} onOpenTaskStickyNote={onOpenTaskStickyNote} onConvertTaskToNote={onConvertTaskToNote} />
+    <TaskViewActionsMenu state={menuState} tasks={tasks} lists={lists} tags={tags} weekStartsOn={weekStartsOn} timeZone={timeZone} focusMinutes={settings?.focus?.focusMinutes ?? 25} onClose={() => setMenuState(null)} onSelect={onSelect} onUpdate={(task, patch) => onUpdate(task.id, patch, task.revision)} onRelocate={onRelocate} onToggleCompletion={onToggleCompletion} onAbandonTask={onAbandonTask} onSkipTaskOccurrence={onSkipTaskOccurrence} onRestoreTask={onRestoreTask} onRemoveTask={onRemoveTask} onOpenSubtask={onOpenSubtask} onStartTaskFocus={onStartTaskFocus} onDuplicateTask={onDuplicateTask} onCopyTaskLink={onCopyTaskLink} onOpenTaskStickyNote={onOpenTaskStickyNote} onConvertTaskToNote={onConvertTaskToNote} />
   </section>
 }
 

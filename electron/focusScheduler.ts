@@ -72,7 +72,7 @@ export class FocusScheduler {
       const settings = this.database.getSettings().focus!
       let next: FocusSessionDTO | null = null
       if (current.mode === 'pomodoro' && current.phase === 'focus' && settings.autoStartBreak) {
-        const rounds = this.database.listFocusRecords(startOfLocalDay(), startOfNextLocalDay()).filter((record) => record.mode === 'pomodoro').length
+        const rounds = this.database.listFocusRecords(startOfLocalDay(), startOfNextLocalDay()).reduce((sum, record) => sum + record.pomodoroCount, 0)
         const phase: FocusPhase = rounds > 0 && rounds % settings.longBreakEvery === 0 ? 'long-break' : 'short-break'
         next = this.startAutomaticPhase(current, phase)
       } else if (current.mode === 'pomodoro' && current.phase !== 'focus' && settings.autoStartFocus) {

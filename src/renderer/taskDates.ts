@@ -1,5 +1,5 @@
-import type { TaskPatchInput } from '../shared/types'
-import { addCalendarDays, dateKeyInTimeZone, localDateToEndIso as zonedLocalDateToEndIso } from '../shared/zonedDate'
+import type { TaskDTO, TaskPatchInput } from '../shared/types'
+import { addCalendarDays, dateKeyInTimeZone, localDateToEndIso as zonedLocalDateToEndIso, zonedMidnightToUtc } from '../shared/zonedDate'
 
 export type DateShortcutKind = 'today' | 'tomorrow' | 'next-week'
 export type TaskDatePatch = Pick<TaskPatchInput, 'allDay' | 'localDate' | 'startAt' | 'dueAt'>
@@ -22,6 +22,19 @@ export function buildAllDayPatch(day: string, timeZone = runtimeTimeZone()): Tas
 
 export function clearTaskDatePatch(): TaskDatePatch {
   return { allDay: false, localDate: null, startAt: null, dueAt: null }
+}
+
+export function currentTaskOccurrenceKey(task: Pick<TaskDTO, 'repeatRule' | 'allDay' | 'localDate' | 'timezone' | 'startAt' | 'dueAt'>): string | null {
+  if (!task.repeatRule) return null
+  try {
+    if (task.allDay && task.localDate) return zonedMidnightToUtc(task.localDate, task.timezone).toISOString()
+    const timestamp = task.startAt ?? task.dueAt
+    if (!timestamp) return null
+    const date = new Date(timestamp)
+    return Number.isFinite(date.getTime()) ? date.toISOString() : null
+  } catch {
+    return null
+  }
 }
 
 export function nextWeekStart(now: Date, weekStartsOn: 0 | 1, timeZone = runtimeTimeZone()): string {

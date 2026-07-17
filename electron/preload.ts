@@ -125,9 +125,6 @@ const api: DoitAPI = {
     import: () => ipcRenderer.invoke('doit:fonts:import'),
     remove: (id) => ipcRenderer.invoke('doit:fonts:remove', id)
   },
-  exports: {
-    ticktickCompat: () => ipcRenderer.invoke('doit:exports:ticktick-compat')
-  },
   search: { query: (query) => ipcRenderer.invoke('doit:search', query) },
   trash: { empty: () => ipcRenderer.invoke('doit:trash:empty') },
   backup: {

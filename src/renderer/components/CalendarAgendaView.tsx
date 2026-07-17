@@ -6,22 +6,24 @@ import { calendarSecondaryLabel } from '../calendarLunar'
 interface CalendarAgendaViewProps {
   items: CalendarEntryDTO[]
   showLunar: boolean
+  showHolidays?: boolean
   timeFormat?: TimeFormat
   onSelectTask: (taskId: string) => void
 }
 
-export default function CalendarAgendaView({ items, showLunar, timeFormat = 'system', onSelectTask }: CalendarAgendaViewProps) {
+export default function CalendarAgendaView({ items, showLunar, showHolidays = true, timeFormat = 'system', onSelectTask }: CalendarAgendaViewProps) {
   const groups = groupCalendarItems(items)
   if (!groups.length) return <div className="calendar-agenda-empty"><strong>本月暂无日程</strong><span>点击右上角“+”创建任务</span></div>
 
   return (
     <div className="calendar-agenda" aria-label="日程列表">
-      {groups.map((group) => (
-        <section className="calendar-agenda-day" key={group.dateKey}>
+      {groups.map((group) => {
+        const secondary = calendarSecondaryLabel(group.date, { showLunar, showHolidays })
+        return <section className="calendar-agenda-day" key={group.dateKey}>
           <header>
             <strong>{group.date.getDate()}</strong>
             <span>{new Intl.DateTimeFormat('zh-CN', { weekday: 'short' }).format(group.date)}</span>
-            {showLunar && <small>{calendarSecondaryLabel(group.date)}</small>}
+            {secondary && <small>{secondary}</small>}
           </header>
           <div className="calendar-agenda-events">
             {group.items.map((item) => (
@@ -35,7 +37,7 @@ export default function CalendarAgendaView({ items, showLunar, timeFormat = 'sys
             ))}
           </div>
         </section>
-      ))}
+      })}
     </div>
   )
 }

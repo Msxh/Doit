@@ -13,6 +13,8 @@ describe('ListSettingsDialog', () => {
     render(<ListSettingsDialog open mode="create" list={null} folders={[]} saving={false} error={null} onClose={vi.fn()} onSubmit={vi.fn()} />)
     expect(screen.getByRole('dialog', { name: '添加清单' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: '选择清单图标：普通清单' })).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.getAllByRole('button', { name: /^选择颜色 / })).toHaveLength(7)
+    expect(screen.getByLabelText('自定义清单颜色')).toBeInTheDocument()
     fireEvent.change(screen.getByLabelText('类型'), { target: { value: 'note' } })
     expect(screen.getByRole('button', { name: '看板视图' })).toBeDisabled()
     expect(screen.getByRole('button', { name: '时间线视图' })).toBeDisabled()

@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import {
-  Ban, CalendarClock, Check, ChevronDown, Circle, FileText, Flag, FolderOpen,
+  Ban, CalendarClock, CalendarX, Check, ChevronDown, Circle, FileText, Flag, FolderOpen,
   Hash, Paperclip, Pin, Plus, RotateCcw, Timer, Trash2, X
 } from 'lucide-react'
 import type {
@@ -10,6 +10,7 @@ import type {
 import { EMPTY_DOCUMENT } from '../../shared/types'
 import { PRIORITY_META, PRIORITY_ORDER } from '../../shared/priority'
 import { unwrap } from '../api'
+import { currentTaskOccurrenceKey } from '../taskDates'
 import FloatingMenu from './FloatingMenu'
 import ListIcon from './ListIcon'
 import RichTextEditor from './RichTextEditor'
@@ -36,6 +37,7 @@ interface Props {
   onRemoveNote: (id: string) => Promise<void>
   onRestoreTask: (id: string) => Promise<void>
   onAbandonTask?: (task: TaskDTO) => Promise<void>
+  onSkipTaskOccurrence?: (task: TaskDTO, occurrenceKey: string) => Promise<void>
   onStartFocus?: (task: TaskDTO) => Promise<void>
   onRestoreNote: (id: string) => Promise<void>
   onRelocateTask?: (task: TaskDTO, patch: Omit<RelocateTaskInput, 'taskId' | 'expectedRevision'>) => Promise<void>
@@ -70,7 +72,7 @@ export default function DetailPanel(props: Props) {
     <aside ref={panelRef} className="detail-panel open" role="dialog" aria-labelledby="detail-dialog-label" onKeyDown={handlePanelKeyDown}>
         <h2 id="detail-dialog-label" className="sr-only">{props.task ? '任务详情' : '笔记详情'}</h2>
         {props.task ? (
-          <TaskDetail key={props.task.id} task={props.task} childTasks={props.childTasks ?? []} childTasksLoading={props.childTasksLoading ?? false} childTasksError={props.childTasksError ?? false} lists={props.lists} sections={props.sections ?? []} tags={props.tags} weekStartsOn={props.weekStartsOn ?? 1} timeFormat={props.timeFormat ?? 'system'} showTimeZone={props.showTimeZone ?? false} onClose={props.onClose} onUpdate={props.onUpdateTask} onRemove={props.onRemoveTask} onRestore={props.onRestoreTask} onAbandon={props.onAbandonTask ?? (async () => undefined)} onStartFocus={props.onStartFocus ?? (async () => undefined)} onRelocate={props.onRelocateTask ?? (async () => undefined)} onCreateChildTask={props.onCreateChildTask ?? (async () => props.task!)} onToggleChildTask={props.onToggleChildTask ?? (async () => undefined)} onRetryChildTasks={props.onRetryChildTasks ?? (() => undefined)} onOpenTask={props.onOpenTask ?? (() => undefined)} onRelationsChanged={props.onRelationsChanged ?? (async () => undefined)} onError={props.onError ?? (() => undefined)} />
+          <TaskDetail key={props.task.id} task={props.task} childTasks={props.childTasks ?? []} childTasksLoading={props.childTasksLoading ?? false} childTasksError={props.childTasksError ?? false} lists={props.lists} sections={props.sections ?? []} tags={props.tags} weekStartsOn={props.weekStartsOn ?? 1} timeFormat={props.timeFormat ?? 'system'} showTimeZone={props.showTimeZone ?? false} onClose={props.onClose} onUpdate={props.onUpdateTask} onRemove={props.onRemoveTask} onRestore={props.onRestoreTask} onAbandon={props.onAbandonTask ?? (async () => undefined)} onSkipOccurrence={props.onSkipTaskOccurrence ?? (async () => undefined)} onStartFocus={props.onStartFocus ?? (async () => undefined)} onRelocate={props.onRelocateTask ?? (async () => undefined)} onCreateChildTask={props.onCreateChildTask ?? (async () => props.task!)} onToggleChildTask={props.onToggleChildTask ?? (async () => undefined)} onRetryChildTasks={props.onRetryChildTasks ?? (() => undefined)} onOpenTask={props.onOpenTask ?? (() => undefined)} onRelationsChanged={props.onRelationsChanged ?? (async () => undefined)} onError={props.onError ?? (() => undefined)} />
         ) : props.note ? (
           <NoteDetail key={props.note.id} note={props.note} lists={props.lists} sections={props.sections ?? []} tags={props.tags} onClose={props.onClose} onUpdate={props.onUpdateNote} onRemove={props.onRemoveNote} onRestore={props.onRestoreNote} />
         ) : (
@@ -80,10 +82,10 @@ export default function DetailPanel(props: Props) {
   )
 }
 
-function TaskDetail({ task, childTasks, childTasksLoading, childTasksError, lists, sections, tags, weekStartsOn, timeFormat, showTimeZone, onClose, onUpdate, onRemove, onRestore, onAbandon, onStartFocus, onRelocate, onCreateChildTask, onToggleChildTask, onRetryChildTasks, onOpenTask, onRelationsChanged, onError }: {
+function TaskDetail({ task, childTasks, childTasksLoading, childTasksError, lists, sections, tags, weekStartsOn, timeFormat, showTimeZone, onClose, onUpdate, onRemove, onRestore, onAbandon, onSkipOccurrence, onStartFocus, onRelocate, onCreateChildTask, onToggleChildTask, onRetryChildTasks, onOpenTask, onRelationsChanged, onError }: {
   task: TaskDTO; childTasks: TaskDTO[]; childTasksLoading: boolean; childTasksError: boolean; lists: ListDTO[]; sections: SectionDTO[]; tags: TagDTO[]; weekStartsOn: 0 | 1; timeFormat: TimeFormat; showTimeZone: boolean; onClose: () => void
   onUpdate: (id: string, patch: TaskPatchInput, revision: number) => Promise<TaskDTO>; onRemove: (id: string) => Promise<void>; onRestore: (id: string) => Promise<void>
-  onAbandon: (task: TaskDTO) => Promise<void>; onStartFocus: (task: TaskDTO) => Promise<void>
+  onAbandon: (task: TaskDTO) => Promise<void>; onSkipOccurrence: (task: TaskDTO, occurrenceKey: string) => Promise<void>; onStartFocus: (task: TaskDTO) => Promise<void>
   onRelocate: (task: TaskDTO, patch: Omit<RelocateTaskInput, 'taskId' | 'expectedRevision'>) => Promise<void>
   onCreateChildTask: (parent: TaskDTO, title: string) => Promise<TaskDTO>
   onToggleChildTask: (task: TaskDTO) => Promise<void>
@@ -111,6 +113,7 @@ function TaskDetail({ task, childTasks, childTasksLoading, childTasksError, list
   const queue = useRef(Promise.resolve())
   const editorTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const templateTrigger = useRef<HTMLButtonElement>(null)
+  const occurrenceKey = currentTaskOccurrenceKey(task)
 
   useEffect(() => {
     revision.current = task.revision
@@ -317,7 +320,7 @@ function TaskDetail({ task, childTasks, childTasksLoading, childTasksError, list
         <section className="attachment-section" aria-labelledby="attachment-title"><h3 id="attachment-title">附件 <span>{task.attachments?.length ?? 0}/20</span></h3><div className="attachment-list">{task.attachments?.map((attachment) => <article key={attachment.id}><Paperclip size={15} /><button className="attachment-open" type="button" onClick={() => void openAttachment(attachment.assetId)}><strong>{attachment.name}</strong><span>{formatFileSize(attachment.size)}</span></button>{task.status === 'active' && <button type="button" aria-label={`删除附件：${attachment.name}`} onClick={() => void removeAttachment(attachment.id)}><X size={14} /></button>}</article>)}</div>{task.status === 'active' && <button className="secondary-button" type="button" onClick={() => void importAttachment()}><Paperclip size={15} />添加附件</button>}</section>
       </div>
       <footer className="detail-footer">
-        {task.status === 'deleted' ? <button className="primary-button" onClick={() => void runParentAction(() => onRestore(task.id))}><RotateCcw size={16} />恢复任务</button> : <>{(task.status === 'completed' || task.status === 'abandoned') && <button className="secondary-button" onClick={() => void runParentAction(() => onRestore(task.id))}><RotateCcw size={16} />恢复任务</button>}{task.status === 'active' && <button ref={templateTrigger} className="secondary-button" aria-haspopup="dialog" aria-expanded={templateOpen} onClick={() => { setTemplateName(task.title); setTemplateError(''); setTemplateOpen(true) }}><FileText size={16} />保存模板</button>}{task.status === 'active' && <button className="secondary-button" onClick={() => void runParentAction(() => onStartFocus(task))}><Timer size={16} />开始专注</button>}{task.status === 'active' && <button className="secondary-button" onClick={() => void runParentAction(() => onAbandon(task))}><Ban size={16} />不会做</button>}<button className="danger-button" onClick={() => { if (window.confirm('将此任务移至回收站？')) void runParentAction(() => onRemove(task.id)) }}><Trash2 size={16} />移至回收站</button></>}
+        {task.status === 'deleted' ? <button className="primary-button" onClick={() => void runParentAction(() => onRestore(task.id))}><RotateCcw size={16} />恢复任务</button> : <>{(task.status === 'completed' || task.status === 'abandoned') && <button className="secondary-button" onClick={() => void runParentAction(() => onRestore(task.id))}><RotateCcw size={16} />恢复任务</button>}{task.status === 'active' && <button ref={templateTrigger} className="secondary-button" aria-haspopup="dialog" aria-expanded={templateOpen} onClick={() => { setTemplateName(task.title); setTemplateError(''); setTemplateOpen(true) }}><FileText size={16} />保存模板</button>}{task.status === 'active' && <button className="secondary-button" onClick={() => void runParentAction(() => onStartFocus(task))}><Timer size={16} />开始专注</button>}{task.status === 'active' && occurrenceKey && <button className="secondary-button" onClick={() => void runParentAction(() => onSkipOccurrence(task, occurrenceKey))}><CalendarX size={16} />跳过本次</button>}{task.status === 'active' && <button className="secondary-button" onClick={() => void runParentAction(() => onAbandon(task))}><Ban size={16} />不会做</button>}<button className="danger-button" onClick={() => void runParentAction(() => onRemove(task.id))}><Trash2 size={16} />移至回收站</button></>}
       </footer>
       {templateOpen && templateTrigger.current && <FloatingMenu anchor={templateTrigger.current} treeId={`task-template-${task.id}`} className="template-save-menu" label="保存任务模板" role="dialog" onClose={() => { if (!templateSaving) { setTemplateOpen(false); setTemplateError('') } }}><form onSubmit={(event) => { event.preventDefault(); void saveTemplate() }}><label htmlFor={`template-name-${task.id}`}>模板名称</label><input id={`template-name-${task.id}`} autoFocus value={templateName} maxLength={500} disabled={templateSaving} onChange={(event) => setTemplateName(event.target.value)} /><div><button type="button" disabled={templateSaving} onClick={() => { setTemplateOpen(false); setTemplateError('') }}>取消</button><button className="primary-button" type="submit" disabled={templateSaving || !templateName.trim()}>{templateSaving ? '保存中…' : '保存'}</button></div>{templateError && <p role="alert">{templateError}</p>}</form></FloatingMenu>}
     </div>
@@ -384,7 +387,7 @@ function NoteDetail({ note, lists, sections, tags, onClose, onUpdate, onRemove, 
         </div>
         <section className="description-section note-editor-section"><RichTextEditor key={`note-content-${note.revision}-${resetVersion}`} content={note.content ?? EMPTY_DOCUMENT} label="笔记正文" readOnly={note.status === 'deleted'} onChange={saveEditor} /></section>
       </div>
-      <footer className="detail-footer">{note.status === 'deleted' ? <button className="primary-button" onClick={() => void onRestore(note.id).catch(() => undefined)}><RotateCcw size={16} />恢复笔记</button> : <button className="danger-button" onClick={() => { if (window.confirm('将此笔记移至回收站？')) void onRemove(note.id).catch(() => undefined) }}><Trash2 size={16} />移至回收站</button>}</footer>
+      <footer className="detail-footer">{note.status === 'deleted' ? <button className="primary-button" onClick={() => void onRestore(note.id).catch(() => undefined)}><RotateCcw size={16} />恢复笔记</button> : <button className="danger-button" onClick={() => void onRemove(note.id).catch(() => undefined)}><Trash2 size={16} />移至回收站</button>}</footer>
     </div>
   )
 }

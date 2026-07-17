@@ -53,15 +53,16 @@ describe('IPC validation boundaries', () => {
     expect(conditionSchema.safeParse({ kind: 'condition', field: 'status', operator: 'is', value: 'abandoned' }).success).toBe(true)
   })
 
-  it('accepts tri-state smart lists and sidebar count modes while keeping legacy booleans compatible', () => {
-    expect(settingsPatchSchema.safeParse({ smartLists: { abandoned: 'nonempty', tomorrow: 'hide', today: true }, sidebarSections: { tags: false }, appearance: { sidebarCountMode: 'tasks' } }).success).toBe(true)
+  it('accepts tri-state smart lists, expanded color themes, and sidebar count modes while keeping legacy booleans compatible', () => {
+    expect(settingsPatchSchema.safeParse({ smartLists: { abandoned: 'nonempty', tomorrow: 'hide', today: true }, sidebarSections: { tags: false }, appearance: { colorTheme: 'teal', accentColor: '#6AAEB3', sidebarCountMode: 'tasks', showListColors: false } }).success).toBe(true)
     expect(settingsPatchSchema.safeParse({ smartLists: { abandoned: 'sometimes' } }).success).toBe(false)
     expect(settingsPatchSchema.safeParse({ sidebarSections: { filters: 'sometimes' } }).success).toBe(false)
     expect(settingsPatchSchema.safeParse({ appearance: { sidebarCountMode: 'notes' } }).success).toBe(false)
+    expect(settingsPatchSchema.safeParse({ appearance: { colorTheme: 'proprietary-season' } }).success).toBe(false)
   })
 
   it('validates date and time display settings', () => {
-    expect(settingsPatchSchema.safeParse({ timeFormat: '12h', showLunar: false, showWeekNumbers: true, showTimeZone: true }).success).toBe(true)
+    expect(settingsPatchSchema.safeParse({ timeFormat: '12h', showLunar: false, showWeekNumbers: true, showHolidays: false, showTimeZone: true }).success).toBe(true)
     expect(settingsPatchSchema.safeParse({ timeFormat: 'military' }).success).toBe(false)
   })
 
@@ -98,10 +99,15 @@ describe('IPC validation boundaries', () => {
     expect(focusRecordSchema.safeParse({ mode: 'stopwatch', startedAt: '2026-07-16T10:00:00.000Z', endedAt: '2026-07-16T10:00:00.000Z', durationSeconds: 60 }).success).toBe(false)
     expect(focusRecordSchema.safeParse({ mode: 'stopwatch', linkedKind: 'task', startedAt: '2026-07-16T09:00:00.000Z', endedAt: '2026-07-16T10:00:00.000Z', durationSeconds: 3600 }).success).toBe(false)
     expect(focusRecordSchema.safeParse({ mode: 'stopwatch', linkedKind: null, linkedId: null, startedAt: '2026-07-16T09:00:00.000Z', endedAt: '2026-07-16T10:00:00.000Z', durationSeconds: 3600 }).success).toBe(true)
+    expect(focusRecordSchema.safeParse({ mode: 'pomodoro', startedAt: '2026-07-16T09:00:00.000Z', endedAt: '2026-07-16T10:00:00.000Z', durationSeconds: 3600, pomodoroCount: 3 }).success).toBe(true)
+    expect(focusRecordSchema.safeParse({ mode: 'stopwatch', startedAt: '2026-07-16T09:00:00.000Z', endedAt: '2026-07-16T10:00:00.000Z', durationSeconds: 3600, pomodoroCount: 1 }).success).toBe(false)
   })
 
   it('requires real habit dates and at least one selected weekday', () => {
     expect(habitFrequencySchema.safeParse({ type: 'specific-days', target: 1, daysOfWeek: [], startDate: '2026-02-28' }).success).toBe(false)
     expect(habitFrequencySchema.safeParse({ type: 'daily', target: 1, daysOfWeek: [], startDate: '2026-02-30' }).success).toBe(false)
+    expect(habitFrequencySchema.safeParse({ type: 'interval', target: 1, daysOfWeek: [], intervalDays: 3, startDate: '2026-02-28' }).success).toBe(true)
+    expect(habitFrequencySchema.safeParse({ type: 'interval', target: 1, daysOfWeek: [], intervalDays: 0, startDate: '2026-02-28' }).success).toBe(false)
+    expect(habitFrequencySchema.safeParse({ type: 'interval', target: 1, daysOfWeek: [], intervalDays: 3 }).success).toBe(false)
   })
 })

@@ -27,6 +27,13 @@ describe('smart habit entries', () => {
     expect(entries.map((item) => item.localDate)).toEqual(['2026-07-16', '2026-07-17', '2026-07-20', '2026-07-21', '2026-07-22'])
   })
 
+  it('shows interval habits only on dates aligned to their anchor', () => {
+    const interval: HabitDTO = { ...habit, id: 'interval', frequency: { type: 'interval', target: 1, daysOfWeek: [], intervalDays: 3, startDate: '2026-07-16', endDate: null } }
+    expect(buildSmartHabitEntries([interval], [], 'next7', '2026-07-16').map((item) => item.localDate)).toEqual([
+      '2026-07-16', '2026-07-19', '2026-07-22'
+    ])
+  })
+
   it('counts the same scheduled entries shown in both smart lists', () => {
     const todayOnly = { ...habit, id: 'today-only', showInNext7: false }
     expect(countSmartHabitEntries([habit, todayOnly], '2026-07-16')).toEqual({ today: 2, next7: 7 })

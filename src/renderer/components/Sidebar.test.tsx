@@ -68,6 +68,17 @@ describe('Sidebar', () => {
     expect(screen.getByRole('button', { name: '笔记清单' })).not.toHaveTextContent('4')
   })
 
+  it('can hide custom list colors without removing list icons', () => {
+    const custom = { id: 'work', folderId: null, name: '工作任务', color: '#FF5D5D', icon: 'work' as const, system: false, position: 1, itemCount: 0, viewType: 'list' as const, contentType: 'task' as const, smartVisibility: 'all' as const }
+    const { rerender } = render(<Sidebar {...baseProps} lists={[...baseProps.lists, custom]} showListColors={false} />)
+    const icon = screen.getByRole('button', { name: '工作任务' }).querySelector('.list-semantic-icon')
+    expect(icon).toHaveClass('list-color-hidden')
+    expect(icon).not.toHaveAttribute('style')
+
+    rerender(<Sidebar {...baseProps} lists={[...baseProps.lists, custom]} showListColors />)
+    expect(screen.getByRole('button', { name: '工作任务' }).querySelector('.list-semantic-icon')).toHaveStyle({ color: '#FF5D5D' })
+  })
+
   it('keeps task and a concrete list mutually exclusive and manages the list menu', async () => {
     const custom = { id: 'work', folderId: null, name: '工作任务', color: '#FF5D5D', icon: 'work' as const, system: false, position: 1, itemCount: 4, viewType: 'board' as const, contentType: 'task' as const, smartVisibility: 'all' as const }
     const onEditList = vi.fn()

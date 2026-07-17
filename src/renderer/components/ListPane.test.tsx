@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type { ComponentProps } from 'react'
 import { describe, expect, it, vi } from 'vitest'
-import type { HabitDTO, NoteDTO, TaskDTO } from '../../shared/types'
+import type { HabitDTO, NoteDTO, TaskDTO, TaskPatchInput } from '../../shared/types'
 import { EMPTY_DOCUMENT } from '../../shared/types'
 import ListPane from './ListPane'
 
@@ -104,6 +104,23 @@ function renderCompletedList(overrides: Partial<ComponentProps<typeof ListPane>>
 }
 
 describe('ListPane completed section', () => {
+  it('asks for a task list before adding into an empty folder', () => {
+    const onEmptyAction = vi.fn()
+    renderCompletedList({
+      tasks: [],
+      showCompletedSection: false,
+      creationBlockedReason: '“工作任务”文件夹中还没有任务清单。',
+      emptyActionLabel: '新建任务清单',
+      onEmptyAction
+    })
+
+    expect(screen.queryByTestId('quick-add')).not.toBeInTheDocument()
+    expect(screen.getByText('先创建一个任务清单')).toBeInTheDocument()
+    expect(screen.getByText('“工作任务”文件夹中还没有任务清单。')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '新建任务清单' }))
+    expect(onEmptyAction).toHaveBeenCalledOnce()
+  })
+
   it('places completed tasks in an expanded section after active content', () => {
     renderCompletedList()
 
@@ -149,7 +166,7 @@ describe('ListPane batch selection', () => {
   it('uses Ctrl and Shift ranges and applies a priority patch to every selected task', async () => {
     const second = { ...task, id: 'task-2', title: '任务 B', position: 2 }
     const third = { ...task, id: 'task-3', title: '任务 C', position: 3 }
-    const onUpdateTask = vi.fn(async () => undefined)
+    const onUpdateTask = vi.fn(async (_selected: TaskDTO, _patch: TaskPatchInput) => undefined)
     renderCompletedList({ tasks: [task, second, third], showCompletedSection: false, onUpdateTask })
 
     fireEvent.click(screen.getByRole('button', { name: '任务 A' }), { ctrlKey: true })

@@ -9,6 +9,7 @@ export type AppErrorCode =
   | 'NOT_FOUND'
   | 'CONFLICT'
   | 'DATABASE_ERROR'
+  | 'MIGRATION_ERROR'
   | 'BACKUP_ERROR'
   | 'PERMISSION_ERROR'
   | 'SHORTCUT_UNAVAILABLE'
@@ -29,6 +30,7 @@ export type ThemeMode = 'system' | 'light' | 'dark'
 export type InterfaceStyle = 'classic' | 'card'
 export type InterfaceDensity = 'compact' | 'comfortable' | 'spacious'
 export type CompletedTaskStyle = 'line-through' | 'fade' | 'plain'
+export type ColorTheme = 'blue' | 'sky' | 'mint' | 'teal' | 'reed' | 'amber' | 'rose' | 'purple' | 'brown' | 'navy' | 'gray' | 'custom'
 export type SortMode = 'manual' | 'due' | 'priority' | 'title' | 'created'
 export type SortDirection = 'asc' | 'desc'
 export type GroupMode = 'none' | 'custom' | 'list' | 'time' | 'priority' | 'tag'
@@ -378,6 +380,7 @@ export interface FocusRecordDTO {
   startedAt: string
   endedAt: string
   durationSeconds: number
+  pomodoroCount: number
   note: string
   createdAt: string
 }
@@ -391,12 +394,13 @@ export interface FocusStatsDTO {
 }
 
 export type HabitCheckInMode = 'auto' | 'manual' | 'complete'
-export type HabitFrequencyType = 'daily' | 'weekly' | 'specific-days'
+export type HabitFrequencyType = 'daily' | 'weekly' | 'specific-days' | 'interval'
 
 export interface HabitFrequencyDTO {
   type: HabitFrequencyType
   target: number
   daysOfWeek: number[]
+  intervalDays?: number
   startDate?: string
   endDate?: string | null
 }
@@ -445,7 +449,7 @@ export interface HabitStatsDTO {
 
 export interface AppearanceSettingsDTO {
   interfaceStyle: InterfaceStyle
-  colorTheme: 'blue' | 'mint' | 'purple' | 'amber' | 'custom'
+  colorTheme: ColorTheme
   accentColor: string
   backgroundAssetId: ID | null
   backgroundBrightness: number
@@ -455,6 +459,7 @@ export interface AppearanceSettingsDTO {
   fontFamily: string
   fontAssetId: ID | null
   fontSize: number
+  showListColors: boolean
   showSidebarCounts: boolean
   sidebarCountMode?: SidebarCountMode
   completedTaskStyle: CompletedTaskStyle
@@ -517,6 +522,7 @@ export interface SettingsDTO {
   timeFormat?: TimeFormat
   showLunar?: boolean
   showWeekNumbers?: boolean
+  showHolidays?: boolean
   showTimeZone?: boolean
   quadrantRules: QuadrantRulesDTO
   features?: FeatureSettingsDTO
@@ -552,13 +558,6 @@ export interface BackupManifest {
   schemaVersion: number
   createdAt: string
   files?: Array<{ path: string; size: number; sha256: string }>
-}
-
-export interface TickTickCompatExportDTO {
-  filePath: string | null
-  exportedLists: number
-  exportedTasks: number
-  warnings: string[]
 }
 
 export interface BackupInfoDTO {
@@ -621,6 +620,7 @@ export interface CreateFocusRecordInput {
   startedAt: string
   endedAt: string
   durationSeconds: number
+  pomodoroCount?: number
   note?: string
 }
 
@@ -789,9 +789,6 @@ export interface DoitAPI {
     imported(): Promise<Result<FontAssetDTO[]>>
     import(): Promise<Result<FontAssetDTO | null>>
     remove(id: ID): Promise<Result<void>>
-  }
-  exports: {
-    ticktickCompat(): Promise<Result<TickTickCompatExportDTO | null>>
   }
   search: {
     query(query: SearchQuery): Promise<Result<SearchResultDTO>>

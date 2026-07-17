@@ -7,6 +7,7 @@ interface CalendarToolbarProps {
   title: string
   activeView: CalendarViewId
   showLunar: boolean
+  showHolidays: boolean
   lists: ListDTO[]
   hiddenListIds: Set<string>
   arranging: boolean
@@ -17,6 +18,7 @@ interface CalendarToolbarProps {
   onToday: () => void
   onNext: () => void
   onToggleLunar: () => void
+  onToggleHolidays: () => void
   onToggleList: (listId: string) => void
   onShowAllLists: () => void
   onToggleEntry?: (kind: 'tasks' | 'habits' | 'focus') => void
@@ -24,7 +26,7 @@ interface CalendarToolbarProps {
   onRefresh: () => void
 }
 
-export default function CalendarToolbar({ title, activeView, showLunar, lists, hiddenListIds, arranging, entryVisibility = { tasks: true, habits: true, focus: true }, onAdd, onChangeView, onPrevious, onToday, onNext, onToggleLunar, onToggleList, onShowAllLists, onToggleEntry = () => undefined, onToggleArrange, onRefresh }: CalendarToolbarProps) {
+export default function CalendarToolbar({ title, activeView, showLunar, showHolidays, lists, hiddenListIds, arranging, entryVisibility = { tasks: true, habits: true, focus: true }, onAdd, onChangeView, onPrevious, onToday, onNext, onToggleLunar, onToggleHolidays, onToggleList, onShowAllLists, onToggleEntry = () => undefined, onToggleArrange, onRefresh }: CalendarToolbarProps) {
   const [menuOpen, setMenuOpen] = useState(false)
   const [filterOpen, setFilterOpen] = useState(false)
   const menuRef = useRef<HTMLDivElement>(null)
@@ -103,6 +105,7 @@ export default function CalendarToolbar({ title, activeView, showLunar, lists, h
             <div className="calendar-more-menu" role="menu">
               <button type="button" role="menuitemcheckbox" aria-checked={arranging} onClick={() => runMenuAction(onToggleArrange)}><PanelRightOpen size={14} />{arranging ? '关闭安排任务' : '安排任务'}</button>
               <button type="button" role="menuitemcheckbox" aria-checked={showLunar} onClick={() => runMenuAction(onToggleLunar)}>{showLunar ? '隐藏农历' : '显示农历'}</button>
+              <button type="button" role="menuitemcheckbox" aria-checked={showHolidays} onClick={() => runMenuAction(onToggleHolidays)}>{showHolidays ? '隐藏节假日调休' : '显示节假日调休'}</button>
               <button type="button" role="menuitem" onClick={() => runMenuAction(onRefresh)}><RefreshCw size={14} />刷新日历</button>
             </div>
           )}

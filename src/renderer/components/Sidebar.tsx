@@ -5,6 +5,7 @@ import {
 } from 'lucide-react'
 import type { FilterDTO, FolderDTO, ListDTO, SidebarCountMode, SmartListCountsDTO, SmartListKey, SmartListSettingsDTO, TagDTO, TaskListViewId, TaskScope, ViewId } from '../../shared/types'
 import ListIcon from './ListIcon'
+import { useConfirmDialog } from './ConfirmDialog'
 
 interface Props {
   view: ViewId
@@ -29,6 +30,7 @@ interface Props {
   smartCounts?: SmartListCountsDTO
   countMode?: SidebarCountMode
   showCounts?: boolean
+  showListColors?: boolean
   showTags?: boolean
   showFilters?: boolean
 }
@@ -40,6 +42,7 @@ const smartItems = [
 ]
 
 export default function Sidebar(props: Props) {
+  const { confirm: confirmAction, dialog: confirmDialog } = useConfirmDialog()
   const fallbackView: TaskListViewId = ['inbox', 'today', 'tomorrow', 'next7', 'all', 'completed', 'abandoned', 'trash', 'quadrant', 'calendar'].includes(props.view) ? props.view as TaskListViewId : 'all'
   const scope: TaskScope = props.scope ?? (props.listId ? { kind: 'list', listId: props.listId } : { kind: 'smart', view: fallbackView })
   const tags = props.tags ?? []
@@ -189,7 +192,7 @@ export default function Sidebar(props: Props) {
                 ? <input className="folder-name-input" autoFocus value={folderRename} onChange={(event) => { setFolderRename(event.target.value); setFolderRenameError(null) }} onBlur={() => void submitFolderRename(folder)} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); void submitFolderRename(folder) } else if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); cancelFolderRename() } }} aria-label={`文件夹名称：${folder.name}`} aria-invalid={Boolean(folderRenameError)} />
                 : <button className="folder-name" onClick={() => navigateScope({ kind: 'folder', folderId: folder.id })}>{folder.name}</button>}
               <button ref={(node) => { menuTriggers.current[`folder:${folder.id}`] = node }} className="list-more" onClick={() => setMenuId((value) => value === `folder:${folder.id}` ? null : `folder:${folder.id}`)} aria-label={`管理文件夹：${folder.name}`}><MoreHorizontal size={15} /></button>
-              {menuId === `folder:${folder.id}` && <div className="list-menu" role="menu" data-sidebar-menu><button role="menuitem" onClick={() => startFolderRename(folder)}>重命名</button><button role="menuitem" onClick={() => { setMenuId(null); props.onAddList(folder.id) }}>添加清单</button><button role="menuitem" className="danger" onClick={() => { setMenuId(null); if (window.confirm(`解散“${folder.name}”？清单会保留。`)) void props.onDissolveFolder?.(folder) }}>解散文件夹</button></div>}
+              {menuId === `folder:${folder.id}` && <div className="list-menu" role="menu" data-sidebar-menu><button role="menuitem" onClick={() => startFolderRename(folder)}>重命名</button><button role="menuitem" onClick={() => { setMenuId(null); props.onAddList(folder.id) }}>添加清单</button><button role="menuitem" className="danger" onClick={() => { setMenuId(null); void (async () => { if (await confirmAction({ title: '解散文件夹', message: `解散“${folder.name}”后，其中的清单会保留并移到清单根目录。`, confirmLabel: '解散', tone: 'danger' })) await props.onDissolveFolder?.(folder) })() }}>解散文件夹</button></div>}
             </div>
             {renamingFolderId === folder.id && folderRenameError && <p className="sidebar-inline-error" role="alert">{folderRenameError}</p>}
             {!collapsed[folder.id] && folder.lists.map((list) => <ListNavRow key={list.id} {...listRowProps(list, true)} />)}
@@ -204,12 +207,14 @@ export default function Sidebar(props: Props) {
         {isSmartVisible('abandoned') && <NavButton active={scope.kind === 'smart' && scope.view === 'abandoned'} onClick={() => props.onNavigate('abandoned')} icon={<Ban size={18} />} label="不会做" count={navCount('abandoned')} />}
         {isSmartVisible('trash') && <NavButton active={scope.kind === 'smart' && scope.view === 'trash'} onClick={() => props.onNavigate('trash')} icon={<Trash2 size={18} />} label="回收站" count={navCount('trash')} />}
       </nav>
+      {confirmDialog}
     </aside>
   )
 
   function listRowProps(list: ListDTO, inset: boolean) {
     return {
       list: { ...list, itemCount: countMode === 'hidden' ? 0 : countMode === 'tasks' ? list.taskCount ?? (list.contentType === 'note' ? 0 : list.itemCount) : list.itemCount }, inset, active: scope.kind === 'list' && scope.listId === list.id,
+      showListColors: props.showListColors !== false,
       menuOpen: menuId === list.id,
       triggerRef: (node: HTMLButtonElement | null) => { menuTriggers.current[list.id] = node },
       onNavigate: () => navigateScope({ kind: 'list', listId: list.id }),
@@ -233,11 +238,11 @@ export default function Sidebar(props: Props) {
   }
 }
 
-function ListNavRow({ list, active, inset, menuOpen, triggerRef, onNavigate, onToggleMenu, onCloseMenu, onEdit, onRemove, onDragStart, onDrop }: {
-  list: ListDTO; active: boolean; inset: boolean; menuOpen: boolean; triggerRef: (node: HTMLButtonElement | null) => void; onNavigate: () => void; onToggleMenu: () => void; onCloseMenu: () => void; onEdit: () => void; onRemove: () => void; onDragStart: (event: React.DragEvent) => void; onDrop: (event: React.DragEvent) => void
+function ListNavRow({ list, active, inset, menuOpen, showListColors, triggerRef, onNavigate, onToggleMenu, onCloseMenu, onEdit, onRemove, onDragStart, onDrop }: {
+  list: ListDTO; active: boolean; inset: boolean; menuOpen: boolean; showListColors: boolean; triggerRef: (node: HTMLButtonElement | null) => void; onNavigate: () => void; onToggleMenu: () => void; onCloseMenu: () => void; onEdit: () => void; onRemove: () => void; onDragStart: (event: React.DragEvent) => void; onDrop: (event: React.DragEvent) => void
 }) {
   return <div className={`list-nav-row${active ? ' active' : ''}${inset ? ' inset' : ''}`} draggable onDragStart={onDragStart} onDragOver={(event) => event.preventDefault()} onDrop={onDrop} data-sidebar-menu>
-    <button className="list-nav-main" onClick={onNavigate} aria-current={active ? 'page' : undefined}><ListIcon icon={list.icon} color={list.color} decorative /><span className="nav-label">{list.name}</span>{list.itemCount > 0 && <span className="nav-count">{list.itemCount}</span>}</button>
+    <button className="list-nav-main" onClick={onNavigate} aria-current={active ? 'page' : undefined}><ListIcon icon={list.icon} color={showListColors ? list.color : undefined} className={showListColors ? '' : 'list-color-hidden'} decorative /><span className="nav-label">{list.name}</span>{list.itemCount > 0 && <span className="nav-count">{list.itemCount}</span>}</button>
     <button ref={triggerRef} className="list-more" onClick={onToggleMenu} aria-label={`管理清单：${list.name}`} aria-haspopup="menu" aria-expanded={menuOpen}><MoreHorizontal size={16} /></button>
     {menuOpen && <div className="list-menu" role="menu" onKeyDown={(event) => { if (event.key === 'Escape') { event.preventDefault(); onCloseMenu() } }}><button role="menuitem" autoFocus onClick={onEdit}>编辑清单</button><button role="menuitem" className="danger" onClick={onRemove}>删除清单</button></div>}
   </div>

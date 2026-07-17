@@ -92,6 +92,20 @@ describe('DetailPanel list compatibility', () => {
     expect(screen.queryByRole('button', { name: '移至回收站' })).not.toBeInTheDocument()
   })
 
+  it('moves individual tasks and notes to trash without a native confirmation dialog', async () => {
+    const confirm = vi.spyOn(window, 'confirm')
+    const onRemoveTask = vi.fn(async () => undefined)
+    const onRemoveNote = vi.fn(async () => undefined)
+    const { rerender } = render(<DetailPanel open task={task} note={null} lists={lists} tags={[]} {...callbacks} onRemoveTask={onRemoveTask} onRemoveNote={onRemoveNote} />)
+
+    fireEvent.click(screen.getByRole('button', { name: '移至回收站' }))
+    await waitFor(() => expect(onRemoveTask).toHaveBeenCalledWith('task'))
+    rerender(<DetailPanel open task={null} note={note} lists={lists} tags={[]} {...callbacks} onRemoveTask={onRemoveTask} onRemoveNote={onRemoveNote} />)
+    fireEvent.click(screen.getByRole('button', { name: '移至回收站' }))
+    await waitFor(() => expect(onRemoveNote).toHaveBeenCalledWith('note'))
+    expect(confirm).not.toHaveBeenCalled()
+  })
+
   it('synchronizes a refreshed note revision and title', async () => {
     const onUpdateNote = vi.fn(async (_id, _patch, revision) => ({ ...note, title: '外部标题', revision: revision + 1 }))
     const { rerender } = render(<DetailPanel open task={null} note={note} lists={lists} tags={[]} {...callbacks} onUpdateNote={onUpdateNote} />)
@@ -268,5 +282,22 @@ describe('DetailPanel list compatibility', () => {
     fireEvent.change(screen.getByLabelText('新检查事项标题'), { target: { value: '待检查' } })
     fireEvent.keyDown(screen.getByLabelText('新检查事项标题'), { key: 'Enter' })
     await waitFor(() => expect(onError).toHaveBeenCalledWith('添加检查事项失败：写入失败'))
+  })
+
+  it('skips the current repeating occurrence from task details', async () => {
+    const repeatingTask: TaskDTO = {
+      ...task,
+      allDay: true,
+      localDate: '2026-03-08',
+      dueAt: '2026-03-09T03:59:59.999Z',
+      timezone: 'America/New_York',
+      repeatRule: { rrule: 'FREQ=DAILY;INTERVAL=1', mode: 'scheduled' }
+    }
+    const onSkipTaskOccurrence = vi.fn(async () => undefined)
+    render(<DetailPanel open task={repeatingTask} note={null} lists={lists} tags={[]} {...callbacks} onSkipTaskOccurrence={onSkipTaskOccurrence} />)
+
+    fireEvent.click(screen.getByRole('button', { name: '跳过本次' }))
+
+    await waitFor(() => expect(onSkipTaskOccurrence).toHaveBeenCalledWith(repeatingTask, '2026-03-08T05:00:00.000Z'))
   })
 })

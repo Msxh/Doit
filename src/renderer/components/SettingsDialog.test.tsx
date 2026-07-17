@@ -53,14 +53,29 @@ describe('SettingsDialog', () => {
     expect(close.parentElement).toHaveClass('settings-content')
   })
 
-  it('documents the supported in-app shortcuts in the general page', () => {
+  it('documents the supported in-app shortcuts in the shortcuts page', () => {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     render(<QueryClientProvider client={queryClient}><SettingsDialog open settings={settings} onClose={vi.fn()} onChanged={vi.fn()} /></QueryClientProvider>)
-    fireEvent.click(screen.getByRole('button', { name: '通用' }))
+    fireEvent.click(screen.getByRole('button', { name: '快捷键' }))
     const shortcuts = screen.getByLabelText('应用内快捷键')
     expect(shortcuts).toHaveTextContent('CtrlK搜索与命令')
     expect(shortcuts).toHaveTextContent('ShiftF10任务右键菜单')
     expect(shortcuts).toHaveTextContent('Ctrl,打开设置')
+  })
+
+  it('exposes TickTick-style setting categories and saves feature visibility', async () => {
+    const update = vi.fn(async () => ({ ok: true as const, data: settings }))
+    Object.defineProperty(window, 'doit', { configurable: true, value: { settings: { update } } })
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(<QueryClientProvider client={queryClient}><SettingsDialog open settings={settings} onClose={vi.fn()} onChanged={vi.fn()} /></QueryClientProvider>)
+
+    const dialog = screen.getByRole('dialog', { name: '设置' })
+    for (const label of ['功能模块', '智能清单', '提醒与通知', '日期与时间', '外观', '更多设置', '专注', '关联与导入', '快捷键']) {
+      expect(within(dialog).getByRole('button', { name: label })).toBeVisible()
+    }
+    fireEvent.click(within(dialog).getByRole('button', { name: '功能模块' }))
+    fireEvent.click(screen.getByRole('switch', { name: '日历' }))
+    await waitFor(() => expect(update).toHaveBeenCalledWith({ features: { calendar: false } }))
   })
 
   it('saves clock, lunar, and week-number display preferences', async () => {
@@ -68,16 +83,66 @@ describe('SettingsDialog', () => {
     Object.defineProperty(window, 'doit', { configurable: true, value: { settings: { update } } })
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     render(<QueryClientProvider client={queryClient}><SettingsDialog open settings={settings} onClose={vi.fn()} onChanged={vi.fn()} /></QueryClientProvider>)
-    fireEvent.click(screen.getByRole('button', { name: '通用' }))
+    fireEvent.click(screen.getByRole('button', { name: '日期与时间' }))
     fireEvent.change(screen.getByRole('combobox', { name: '时间格式' }), { target: { value: '12h' } })
     fireEvent.click(screen.getByRole('switch', { name: '显示农历' }))
     fireEvent.click(screen.getByRole('switch', { name: '显示周数' }))
+    fireEvent.click(screen.getByRole('switch', { name: '显示节假日调休' }))
     fireEvent.click(screen.getByRole('switch', { name: '显示任务时区' }))
 
     await waitFor(() => expect(update).toHaveBeenCalledWith({ timeFormat: '12h' }))
     expect(update).toHaveBeenCalledWith({ showLunar: false })
     expect(update).toHaveBeenCalledWith({ showWeekNumbers: true })
+    expect(update).toHaveBeenCalledWith({ showHolidays: false })
     expect(update).toHaveBeenCalledWith({ showTimeZone: true })
+  })
+
+  it('matches TickTick display settings by toggling list colors', async () => {
+    const update = vi.fn(async () => ({ ok: true as const, data: settings }))
+    Object.defineProperty(window, 'doit', { configurable: true, value: { settings: { update } } })
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(<QueryClientProvider client={queryClient}><SettingsDialog open settings={settings} onClose={vi.fn()} onChanged={vi.fn()} /></QueryClientProvider>)
+
+    fireEvent.click(screen.getByRole('tab', { name: '显示' }))
+    fireEvent.click(screen.getByRole('switch', { name: '显示清单颜色' }))
+    await waitFor(() => expect(update).toHaveBeenCalledWith({ appearance: { showListColors: false } }))
+  })
+
+  it('matches TickTick display cards for font size and sidebar counts', async () => {
+    const update = vi.fn(async () => ({ ok: true as const, data: settings }))
+    Object.defineProperty(window, 'doit', { configurable: true, value: { settings: { update } } })
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(<QueryClientProvider client={queryClient}><SettingsDialog open settings={settings} onClose={vi.fn()} onChanged={vi.fn()} /></QueryClientProvider>)
+
+    fireEvent.click(screen.getByRole('tab', { name: '显示' }))
+    fireEvent.click(screen.getByRole('button', { name: '字号大' }))
+    fireEvent.click(screen.getByRole('button', { name: '侧边栏数量显示（隐藏笔记）' }))
+
+    await waitFor(() => expect(update).toHaveBeenCalledWith({ appearance: { fontSize: 15 } }))
+    expect(update).toHaveBeenCalledWith({ appearance: { sidebarCountMode: 'tasks', showSidebarCounts: true } })
+  })
+
+  it('uses TickTick-style visual choices for flat and card interfaces', async () => {
+    const update = vi.fn(async () => ({ ok: true as const, data: settings }))
+    Object.defineProperty(window, 'doit', { configurable: true, value: { settings: { update } } })
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(<QueryClientProvider client={queryClient}><SettingsDialog open settings={settings} onClose={vi.fn()} onChanged={vi.fn()} /></QueryClientProvider>)
+
+    fireEvent.click(screen.getByRole('button', { name: '卡片界面' }))
+    await waitFor(() => expect(update).toHaveBeenCalledWith({ appearance: { interfaceStyle: 'card' } }))
+  })
+
+  it('offers the full local preset color palette without proprietary theme artwork', async () => {
+    const update = vi.fn(async () => ({ ok: true as const, data: settings }))
+    Object.defineProperty(window, 'doit', { configurable: true, value: { settings: { update } } })
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(<QueryClientProvider client={queryClient}><SettingsDialog open settings={settings} onClose={vi.fn()} onChanged={vi.fn()} /></QueryClientProvider>)
+
+    for (const label of ['默认', '晴蓝', '松石', '秘青', '蒹葭', '杏黄', '桃夭', '暮山紫', '沉香', '藏蓝', '灰色']) {
+      expect(screen.getByRole('button', { name: `${label}主题` })).toBeVisible()
+    }
+    fireEvent.click(screen.getByRole('button', { name: '秘青主题' }))
+    await waitFor(() => expect(update).toHaveBeenCalledWith({ appearance: { colorTheme: 'teal', accentColor: '#6AAEB3' } }))
   })
 
   it('saves notification privacy, persistence, completion sound, and volume', async () => {
@@ -85,7 +150,7 @@ describe('SettingsDialog', () => {
     Object.defineProperty(window, 'doit', { configurable: true, value: { settings: { update } } })
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     render(<QueryClientProvider client={queryClient}><SettingsDialog open settings={settings} onClose={vi.fn()} onChanged={vi.fn()} /></QueryClientProvider>)
-    fireEvent.click(screen.getByRole('button', { name: '通用' }))
+    fireEvent.click(screen.getByRole('button', { name: '提醒与通知' }))
     fireEvent.change(screen.getByRole('combobox', { name: '通知内容' }), { target: { value: 'private' } })
     fireEvent.click(screen.getByRole('switch', { name: '持续提醒' }))
     fireEvent.click(screen.getByRole('switch', { name: '完成提示音' }))
@@ -102,7 +167,7 @@ describe('SettingsDialog', () => {
     Object.defineProperty(window, 'doit', { configurable: true, value: { settings: { update } } })
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     render(<QueryClientProvider client={queryClient}><SettingsDialog open settings={settings} onClose={vi.fn()} onChanged={vi.fn()} /></QueryClientProvider>)
-    fireEvent.click(screen.getByRole('button', { name: '通用' }))
+    fireEvent.click(screen.getByRole('button', { name: '更多设置' }))
     fireEvent.change(screen.getByRole('spinbutton', { name: '默认持续时间' }), { target: { value: '45' } })
     fireEvent.change(screen.getByRole('spinbutton', { name: '定时任务默认提醒' }), { target: { value: '-10' } })
     fireEvent.change(screen.getByRole('spinbutton', { name: '全天任务默认提醒' }), { target: { value: '-540' } })
@@ -119,7 +184,7 @@ describe('SettingsDialog', () => {
     Object.defineProperty(window, 'doit', { configurable: true, value: { settings: { update } } })
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     render(<QueryClientProvider client={queryClient}><SettingsDialog open settings={settings} onClose={vi.fn()} onChanged={vi.fn()} /></QueryClientProvider>)
-    fireEvent.click(screen.getByRole('button', { name: '通用' }))
+    fireEvent.click(screen.getByRole('button', { name: '智能清单' }))
     fireEvent.change(screen.getByRole('combobox', { name: '标签区域显示方式' }), { target: { value: 'hide' } })
     fireEvent.change(screen.getByRole('combobox', { name: '过滤器区域显示方式' }), { target: { value: 'hide' } })
 
@@ -130,17 +195,35 @@ describe('SettingsDialog', () => {
   it('reports backup action failures without leaving controls disabled', async () => {
     const exportBackup = vi.fn(async () => ({ ok: false as const, error: { code: 'EXPORT_FAILED', message: '磁盘空间不足' } }))
     Object.defineProperty(window, 'doit', { configurable: true, value: {
-      backup: { list: vi.fn(async () => ({ ok: true, data: [] })), export: exportBackup },
-      exports: { ticktickCompat: vi.fn() }
+      backup: { list: vi.fn(async () => ({ ok: true, data: [] })), export: exportBackup }
     } })
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     render(<QueryClientProvider client={queryClient}><SettingsDialog open settings={settings} onClose={vi.fn()} onChanged={vi.fn()} /></QueryClientProvider>)
-    fireEvent.click(screen.getByRole('button', { name: '备份与恢复' }))
+    fireEvent.click(screen.getByRole('button', { name: '关联与导入' }))
     const exportButton = await screen.findByRole('button', { name: '导出完整备份' })
     fireEvent.click(exportButton)
 
     expect(await screen.findByRole('alert')).toHaveTextContent('导出完整备份失败：磁盘空间不足')
     expect(exportButton).toBeEnabled()
+  })
+
+  it('requires app confirmation before importing a backup', async () => {
+    const importBackup = vi.fn(async () => ({ ok: true as const, data: undefined }))
+    Object.defineProperty(window, 'doit', { configurable: true, value: {
+      backup: {
+        list: vi.fn(async () => ({ ok: true as const, data: [] })),
+        export: vi.fn(),
+        import: importBackup
+      }
+    } })
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(<QueryClientProvider client={queryClient}><SettingsDialog open settings={settings} onClose={vi.fn()} onChanged={vi.fn()} /></QueryClientProvider>)
+    fireEvent.click(screen.getByRole('button', { name: '关联与导入' }))
+    fireEvent.click(await screen.findByRole('button', { name: '导入备份' }))
+
+    expect(importBackup).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: '选择并导入' }))
+    await waitFor(() => expect(importBackup).toHaveBeenCalledOnce())
   })
 
   it('reports font and background import failures inside the settings dialog', async () => {
@@ -158,9 +241,11 @@ describe('SettingsDialog', () => {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     render(<QueryClientProvider client={queryClient}><SettingsDialog open settings={settings} onClose={vi.fn()} onChanged={vi.fn()} /></QueryClientProvider>)
 
+    fireEvent.click(screen.getByRole('tab', { name: '显示' }))
     fireEvent.click(screen.getByRole('button', { name: '导入 TTF/OTF' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('导入字体失败：字体文件损坏')
     expect(screen.getByRole('button', { name: '导入 TTF/OTF' })).toBeEnabled()
+    fireEvent.click(screen.getByRole('tab', { name: '主题' }))
     const backgroundButton = screen.getByRole('button', { name: '选择图片' })
     fireEvent.click(backgroundButton)
     expect(await screen.findByRole('alert')).toHaveTextContent('导入背景图片失败：图片超过 50 MB')

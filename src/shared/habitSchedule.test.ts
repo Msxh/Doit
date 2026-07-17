@@ -16,6 +16,13 @@ describe('habit scheduling', () => {
     expect(isHabitScheduledOn(frequency, '2026-03-09')).toBe(false)
   })
 
+  it('anchors interval habits to their start date across DST boundaries', () => {
+    const frequency = { type: 'interval' as const, target: 1, daysOfWeek: [], intervalDays: 2, startDate: '2026-03-07', endDate: null }
+    expect(isHabitScheduledOn(frequency, '2026-03-07')).toBe(true)
+    expect(isHabitScheduledOn(frequency, '2026-03-08')).toBe(false)
+    expect(isHabitScheduledOn(frequency, '2026-03-09')).toBe(true)
+  })
+
   it('rejects malformed and reversed ranges', () => {
     expect(validateHabitDateRange({ type: 'daily', target: 1, daysOfWeek: [], startDate: '2026-07-20', endDate: '2026-07-19' })).toBe(false)
     expect(validateHabitDateRange({ type: 'daily', target: 1, daysOfWeek: [], startDate: 'bad' })).toBe(false)

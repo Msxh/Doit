@@ -1,10 +1,11 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import type { ListDTO, TaskDTO } from '../../shared/types'
 import { EMPTY_DOCUMENT } from '../../shared/types'
-import TaskActionsMenu from './TaskActionsMenu'
+import { addCalendarDays, dateKeyInTimeZone } from '../../shared/zonedDate'
+import TaskActionsMenu, { taskMenuDateSummary } from './TaskActionsMenu'
 
-vi.mock('./FloatingMenu', () => ({ default: ({ label, children }: { label: string; children: React.ReactNode }) => <div role="menu" aria-label={label}>{children}</div> }))
+vi.mock('./FloatingMenu', () => ({ default: ({ label, role = 'menu', children }: { label: string; role?: 'menu' | 'dialog'; children: React.ReactNode }) => <div role={role} aria-label={label}>{children}</div> }))
 
 const task: TaskDTO = {
   id: 'task', listId: 'work', parentTaskId: null, sectionId: null, parentPath: [], title: '发布版本', description: EMPTY_DOCUMENT, descriptionText: '', status: 'active', priority: 'none', pinned: false,
@@ -18,13 +19,23 @@ const lists: ListDTO[] = [
 
 function props(overrides: Partial<TaskDTO> = {}) {
   return {
-    task: { ...task, ...overrides }, anchor: document.createElement('button'), lists, tags: [{ id: 'tag-1', name: '重点', color: '#FF0000', parentTagId: null, position: 0, pinned: false }, { id: 'tag-2', name: '本周', color: '#00AA00', parentTagId: null, position: 1, pinned: false }], weekStartsOn: 1 as const, timeZone: 'Asia/Shanghai',
+    task: { ...task, ...overrides }, anchor: document.createElement('button'), lists, tags: [{ id: 'tag-1', name: '重点', color: '#FF0000', parentTagId: null, position: 0, pinned: false }, { id: 'tag-2', name: '本周', color: '#00AA00', parentTagId: null, position: 1, pinned: false }], weekStartsOn: 1 as const, timeZone: 'Asia/Shanghai', focusMinutes: 25,
     onClose: vi.fn(), onUpdate: vi.fn(async () => undefined), onComplete: vi.fn(async () => undefined), onAbandon: vi.fn(async () => undefined), onRestore: vi.fn(async () => undefined), onRemove: vi.fn(async () => undefined), onOpenSubtask: vi.fn(),
     onStartFocus: vi.fn(async () => undefined), onDuplicate: vi.fn(async () => undefined), onCopyLink: vi.fn(async () => undefined), onOpenStickyNote: vi.fn(async () => undefined), onConvertToNote: vi.fn(async () => undefined)
   }
 }
 
 describe('TaskActionsMenu', () => {
+  it('shows the current scheduled day in the date heading using the task time zone', () => {
+    const now = new Date('2026-07-17T04:00:00.000Z')
+    expect(taskMenuDateSummary({ localDate: '2026-07-18', dueAt: null, startAt: null }, 'Asia/Shanghai', now)).toBe('明天')
+    expect(taskMenuDateSummary({ localDate: '2027-01-02', dueAt: null, startAt: null }, 'Asia/Shanghai', now)).toBe('2027年1月2日')
+
+    const tomorrow = addCalendarDays(dateKeyInTimeZone(new Date(), 'Asia/Shanghai'), 1)
+    render(<TaskActionsMenu {...props({ localDate: tomorrow, allDay: true })} />)
+    expect(screen.getByText('明天')).toBeInTheDocument()
+  })
+
   it('sends all-day date and colored priority patches', async () => {
     const value = props()
     render(<TaskActionsMenu {...value} />)
@@ -33,6 +44,17 @@ describe('TaskActionsMenu', () => {
     await waitFor(() => expect(value.onUpdate).toHaveBeenCalledWith(expect.objectContaining({ allDay: true, localDate: '2026-08-20', startAt: null })))
     fireEvent.click(screen.getByRole('menuitemradio', { name: '高优先级' }))
     await waitFor(() => expect(value.onUpdate).toHaveBeenCalledWith({ priority: 'high' }))
+  })
+
+  it('shows the fifth date icon only for scheduled tasks and clears the whole schedule', async () => {
+    const undated = props()
+    const { rerender } = render(<TaskActionsMenu {...undated} />)
+    expect(screen.queryByRole('menuitem', { name: '清除日期' })).not.toBeInTheDocument()
+
+    const scheduled = props({ localDate: '2026-08-20', allDay: true })
+    rerender(<TaskActionsMenu {...scheduled} />)
+    fireEvent.click(screen.getByRole('menuitem', { name: '清除日期' }))
+    await waitFor(() => expect(scheduled.onUpdate).toHaveBeenCalledWith({ startAt: null, dueAt: null, localDate: null, allDay: false }))
   })
 
   it('applies the completed and trash action matrices', () => {
@@ -46,15 +68,99 @@ describe('TaskActionsMenu', () => {
     expect(screen.getByRole('menuitem', { name: /恢复/ })).toBeInTheDocument()
   })
 
-  it('filters note lists and sends a complete tag id snapshot', async () => {
+  it('filters note lists and saves a searched multi-tag draft as one snapshot', async () => {
     const value = props()
     render(<TaskActionsMenu {...value} />)
     fireEvent.click(screen.getByRole('menuitem', { name: /移动到/ }))
     expect(screen.getByRole('menuitem', { name: '工作' })).toBeInTheDocument()
+    expect(screen.getByRole('menuitem', { name: '工作' })).toHaveAttribute('aria-current', 'true')
     expect(screen.queryByRole('menuitem', { name: '资料' })).not.toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText('搜索移动目标'), { target: { value: '不存在' } })
+    expect(screen.queryByRole('menuitem', { name: '工作' })).not.toBeInTheDocument()
+    expect(screen.getByText('没有匹配的清单')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('menuitem', { name: /标签/ }))
-    fireEvent.click(screen.getByRole('menuitem', { name: /本周/ }))
+    expect(screen.getByRole('checkbox', { name: /重点/ })).toHaveAttribute('aria-checked', 'true')
+    fireEvent.click(screen.getByRole('checkbox', { name: /本周/ }))
+    expect(value.onUpdate).not.toHaveBeenCalled()
+    fireEvent.change(screen.getByLabelText('搜索标签'), { target: { value: '本周' } })
+    expect(screen.queryByRole('checkbox', { name: /重点/ })).not.toBeInTheDocument()
+    expect(screen.getByRole('checkbox', { name: /本周/ })).toHaveAttribute('aria-checked', 'true')
+    fireEvent.click(screen.getByRole('button', { name: '保存' }))
     await waitFor(() => expect(value.onUpdate).toHaveBeenCalledWith({ tags: ['tag-1', 'tag-2'] }))
+  })
+
+  it('moves into a target list section without dropping the section choice', async () => {
+    const value = props({ sectionId: 'section-current' })
+    const onRelocate = vi.fn(async () => undefined)
+    const onLoadSections = vi.fn(async (listId: string) => listId === 'work' ? [
+      { id: 'section-current', listId: 'work', name: '进行中', position: 0 },
+      { id: 'section-next', listId: 'work', name: '下一步', position: 1 }
+    ] : [])
+    render(<TaskActionsMenu {...value} onRelocate={onRelocate} onLoadSections={onLoadSections} />)
+    fireEvent.click(screen.getByRole('menuitem', { name: /移动到/ }))
+
+    const targetList = screen.getByRole('menuitem', { name: '工作' })
+    await waitFor(() => expect(targetList).toHaveAttribute('aria-haspopup', 'menu'))
+    fireEvent.click(targetList)
+    const sectionMenu = screen.getByRole('menu', { name: '移动到工作栏目' })
+    expect(within(sectionMenu).getByRole('menuitem', { name: '进行中' })).toHaveAttribute('aria-current', 'true')
+    fireEvent.click(within(sectionMenu).getByRole('menuitem', { name: '下一步' }))
+
+    await waitFor(() => expect(onRelocate).toHaveBeenCalledWith({ listId: 'work', sectionId: 'section-next', parentTaskId: null }))
+  })
+
+  it('cancels a tag draft without mutating the task or closing the parent menu', () => {
+    const value = props()
+    render(<TaskActionsMenu {...value} />)
+    fireEvent.click(screen.getByRole('menuitem', { name: /标签/ }))
+    fireEvent.click(screen.getByRole('checkbox', { name: /本周/ }))
+    fireEvent.click(screen.getByRole('button', { name: '取消' }))
+    expect(value.onUpdate).not.toHaveBeenCalled()
+    expect(value.onClose).not.toHaveBeenCalled()
+    expect(screen.getByRole('menu', { name: '任务操作：发布版本' })).toBeInTheDocument()
+    expect(screen.queryByRole('dialog', { name: '设置任务标签' })).not.toBeInTheDocument()
+  })
+
+  it('sets an estimated pomodoro count using the configured focus duration', async () => {
+    const value = props()
+    render(<TaskActionsMenu {...value} focusMinutes={30} />)
+    fireEvent.click(screen.getByRole('menuitem', { name: /开始专注/ }))
+    expect(screen.getByRole('menuitem', { name: '开始番茄专注' })).toBeInTheDocument()
+    expect(screen.getByRole('menuitem', { name: '开始正计时' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('menuitem', { name: '预计番茄 / 时长' }))
+    expect(screen.getByLabelText('预计专注类型')).toHaveValue('pomodoro')
+    fireEvent.change(screen.getByLabelText('预计番茄数量'), { target: { value: '2' } })
+    expect(value.onUpdate).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: '确定' }))
+    await waitFor(() => expect(value.onUpdate).toHaveBeenCalledWith({ estimatedFocusMinutes: 60 }))
+  })
+
+  it('skips the current occurrence of an active repeating task', async () => {
+    const value = props({
+      allDay: true,
+      localDate: '2026-03-08',
+      dueAt: '2026-03-09T03:59:59.999Z',
+      timezone: 'America/New_York',
+      repeatRule: { rrule: 'FREQ=DAILY;INTERVAL=1', mode: 'scheduled' }
+    })
+    const onSkipOccurrence = vi.fn(async () => undefined)
+    render(<TaskActionsMenu {...value} onSkipOccurrence={onSkipOccurrence} />)
+    fireEvent.click(screen.getByRole('menuitem', { name: '跳过本次' }))
+    await waitFor(() => expect(onSkipOccurrence).toHaveBeenCalledWith('2026-03-08T05:00:00.000Z'))
+  })
+
+  it('preserves a non-pomodoro estimate as minutes and cancels without saving', () => {
+    const value = props({ estimatedFocusMinutes: 45 })
+    render(<TaskActionsMenu {...value} focusMinutes={25} />)
+    fireEvent.click(screen.getByRole('menuitem', { name: /开始专注/ }))
+    fireEvent.click(screen.getByRole('menuitem', { name: '预计番茄 / 时长' }))
+    expect(screen.getByLabelText('预计专注类型')).toHaveValue('duration')
+    expect(screen.getByLabelText('预计时长分钟')).toHaveValue(45)
+    fireEvent.change(screen.getByLabelText('预计专注类型'), { target: { value: 'pomodoro' } })
+    expect(screen.getByLabelText('预计番茄数量')).toHaveValue(2)
+    fireEvent.click(screen.getByRole('button', { name: '取消' }))
+    expect(value.onUpdate).not.toHaveBeenCalled()
+    expect(screen.getByRole('menuitem', { name: '预计番茄 / 时长' })).toBeInTheDocument()
   })
 
   it('keeps the menu open when a revision conflict is rejected', async () => {
@@ -77,23 +183,26 @@ describe('TaskActionsMenu', () => {
 
   it('matches the TickTick task context-menu action set and dispatches the new actions', async () => {
     const value = props()
-    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    const confirm = vi.spyOn(window, 'confirm')
     render(<TaskActionsMenu {...value} />)
     for (const name of ['添加子任务', '置顶', '放弃', '移动到', '标签', '开始专注', '创建副本', '复制链接', '打开便签', '转换为笔记', '删除']) {
       expect(screen.getByRole('menuitem', { name: new RegExp(name) })).toBeInTheDocument()
     }
     fireEvent.click(screen.getByRole('menuitem', { name: /开始专注/ }))
-    fireEvent.click(screen.getByRole('menuitem', { name: '番茄专注' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: '开始番茄专注' }))
     await waitFor(() => expect(value.onStartFocus).toHaveBeenCalledWith('pomodoro'))
     fireEvent.click(screen.getByRole('menuitem', { name: '创建副本' }))
     fireEvent.click(screen.getByRole('menuitem', { name: '复制链接' }))
     fireEvent.click(screen.getByRole('menuitem', { name: '打开便签' }))
     fireEvent.click(screen.getByRole('menuitem', { name: '转换为笔记' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: '删除' }))
     await waitFor(() => {
       expect(value.onDuplicate).toHaveBeenCalledOnce()
       expect(value.onCopyLink).toHaveBeenCalledOnce()
       expect(value.onOpenStickyNote).toHaveBeenCalledOnce()
       expect(value.onConvertToNote).toHaveBeenCalledOnce()
+      expect(value.onRemove).toHaveBeenCalledOnce()
     })
+    expect(confirm).not.toHaveBeenCalled()
   })
 })

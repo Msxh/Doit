@@ -5,7 +5,6 @@ import type { AppError, EntityChangedEvent, FilterExpression, Result, SettingsDT
 import { AppException } from './errors'
 import { BackupManager } from './backup'
 import { AssetManager } from './assets'
-import { TickTickCompatExporter } from './compatExport'
 import { DoitDatabase } from './database'
 import { log } from './logger'
 import { parseSearchQuery } from './search-schema'
@@ -133,13 +132,14 @@ export const settingsPatchSchema = z.object({
   timeFormat: z.enum(['system', '12h', '24h']).optional(),
   showLunar: z.boolean().optional(),
   showWeekNumbers: z.boolean().optional(),
+  showHolidays: z.boolean().optional(),
   showTimeZone: z.boolean().optional(),
   quadrantRules: quadrantRulesSchema.optional(),
   features: z.object({ quadrant: z.boolean(), calendar: z.boolean(), focus: z.boolean(), habits: z.boolean(), search: z.boolean() }).partial().optional(),
   appearance: z.object({
-    interfaceStyle: z.enum(['classic', 'card']), colorTheme: z.enum(['blue', 'mint', 'purple', 'amber', 'custom']), accentColor: colorSchema,
+    interfaceStyle: z.enum(['classic', 'card']), colorTheme: z.enum(['blue', 'sky', 'mint', 'teal', 'reed', 'amber', 'rose', 'purple', 'brown', 'navy', 'gray', 'custom']), accentColor: colorSchema,
     backgroundAssetId: idSchema.nullable(), backgroundBrightness: z.number().min(0).max(100), backgroundBlur: z.number().min(0).max(40), surfaceOpacity: z.number().min(20).max(100),
-    density: z.enum(['compact', 'comfortable', 'spacious']), fontFamily: z.string().min(1).max(300).regex(/^[^\x00-\x1f;{}<>]+$/, '字体名称无效'), fontAssetId: idSchema.nullable(), fontSize: z.number().int().min(11).max(20),
+    density: z.enum(['compact', 'comfortable', 'spacious']), fontFamily: z.string().min(1).max(300).regex(/^[^\x00-\x1f;{}<>]+$/, '字体名称无效'), fontAssetId: idSchema.nullable(), fontSize: z.number().int().min(11).max(20), showListColors: z.boolean(),
     showSidebarCounts: z.boolean(), sidebarCountMode: z.enum(['all', 'tasks', 'hidden']), completedTaskStyle: z.enum(['line-through', 'fade', 'plain'])
   }).partial().optional(),
   focus: z.object({
@@ -165,10 +165,11 @@ export const focusSessionSchema = z.object({
 }).refine((value) => Boolean(value.linkKind) === Boolean(value.linkId), { message: '专注关联类型与对象必须同时提供' })
 const focusRecordFields = z.object({
   mode: z.enum(['pomodoro', 'stopwatch']), linkedKind: z.enum(['task', 'habit']).nullable().optional(), linkedId: idSchema.nullable().optional(), linkedTitle: z.string().max(500).nullable().optional(),
-  startedAt: z.iso.datetime(), endedAt: z.iso.datetime(), durationSeconds: z.number().int().positive().max(604800), note: z.string().max(5000).optional()
+  startedAt: z.iso.datetime(), endedAt: z.iso.datetime(), durationSeconds: z.number().int().positive().max(604800), pomodoroCount: z.number().int().min(0).max(10000).optional(), note: z.string().max(5000).optional()
 })
 export const focusRecordSchema = focusRecordFields.refine((value) => Date.parse(value.endedAt) > Date.parse(value.startedAt), { message: '专注结束时间必须晚于开始时间' })
   .refine((value) => Boolean(value.linkedKind) === Boolean(value.linkedId), { message: '专注关联类型与对象必须同时提供' })
+  .refine((value) => value.mode !== 'stopwatch' || (value.pomodoroCount ?? 0) === 0, { message: '正计时记录不能包含番茄个数' })
 const focusRecordPatchSchema = focusRecordFields.partial()
   .refine((value) => !value.startedAt || !value.endedAt || Date.parse(value.endedAt) > Date.parse(value.startedAt), { message: '专注结束时间必须晚于开始时间' })
   .refine((value) => {
@@ -176,11 +177,13 @@ const focusRecordPatchSchema = focusRecordFields.partial()
     const idProvided = Object.prototype.hasOwnProperty.call(value, 'linkedId')
     return !kindProvided && !idProvided || kindProvided && idProvided && Boolean(value.linkedKind) === Boolean(value.linkedId)
   }, { message: '修改专注关联时，类型与对象必须同时提供' })
+  .refine((value) => value.mode !== 'stopwatch' || (value.pomodoroCount ?? 0) === 0, { message: '正计时记录不能包含番茄个数' })
 export const habitFrequencySchema = z.object({
-  type: z.enum(['daily', 'weekly', 'specific-days']), target: z.number().int().min(1).max(7), daysOfWeek: z.array(z.number().int().min(0).max(6)).max(7),
+  type: z.enum(['daily', 'weekly', 'specific-days', 'interval']), target: z.number().int().min(1).max(7), daysOfWeek: z.array(z.number().int().min(0).max(6)).max(7), intervalDays: z.number().int().min(1).max(3650).optional(),
   startDate: localDateSchema.optional(), endDate: localDateSchema.nullable().optional()
 }).refine((value) => !value.startDate || !value.endDate || value.endDate >= value.startDate, { message: '结束日期不能早于开始日期' })
   .refine((value) => value.type !== 'specific-days' || value.daysOfWeek.length > 0, { message: '指定星期至少选择一天' })
+  .refine((value) => value.type !== 'interval' || Boolean(value.startDate && value.intervalDays), { message: '按时间间隔需要开始日期和间隔天数' })
 const habitInputSchema = z.object({
   name: titleSchema, encouragement: z.string().max(500).optional(), icon: z.string().min(1).max(64).optional(), color: colorSchema.optional(), section: z.enum(['morning', 'afternoon', 'evening', 'other']).optional(),
   frequency: habitFrequencySchema.optional(), checkInMode: z.enum(['auto', 'manual', 'complete']).optional(), targetAmount: z.number().positive().max(1000000).optional(), unit: z.string().min(1).max(30).optional(),
@@ -199,7 +202,6 @@ interface IpcOptions {
   database: DoitDatabase
   backups: BackupManager
   assets: AssetManager
-  tickTickExporter: TickTickCompatExporter
   getWindow: () => BrowserWindow | null
   openStickyTask: (taskId: string) => void
   consumePendingTaskLink: () => string | null
@@ -209,7 +211,7 @@ interface IpcOptions {
 }
 
 export function registerIpc(options: IpcOptions): void {
-  const { database, backups, assets, tickTickExporter, getWindow, openStickyTask, consumePendingTaskLink, onDataChanged, onSettingsChanged, isTrustedRenderer } = options
+  const { database, backups, assets, getWindow, openStickyTask, consumePendingTaskLink, onDataChanged, onSettingsChanged, isTrustedRenderer } = options
   const recoveryChannels = new Set([
     'doit:backup:health',
     'doit:backup:list',
@@ -382,7 +384,6 @@ export function registerIpc(options: IpcOptions): void {
   handle('doit:fonts:imported', () => assets.importedFonts())
   handle('doit:fonts:import', async () => { const font = await assets.importFont(); if (font) onDataChanged({ entity: 'asset', id: font.id, action: 'created' }); return font })
   handle('doit:fonts:remove', (id) => { const parsedId = idSchema.parse(id); assets.remove(parsedId); onDataChanged({ entity: 'asset', id: parsedId, action: 'deleted' }) })
-  handle('doit:exports:ticktick-compat', () => tickTickExporter.export())
   handle('doit:search', (query) => database.search(parseSearchQuery(query)))
   handle('doit:trash:empty', () => {
     assets.removeStoredFiles(database.emptyTrash())

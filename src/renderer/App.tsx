@@ -26,6 +26,7 @@ import BoardView from './components/BoardView'
 import TimelineView from './components/TimelineView'
 import FocusView from './components/FocusView'
 import HabitsView from './components/HabitsView'
+import { useConfirmDialog } from './components/ConfirmDialog'
 import { runtimeTimeZone } from './taskDates'
 import { playCompletionSound } from './feedbackSound'
 import { addCalendarDays } from '../shared/zonedDate'
@@ -33,12 +34,14 @@ import { buildSmartHabitEntries, countSmartHabitEntries } from './smartHabits'
 import { listAllTasks } from './taskPages'
 import { useLocalDayKey } from './useLocalDay'
 import { useWhiteNoise } from './focusAudio'
+import { defaultTaskListIdForScope, resolveTaskCreationListId } from './taskCreationScope'
 
 const VIEW_TITLES: Record<ViewId, string> = {
   inbox: '收集箱', today: '今天', tomorrow: '明天', next7: '最近 7 天', all: '任务', completed: '已完成', abandoned: '不会做', trash: '回收站', quadrant: '四象限', calendar: '日历', focus: '专注', habits: '习惯', search: '搜索'
 }
 export default function App() {
   const queryClient = useQueryClient()
+  const { confirm: confirmAction, dialog: confirmDialog } = useConfirmDialog()
   const { view, listId, scope, searchReturnView, selection, detailOpen, searchOpen, settingsOpen, searchQuery, setView, setScope, openTaskModule, closeSearchResults, select, openSearch, showSearchResults, setSearchQuery, openSettings, focusQuickAdd, showToast } = useAppStore()
   const [narrowNavigation, setNarrowNavigation] = useState(() => window.matchMedia('(max-width: 959px)').matches)
   const [navigationOpen, setNavigationOpen] = useState(false)
@@ -266,15 +269,16 @@ export default function App() {
   const openSearchModal = () => { if (calendarModalOpen) return; setListDialog(null); if (rulesOpen) setRulesOpen(false); if (detailOpen) closeDetail(); openSettings(false); openSearch(true) }
   const openSettingsModal = () => { if (calendarModalOpen) return; setListDialog(null); if (rulesOpen) setRulesOpen(false); if (detailOpen) closeDetail(); openSearch(false); openSettings(true) }
 
-  const defaultTaskListId = scope.kind === 'list' ? scope.listId : scope.kind === 'folder' ? lists.find((list) => list.folderId === scope.folderId && list.contentType !== 'note')?.id : undefined
+  const defaultTaskListId = defaultTaskListIdForScope(scope, lists)
+  const folderNeedsTaskList = scope.kind === 'folder' && !listsQuery.isLoading && !defaultTaskListId
   const quickAddDefaultDate = scope.kind === 'smart' && scope.view === 'today'
     ? localDay
     : scope.kind === 'smart' && scope.view === 'tomorrow'
       ? addCalendarDays(localDay, 1)
       : null
-  const createTask = useMutation({ mutationFn: async (input: CreateTaskInput) => unwrap(await window.doit.tasks.create({ ...input, listId: input.listId ?? defaultTaskListId })), onSuccess: async (task) => { await invalidate(); openDetail({ kind: 'task', id: task.id }) }, onError: (error) => showToast({ message: `任务创建失败：${error.message}` }) })
+  const createTask = useMutation({ mutationFn: async (input: CreateTaskInput) => unwrap(await window.doit.tasks.create({ ...input, listId: resolveTaskCreationListId(scope, lists, input.listId) })), onSuccess: async (task) => { await invalidate(); openDetail({ kind: 'task', id: task.id }) }, onError: (error) => showToast({ message: `任务创建失败：${error.message}` }) })
   const createTaskFromTemplate = async (templateId: string, overrides: Partial<CreateTaskInput>) => {
-    const task = unwrap(await window.doit.templates.createTask(templateId, { ...overrides, listId: overrides.listId ?? defaultTaskListId }))
+    const task = unwrap(await window.doit.templates.createTask(templateId, { ...overrides, listId: resolveTaskCreationListId(scope, lists, overrides.listId) }))
     await invalidate(); openDetail({ kind: 'task', id: task.id }); return task
   }
   const createNote = useMutation({ mutationFn: async (title: string) => unwrap(await window.doit.notes.create({ title, listId: listId ?? undefined })), onSuccess: async (note) => { await invalidate(); openDetail({ kind: 'note', id: note.id }) }, onError: (error) => showToast({ message: `笔记创建失败：${error.message}` }) })
@@ -442,7 +446,7 @@ export default function App() {
   }
 
   const removeList = async (list: ListDTO) => {
-    if (!window.confirm(`删除清单“${list.name}”？其中内容会移至回收站。`)) return
+    if (!await confirmAction({ title: '删除清单', message: `删除“${list.name}”后，其中内容会移至回收站。`, confirmLabel: '删除', tone: 'danger' })) return
     try {
       unwrap(await window.doit.lists.remove(list.id))
       if (listId === list.id) setView('all')
@@ -540,13 +544,13 @@ export default function App() {
   useEffect(() => {
     if (!samplesQuery.data?.promptPending || samplePromptHandled.current) return
     samplePromptHandled.current = true
-    const add = window.confirm('Doit 已支持五层任务结构。是否添加“示例工作区”来查看几种真实布局？')
     void (async () => {
+      const add = await confirmAction({ title: '添加示例工作区', message: 'Doit 已支持五层任务结构。是否添加示例工作区来查看几种真实布局？', confirmLabel: '添加示例', cancelLabel: '暂不添加' })
       if (add) unwrap(await window.doit.samples.addWorkspace())
       else unwrap(await window.doit.samples.dismissPrompt())
       await invalidate()
     })().catch((error) => showToast({ message: `示例工作区处理失败：${error instanceof Error ? error.message : '请重试'}` }))
-  }, [samplesQuery.data?.promptPending])
+  }, [confirmAction, samplesQuery.data?.promptPending])
 
   useEffect(() => {
     const settings = settingsQuery.data
@@ -688,7 +692,7 @@ export default function App() {
           ? tasksQuery.data ?? []
           : await listAllTasks({ scope: { kind: 'list', listId: task.listId } })
         const hasUnfinishedDescendants = scopeTasks.some((item) => item.status === 'active' && item.parentPath.some((parent) => parent.id === task.id))
-        if (hasUnfinishedDescendants && !window.confirm('该任务还有未完成的子任务。完成整棵任务树？')) return
+        if (hasUnfinishedDescendants && !await confirmAction({ title: '完成任务及子任务', message: '该任务还有未完成的子任务。是否完成整棵任务树？', confirmLabel: '全部完成' })) return
         updatedTask = unwrap(await window.doit.tasks.complete(task.id, null, true))
         playCompletionSound(settingsQuery.data?.completionSoundEnabled ?? true, settingsQuery.data?.notificationVolume ?? 50)
       }
@@ -719,6 +723,16 @@ export default function App() {
   const abandonTask = async (task: TaskDTO) => {
     try { unwrap(await window.doit.tasks.abandon(task.id)); if (selection?.kind === 'task' && selection.id === task.id) closeDetail(); await invalidate() }
     catch (error) { showToast({ message: `设为不会做失败：${error instanceof Error ? error.message : '请重试'}` }); throw error }
+  }
+  const skipTaskOccurrence = async (task: TaskDTO, occurrenceKey: string) => {
+    try {
+      unwrap(await window.doit.tasks.skipOccurrence(task.id, occurrenceKey))
+      await invalidate()
+      showToast({ message: '已跳过本次重复任务' })
+    } catch (error) {
+      showToast({ message: `跳过本次失败：${error instanceof Error ? error.message : '请重试'}` })
+      throw error
+    }
   }
   const restoreNote = async (id: string) => {
     try { unwrap(await window.doit.notes.restore(id)); closeDetail(); await invalidate() }
@@ -779,6 +793,7 @@ export default function App() {
               smartCounts={combinedSmartCounts}
               countMode={settingsQuery.data?.appearance?.sidebarCountMode ?? (settingsQuery.data?.appearance?.showSidebarCounts === false ? 'hidden' : 'all')}
               showCounts={settingsQuery.data?.appearance?.showSidebarCounts}
+              showListColors={settingsQuery.data?.appearance?.showListColors}
               showTags={settingsQuery.data?.sidebarSections?.tags}
               showFilters={settingsQuery.data?.sidebarSections?.filters}
               onNavigate={(nextView, nextListId) => { setView(nextView, nextListId); closeNavigation(narrowNavigation) }}
@@ -839,15 +854,15 @@ export default function App() {
               onShowRules={openRules}
             />
           ) : view === 'calendar' ? (
-            <CalendarView lists={lists} onSelectTask={(id) => openDetail({ kind: 'task', id })} onCreateTask={createCalendarTask} onError={(message) => showToast({ message })} weekStartsOn={settingsQuery.data?.weekStartsOn ?? 1} timeFormat={settingsQuery.data?.timeFormat ?? 'system'} initialShowLunar={settingsQuery.data?.showLunar ?? true} showWeekNumbers={settingsQuery.data?.showWeekNumbers ?? false} onShowLunarChange={async (visible) => { unwrap(await window.doit.settings.update({ showLunar: visible })); await queryClient.invalidateQueries({ queryKey: ['settings'] }) }} onModalOpenChange={setCalendarModalOpen} />
+            <CalendarView lists={lists} onSelectTask={(id) => openDetail({ kind: 'task', id })} onCreateTask={createCalendarTask} onError={(message) => showToast({ message })} weekStartsOn={settingsQuery.data?.weekStartsOn ?? 1} timeFormat={settingsQuery.data?.timeFormat ?? 'system'} initialShowLunar={settingsQuery.data?.showLunar ?? true} initialShowHolidays={settingsQuery.data?.showHolidays ?? true} showWeekNumbers={settingsQuery.data?.showWeekNumbers ?? false} onShowLunarChange={async (visible) => { unwrap(await window.doit.settings.update({ showLunar: visible })); await queryClient.invalidateQueries({ queryKey: ['settings'] }) }} onShowHolidaysChange={async (visible) => { unwrap(await window.doit.settings.update({ showHolidays: visible })); await queryClient.invalidateQueries({ queryKey: ['settings'] }) }} onModalOpenChange={setCalendarModalOpen} />
           ) : view === 'focus' ? (
             <FocusView tasks={focusTasksQuery.data ?? []} habits={moduleHabitsQuery.data ?? []} settings={settingsQuery.data?.focus} timeFormat={settingsQuery.data?.timeFormat ?? 'system'} onError={(message) => showToast({ message })} />
           ) : view === 'habits' ? (
             <HabitsView onError={(message) => showToast({ message })} />
-          ) : activeListView === 'board' ? (
-            <BoardView title={activeTitle} tasks={tasksQuery.data ?? []} lists={groupingLists} sections={sectionsQuery.data ?? []} tags={tagsQuery.data ?? []} settings={settingsQuery.data} groupMode={preferenceQuery.data?.groupMode ?? 'none'} loading={loading} onSelect={(id) => openDetail({ kind: 'task', id })} defaultTaskDate={quickAddDefaultDate} onCreateTask={(input) => createTask.mutateAsync(input)} onCreateFromTemplate={createTaskFromTemplate} onUpdate={updateTask} onRelocate={relocateTask} weekStartsOn={settingsQuery.data?.weekStartsOn ?? 1} timeZone={runtimeTimeZone()} onToggleCompletion={toggleTaskCompletion} onAbandonTask={abandonTask} onRestoreTask={(task) => restoreTask(task.id)} onRemoveTask={(task) => removeTask(task.id)} onOpenSubtask={(task) => openDetail({ kind: 'task', id: task.id }, 'subtask')} onStartTaskFocus={startTaskFocus} onDuplicateTask={duplicateTask} onCopyTaskLink={copyTaskLink} onOpenTaskStickyNote={openTaskStickyNote} onConvertTaskToNote={convertTaskToNote} onCreateSection={createSection} onUpdateSection={updateSection} onRemoveSection={removeSection} onReorderSections={reorderSections} onRefresh={async () => { await queryClient.invalidateQueries({ queryKey: ['tasks'] }) }} />
-          ) : activeListView === 'timeline' ? (
-            <TimelineView title={activeTitle} tasks={tasksQuery.data ?? []} lists={groupingLists} sections={sectionsQuery.data ?? []} tags={tagsQuery.data ?? []} settings={settingsQuery.data} groupMode={preferenceQuery.data?.groupMode ?? 'none'} loading={loading} onSelect={(id) => openDetail({ kind: 'task', id })} defaultTaskDate={quickAddDefaultDate} onCreateTask={(input) => createTask.mutateAsync(input)} onCreateFromTemplate={createTaskFromTemplate} weekStartsOn={settingsQuery.data?.weekStartsOn ?? 1} timeZone={runtimeTimeZone()} onUpdate={updateTask} onRelocate={relocateTask} onToggleCompletion={toggleTaskCompletion} onAbandonTask={abandonTask} onRestoreTask={(task) => restoreTask(task.id)} onRemoveTask={(task) => removeTask(task.id)} onOpenSubtask={(task) => openDetail({ kind: 'task', id: task.id }, 'subtask')} onStartTaskFocus={startTaskFocus} onDuplicateTask={duplicateTask} onCopyTaskLink={copyTaskLink} onOpenTaskStickyNote={openTaskStickyNote} onConvertTaskToNote={convertTaskToNote} onCreateSection={createSection} onUpdateSection={updateSection} onRemoveSection={removeSection} onReorderSections={reorderSections} />
+          ) : !folderNeedsTaskList && activeListView === 'board' ? (
+            <BoardView title={activeTitle} tasks={tasksQuery.data ?? []} lists={groupingLists} sections={sectionsQuery.data ?? []} tags={tagsQuery.data ?? []} settings={settingsQuery.data} groupMode={preferenceQuery.data?.groupMode ?? 'none'} loading={loading} onSelect={(id) => openDetail({ kind: 'task', id })} defaultTaskDate={quickAddDefaultDate} onCreateTask={(input) => createTask.mutateAsync(input)} onCreateFromTemplate={createTaskFromTemplate} onUpdate={updateTask} onRelocate={relocateTask} weekStartsOn={settingsQuery.data?.weekStartsOn ?? 1} timeZone={runtimeTimeZone()} onToggleCompletion={toggleTaskCompletion} onAbandonTask={abandonTask} onSkipTaskOccurrence={skipTaskOccurrence} onRestoreTask={(task) => restoreTask(task.id)} onRemoveTask={(task) => removeTask(task.id)} onOpenSubtask={(task) => openDetail({ kind: 'task', id: task.id }, 'subtask')} onStartTaskFocus={startTaskFocus} onDuplicateTask={duplicateTask} onCopyTaskLink={copyTaskLink} onOpenTaskStickyNote={openTaskStickyNote} onConvertTaskToNote={convertTaskToNote} onCreateSection={createSection} onUpdateSection={updateSection} onRemoveSection={removeSection} onReorderSections={reorderSections} onRefresh={async () => { await queryClient.invalidateQueries({ queryKey: ['tasks'] }) }} />
+          ) : !folderNeedsTaskList && activeListView === 'timeline' ? (
+            <TimelineView title={activeTitle} tasks={tasksQuery.data ?? []} lists={groupingLists} sections={sectionsQuery.data ?? []} tags={tagsQuery.data ?? []} settings={settingsQuery.data} groupMode={preferenceQuery.data?.groupMode ?? 'none'} loading={loading} onSelect={(id) => openDetail({ kind: 'task', id })} defaultTaskDate={quickAddDefaultDate} onCreateTask={(input) => createTask.mutateAsync(input)} onCreateFromTemplate={createTaskFromTemplate} weekStartsOn={settingsQuery.data?.weekStartsOn ?? 1} timeZone={runtimeTimeZone()} onUpdate={updateTask} onRelocate={relocateTask} onToggleCompletion={toggleTaskCompletion} onAbandonTask={abandonTask} onSkipTaskOccurrence={skipTaskOccurrence} onRestoreTask={(task) => restoreTask(task.id)} onRemoveTask={(task) => removeTask(task.id)} onOpenSubtask={(task) => openDetail({ kind: 'task', id: task.id }, 'subtask')} onStartTaskFocus={startTaskFocus} onDuplicateTask={duplicateTask} onCopyTaskLink={copyTaskLink} onOpenTaskStickyNote={openTaskStickyNote} onConvertTaskToNote={convertTaskToNote} onCreateSection={createSection} onUpdateSection={updateSection} onRemoveSection={removeSection} onReorderSections={reorderSections} />
           ) : (
             <ListPane
               title={activeTitle}
@@ -868,6 +883,9 @@ export default function App() {
               contentType={activeContentType}
               defaultTaskDate={quickAddDefaultDate}
               settings={settingsQuery.data}
+              creationBlockedReason={folderNeedsTaskList ? `“${activeTitle}”文件夹中还没有任务清单。` : null}
+              emptyActionLabel={folderNeedsTaskList ? '新建任务清单' : undefined}
+              onEmptyAction={folderNeedsTaskList && scope.kind === 'folder' ? () => openListDialog('create', null, scope.folderId) : undefined}
               showCompletedSection={showCompletedSection}
               completedCollapsed={Boolean(completedCollapsedByScope[completedScopeKey])}
               onToggleCompletedCollapsed={() => setCompletedCollapsedByScope((current) => ({ ...current, [completedScopeKey]: !current[completedScopeKey] }))}
@@ -880,6 +898,7 @@ export default function App() {
               onRemoveHabitCheckIn={removeSmartHabitCheckIn}
               onToggleCompletion={toggleTaskCompletion}
               onAbandonTask={abandonTask}
+              onSkipTaskOccurrence={skipTaskOccurrence}
               onStartTaskFocus={startTaskFocus}
               onDuplicateTask={duplicateTask}
               onCopyTaskLink={copyTaskLink}
@@ -922,6 +941,7 @@ export default function App() {
         onRemoveNote={removeNote}
         onRestoreTask={restoreTask}
         onAbandonTask={abandonTask}
+        onSkipTaskOccurrence={skipTaskOccurrence}
         onStartFocus={(task) => startTaskFocus(task, 'pomodoro')}
         onRestoreNote={restoreNote}
         onRelocateTask={relocateTask}
@@ -948,6 +968,7 @@ export default function App() {
       <SettingsDialog open={settingsOpen} settings={settingsQuery.data} onClose={() => openSettings(false)} onChanged={async () => { await queryClient.invalidateQueries({ queryKey: ['settings'] }) }} />
       <ListSettingsDialog open={Boolean(listDialog)} mode={listDialog?.mode ?? 'create'} list={listDialog?.list ?? null} defaultFolderId={listDialog?.defaultFolderId ?? null} folders={listsQuery.data?.folders ?? []} saving={listSaving} error={listError} onClose={() => setListDialog(null)} onSubmit={saveList} />
       <QuadrantRulesDialog open={rulesOpen} rules={quadrantRules} lists={lists} tags={tagsQuery.data ?? []} tasks={quadrantTasksQuery.data ?? []} onClose={closeRules} onSave={saveQuadrantRules} />
+      {confirmDialog}
       <Toast />
     </div>
   )

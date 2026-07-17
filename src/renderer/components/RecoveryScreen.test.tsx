@@ -23,7 +23,6 @@ beforeEach(() => {
   backupData.isError = false
   backupData.refetch.mockReset()
   backupData.value = [{ fileName: 'protection.doIt-backup', kind: 'protection', createdAt: '2026-07-16T08:00:00.000Z', size: 1024 }]
-  vi.spyOn(window, 'confirm').mockReturnValue(true)
   Object.defineProperty(window, 'doit', { configurable: true, value: { backup: { list: vi.fn(), restore }, window: { close: vi.fn() } } })
 })
 
@@ -32,6 +31,7 @@ describe('RecoveryScreen', () => {
     restore.mockResolvedValue({ ok: false, error: { code: 'BACKUP_ERROR', message: '备份校验失败' } })
     render(<RecoveryScreen />)
     fireEvent.click(screen.getByRole('button', { name: /保护备份/ }))
+    fireEvent.click(await screen.findByRole('button', { name: '恢复并重启' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('备份校验失败')
     expect(screen.getByRole('button', { name: /保护备份/ })).not.toBeDisabled()
   })
@@ -52,6 +52,7 @@ describe('RecoveryScreen', () => {
     render(<RecoveryScreen />)
     const button = screen.getByRole('button', { name: /保护备份/ })
     fireEvent.click(button)
+    fireEvent.click(await screen.findByRole('button', { name: '恢复并重启' }))
     await waitFor(() => expect(button).toBeDisabled())
     expect(screen.getByLabelText('正在恢复')).toBeInTheDocument()
   })
