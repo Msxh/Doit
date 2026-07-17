@@ -24,13 +24,13 @@
 | v1/v2 备份、保护备份与崩溃恢复 | BackupManifest v2、restore-state 状态机、恢复模式 IPC 白名单；新建每日/每周、手动与保护备份均为含数据库和资源的 v2，每周备份在本周首次启动生成；备份发现、恢复与轮换只接受备份目录内的普通 `.db` / `.doit-backup` 文件；完整/保护归档在原子替换前重新打开并核对 manifest、payload 数量、大小及 SHA-256 | SettingsDialog 防重入及操作/列表错误反馈、RecoveryScreen；全部可用备份均可访问，备份目录读取失败不会误报为空并可重新读取 | `SettingsDialog.test.tsx`、`pathSecurity.test.ts`、`RecoveryScreen.test.tsx`；数据库/归档集成待 ABI | 路径、写后自校验与 UI 自动通过；归档恢复手验待办 |
 | v4→v7 无损迁移与整段回滚 | schema_migrations、嵌套事务、迁移前 v2 保护包 | RecoveryScreen | `database.test.ts` 新增 v7 晚期失败整段回滚 | SQLite ABI 待手验 |
 | 滴答兼容导出 | Todoist CSV、ICS、manifest、unsupported；每个清单至少一个 CSV，空清单保留表头、空栏目写为 `section` 行；文件夹/布局/标签层级/过滤器/模板/occurrence 降级明示；大小写标签冲突及每个跨分片父子关系均明确降级；任务、不会做和回收站查询逐页读取，不受单次 10,000 项数据库上限截断；manifest 列出每个任务/笔记分片、条目数、树降级及哈希；替换目标 ZIP 前重新打开并逐项核对 manifest、数量、大小和 SHA-256 | 设置中的兼容导出 | `compatExport.test.ts` 9 项，含空结构保留、无截断分页、CSV/ICS 注入、跨时区、跨多日全天结束边界、标签唯一化、重复起始日期降级、任务树分片及成品哈希校验 | 自动通过；合成包导入滴答待手验 |
-| 日期时间、提醒通知与任务默认值 | Settings schema；时间格式/周首/农历/周数/时区；隐私/持续提醒/音量；持续时间/分类提醒/标签/位置默认值 | SettingsDialog、日历/日程/日期弹层、系统通知与本地合成完成音；应用跨本地午夜后自动刷新任务范围/侧栏计数、日历、习惯与专注统计；即使未来 48 小时无候选也在下一本地日边界重新扫描，通知动作失败不逃逸到主进程 | `timeFormat.test.ts`、`useLocalDay.test.tsx`、`reminders.test.ts`、`feedbackSound.test.ts`、`SettingsDialog.test.tsx`；默认值 SQL 在 `database.test.ts` | 组件与契约自动通过；默认值 SQL 待 SQLite ABI |
+| 日期时间、提醒通知与任务默认值 | Settings schema；时间格式/周首/农历/周数/时区；隐私/持续提醒/音量；持续时间/分类提醒/标签/位置默认值；快捷改期、日历整组移动及重复任务推进只重新布防依赖截止时间的相对提醒，绝对提醒与检查事项绝对提醒不会因旧时间被错误重复触发 | SettingsDialog、日历/日程/日期弹层、系统通知与本地合成完成音；应用跨本地午夜后自动刷新任务范围/侧栏计数、日历、习惯与专注统计；即使未来 48 小时无候选也在下一本地日边界重新扫描，通知动作失败不逃逸到主进程 | `timeFormat.test.ts`、`useLocalDay.test.tsx`、`reminders.test.ts`、`feedbackSound.test.ts`、`SettingsDialog.test.tsx`；默认值和提醒重布防 SQL 在 `database.test.ts` | 组件与契约自动通过；默认值/提醒 SQL 待 SQLite ABI |
 | IPC、深链与窗口隔离 | Zod schema、恢复模式白名单、真实日期/时区/RRULE/体积校验；排序 ID 去重、完成 occurrence ISO 校验；日历展开限 400 天、习惯逐日统计限 370 天；拥有窗口/顶层 frame/精确本地 Renderer 原点校验、`doit://task/` | 主窗口、便签窗口、首次启动握手 | `ipcValidation.test.ts`、`trustedRenderer.test.ts`、`deepLinks.test.ts`、App/便签测试 | 自动通过 |
 
 ## 当前自动验证结果
 
 - 非 SQLite 全量：60 个测试文件、281 个测试全部通过。
-- 数据库测试文件现有 58 项；因本机 Node/Electron `better-sqlite3` ABI 不一致未执行。
+- 数据库测试文件现有 60 项；因本机 Node/Electron `better-sqlite3` ABI 不一致未执行。
 - 三种任务视图共享右键菜单、专注关联与完整月记录、四象限全量任务源、完整恢复备份列表、跨时区全天范围与 App 回归均已纳入上述全量测试。
 - 任务详情已能显示并操作已有直接子任务；本地午夜时钟会推动日期敏感查询跨日，专注记录范围使用完整自然月而非滚动 30 天。
 - 2026-07-17 对本机滴答清单 Windows 8.1.2 做了只读参考采集，确认了 1140×780 下的白色活动轨/中性侧栏、四象限、专注、习惯、七种日历视图及设置页智能清单布局；未创建、修改或删除用户数据。
@@ -41,7 +41,7 @@
 
 ## 完成交付前仍需关闭
 
-1. 用户为 Node ABI 137 重建 `better-sqlite3` 后执行 `electron/database.test.ts`（当前 58 项），验证 v1→v7、晚期失败整段回滚、恢复只读打开、附件引用计数/回收站清理，以及全天 DST/跨时区/跨视窗区间、单次 occurrence 移动、任务日期不变量、习惯日历开区间、完成/不会做过滤与搜索、有限重复、跳过边界、任务默认值、侧栏分区显隐持久化及习惯全历史统计；随后再按 Electron ABI 146 重建用于应用启动。
+1. 用户为 Node ABI 137 重建 `better-sqlite3` 后执行 `electron/database.test.ts`（当前 60 项），验证 v1→v7、晚期失败整段回滚、恢复只读打开、附件引用计数/回收站清理，以及全天 DST/跨时区/跨视窗区间、单次 occurrence 移动、任务日期不变量、习惯日历开区间、完成/不会做过滤与搜索、有限重复、跳过边界、任务默认值、相对/绝对提醒改期与重复推进语义、侧栏分区显隐持久化及习惯全历史统计；随后再按 Electron ABI 146 重建用于应用启动。
 2. 用户手动构建并启动后，在 1140×768、1064×694、960/1366 宽度及浅/深色模式采集 Doit 截图；按设计规格执行稳定区域 1px/2% 差异验收，重点核对本次 200×573px 任务右键菜单和独立便签窗口。
 3. 用纯合成数据导出兼容 ZIP，经滴答清单“导入 Todoist”通道验收 CSV 分片、栏目、层级、标签、日期和 ICS；核对 `unsupported.json` 明确列出所有降级项。
 4. 完成全 diff、可访问性、性能和恢复中断演练后，再按阶段创建 conventional commits 并推送 `origin/codex/ticktick-parity`。

@@ -523,8 +523,11 @@ describe('DoitDatabase', () => {
       localDate: '2026-09-06',
       timezone: 'Asia/Shanghai',
       dueAt: '2026-09-08T15:59:59.999Z',
-      repeatRule: { rrule: 'FREQ=WEEKLY;COUNT=2', mode: 'scheduled' }
+      repeatRule: { rrule: 'FREQ=WEEKLY;COUNT=2', mode: 'scheduled' },
+      reminders: [{ offsetMinutes: -10, triggerAt: null }]
     })
+    const reminder = database.reminderCandidates().find((item) => item.taskId === task.id)!
+    database.markReminderFired(reminder.reminderId)
 
     database.updateOccurrence({
       taskId: task.id,
@@ -543,6 +546,7 @@ describe('DoitDatabase', () => {
     expect(database.calendarRange('2026-09-07T16:00:00.000Z', '2026-09-11T16:00:00.000Z').find((item) => item.taskId === task.id)).toMatchObject({
       start: '2026-09-08', end: '2026-09-11', allDay: true
     })
+    expect(database.reminderCandidates().find((item) => item.reminderId === reminder.reminderId)).toMatchObject({ firedAt: null, snoozedUntil: null })
     database.close()
   })
 
@@ -1109,6 +1113,65 @@ describe('DoitDatabase', () => {
     expect(candidate).toMatchObject({ taskId: task.id, checkItemId: task.checkItems[0].id })
     database.markReminderFired(candidate.reminderId)
     expect(database.reminderCandidates().find((item) => item.reminderId === candidate.reminderId)?.firedAt).not.toBeNull()
+    database.close()
+  })
+
+  it('rearms relative reminders when a task is rescheduled without replacing its reminders', () => {
+    const database = createDatabase()
+    const task = database.createTask({
+      title: '改期发布',
+      dueAt: '2026-07-16T08:00:00.000Z',
+      reminders: [
+        { offsetMinutes: -10, triggerAt: null },
+        { offsetMinutes: null, triggerAt: '2026-07-16T07:30:00.000Z' }
+      ]
+    })
+    const initialCandidates = database.reminderCandidates().filter((item) => item.taskId === task.id)
+    const relative = initialCandidates.find((item) => item.offsetMinutes !== null)!
+    const absolute = initialCandidates.find((item) => item.triggerAt !== null)!
+    database.markReminderFired(relative.reminderId)
+    database.markReminderFired(absolute.reminderId)
+
+    const rescheduled = database.updateTask(task.id, { dueAt: '2026-07-17T08:00:00.000Z' }, task.revision)
+    const afterReschedule = database.reminderCandidates().filter((item) => item.taskId === task.id)
+    expect(afterReschedule.find((item) => item.reminderId === relative.reminderId)).toMatchObject({ firedAt: null, snoozedUntil: null })
+    expect(afterReschedule.find((item) => item.reminderId === absolute.reminderId)?.firedAt).not.toBeNull()
+
+    database.snoozeReminder(relative.reminderId, 10)
+    const rescheduledAgain = database.updateTask(task.id, { dueAt: '2026-07-18T08:00:00.000Z' }, rescheduled.revision)
+    expect(rescheduledAgain.dueAt).toBe('2026-07-18T08:00:00.000Z')
+    expect(database.reminderCandidates().find((item) => item.reminderId === relative.reminderId)).toMatchObject({ firedAt: null, snoozedUntil: null })
+    database.close()
+  })
+
+  it('rearms only relative reminders when a recurring task advances', () => {
+    const database = createDatabase()
+    const task = database.createTask({
+      title: '每日发布',
+      dueAt: '2026-09-06T09:00:00.000Z',
+      repeatRule: { rrule: 'FREQ=DAILY;COUNT=2', mode: 'scheduled' },
+      reminders: [
+        { offsetMinutes: -10, triggerAt: null },
+        { offsetMinutes: null, triggerAt: '2026-09-06T08:30:00.000Z' }
+      ],
+      checkItems: [{ title: '检查版本', completed: true, position: 1, reminderAt: '2026-09-06T08:45:00.000Z' }]
+    })
+    const initial = database.reminderCandidates().filter((item) => item.taskId === task.id)
+    const relative = initial.find((item) => item.kind === 'task' && item.offsetMinutes !== null)!
+    const absolute = initial.find((item) => item.kind === 'task' && item.triggerAt !== null)!
+    const checkItem = database.getTask(task.id).checkItems[0]
+    database.updateCheckItem(checkItem.id, { completed: false })
+    const checkReminder = database.reminderCandidates().find((item) => item.checkItemId === checkItem.id)!
+    for (const reminder of [relative, absolute, checkReminder]) database.markReminderFired(reminder.reminderId)
+    database.updateCheckItem(checkItem.id, { completed: true })
+
+    const advanced = database.completeTask(task.id, '2026-09-06T09:00:00.000Z')
+    expect(advanced.dueAt).toBe('2026-09-07T09:00:00.000Z')
+    expect(advanced.checkItems[0].completed).toBe(false)
+    const candidates = database.reminderCandidates().filter((item) => item.taskId === task.id)
+    expect(candidates.find((item) => item.reminderId === relative.reminderId)?.firedAt).toBeNull()
+    expect(candidates.find((item) => item.reminderId === absolute.reminderId)?.firedAt).not.toBeNull()
+    expect(candidates.find((item) => item.reminderId === checkReminder.reminderId)?.firedAt).not.toBeNull()
     database.close()
   })
 })

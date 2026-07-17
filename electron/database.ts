@@ -1126,6 +1126,9 @@ export class DoitDatabase {
           .run(new Date().toISOString(), id, expectedRevision)
         if (!result.changes) throw new AppException('CONFLICT', '任务更新冲突')
       }
+      if (patch.reminders === undefined && patch.dueAt !== undefined && patch.dueAt !== current.dueAt) {
+        this.rearmRelativeTaskReminders(id)
+      }
       this.replaceTaskRelations(id, patch.tags, patch.reminders)
       const task = this.db.prepare('SELECT title, description_text FROM tasks WHERE id = ?').get(id) as { title: string; description_text: string }
       this.syncTaskFts(id, task.title, task.description_text)
@@ -1201,8 +1204,8 @@ export class DoitDatabase {
             this.db.prepare(`UPDATE tasks SET start_at = ?, due_at = ?, local_date = NULL, revision = revision + 1, updated_at = ? WHERE id = ?`)
               .run(nextStart, nextDue, now, id)
           }
-          this.db.prepare('UPDATE reminders SET fired_at = NULL, snoozed_until = NULL WHERE task_id = ?').run(id)
-          this.db.prepare('UPDATE check_items SET completed = 0, reminder_fired_at = NULL WHERE task_id = ?').run(id)
+          this.rearmRelativeTaskReminders(id)
+          this.db.prepare('UPDATE check_items SET completed = 0 WHERE task_id = ?').run(id)
         }
       })()
     } else {
@@ -1257,8 +1260,8 @@ export class DoitDatabase {
         this.db.prepare(`UPDATE tasks SET start_at = ?, due_at = ?, local_date = NULL, revision = revision + 1, updated_at = ? WHERE id = ?`)
           .run(nextStart, nextDue, now, id)
       }
-      this.db.prepare('UPDATE reminders SET fired_at = NULL, snoozed_until = NULL WHERE task_id = ?').run(id)
-      this.db.prepare('UPDATE check_items SET completed = 0, reminder_fired_at = NULL WHERE task_id = ?').run(id)
+      this.rearmRelativeTaskReminders(id)
+      this.db.prepare('UPDATE check_items SET completed = 0 WHERE task_id = ?').run(id)
     })()
   }
 
@@ -1771,8 +1774,12 @@ export class DoitDatabase {
   updateOccurrence(input: UpdateTaskOccurrenceInput): void {
     const task = this.getTask(input.taskId)
     if (input.scope === 'series' || !input.occurrenceKey) {
-      this.db.prepare(`UPDATE tasks SET start_at = ?, due_at = ?, local_date = ?, all_day = ?, revision = revision + 1, updated_at = ? WHERE id = ?`)
-        .run(input.allDay && input.localDate ? null : input.startAt, input.allDay && input.localDate ? allDayDueAtFromExclusiveEnd(input.localDate, input.startAt, input.dueAt, task.timezone) : input.dueAt, input.localDate, input.allDay ? 1 : 0, new Date().toISOString(), input.taskId)
+      const dueAt = input.allDay && input.localDate ? allDayDueAtFromExclusiveEnd(input.localDate, input.startAt, input.dueAt, task.timezone) : input.dueAt
+      this.db.transaction(() => {
+        this.db.prepare(`UPDATE tasks SET start_at = ?, due_at = ?, local_date = ?, all_day = ?, revision = revision + 1, updated_at = ? WHERE id = ?`)
+          .run(input.allDay && input.localDate ? null : input.startAt, dueAt, input.localDate, input.allDay ? 1 : 0, new Date().toISOString(), input.taskId)
+        if (dueAt !== task.dueAt) this.rearmRelativeTaskReminders(input.taskId)
+      })()
       return
     }
     const startAt = input.allDay && input.localDate ? zonedMidnightToUtc(input.localDate, task.timezone).toISOString() : input.startAt
@@ -2405,6 +2412,10 @@ export class DoitDatabase {
       const insert = this.db.prepare('INSERT INTO reminders(id, task_id, offset_minutes, trigger_at) VALUES (?, ?, ?, ?)')
       for (const reminder of reminders) insert.run(randomUUID(), taskId, reminder.offsetMinutes, reminder.triggerAt)
     }
+  }
+
+  private rearmRelativeTaskReminders(taskId: string): void {
+    this.db.prepare('UPDATE reminders SET fired_at = NULL, snoozed_until = NULL WHERE task_id = ? AND offset_minutes IS NOT NULL').run(taskId)
   }
 
   private replaceNoteTags(noteId: string, tags?: string[]): void {
