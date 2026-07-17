@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest'
-import { calendarRangeInputSchema, conditionSchema, focusRecordSchema, focusSessionSchema, habitFrequencySchema, habitStatsRangeInputSchema, idSchema, occurrenceKeySchema, occurrenceSchema, orderedIdsSchema, settingsPatchSchema, taskInputSchema } from './ipc'
+import { calendarRangeInputSchema, conditionSchema, focusRecordSchema, focusSessionSchema, focusStatsRangeInputSchema, habitFrequencySchema, habitStatsRangeInputSchema, idSchema, occurrenceKeySchema, occurrenceSchema, orderedIdsSchema, settingsPatchSchema, taskInputSchema } from './ipc'
 
 describe('IPC validation boundaries', () => {
   it('accepts valid task schedules and rejects impossible dates or timezones', () => {
@@ -41,6 +41,12 @@ describe('IPC validation boundaries', () => {
     expect(calendarRangeInputSchema.safeParse({ start: '2026-01-01T00:00:00.000Z', end: '2028-01-01T00:00:00.000Z' }).success).toBe(false)
     expect(habitStatsRangeInputSchema.safeParse({ start: '2026-01-01', end: '2027-01-01' }).success).toBe(true)
     expect(habitStatsRangeInputSchema.safeParse({ start: '2026-01-01', end: '2028-01-01' }).success).toBe(false)
+  })
+
+  it('rejects reversed or empty focus statistics ranges', () => {
+    expect(focusStatsRangeInputSchema.safeParse({ start: '1970-01-01T00:00:00.000Z', end: '2026-08-01T00:00:00.000Z' }).success).toBe(true)
+    expect(focusStatsRangeInputSchema.safeParse({ start: '2026-08-01T00:00:00.000Z', end: '2026-08-01T00:00:00.000Z' }).success).toBe(false)
+    expect(focusStatsRangeInputSchema.safeParse({ start: '2026-08-02T00:00:00.000Z', end: '2026-08-01T00:00:00.000Z' }).success).toBe(false)
   })
 
   it('accepts the abandoned smart-filter status', () => {

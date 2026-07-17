@@ -91,6 +91,30 @@ describe('FocusView', () => {
     await waitFor(() => expect(screen.queryByRole('dialog', { name: '编辑专注记录' })).not.toBeInTheDocument())
   })
 
+  it('preserves exact timestamps and active duration when only record metadata changes', async () => {
+    const pausedRecord: FocusRecordDTO = {
+      ...record,
+      startedAt: '2026-07-16T01:00:05.000Z',
+      endedAt: '2026-07-16T01:30:05.000Z',
+      durationSeconds: 1200
+    }
+    window.doit.focus.records = vi.fn().mockResolvedValue({ ok: true, data: [pausedRecord] })
+    window.doit.focus.updateRecord = vi.fn().mockResolvedValue({ ok: true, data: { ...pausedRecord, note: '只改备注' } })
+    renderView()
+
+    fireEvent.click(await screen.findByRole('button', { name: '编辑专注记录：自由专注' }))
+    const dialog = screen.getByRole('dialog', { name: '编辑专注记录' })
+    fireEvent.change(within(dialog).getByLabelText('笔记'), { target: { value: '只改备注' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: '保存' }))
+
+    await waitFor(() => expect(window.doit.focus.updateRecord).toHaveBeenCalledWith('record-1', expect.objectContaining({
+      startedAt: pausedRecord.startedAt,
+      endedAt: pausedRecord.endedAt,
+      durationSeconds: pausedRecord.durationSeconds,
+      note: '只改备注'
+    })))
+  })
+
   it('keeps the record dialog open when the time range is invalid', async () => {
     renderView()
     fireEvent.click(await screen.findByRole('button', { name: '编辑专注记录：自由专注' }))

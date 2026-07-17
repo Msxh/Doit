@@ -28,20 +28,9 @@ export default function CalendarAgendaView({ items, showLunar, timeFormat = 'sys
               <div className="calendar-agenda-row" key={item.id}>
                 <time>{calendarEventTime(item, timeFormat)}</time>
                 <span className="calendar-agenda-node" aria-hidden="true" />
-                <button
-                  type="button"
-                  className={['calendar-agenda-event', isTaskEntry(item) ? `calendar-priority-${item.priority}` : `calendar-${item.kind}`, 'completed' in item && item.completed ? 'calendar-completed' : ''].filter(Boolean).join(' ')}
-                  style={calendarEventStyle(isTaskEntry(item) ? item.listColor : item.color)}
-                  onClick={() => { if (isTaskEntry(item)) onSelectTask(item.taskId) }}
-                >
-                  <span className="calendar-event-check" aria-hidden="true">{'completed' in item && item.completed ? '✓' : ''}</span>
-                  {isTaskEntry(item) && <Flag className={`priority-indicator priority-${item.priority}`} size={12} aria-hidden="true" />}
-                  <span>
-                    <small>{calendarEventTime(item, timeFormat)}</small>
-                    <strong>{item.title}</strong>
-                    {isTaskEntry(item) && item.parentPath.length > 0 && <em className="parent-path">{item.parentPath.map((parent) => parent.title).join(' › ')}</em>}
-                  </span>
-                </button>
+                {isTaskEntry(item)
+                  ? <button type="button" className={agendaEventClassName(item)} style={calendarEventStyle(item.listColor)} onClick={() => onSelectTask(item.taskId)}><AgendaEventContent item={item} timeFormat={timeFormat} /></button>
+                  : <div className={agendaEventClassName(item)} style={calendarEventStyle(item.color)}><AgendaEventContent item={item} timeFormat={timeFormat} /></div>}
               </div>
             ))}
           </div>
@@ -49,6 +38,22 @@ export default function CalendarAgendaView({ items, showLunar, timeFormat = 'sys
       ))}
     </div>
   )
+}
+
+function AgendaEventContent({ item, timeFormat }: { item: CalendarEntryDTO; timeFormat: TimeFormat }) {
+  return <>
+    <span className="calendar-event-check" aria-hidden="true">{'completed' in item && item.completed ? '✓' : ''}</span>
+    {isTaskEntry(item) && <Flag className={`priority-indicator priority-${item.priority}`} size={12} aria-hidden="true" />}
+    <span>
+      <small>{calendarEventTime(item, timeFormat)}</small>
+      <strong>{item.title}</strong>
+      {isTaskEntry(item) && item.parentPath.length > 0 && <em className="parent-path">{item.parentPath.map((parent) => parent.title).join(' › ')}</em>}
+    </span>
+  </>
+}
+
+function agendaEventClassName(item: CalendarEntryDTO): string {
+  return ['calendar-agenda-event', isTaskEntry(item) ? `calendar-priority-${item.priority}` : `calendar-${item.kind}`, 'completed' in item && item.completed ? 'calendar-completed' : ''].filter(Boolean).join(' ')
 }
 
 function isTaskEntry(item: CalendarEntryDTO): item is CalendarItemDTO { return item.kind === 'task' }

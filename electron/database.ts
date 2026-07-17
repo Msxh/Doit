@@ -1929,9 +1929,18 @@ export class DoitDatabase {
   listFocusRecords(start?: string, end?: string): FocusRecordDTO[] {
     const where: string[] = []
     const params: string[] = []
-    if (start) { where.push('ended_at >= ?'); params.push(start) }
+    if (start) { where.push('started_at >= ?'); params.push(start) }
     if (end) { where.push('started_at < ?'); params.push(end) }
     const rows = this.db.prepare(`SELECT * FROM focus_records${where.length ? ` WHERE ${where.join(' AND ')}` : ''} ORDER BY started_at DESC, id`).all(...params) as Row[]
+    return rows.map(hydrateFocusRecord)
+  }
+
+  private listOverlappingFocusRecords(start: string, end: string): FocusRecordDTO[] {
+    const rows = this.db.prepare(`
+      SELECT * FROM focus_records
+      WHERE ended_at > ? AND started_at < ?
+      ORDER BY started_at DESC, id
+    `).all(start, end) as Row[]
     return rows.map(hydrateFocusRecord)
   }
 
@@ -2177,7 +2186,7 @@ export class DoitDatabase {
       }
     }
     if (include.focus) {
-      for (const record of this.listFocusRecords(startIso, endIso)) entries.push({
+      for (const record of this.listOverlappingFocusRecords(startIso, endIso)) entries.push({
         kind: 'focus', id: `focus:${record.id}`, recordId: record.id, title: record.linkedTitle ? `专注 · ${record.linkedTitle}` : '专注',
         start: record.startedAt, end: record.endedAt, allDay: false, color: '#8B5CF6'
       })

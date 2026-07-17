@@ -39,7 +39,7 @@ export default function CalendarYearView({ year, items, showLunar, weekStartsOn,
                     key={key}
                     type="button"
                     className={['calendar-year-day', date.getMonth() !== month ? 'outside' : '', today ? 'today' : '', count ? `density-${Math.min(count, 4)}` : ''].filter(Boolean).join(' ')}
-                    aria-label={`${key}${secondary ? ` ${secondary}` : ''}${count ? ` ${count}项任务` : ''}`}
+                    aria-label={`${key}${secondary ? ` ${secondary}` : ''}${count ? ` ${count}项日程` : ''}`}
                     onClick={() => onSelectDate(date)}
                   >
                     {date.getDate()}

@@ -40,6 +40,8 @@ export const calendarRangeInputSchema = z.object({ start: z.iso.datetime(), end:
 export const habitStatsRangeInputSchema = z.object({ start: localDateSchema, end: localDateSchema })
   .refine(({ start, end }) => end > start, { message: '习惯统计结束日期必须晚于开始日期' })
   .refine(({ start, end }) => Date.parse(`${end}T00:00:00.000Z`) - Date.parse(`${start}T00:00:00.000Z`) <= 370 * 86_400_000, { message: '单次习惯统计范围不能超过 370 天' })
+export const focusStatsRangeInputSchema = z.object({ start: z.iso.datetime(), end: z.iso.datetime() })
+  .refine(({ start, end }) => Date.parse(end) > Date.parse(start), { message: '专注统计结束时间必须晚于开始时间' })
 const richTextSchema = z.object({ type: z.literal('doc') }).passthrough().refine((value) => {
   try { return JSON.stringify(value).length <= 1_000_000 }
   catch { return false }
@@ -350,7 +352,10 @@ export function registerIpc(options: IpcOptions): void {
   handle('doit:focus:add-record', (input) => { const record = database.addFocusRecord(focusRecordSchema.parse(input)); onDataChanged({ entity: 'focus', id: record.id, action: 'created' }); return record })
   handle('doit:focus:update-record', (id, patch) => { const record = database.updateFocusRecord(idSchema.parse(id), focusRecordPatchSchema.parse(patch)); onDataChanged({ entity: 'focus', id: record.id, action: 'updated' }); return record })
   handle('doit:focus:remove-record', (id) => { const parsedId = idSchema.parse(id); database.removeFocusRecord(parsedId); onDataChanged({ entity: 'focus', id: parsedId, action: 'deleted' }) })
-  handle('doit:focus:stats', (start, end) => database.focusStats(z.iso.datetime().parse(start), z.iso.datetime().parse(end)))
+  handle('doit:focus:stats', (start, end) => {
+    const range = focusStatsRangeInputSchema.parse({ start, end })
+    return database.focusStats(range.start, range.end)
+  })
 
   handle('doit:habits:list', (includeArchived) => database.listHabits(z.boolean().optional().parse(includeArchived)))
   handle('doit:habits:create', (input) => { const habit = database.createHabit(habitInputSchema.parse(input)); onDataChanged({ entity: 'habit', id: habit.id, action: 'created' }); return habit })

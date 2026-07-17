@@ -101,18 +101,25 @@ export default function FocusView({ tasks, habits, settings, timeFormat = 'syste
 
 function ManualFocusForm({ initial, tasks, habits, onClose, onSave }: { initial: FocusRecordDTO | null; tasks: TaskDTO[]; habits: HabitDTO[]; onClose: () => void; onSave: (input: CreateFocusRecordInput) => Promise<void> }) {
   const defaultEnd = initial ? new Date(initial.endedAt) : new Date(); const defaultStart = initial ? new Date(initial.startedAt) : new Date(defaultEnd.getTime() - 25 * 60_000)
+  const initialStartedAtInput = toLocalInput(defaultStart)
+  const initialEndedAtInput = toLocalInput(defaultEnd)
   const initialLink = initial?.linkedKind && initial.linkedId ? `${initial.linkedKind}:${initial.linkedId}` : ''
   const initialLinkUnavailable = Boolean(initialLink) && (initial?.linkedKind === 'task'
     ? !tasks.some((task) => task.id === initial.linkedId)
     : !habits.some((habit) => habit.id === initial?.linkedId))
   const [mode, setMode] = useState<'pomodoro' | 'stopwatch'>(initial?.mode ?? 'stopwatch')
   const [link, setLink] = useState(initialLink)
-  const [startedAt, setStartedAt] = useState(toLocalInput(defaultStart)); const [endedAt, setEndedAt] = useState(toLocalInput(defaultEnd)); const [note, setNote] = useState(initial?.note ?? ''); const [error, setError] = useState(''); const [saving, setSaving] = useState(false)
+  const [startedAt, setStartedAt] = useState(initialStartedAtInput); const [endedAt, setEndedAt] = useState(initialEndedAtInput); const [note, setNote] = useState(initial?.note ?? ''); const [error, setError] = useState(''); const [saving, setSaving] = useState(false)
   const savingRef = useRef(false)
   const title = initial ? '编辑专注记录' : '补录专注'
   const close = () => { if (!savingRef.current) onClose() }
   return <div className="module-dialog-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) close() }}><form className="module-dialog focus-record-dialog" role="dialog" aria-modal="true" aria-label={title} aria-busy={saving || undefined} onKeyDown={(event) => trapModalKeyDown(event, close)} onSubmit={async (event) => {
-    event.preventDefault(); const started = new Date(startedAt); const ended = new Date(endedAt); const durationSeconds = Math.round((ended.getTime() - started.getTime()) / 1000)
+    event.preventDefault(); const started = new Date(startedAt); const ended = new Date(endedAt)
+    if (!Number.isFinite(started.getTime()) || !Number.isFinite(ended.getTime()) || ended.getTime() <= started.getTime()) { setError('结束时间必须晚于开始时间'); return }
+    const nextStartedAt = initial && startedAt === initialStartedAtInput ? initial.startedAt : started.toISOString()
+    const nextEndedAt = initial && endedAt === initialEndedAtInput ? initial.endedAt : ended.toISOString()
+    const timesUnchanged = Boolean(initial) && nextStartedAt === initial?.startedAt && nextEndedAt === initial?.endedAt
+    const durationSeconds = timesUnchanged ? initial!.durationSeconds : Math.round((Date.parse(nextEndedAt) - Date.parse(nextStartedAt)) / 1000)
     if (!Number.isFinite(durationSeconds) || durationSeconds <= 0) { setError('结束时间必须晚于开始时间'); return }
     const [linkedKind, linkedId] = link ? link.split(':') as ['task' | 'habit', string] : [null, null]
     const linkedTitle = linkedKind === 'task'
@@ -122,7 +129,7 @@ function ManualFocusForm({ initial, tasks, habits, onClose, onSave }: { initial:
         : null
     if (savingRef.current) return
     setError(''); savingRef.current = true; setSaving(true)
-    try { await onSave({ mode, linkedKind, linkedId, linkedTitle, startedAt: started.toISOString(), endedAt: ended.toISOString(), durationSeconds, note: note.trim() }) }
+    try { await onSave({ mode, linkedKind, linkedId, linkedTitle, startedAt: nextStartedAt, endedAt: nextEndedAt, durationSeconds, note: note.trim() }) }
     finally { savingRef.current = false; setSaving(false) }
   }}><h2>{title}</h2><label>模式<select value={mode} disabled={saving} onChange={(event) => setMode(event.target.value as 'pomodoro' | 'stopwatch')} autoFocus><option value="pomodoro">番茄专注</option><option value="stopwatch">正向计时</option></select></label><label>关联<select value={link} disabled={saving} onChange={(event) => setLink(event.target.value)}><option value="">不关联</option>{initialLinkUnavailable && <option value={initialLink}>{initial?.linkedTitle ?? '原关联项目'}（历史）</option>}<optgroup label="任务">{tasks.filter((task) => task.status === 'active' || task.id === initial?.linkedId).map((task) => <option key={task.id} value={`task:${task.id}`}>{task.title}</option>)}</optgroup><optgroup label="习惯">{habits.filter((habit) => !habit.archivedAt || habit.id === initial?.linkedId).map((habit) => <option key={habit.id} value={`habit:${habit.id}`}>{habit.name}</option>)}</optgroup></select></label><label>开始<input type="datetime-local" value={startedAt} disabled={saving} onChange={(event) => setStartedAt(event.target.value)} required /></label><label>结束<input type="datetime-local" value={endedAt} disabled={saving} onChange={(event) => setEndedAt(event.target.value)} required /></label><label>笔记<textarea value={note} disabled={saving} maxLength={5000} onChange={(event) => setNote(event.target.value)} /></label>{error && <p className="form-error" role="alert">{error}</p>}<footer><button type="button" disabled={saving} onClick={close}>取消</button><button className="primary-button" type="submit" disabled={saving}>{saving ? '保存中…' : '保存'}</button></footer></form></div>
 }

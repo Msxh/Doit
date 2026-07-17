@@ -72,6 +72,17 @@ describe('HabitsView', () => {
     await waitFor(() => expect(window.doit.habits.create).toHaveBeenCalledWith(expect.objectContaining({ name: '运动', frequency: expect.objectContaining({ startDate: '2026-07-16', endDate: '2026-08-16' }) })))
   }, 10_000)
 
+  it('preserves multi-code-point emoji used as habit icons', async () => {
+    renderView()
+    await screen.findByRole('button', { name: '打卡 阅读' }, { timeout: 5_000 })
+    fireEvent.click(screen.getByRole('button', { name: '新习惯' }))
+    fireEvent.change(screen.getByLabelText('习惯名称'), { target: { value: '跑步' } })
+    fireEvent.change(screen.getByLabelText('图标'), { target: { value: '🏃🏽‍♀️' } })
+    fireEvent.click(screen.getByRole('button', { name: '保存' }))
+
+    await waitFor(() => expect(window.doit.habits.create).toHaveBeenCalledWith(expect.objectContaining({ icon: '🏃🏽‍♀️' })))
+  }, 10_000)
+
   it('records quantity, journal, and mood in one check-in flow', async () => {
     renderView()
     await screen.findByRole('button', { name: '打卡 阅读' }, { timeout: 5_000 })

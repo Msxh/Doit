@@ -14,10 +14,10 @@
 | 任务右键菜单 | duplicate/convert/deep-link/sticky-window IPC | 列表、看板、时间线共享光标定位菜单；支持鼠标右键及 Shift+F10/菜单键；日期/优先级/移动/标签/专注/副本/链接/便签/笔记/删除 | `TaskActionsMenu.test.tsx`、`ListPane.test.tsx`、`BoardView.test.tsx`、`TimelineView.test.tsx`、`StickyTaskWindow.test.tsx`、用户 1118×763 截图 | 自动通过；主窗口视觉待手验 |
 | 批量任务操作 | 复用 tasks.update/relocate/complete/remove | Ctrl/Meta、Shift 范围选择及批量工具栏 | `ListPane.test.tsx` | 自动通过 |
 | 日历年/月/周/日/多日/日程与待安排 | 真正可辨识的 `CalendarEntryDTO = task | habit | focus`、occurrence API；v7 occurrence 全天/本地日期覆盖 | FullCalendar、Year/Agenda、ArrangePanel、拖选/移动/缩放/多选/复制；重复实例调整在写入前明确选择“仅本次/整个系列” | `calendarEvents.test.ts`、`CalendarView.test.tsx`、`zonedDate.test.ts`；数据库测试覆盖跨系统/任务时区的全天跨度、跨越视窗的普通/重复任务、DST、移出原范围的单次 occurrence、习惯 `[start,end)` 边界 | 组件自动通过；SQLite occurrence 边界待 ABI |
-| 日历任务/习惯/专注开关 | calendar.entries options | CalendarToolbar 三类开关 | `CalendarView.test.tsx` | 自动通过 |
+| 日历任务/习惯/专注开关 | calendar.entries options；专注日历条目按真实区间相交读取，恰好在视窗起点结束的记录不重复出现 | CalendarToolbar 三类开关；年视图对混合条目统一朗读为“日程”，日程视图的习惯/专注条目不暴露空操作按钮 | `CalendarView.test.tsx`、`CalendarSupplementaryViews.test.tsx`；专注区间 SQL 在 `database.test.ts` | 组件自动通过；专注区间 SQL 待 SQLite ABI |
 | 四象限规则、排序、创建及跨象限拖放 | `QuadrantRulesDTO`、settings、quadrantPatch；独立全任务查询；拖放日期、截止时刻与 IANA 时区原子对齐 | QuadrantView、QuadrantRulesDialog、自定义名称/顺序、完成项显隐 | `quadrant.test.ts`、`QuadrantView.test.tsx`、`QuadrantRulesDialog.test.tsx`，含 DST 跨时区补丁 | 自动通过 |
-| 番茄/正计时、恢复、休息轮次与统计 | focus_sessions/focus_records、FocusScheduler、focus API；独立全任务查询 | FocusView、任务/习惯关联、编辑/补录、白噪声设置；白噪声由应用根层的持久化当前会话驱动，切换到任务/日历等模块不会因 FocusView 卸载而中断，暂停/结束立即停止；未启动表盘显示当前阶段设置时长，长时正计时显示小时段；按本地自然月读取全部记录且均可编辑，跨月无需重载；当前会话恢复失败时禁止启动竞争会话并提供重试 | `focusTime.test.ts`、`FocusView.test.tsx`、`focusAudio.test.tsx`、`useLocalDay.test.tsx` | 自动通过；睡眠/通知待启动手验 |
-| 习惯频率、三种打卡、日志/心情/补签/归档/统计 | habits/checkins/reminder_fires、habits API；年度完成/热力图按请求范围，累计量与当前/最佳连续按完整历史；非计划日、未来日期和归档习惯拒绝新增打卡 | HabitsView 创建、早晨/下午/晚上/其他分组、完成样式、可关闭日志弹层、打卡、月历、年度热力图；今天未完成不会提前清零昨日连续，跨年连续不截断；今天/最近 7 天复用完整数量、日志与心情打卡弹层；习惯读取失败与真实空工作区明确区分并可重试 | `habitSchedule.test.ts`、`HabitsView.test.tsx`、`smartHabits.test.ts`、`ListPane.test.tsx`；全历史统计与打卡写入约束在 `database.test.ts` | 纯函数与组件自动通过；SQLite 写入/聚合待 ABI |
+| 番茄/正计时、恢复、休息轮次与统计 | focus_sessions/focus_records、FocusScheduler、focus API；独立全任务查询；记录与统计按开始时间归属自然月，日历另用区间相交查询，避免跨月重复计时；统计范围必须正向 | FocusView、任务/习惯关联、编辑/补录、白噪声设置；白噪声由应用根层的持久化当前会话驱动，切换到任务/日历等模块不会因 FocusView 卸载而中断，暂停/结束立即停止；未启动表盘显示当前阶段设置时长，长时正计时显示小时段；按本地自然月读取全部记录且均可编辑，跨月无需重载；仅编辑备注/关联时保留含暂停会话的精确时间戳与实际专注时长；当前会话恢复失败时禁止启动竞争会话并提供重试 | `focusTime.test.ts`、`FocusView.test.tsx`、`focusAudio.test.tsx`、`useLocalDay.test.tsx`、`ipcValidation.test.ts`；区间 SQL 在 `database.test.ts` | 组件与契约自动通过；睡眠/通知及区间 SQL 待手验 |
+| 习惯频率、三种打卡、日志/心情/补签/归档/统计 | habits/checkins/reminder_fires、habits API；年度完成/热力图按请求范围，累计量与当前/最佳连续按完整历史；非计划日、未来日期和归档习惯拒绝新增打卡 | HabitsView 创建、早晨/下午/晚上/其他分组、完成样式、可关闭日志弹层、打卡、月历、年度热力图；今天未完成不会提前清零昨日连续，跨年连续不截断；今天/最近 7 天复用完整数量、日志与心情打卡弹层；习惯读取失败与真实空工作区明确区分并可重试；图标输入完整保留肤色、ZWJ 等多码点 Emoji | `habitSchedule.test.ts`、`HabitsView.test.tsx`、`smartHabits.test.ts`、`ListPane.test.tsx`；全历史统计与打卡写入约束在 `database.test.ts` | 纯函数与组件自动通过；SQLite 写入/聚合待 ABI |
 | 主题、界面、密度、色板、背景与完成样式 | `AppearanceSettingsDTO`、settings | SettingsDialog 与 CSS 设计令牌 | `SettingsDialog.test.tsx`、`styles.test.ts` | 自动通过；深色/四宽度视觉待手验 |
 | Windows 字体与导入字体 | Asset/Font DTO、`font-list@2.1.0`、assets API | 字体枚举、导入/删除与回退；字体与背景资源操作防重入，文件读取/校验失败统一显示在设置页并恢复按钮供重试 | 路径测试、`SettingsDialog.test.tsx` | 代码完成/手验待办 |
 | 附件/背景/字体资源安全 | assets/task_attachments、magic/hash/配额/引用计数；文件头与 SHA-256 共享一次受大小上限约束的读取；备份生成与恢复均重新核对数据库快照中的资源类别、文件头、MIME、大小及 SHA-256 | DetailPanel、SettingsDialog | `pathSecurity.test.ts`；引用计数及清空回收站零引用回收在 `database.test.ts` | 路径/文件内容自动通过；SQLite ABI 待手验 |
@@ -29,10 +29,10 @@
 
 ## 当前自动验证结果
 
-- 非 SQLite 全量：61 个测试文件、282 个测试全部通过。
-- 数据库测试文件现有 60 项；因本机 Node/Electron `better-sqlite3` ABI 不一致未执行。
+- 非 SQLite 全量：62 个测试文件、287 个测试全部通过。
+- 数据库测试文件现有 61 项；因本机 Node/Electron `better-sqlite3` ABI 不一致未执行。
 - 三种任务视图共享右键菜单、专注关联与完整月记录、四象限全量任务源、完整恢复备份列表、跨时区全天范围与 App 回归均已纳入上述全量测试。
-- 任务详情已能显示并操作已有直接子任务；本地午夜时钟会推动日期敏感查询跨日，专注记录范围使用完整自然月而非滚动 30 天。
+- 任务详情已能显示并操作已有直接子任务；本地午夜时钟会推动日期敏感查询跨日，专注记录与统计使用开始时间归属完整自然月，日历使用严格区间相交语义。
 - 2026-07-17 对本机滴答清单 Windows 8.1.2 做了只读参考采集，确认了 1140×780 下的白色活动轨/中性侧栏、四象限、专注、习惯、七种日历视图及设置页智能清单布局；未创建、修改或删除用户数据。
 - Renderer 的命名流程已不再调用系统 `window.prompt`；过滤器、模板、标签、文件夹及拖放合并均使用应用内可重试编辑器。
 - 路径安全、普通备份文件边界、兼容导出成品哈希与 Renderer 原点隔离均包含在上述全量回归中。
@@ -41,7 +41,7 @@
 
 ## 完成交付前仍需关闭
 
-1. 用户为 Node ABI 137 重建 `better-sqlite3` 后执行 `electron/database.test.ts`（当前 60 项），验证 v1→v7、晚期失败整段回滚、恢复只读打开、附件引用计数/回收站清理，以及全天 DST/跨时区/跨视窗区间、单次 occurrence 移动、任务日期不变量、习惯日历开区间、完成/不会做过滤与搜索、有限重复、跳过边界、任务默认值、相对/绝对提醒改期与重复推进语义、侧栏分区显隐持久化及习惯全历史统计；随后再按 Electron ABI 146 重建用于应用启动。
+1. 用户为 Node ABI 137 重建 `better-sqlite3` 后执行 `electron/database.test.ts`（当前 61 项），验证 v1→v7、晚期失败整段回滚、恢复只读打开、附件引用计数/回收站清理，以及全天 DST/跨时区/跨视窗区间、专注开始时间归属与严格日历相交边界、单次 occurrence 移动、任务日期不变量、习惯日历开区间、完成/不会做过滤与搜索、有限重复、跳过边界、任务默认值、相对/绝对提醒改期与重复推进语义、侧栏分区显隐持久化及习惯全历史统计；随后再按 Electron ABI 146 重建用于应用启动。
 2. 用户手动构建并启动后，在 1140×768、1064×694、960/1366 宽度及浅/深色模式采集 Doit 截图；按设计规格执行稳定区域 1px/2% 差异验收，重点核对本次 200×573px 任务右键菜单和独立便签窗口。
 3. 用纯合成数据导出兼容 ZIP，经滴答清单“导入 Todoist”通道验收 CSV 分片、栏目、层级、标签、日期和 ICS；核对 `unsupported.json` 明确列出所有降级项。
 4. 完成全 diff、可访问性、性能和恢复中断演练后，再按阶段创建 conventional commits 并推送 `origin/codex/ticktick-parity`。

@@ -1042,6 +1042,33 @@ describe('DoitDatabase', () => {
     database.close()
   })
 
+  it('separates start-based focus statistics from calendar overlap boundaries', () => {
+    const database = createDatabase()
+    database.addFocusRecord({
+      mode: 'stopwatch',
+      startedAt: '2026-07-16T23:30:00.000Z',
+      endedAt: '2026-07-17T00:00:00.000Z',
+      durationSeconds: 1800
+    })
+    const overlapping = database.addFocusRecord({
+      mode: 'stopwatch',
+      startedAt: '2026-07-16T23:59:00.000Z',
+      endedAt: '2026-07-17T00:01:00.000Z',
+      durationSeconds: 120
+    })
+    const inside = database.addFocusRecord({
+      mode: 'stopwatch',
+      startedAt: '2026-07-17T00:01:00.000Z',
+      endedAt: '2026-07-17T00:02:00.000Z',
+      durationSeconds: 60
+    })
+
+    expect(database.listFocusRecords('2026-07-17T00:00:00.000Z', '2026-07-18T00:00:00.000Z').map((record) => record.id)).toEqual([inside.id])
+    expect(database.focusStats('2026-07-17T00:00:00.000Z', '2026-07-18T00:00:00.000Z')).toMatchObject({ totalSeconds: 60, sessionCount: 1 })
+    expect(database.calendarEntries('2026-07-17T00:00:00.000Z', '2026-07-18T00:00:00.000Z', { tasks: false, habits: false, focus: true }).map((entry) => entry.id)).toEqual([`focus:${inside.id}`, `focus:${overlapping.id}`])
+    database.close()
+  })
+
   it('evaluates weekly habit targets by completed calendar weeks', () => {
     const database = createDatabase()
     const habit = database.createHabit({ name: '运动', frequency: { type: 'weekly', target: 2, daysOfWeek: [] } })
