@@ -21,6 +21,7 @@ describe('CalendarMonthStream', () => {
     expect(screen.getByRole('heading', { name: '2026年5月' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: '2026年6月' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: '已完成 认识2' })).toHaveClass('completed')
+    expect(screen.getAllByRole('button', { name: '已完成 认识2' })).toHaveLength(1)
   })
 
   it('updates the focused month from ordinary container scrolling', () => {
@@ -40,5 +41,21 @@ describe('CalendarMonthStream', () => {
     const date = onAnchorDateChange.mock.calls.at(-1)?.[0] as Date
     expect(date.getFullYear()).toBe(2026)
     expect(date.getMonth()).toBe(5)
+  })
+
+  it('moves an active task when it is dropped onto another day in the month stream', () => {
+    const onMoveTask = vi.fn()
+    render(<CalendarMonthStream anchorDate={new Date(2026, 4, 18)} items={[activeItem]} weekStartsOn={0} showLunar showHolidays onAnchorDateChange={vi.fn()} onSelectTask={vi.fn()} onCreateDate={vi.fn()} onMoveTask={onMoveTask} />)
+
+    const transfer = { effectAllowed: '', setData: vi.fn(), getData: vi.fn(() => activeItem.id) }
+    const task = screen.getByRole('button', { name: '待完成任务' })
+    const target = document.querySelector<HTMLElement>('[data-date="2026-05-20"]')!
+    fireEvent.dragStart(task, { dataTransfer: transfer })
+    fireEvent.dragOver(target, { dataTransfer: transfer })
+    fireEvent.drop(target, { dataTransfer: transfer })
+
+    expect(task).toHaveAttribute('draggable', 'true')
+    expect(onMoveTask).toHaveBeenCalledWith(activeItem, expect.objectContaining({ getDate: expect.any(Function) }))
+    expect(onMoveTask.mock.calls[0][1]).toMatchObject(new Date(2026, 4, 20))
   })
 })

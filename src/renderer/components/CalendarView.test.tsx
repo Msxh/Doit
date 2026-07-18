@@ -166,6 +166,20 @@ describe('CalendarView', () => {
     }))
   })
 
+  it('persists task drops from the continuous month stream', async () => {
+    renderCalendar()
+    const task = await screen.findByRole('button', { name: '产品评审' })
+    const target = document.querySelector<HTMLElement>('[data-date="2026-09-08"]')!
+    const transfer = { effectAllowed: '', setData: vi.fn(), getData: vi.fn(() => 'event-1') }
+    fireEvent.dragStart(task, { dataTransfer: transfer })
+    fireEvent.dragOver(target, { dataTransfer: transfer })
+    fireEvent.drop(target, { dataTransfer: transfer })
+
+    await waitFor(() => expect(window.doit.calendar.updateOccurrence).toHaveBeenCalledWith(expect.objectContaining({
+      taskId: 'task-1', startAt: '2026-09-08T09:00:00.000Z', dueAt: '2026-09-08T10:00:00.000Z', allDay: false, scope: 'series'
+    })))
+  })
+
   it('requires an explicit scope when moving a repeating occurrence', async () => {
     renderCalendar()
     await showInteractiveCalendar()

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { CalendarEntryDTO, CalendarItemDTO } from '../../shared/types'
 import { calendarSecondaryLabel, chinaHolidayStatus } from '../calendarLunar'
 import { calendarEventStyle } from '../calendarEvents'
@@ -13,6 +13,7 @@ interface CalendarMonthStreamProps {
   onAnchorDateChange: (date: Date) => void
   onSelectTask: (taskId: string) => void
   onCreateDate: (date: Date, source: HTMLElement) => void
+  onMoveTask?: (item: CalendarItemDTO, date: Date) => void
 }
 
 interface StreamMonth {
@@ -42,11 +43,13 @@ function dateKeyForItem(item: CalendarEntryDTO) {
   return localDateKey(new Date(item.start))
 }
 
-export default function CalendarMonthStream({ anchorDate, items, weekStartsOn, showLunar, showHolidays, onAnchorDateChange, onSelectTask, onCreateDate }: CalendarMonthStreamProps) {
+export default function CalendarMonthStream({ anchorDate, items, weekStartsOn, showLunar, showHolidays, onAnchorDateChange, onSelectTask, onCreateDate, onMoveTask }: CalendarMonthStreamProps) {
   const streamRef = useRef<HTMLDivElement>(null)
   const sectionRefs = useRef(new Map<string, HTMLElement>())
   const lastScrollMonthRef = useRef<string | null>(null)
   const priorAnchorRef = useRef<string | null>(null)
+  const draggedItemIdRef = useRef<string | null>(null)
+  const [dragOverDate, setDragOverDate] = useState<string | null>(null)
   const anchorKey = monthKey(anchorDate)
   const months = useMemo<StreamMonth[]>(() => Array.from({ length: 15 }, (_, index) => {
     const date = addMonths(anchorDate, index - 6)
@@ -62,6 +65,7 @@ export default function CalendarMonthStream({ anchorDate, items, weekStartsOn, s
     }
     return next
   }, [items])
+  const itemsById = useMemo(() => new Map(items.map((item) => [item.id, item])), [items])
 
   useEffect(() => {
     const stream = streamRef.current
@@ -95,6 +99,26 @@ export default function CalendarMonthStream({ anchorDate, items, weekStartsOn, s
 
   const weekdayLabels = weekStartsOn === 0 ? WEEKDAYS_SUNDAY : [...WEEKDAYS_SUNDAY.slice(1), WEEKDAYS_SUNDAY[0]]
   const todayKey = localDateKey(new Date())
+  const beginTaskDrag = (event: React.DragEvent<HTMLButtonElement>, item: CalendarItemDTO) => {
+    draggedItemIdRef.current = item.id
+    event.dataTransfer.effectAllowed = 'move'
+    event.dataTransfer.setData('application/x-doit-calendar-item', item.id)
+  }
+  const allowTaskDrop = (event: React.DragEvent<HTMLDivElement>) => {
+    if (!draggedItemIdRef.current && !event.dataTransfer.types.includes('application/x-doit-calendar-item')) return
+    event.preventDefault()
+    event.dataTransfer.dropEffect = 'move'
+  }
+  const dropTask = (event: React.DragEvent<HTMLDivElement>, date: Date) => {
+    const itemId = event.dataTransfer.getData('application/x-doit-calendar-item') || draggedItemIdRef.current
+    draggedItemIdRef.current = null
+    setDragOverDate(null)
+    if (!itemId) return
+    event.preventDefault()
+    const item = itemsById.get(itemId)
+    if (!item || !isTask(item) || item.completed || dateKeyForItem(item) === localDateKey(date)) return
+    onMoveTask?.(item, date)
+  }
 
   return (
     <div ref={streamRef} className="calendar-month-stream" role="region" aria-label="连续月历" tabIndex={0} onScroll={updateAnchorFromScroll}>
@@ -109,8 +133,12 @@ export default function CalendarMonthStream({ anchorDate, items, weekStartsOn, s
               const inMonth = date.getMonth() === month.date.getMonth()
               const holiday = showHolidays ? chinaHolidayStatus(date) : null
               const secondary = calendarSecondaryLabel(date, { showLunar, showHolidays })
-              const entries = entriesByDate.get(dateKey) ?? []
-              return <div key={dateKey} className={`calendar-stream-day${inMonth ? '' : ' outside'}${dateKey === todayKey ? ' today' : ''}`} data-date={dateKey}>
+              // Adjacent months contribute leading/trailing date cells for a
+              // stable seven-column grid, but their tasks belong to the real
+              // month section only.  Rendering them here duplicates events
+              // while scrolling between month sections.
+              const entries = inMonth ? (entriesByDate.get(dateKey) ?? []) : []
+              return <div key={dateKey} className={`calendar-stream-day${inMonth ? '' : ' outside'}${dateKey === todayKey ? ' today' : ''}${dragOverDate === dateKey ? ' drag-target' : ''}`} data-date={dateKey} onDragOver={(event) => { allowTaskDrop(event); if (event.defaultPrevented) setDragOverDate(dateKey) }} onDrop={(event) => dropTask(event, date)}>
                 <button className="calendar-stream-day-label" type="button" aria-label={`在${date.getFullYear()}年${date.getMonth() + 1}月${date.getDate()}日新建任务`} onClick={(event) => onCreateDate(date, event.currentTarget)}>
                   <span>{date.getDate()}</span>{holiday && <i className={`calendar-holiday-status ${holiday}`}>{holiday === 'rest' ? '休' : '班'}</i>}{secondary && <small>{secondary}</small>}
                 </button>
@@ -119,7 +147,7 @@ export default function CalendarMonthStream({ anchorDate, items, weekStartsOn, s
                     const completed = 'completed' in item && item.completed
                     const color = isTask(item) ? item.listColor : item.color
                     const task = isTask(item)
-                    return <button key={item.id} type="button" className={`calendar-stream-event${completed ? ' completed' : ''}${task ? ` priority-${item.priority}` : ''}`} style={calendarEventStyle(color)} aria-label={`${completed ? '已完成 ' : ''}${item.title}`} onClick={() => { if (task) onSelectTask(item.taskId) }}>
+                    return <button key={item.id} type="button" draggable={task && !completed} onDragStart={task && !completed ? (event) => beginTaskDrag(event, item) : undefined} onDragEnd={() => { draggedItemIdRef.current = null; setDragOverDate(null) }} className={`calendar-stream-event${completed ? ' completed' : ''}${task ? ` priority-${item.priority}` : ''}`} style={calendarEventStyle(color)} aria-label={`${completed ? '已完成 ' : ''}${item.title}`} onClick={() => { if (task) onSelectTask(item.taskId) }}>
                       {task && <i className="calendar-event-check" aria-hidden="true">{completed ? '✓' : ''}</i>}
                       <span>{item.title}</span>
                     </button>

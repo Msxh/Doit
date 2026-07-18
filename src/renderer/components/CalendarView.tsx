@@ -225,6 +225,36 @@ export default function CalendarView({ onSelectTask, onCreateTask, onError, week
     }
   }
 
+  const moveMonthStreamTask = async (item: CalendarItemDTO, date: Date) => {
+    const originalStart = new Date(item.start)
+    const targetStart = item.allDay
+      ? new Date(date.getFullYear(), date.getMonth(), date.getDate())
+      : new Date(date.getFullYear(), date.getMonth(), date.getDate(), originalStart.getHours(), originalStart.getMinutes(), originalStart.getSeconds(), originalStart.getMilliseconds())
+    const duration = item.end ? Math.max(0, new Date(item.end).getTime() - originalStart.getTime()) : null
+    const input = {
+      taskId: item.taskId,
+      occurrenceKey: item.occurrenceKey,
+      startAt: targetStart.toISOString(),
+      dueAt: duration === null ? null : new Date(targetStart.getTime() + duration).toISOString(),
+      allDay: item.allDay,
+      localDate: item.allDay ? localDateKey(date) : null
+    }
+    if (input.occurrenceKey) {
+      setPending({ input, revert: () => undefined })
+      return
+    }
+    try {
+      unwrap(await window.doit.calendar.updateOccurrence({ ...input, scope: 'series' }))
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['calendar'] }),
+        queryClient.invalidateQueries({ queryKey: ['tasks'] }),
+        queryClient.invalidateQueries({ queryKey: ['task-detail'] })
+      ])
+    } catch {
+      onError(CALENDAR_UPDATE_ERROR)
+    }
+  }
+
   const receiveExternalTask = async (info: any) => {
     const event = info.event
     const input: UpdateTaskOccurrenceInput = {
@@ -389,7 +419,7 @@ export default function CalendarView({ onSelectTask, onCreateTask, onError, week
     if (calendarQuery.isError) return <div className="calendar-error"><strong>日历加载失败</strong><span>请检查数据后重试。</span><button className="secondary-button" type="button" onClick={() => calendarQuery.refetch()}>重试</button></div>
     if (activeView === 'year') return <CalendarYearView year={anchorDate.getFullYear()} items={items} showLunar={showLunar} showHolidays={showHolidays} weekStartsOn={weekStartsOn} onSelectMonth={selectMonth} onSelectDate={selectDate} />
     if (activeView === 'agenda') return <CalendarAgendaView items={items} showLunar={showLunar} showHolidays={showHolidays} timeFormat={timeFormat} onSelectTask={onSelectTask} />
-    if (activeView === 'month') return <CalendarMonthStream anchorDate={anchorDate} items={items} weekStartsOn={weekStartsOn} showLunar={showLunar} showHolidays={showHolidays} onAnchorDateChange={setAnchorDate} onSelectTask={onSelectTask} onCreateDate={(date, source) => openDraft(createDraftFromSelection(date, null, true), source)} />
+    if (activeView === 'month') return <CalendarMonthStream anchorDate={anchorDate} items={items} weekStartsOn={weekStartsOn} showLunar={showLunar} showHolidays={showHolidays} onAnchorDateChange={setAnchorDate} onSelectTask={onSelectTask} onCreateDate={(date, source) => openDraft(createDraftFromSelection(date, null, true), source)} onMoveTask={(item, date) => { void moveMonthStreamTask(item, date) }} />
     if (!fullCalendarView) return null
 
     return (
