@@ -11,12 +11,10 @@ describe('desktop layer and semantic color contracts', () => {
     expect(css).toMatch(/\.detail-panel\s*\{[^}]*z-index:\s*var\(--z-drawer\)/s)
   })
 
-  it('keeps the default white activity rail in quadrant mode and task priorities independent from appearance colors', () => {
+  it('keeps the quadrant rail in the unified appearance palette and task priorities independent', () => {
     const railRules = [...css.matchAll(/\.quadrant-mode \.activity-rail\s*\{([^}]*)\}/gs)]
-    const activeRules = [...css.matchAll(/\.quadrant-mode \.activity-button\.active\s*\{([^}]*)\}/gs)]
-    expect(css).toMatch(/--activity-rail-background:\s*#fff/)
     expect(railRules.some((rule) => /background:\s*var\(--activity-rail-background\)/.test(rule[1]))).toBe(true)
-    expect(activeRules.at(-1)?.[1]).toMatch(/background:\s*transparent[^}]*color:\s*#4b78f5/s)
+    expect(css).toMatch(/--activity-rail-background:\s*var\(--primary\)/)
     expect(css).toMatch(/\.quadrant-task-check\.priority-high\s*\{[^}]*var\(--priority-high\)/s)
     expect(css).toMatch(/\.quadrant-task-check\.priority-medium\s*\{[^}]*var\(--priority-medium\)/s)
     expect(css).toMatch(/\.quadrant-task-check\.priority-low\s*\{[^}]*var\(--priority-low\)/s)
@@ -211,12 +209,12 @@ describe('desktop layer and semantic color contracts', () => {
     expect(darkQuickAddRules.at(-1)?.[1]).toMatch(/background:\s*var\(--surface-muted\)/)
   })
 
-  it('extends the rose appearance palette to TickTick-style navigation surfaces', () => {
-    const rosePaletteRules = [...css.matchAll(/:root\[data-color-theme="rose"\]\s*\{([^}]*)\}/gs)]
-    const rosePalette = rosePaletteRules.at(-1)?.[1] ?? ''
-    expect(rosePalette).toMatch(/--activity-rail-background:\s*#E88491/i)
-    expect(rosePalette).toMatch(/--sidebar-background:/)
-    expect(rosePalette).toMatch(/--sidebar-active-background:/)
+  it('derives every navigation surface from the selected appearance colour', () => {
+    const rootPaletteRules = [...css.matchAll(/:root\s*\{([^}]*)\}/gs)]
+    const rootPalette = rootPaletteRules.at(-1)?.[1] ?? ''
+    expect(rootPalette).toMatch(/--activity-rail-background:\s*var\(--primary\)/)
+    expect(rootPalette).toMatch(/--sidebar-background:\s*color-mix\(in srgb, var\(--primary\) 24%, var\(--surface\)\)/)
+    expect(rootPalette).toMatch(/--sidebar-active-background:\s*color-mix\(in srgb, var\(--primary\) 43%, var\(--surface\)\)/)
     const finalRailRules = [...css.matchAll(/\.activity-rail,\s*\.quadrant-mode \.activity-rail\s*\{([^}]*)\}/gs)]
     expect(finalRailRules.at(-1)?.[1]).toMatch(/background:\s*var\(--activity-rail-background\)/)
     const sidebarRules = [...css.matchAll(/\.sidebar\s*\{([^}]*)\}/gs)]
@@ -251,27 +249,27 @@ describe('desktop layer and semantic color contracts', () => {
     }
   })
 
-  it('keeps TickTick’s blue task mark and muted companion glyphs on the rose module rail', () => {
-    const roseActiveRules = [...css.matchAll(/:root\[data-color-theme="rose"\]\s+\.activity-button\.active\s*\{([^}]*)\}/gs)]
+  it('uses the selected appearance colour across all module-rail glyphs', () => {
+    const themedActiveRules = [...css.matchAll(/:root\[data-color-theme\]\s+\.activity-button\.active\s*\{([^}]*)\}/gs)]
     const baseTaskIconRules = [...css.matchAll(/:root\s+\.activity-button\.activity-tasks\.active\s+\.activity-button-icon\s*\{([^}]*)\}/gs)]
-    const roseTaskIconRules = [...css.matchAll(/:root\[data-color-theme="rose"\]\s+\.activity-button\.activity-tasks\.active\s+\.activity-button-icon\s*\{([^}]*)\}/gs)]
-    const roseGlyphRules = [...css.matchAll(/:root\[data-color-theme="rose"\]\s+\.activity-button,\s*:root\[data-color-theme="rose"\]\s+\.quadrant-mode\s+\.activity-button\s*\{([^}]*)\}/gs)]
-    const roseHoverRules = [...css.matchAll(/:root\[data-color-theme="rose"\]\s+\.activity-button:hover\s*\{([^}]*)\}/gs)]
+    const themedTaskIconRules = [...css.matchAll(/:root\[data-color-theme\]\s+\.activity-button\.activity-tasks\.active\s+\.activity-button-icon\s*\{([^}]*)\}/gs)]
+    const themedGlyphRules = [...css.matchAll(/:root\[data-color-theme\]\s+\.activity-button,\s*:root\[data-color-theme\]\s+\.quadrant-mode\s+\.activity-button\s*\{([^}]*)\}/gs)]
+    const themedHoverRules = [...css.matchAll(/:root\[data-color-theme\]\s+\.activity-button:hover\s*\{([^}]*)\}/gs)]
 
-    expect(roseGlyphRules.at(-1)?.[1]).toMatch(/color:\s*#737b85/i)
-    expect(roseActiveRules.at(-1)?.[1]).toMatch(/color:\s*#737b85/i)
+    expect(themedGlyphRules.at(-1)?.[1]).toMatch(/color:\s*rgb\(255\s+255\s+255\s*\/\s*60%\)/)
+    expect(themedActiveRules.at(-1)?.[1]).toMatch(/color:\s*#fff/i)
     expect(baseTaskIconRules.at(-1)?.[1]).toMatch(/background:\s*transparent/i)
-    expect(baseTaskIconRules.at(-1)?.[1]).toMatch(/color:\s*#4b78f5/i)
-    expect(roseTaskIconRules.at(-1)?.[1]).toMatch(/color:\s*#fff/i)
-    expect(roseTaskIconRules.at(-1)?.[1]).toMatch(/--task-glyph-fill:\s*#fff/i)
-    expect(roseTaskIconRules.at(-1)?.[1]).toMatch(/--task-glyph-check:\s*var\(--activity-rail-background\)/)
-    expect(roseHoverRules.at(-1)?.[1]).toMatch(/background:\s*rgb\(255\s+255\s+255\s*\/\s*15%\)/)
+    expect(baseTaskIconRules.at(-1)?.[1]).toMatch(/color:\s*var\(--primary\)/i)
+    expect(themedTaskIconRules.at(-1)?.[1]).toMatch(/color:\s*#fff/i)
+    expect(themedTaskIconRules.at(-1)?.[1]).toMatch(/--task-glyph-fill:\s*#fff/i)
+    expect(themedTaskIconRules.at(-1)?.[1]).toMatch(/--task-glyph-check:\s*var\(--activity-rail-background\)/)
+    expect(themedHoverRules.at(-1)?.[1]).toMatch(/background:\s*rgb\(255\s+255\s+255\s*\/\s*15%\)/)
   })
 
-  it('applies the rose appearance palette to calendar task cards', () => {
-    const roseCalendarRules = [...css.matchAll(/:root\[data-color-theme="rose"\]\s+\.calendar-content \.fc \.fc-event\.calendar-task\s*\{([^}]*)\}/gs)]
-    const roseCalendar = roseCalendarRules.at(-1)?.[1] ?? ''
-    expect(roseCalendar).toMatch(/--calendar-event-color:\s*var\(--primary\)\s*!important/)
-    expect(roseCalendar).toMatch(/--calendar-event-bg:/)
+  it('applies every appearance palette to calendar task cards', () => {
+    const themedCalendarRules = [...css.matchAll(/:root\[data-color-theme\]\s+\.calendar-content \.fc \.fc-event\.calendar-task\s*\{([^}]*)\}/gs)]
+    const themedCalendar = themedCalendarRules.at(-1)?.[1] ?? ''
+    expect(themedCalendar).toMatch(/--calendar-event-color:\s*var\(--primary\)\s*!important/)
+    expect(themedCalendar).toMatch(/--calendar-event-bg:/)
   })
 })

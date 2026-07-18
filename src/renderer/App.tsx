@@ -590,6 +590,14 @@ export default function App() {
     root.style.setProperty('--primary-soft', `color-mix(in srgb, ${appearance.accentColor} 13%, var(--surface))`)
     root.style.setProperty('--primary-hover', `color-mix(in srgb, ${appearance.accentColor} 86%, #000)`)
     root.style.setProperty('--primary-ink', `color-mix(in srgb, ${appearance.accentColor} 78%, var(--text))`)
+    root.style.setProperty('--activity-rail-background', appearance.accentColor)
+    root.style.setProperty('--activity-rail-border', appearance.accentColor)
+    root.style.setProperty('--sidebar-background', `color-mix(in srgb, ${appearance.accentColor} 24%, var(--surface))`)
+    root.style.setProperty('--sidebar-border', `color-mix(in srgb, ${appearance.accentColor} 18%, var(--surface))`)
+    root.style.setProperty('--sidebar-footer-background', `color-mix(in srgb, ${appearance.accentColor} 24%, var(--surface))`)
+    root.style.setProperty('--sidebar-hover-background', `color-mix(in srgb, ${appearance.accentColor} 31%, var(--surface))`)
+    root.style.setProperty('--sidebar-active-background', `color-mix(in srgb, ${appearance.accentColor} 43%, var(--surface))`)
+    root.style.setProperty('--sidebar-active-color', `color-mix(in srgb, ${appearance.accentColor} 20%, var(--text))`)
     root.style.setProperty('--app-font-size', `${appearance.fontSize}px`)
     root.style.setProperty('--surface-opacity', `${appearance.surfaceOpacity / 100}`)
     root.style.setProperty('--surface-alpha', `${appearance.surfaceOpacity}%`)
@@ -818,6 +826,9 @@ export default function App() {
               showListColors={settingsQuery.data?.appearance?.showListColors}
               showTags={settingsQuery.data?.sidebarSections?.tags}
               showFilters={settingsQuery.data?.sidebarSections?.filters}
+              onCreateTag={async (name) => { unwrap(await window.doit.tags.create(name)); await invalidate() }}
+              onOpenTagManagement={() => openSettingsModal('more')}
+              onOpenFilterManagement={() => openSettingsModal('more')}
               onNavigate={(nextView, nextListId) => { setView(nextView, nextListId); closeNavigation(narrowNavigation) }}
               onNavigateScope={(nextScope) => { setScope(nextScope); closeNavigation(narrowNavigation) }}
               onAddList={(folderId) => openListDialog('create', null, folderId ?? null)}

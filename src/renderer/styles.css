@@ -3023,22 +3023,6 @@ select:focus-visible,
   font-family: "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
 }
 
-:root[data-color-theme="rose"] {
-  --activity-rail-background: #E88491;
-  --activity-rail-border: #E88491;
-  --sidebar-background: color-mix(in srgb, #E88491 24%, #fff);
-  --sidebar-border: color-mix(in srgb, #E88491 18%, #fff);
-  --sidebar-footer-background: color-mix(in srgb, #E88491 24%, #fff);
-  --sidebar-hover-background: color-mix(in srgb, #E88491 31%, #fff);
-  --sidebar-active-background: color-mix(in srgb, #E88491 43%, #fff);
-  --sidebar-active-color: #3e3436;
-}
-
-:root[data-color-theme="rose"] .calendar-content .fc .fc-event.calendar-task {
-  --calendar-event-color: var(--primary) !important;
-  --calendar-event-bg: color-mix(in srgb, var(--primary) 39%, var(--surface)) !important;
-}
-
 .activity-rail,
 .quadrant-mode .activity-rail {
   width: var(--activity-width);
@@ -3581,30 +3565,6 @@ body { font-size: var(--app-font-size); }
 .attachment-open strong { max-width: 100%; overflow: hidden; text-overflow: ellipsis; color: var(--text); }
 :root .activity-button.active { color: var(--primary); }
 :root .activity-button.active:not(.activity-quadrant) .activity-button-icon { background: var(--primary); }
-:root[data-color-theme="rose"] .activity-button,
-:root[data-color-theme="rose"] .quadrant-mode .activity-button { color: rgb(255 255 255 / 60%); }
-:root[data-color-theme="rose"] .activity-button:disabled,
-:root[data-color-theme="rose"] .activity-button:disabled:hover { color: rgb(255 255 255 / 42%); }
-:root[data-color-theme="rose"] .activity-button:hover { background: rgb(255 255 255 / 15%); color: #fff; }
-:root[data-color-theme="rose"] .activity-button.active { color: #fff; }
-:root[data-color-theme="rose"] .activity-button.active:not(.activity-quadrant) .activity-button-icon { background: transparent; }
-:root[data-color-theme="rose"] .activity-button.active:hover { background: transparent; }
-
-/* TickTick keeps the task module's blue identity even with a coloured rail. */
-:root[data-color-theme="rose"] .activity-button,
-:root[data-color-theme="rose"] .quadrant-mode .activity-button { color: #737b85; }
-:root[data-color-theme="rose"] .activity-button:hover { background: rgb(255 255 255 / 15%); color: #5f6670; }
-:root[data-color-theme="rose"] .activity-button.active { color: #737b85; }
-:root .activity-button.activity-tasks .activity-button-icon,
-:root .activity-button.activity-tasks.active .activity-button-icon {
-  background: transparent;
-  color: #4b78f5;
-}
-:root[data-color-theme="rose"] .activity-button.activity-tasks.active .activity-button-icon {
-  color: #fff;
-  --task-glyph-fill: #fff;
-  --task-glyph-check: var(--activity-rail-background);
-}
 :root[data-background="custom"] .workspace,
 :root[data-background="custom"] .main-content,
 :root[data-background="custom"] .main-content.calendar-active,
@@ -3858,3 +3818,46 @@ body { font-size: var(--app-font-size); }
 .sticky-content textarea:focus { border-color: color-mix(in srgb, var(--accent, #4772fa) 55%, transparent); background: rgba(255, 255, 255, .62); }
 .sticky-error { margin: 0; color: #c33; font-size: 12px; }.sticky-saving { position: absolute; right: 22px; bottom: 18px; color: #968d6a; font-size: 11px; pointer-events: none; }
 .sticky-state { align-items: center; justify-content: center; gap: 10px; padding: 24px; color: #6a6244; text-align: center; }.sticky-state span { font-size: 13px; }.sticky-state button { padding: 7px 18px; border: 0; border-radius: 7px; background: var(--accent, #4772fa); color: #fff; }
+
+/* The selected appearance colour is one palette for the whole TickTick shell. */
+:root {
+  --activity-rail-background: var(--primary);
+  --activity-rail-border: var(--primary);
+  --sidebar-background: color-mix(in srgb, var(--primary) 24%, var(--surface));
+  --sidebar-border: color-mix(in srgb, var(--primary) 18%, var(--surface));
+  --sidebar-footer-background: color-mix(in srgb, var(--primary) 24%, var(--surface));
+  --sidebar-hover-background: color-mix(in srgb, var(--primary) 31%, var(--surface));
+  --sidebar-active-background: color-mix(in srgb, var(--primary) 43%, var(--surface));
+  --sidebar-active-color: color-mix(in srgb, var(--primary) 20%, var(--text));
+}
+:root[data-color-theme] .calendar-content .fc .fc-event.calendar-task {
+  --calendar-event-color: var(--primary) !important;
+  --calendar-event-bg: color-mix(in srgb, var(--primary) 39%, var(--surface)) !important;
+}
+:root .activity-button.activity-tasks .activity-button-icon,
+:root .activity-button.activity-tasks.active .activity-button-icon {
+  background: transparent;
+  color: var(--primary);
+}
+:root[data-color-theme] .activity-button,
+:root[data-color-theme] .quadrant-mode .activity-button { color: rgb(255 255 255 / 60%); }
+:root[data-color-theme] .activity-button:disabled,
+:root[data-color-theme] .activity-button:disabled:hover { color: rgb(255 255 255 / 42%); }
+:root[data-color-theme] .activity-button:hover { background: rgb(255 255 255 / 15%); color: #fff; }
+:root[data-color-theme] .activity-button.active { color: #fff; }
+:root[data-color-theme] .activity-button.active:not(.activity-quadrant) .activity-button-icon { background: transparent; }
+:root[data-color-theme] .activity-button.activity-tasks.active .activity-button-icon {
+  color: #fff;
+  --task-glyph-fill: #fff;
+  --task-glyph-check: var(--activity-rail-background);
+}
+
+.sidebar-section-heading { position: relative; }
+.sidebar-heading-label { min-width: 0; display: flex; align-items: center; gap: 1px; }
+.sidebar-heading-toggle { width: 18px; height: 26px; padding: 0; border: 0; display: grid; place-items: center; background: transparent; color: inherit; }
+.sidebar-heading-actions { gap: 1px; opacity: 0; pointer-events: none; transition: opacity 120ms var(--ease); }
+.sidebar-heading-actions button { width: 26px; height: 26px; }
+.sidebar-section-heading:hover .sidebar-heading-actions,
+.sidebar-section-heading:focus-within .sidebar-heading-actions,
+.sidebar-section-heading[data-hovered="true"] .sidebar-heading-actions { opacity: 1; pointer-events: auto; }
+.sidebar-heading-menu { top: 30px; right: 0; }

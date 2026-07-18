@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   Ban, Briefcase, Check, CheckCircle2, ChevronDown, ChevronRight, Filter,
-  Folder, MoreHorizontal, Plus, Sunrise, Tag, Trash2, X
+  MoreHorizontal, Plus, Sunrise, Tag, Trash2, X
 } from 'lucide-react'
 import type { FilterDTO, FolderDTO, ListDTO, SidebarCountMode, SmartListCountsDTO, SmartListKey, SmartListSettingsDTO, TagDTO, TaskListViewId, TaskScope, ViewId } from '../../shared/types'
 import ListIcon from './ListIcon'
@@ -33,6 +33,9 @@ interface Props {
   showListColors?: boolean
   showTags?: boolean
   showFilters?: boolean
+  onCreateTag?: (name: string) => Promise<void>
+  onOpenTagManagement?: () => void
+  onOpenFilterManagement?: () => void
 }
 
 const smartItems = [
@@ -49,8 +52,13 @@ export default function Sidebar(props: Props) {
   const filters = props.filters ?? []
   const navigateScope = props.onNavigateScope ?? ((next: TaskScope) => props.onNavigate(next.kind === 'smart' ? next.view : 'all', next.kind === 'list' ? next.listId : null))
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({})
+  const [sectionCollapsed, setSectionCollapsed] = useState<Record<'lists' | 'tags' | 'filters', boolean>>({ lists: false, tags: false, filters: false })
+  const [hoveredHeading, setHoveredHeading] = useState<'lists' | 'tags' | 'filters' | null>(null)
   const [creatingFolder, setCreatingFolder] = useState(false)
   const [name, setName] = useState('')
+  const [creatingTag, setCreatingTag] = useState(false)
+  const [tagName, setTagName] = useState('')
+  const [tagError, setTagError] = useState<string | null>(null)
   const [renamingFolderId, setRenamingFolderId] = useState<string | null>(null)
   const [folderRename, setFolderRename] = useState('')
   const [folderRenameError, setFolderRenameError] = useState<string | null>(null)
@@ -89,6 +97,18 @@ export default function Sidebar(props: Props) {
     await props.onCreateFolder(name.trim())
     setName('')
     setCreatingFolder(false)
+  }
+  const submitTag = async () => {
+    const nextName = tagName.trim()
+    if (!nextName || !props.onCreateTag) return
+    try {
+      await props.onCreateTag(nextName)
+      setTagName('')
+      setTagError(null)
+      setCreatingTag(false)
+    } catch {
+      setTagError('创建标签失败，请重试')
+    }
   }
   const startFolderRename = (folder: FolderDTO) => {
     folderRenameCancelled.current = false
@@ -162,8 +182,11 @@ export default function Sidebar(props: Props) {
           {isSmartVisible('inbox') && <NavButton active={scope.kind === 'smart' && scope.view === 'inbox'} onClick={() => props.onNavigate('inbox')} icon={<ListIcon icon="inbox" decorative />} label="收集箱" count={navCount('inbox')} />}
         </div>
 
-        <div className="sidebar-heading" onDragOver={(event) => event.preventDefault()} onDrop={(event) => dropInto(event, null)}>
-          <span>清单</span><div className="sidebar-heading-actions"><button onClick={() => setCreatingFolder(true)} aria-label="新建文件夹"><Folder size={15} /></button><button onClick={() => props.onAddList()} aria-label="新建清单"><Plus size={16} /></button></div>
+        <div className="sidebar-heading sidebar-section-heading" role="group" aria-label="清单" data-sidebar-menu data-hovered={hoveredHeading === 'lists' || menuId?.startsWith('heading:lists:') ? 'true' : undefined} onPointerEnter={() => setHoveredHeading('lists')} onPointerLeave={() => setHoveredHeading((value) => value === 'lists' ? null : value)} onDragOver={(event) => event.preventDefault()} onDrop={(event) => dropInto(event, null)}>
+          <div className="sidebar-heading-label"><button type="button" className="sidebar-heading-toggle" aria-label={`${sectionCollapsed.lists ? '展开' : '折叠'}清单`} aria-expanded={!sectionCollapsed.lists} onClick={() => setSectionCollapsed((state) => ({ ...state, lists: !state.lists }))}>{sectionCollapsed.lists ? <ChevronRight size={14} /> : <ChevronDown size={14} />}</button><span>清单</span></div>
+          <div className="sidebar-heading-actions"><button type="button" onClick={() => setMenuId((value) => value === 'heading:lists:more' ? null : 'heading:lists:more')} aria-label="管理清单" aria-expanded={menuId === 'heading:lists:more'}><MoreHorizontal size={16} /></button><button type="button" onClick={() => setMenuId((value) => value === 'heading:lists:add' ? null : 'heading:lists:add')} aria-label="添加清单" aria-expanded={menuId === 'heading:lists:add'}><Plus size={18} /></button></div>
+          {menuId === 'heading:lists:more' && <div className="sidebar-heading-menu list-menu" role="menu" aria-label="管理清单菜单"><button role="menuitem" onClick={() => { setSectionCollapsed((state) => ({ ...state, lists: true })); setMenuId(null) }}>折叠全部</button><button role="menuitem" onClick={() => { setSectionCollapsed((state) => ({ ...state, lists: false })); setMenuId(null) }}>展开全部</button></div>}
+          {menuId === 'heading:lists:add' && <div className="sidebar-heading-menu list-menu" role="menu" aria-label="添加到清单"><button role="menuitem" onClick={() => { setMenuId(null); props.onAddList() }}>新建清单</button><button role="menuitem" onClick={() => { setMenuId(null); setSectionCollapsed((state) => ({ ...state, lists: false })); setCreatingFolder(true) }}>新建文件夹</button></div>}
         </div>
         {creatingFolder && <div className="inline-creator"><input autoFocus value={name} onChange={(event) => setName(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') void submitFolder(); if (event.key === 'Escape') setCreatingFolder(false) }} placeholder="文件夹名称" aria-label="文件夹名称" /><button onClick={() => setCreatingFolder(false)} aria-label="取消"><X size={15} /></button></div>}
         {pendingFolderPair && <>
@@ -175,6 +198,7 @@ export default function Sidebar(props: Props) {
           {pairFolderError && <p className="sidebar-inline-error" role="alert">{pairFolderError}</p>}
         </>}
 
+        {!sectionCollapsed.lists && <>
         {ungrouped.map((list) => <ListNavRow key={list.id} {...listRowProps(list, false)} />)}
         {folders.map((folder) => (
           <div className="folder-group" key={folder.id} onDragOver={(event) => event.preventDefault()} onDrop={(event) => {
@@ -198,9 +222,24 @@ export default function Sidebar(props: Props) {
             {!collapsed[folder.id] && folder.lists.map((list) => <ListNavRow key={list.id} {...listRowProps(list, true)} />)}
           </div>
         ))}
+        </>}
 
-        {props.showTags !== false && tags.length > 0 && <><div className="sidebar-heading"><span>标签</span></div>{tags.map((tag) => <NavButton key={tag.id} active={scope.kind === 'tag' && scope.tagId === tag.id} onClick={() => navigateScope({ kind: 'tag', tagId: tag.id })} icon={<Tag className="sidebar-tag-icon" size={16} />} label={`${tag.parentTagId ? '　' : ''}${tag.name}`} trailing={<span className="sidebar-tag-dot" style={{ backgroundColor: tag.color }} />} />)}</>}
-        {props.showFilters !== false && filters.length > 0 && <><div className="sidebar-heading"><span>过滤器</span></div>{filters.map((filter) => <NavButton key={filter.id} active={scope.kind === 'filter' && scope.filterId === filter.id} onClick={() => navigateScope({ kind: 'filter', filterId: filter.id })} icon={<Filter size={16} />} label={filter.name} />)}</>}
+        {props.showTags !== false && <>
+          <div className="sidebar-heading sidebar-section-heading" role="group" aria-label="标签" data-sidebar-menu data-hovered={hoveredHeading === 'tags' || menuId?.startsWith('heading:tags:') ? 'true' : undefined} onPointerEnter={() => setHoveredHeading('tags')} onPointerLeave={() => setHoveredHeading((value) => value === 'tags' ? null : value)}>
+            <div className="sidebar-heading-label"><button type="button" className="sidebar-heading-toggle" aria-label={`${sectionCollapsed.tags ? '展开' : '折叠'}标签`} aria-expanded={!sectionCollapsed.tags} onClick={() => setSectionCollapsed((state) => ({ ...state, tags: !state.tags }))}>{sectionCollapsed.tags ? <ChevronRight size={14} /> : <ChevronDown size={14} />}</button><span>标签</span></div>
+            <div className="sidebar-heading-actions"><button type="button" onClick={props.onOpenTagManagement} aria-label="管理标签"><MoreHorizontal size={16} /></button><button type="button" onClick={() => { setCreatingTag(true); setTagError(null); setSectionCollapsed((state) => ({ ...state, tags: false })) }} aria-label="新建标签"><Plus size={18} /></button></div>
+          </div>
+          {creatingTag && <div className="inline-creator"><input autoFocus value={tagName} onChange={(event) => { setTagName(event.target.value); setTagError(null) }} onKeyDown={(event) => { if (event.key === 'Enter') void submitTag(); if (event.key === 'Escape') { setCreatingTag(false); setTagError(null) } }} placeholder="标签名称" aria-label="标签名称" /><button onClick={() => { setCreatingTag(false); setTagError(null) }} aria-label="取消新建标签"><X size={15} /></button></div>}
+          {tagError && <p className="sidebar-inline-error" role="alert">{tagError}</p>}
+          {!sectionCollapsed.tags && tags.map((tag) => <NavButton key={tag.id} active={scope.kind === 'tag' && scope.tagId === tag.id} onClick={() => navigateScope({ kind: 'tag', tagId: tag.id })} icon={<Tag className="sidebar-tag-icon" size={16} />} label={`${tag.parentTagId ? '　' : ''}${tag.name}`} trailing={<span className="sidebar-tag-dot" style={{ backgroundColor: tag.color }} />} />)}
+        </>}
+        {props.showFilters !== false && <>
+          <div className="sidebar-heading sidebar-section-heading" role="group" aria-label="过滤器" data-sidebar-menu data-hovered={hoveredHeading === 'filters' || menuId?.startsWith('heading:filters:') ? 'true' : undefined} onPointerEnter={() => setHoveredHeading('filters')} onPointerLeave={() => setHoveredHeading((value) => value === 'filters' ? null : value)}>
+            <div className="sidebar-heading-label"><button type="button" className="sidebar-heading-toggle" aria-label={`${sectionCollapsed.filters ? '展开' : '折叠'}过滤器`} aria-expanded={!sectionCollapsed.filters} onClick={() => setSectionCollapsed((state) => ({ ...state, filters: !state.filters }))}>{sectionCollapsed.filters ? <ChevronRight size={14} /> : <ChevronDown size={14} />}</button><span>过滤器</span></div>
+            <div className="sidebar-heading-actions"><button type="button" onClick={props.onOpenFilterManagement} aria-label="管理过滤器"><MoreHorizontal size={16} /></button><button type="button" onClick={props.onOpenFilterManagement} aria-label="新建过滤器"><Plus size={18} /></button></div>
+          </div>
+          {!sectionCollapsed.filters && filters.map((filter) => <NavButton key={filter.id} active={scope.kind === 'filter' && scope.filterId === filter.id} onClick={() => navigateScope({ kind: 'filter', filterId: filter.id })} icon={<Filter size={16} />} label={filter.name} />)}
+        </>}
       </nav>
       <nav className="sidebar-footer" aria-label="任务归档">
         {isSmartVisible('completed') && <NavButton active={scope.kind === 'smart' && scope.view === 'completed'} onClick={() => props.onNavigate('completed')} icon={<CheckCircle2 size={18} />} label="已完成" count={navCount('completed')} />}

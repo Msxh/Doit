@@ -37,11 +37,19 @@ describe('Sidebar', () => {
     expect(screen.getByText('3')).toBeInTheDocument()
   })
 
-  it('opens the full list creator', () => {
+  it('keeps folder creation inside the List add menu', () => {
     const onAddList = vi.fn()
     render(<Sidebar {...baseProps} onAddList={onAddList} />)
-    fireEvent.click(screen.getByRole('button', { name: '新建清单' }))
+
+    expect(screen.queryByRole('button', { name: '新建文件夹' })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '添加清单' }))
+    expect(screen.getByRole('menu', { name: '添加到清单' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('menuitem', { name: '新建清单' }))
     expect(onAddList).toHaveBeenCalledTimes(1)
+
+    fireEvent.click(screen.getByRole('button', { name: '添加清单' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: '新建文件夹' }))
+    expect(screen.getByRole('textbox', { name: '文件夹名称' })).toBeInTheDocument()
   })
 
   it('defaults the task navigation to TickTick’s three primary smart lists', () => {
@@ -79,6 +87,30 @@ describe('Sidebar', () => {
     expect(tagButton.querySelector('.sidebar-tag-icon')).toBeInTheDocument()
     expect(tagButton.querySelector('.sidebar-tag-dot')).toHaveStyle({ backgroundColor: '#EF4444' })
     expect(screen.getByRole('button', { name: '本周重点' })).toBeInTheDocument()
+  })
+
+  it('reveals TickTick-style tag and filter toolbars on hover', async () => {
+    const tags = [{ id: 'tag', name: '重点', color: '#EF4444', parentTagId: null, position: 0, pinned: false }]
+    const filters = [{ id: 'filter', name: '本周重点', expression: { kind: 'condition' as const, field: 'tag' as const, operator: 'any' as const, value: ['tag'] }, position: 0, createdAt: '', updatedAt: '' }]
+    const onCreateTag = vi.fn(async () => undefined)
+    const onOpenFilterManagement = vi.fn()
+    render(<Sidebar {...baseProps} tags={tags} filters={filters} onCreateTag={onCreateTag} onOpenFilterManagement={onOpenFilterManagement} />)
+
+    const tagHeading = screen.getByRole('group', { name: '标签' })
+    expect(tagHeading).not.toHaveAttribute('data-hovered', 'true')
+    fireEvent.pointerEnter(tagHeading)
+    expect(tagHeading).toHaveAttribute('data-hovered', 'true')
+    fireEvent.click(screen.getByRole('button', { name: '新建标签' }))
+    const tagName = screen.getByRole('textbox', { name: '标签名称' })
+    fireEvent.change(tagName, { target: { value: '电脑前' } })
+    fireEvent.keyDown(tagName, { key: 'Enter' })
+    await waitFor(() => expect(onCreateTag).toHaveBeenCalledWith('电脑前'))
+
+    const filterHeading = screen.getByRole('group', { name: '过滤器' })
+    fireEvent.pointerEnter(filterHeading)
+    expect(filterHeading).toHaveAttribute('data-hovered', 'true')
+    fireEvent.click(screen.getByRole('button', { name: '新建过滤器' }))
+    expect(onOpenFilterManagement).toHaveBeenCalledTimes(1)
   })
 
   it('can exclude note counts without hiding task counts', () => {
