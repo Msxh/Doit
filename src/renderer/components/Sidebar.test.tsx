@@ -37,6 +37,16 @@ describe('Sidebar', () => {
     expect(screen.getByText('3')).toBeInTheDocument()
   })
 
+  it('keeps completed and archived navigation in the sidebar scroll flow', () => {
+    const { container } = render(<Sidebar {...baseProps} />)
+
+    const scroll = container.querySelector('.sidebar-scroll')
+    const archive = screen.getByRole('group', { name: '任务归档' })
+
+    expect(scroll).toContainElement(archive)
+    expect(container.querySelector('.sidebar > .sidebar-footer')).toBeNull()
+  })
+
   it('keeps folder creation inside the List add menu', () => {
     const onAddList = vi.fn()
     render(<Sidebar {...baseProps} onAddList={onAddList} />)

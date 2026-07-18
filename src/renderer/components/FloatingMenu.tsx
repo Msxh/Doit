@@ -6,9 +6,10 @@ export type FloatingMenuCloseReason = 'escape' | 'action' | 'outside' | 'tab' | 
 interface Props {
   anchor: HTMLElement | null
   anchorPoint?: { x: number; y: number } | null
+  anchorPointPlacement?: 'at-point' | 'below-point'
   treeId: string
   id?: string
-  placement?: 'bottom-end' | 'right-start'
+  placement?: 'bottom-end' | 'bottom-start' | 'right-start'
   className?: string
   label: string
   role?: 'menu' | 'dialog' | 'listbox'
@@ -21,7 +22,7 @@ interface Props {
 
 const SAFE_AREA = 8
 
-export default function FloatingMenu({ anchor, anchorPoint = null, treeId, id, placement = 'bottom-end', className = '', label, role = 'menu', ariaMultiselectable, autoFocus = true, restoreFocus = true, onClose, children }: Props) {
+export default function FloatingMenu({ anchor, anchorPoint = null, anchorPointPlacement = 'at-point', treeId, id, placement = 'bottom-end', className = '', label, role = 'menu', ariaMultiselectable, autoFocus = true, restoreFocus = true, onClose, children }: Props) {
   const menuRef = useRef<HTMLDivElement>(null)
   const onCloseRef = useRef(onClose)
   onCloseRef.current = onClose
@@ -38,9 +39,10 @@ export default function FloatingMenu({ anchor, anchorPoint = null, treeId, id, p
       const bounds = menu.getBoundingClientRect()
       const availableHeight = window.innerHeight - SAFE_AREA * 2
       const maxHeight = Math.max(120, availableHeight)
-      let top = anchorPoint ? trigger.top : placement === 'right-start' ? trigger.top : trigger.bottom + 5
-      let left = anchorPoint ? trigger.left : placement === 'right-start' ? trigger.right + 5 : trigger.right - bounds.width
-      if (!anchorPoint && placement === 'bottom-end' && top + Math.min(bounds.height, maxHeight) > window.innerHeight - SAFE_AREA) top = Math.max(SAFE_AREA, trigger.top - Math.min(bounds.height, maxHeight) - 5)
+      let top = anchorPoint ? trigger.top + (anchorPointPlacement === 'below-point' ? 5 : 0) : placement === 'right-start' ? trigger.top : trigger.bottom + 5
+      let left = anchorPoint ? trigger.left : placement === 'right-start' ? trigger.right + 5 : placement === 'bottom-start' ? trigger.left : trigger.right - bounds.width
+      const shouldFlipAbove = (anchorPoint ? anchorPointPlacement === 'below-point' : placement !== 'right-start') && top + Math.min(bounds.height, maxHeight) > window.innerHeight - SAFE_AREA
+      if (shouldFlipAbove) top = Math.max(SAFE_AREA, trigger.top - Math.min(bounds.height, maxHeight) - 5)
       if (placement === 'right-start' && left + bounds.width > window.innerWidth - SAFE_AREA) left = trigger.left - bounds.width - 5
       top = Math.min(Math.max(SAFE_AREA, top), Math.max(SAFE_AREA, window.innerHeight - Math.min(bounds.height, maxHeight) - SAFE_AREA))
       left = Math.min(Math.max(SAFE_AREA, left), Math.max(SAFE_AREA, window.innerWidth - bounds.width - SAFE_AREA))
@@ -55,7 +57,7 @@ export default function FloatingMenu({ anchor, anchorPoint = null, treeId, id, p
     window.addEventListener('resize', update)
     window.addEventListener('scroll', update, true)
     return () => { observer?.disconnect(); anchorObserver.disconnect(); window.removeEventListener('resize', update); window.removeEventListener('scroll', update, true) }
-  }, [anchor, anchorPoint, placement])
+  }, [anchor, anchorPoint, anchorPointPlacement, placement])
 
   useLayoutEffect(() => {
     if (!autoFocus) return

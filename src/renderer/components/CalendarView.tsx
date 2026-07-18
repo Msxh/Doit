@@ -67,12 +67,16 @@ export default function CalendarView({ onSelectTask, onCreateTask, onError, week
   const [activeView, setActiveView] = useState<CalendarViewId>('month')
   const [calendarNavigationOpen, setCalendarNavigationOpen] = useState(true)
   const [anchorDate, setAnchorDate] = useState(() => new Date())
+  const [monthPositionRequest, setMonthPositionRequest] = useState(0)
   const [range, setRange] = useState(() => calendarRange('month', new Date(), weekStartsOn))
   const [showLunar, setShowLunar] = useState(initialShowLunar)
   const [showHolidays, setShowHolidays] = useState(initialShowHolidays)
   const [arranging, setArranging] = useState(false)
   const [hiddenListIds, setHiddenListIds] = useState<Set<string>>(() => new Set())
-  const [entryVisibility, setEntryVisibility] = useState({ tasks: true, habits: true, focus: true })
+  // The task calendar deliberately remains a task calendar. Habits have their
+  // own check-in calendar in the Habits module, where a selected date can be
+  // recorded with the right amount, note, and mood.
+  const [entryVisibility, setEntryVisibility] = useState({ tasks: true, habits: false, focus: true })
   const [pending, setPending] = useState<PendingChange | null>(null)
   const [draft, setDraft] = useState<CalendarCreateDraft | null>(null)
   const [selectedEvents, setSelectedEvents] = useState<Map<string, CalendarTaskSelection>>(() => new Map())
@@ -131,7 +135,9 @@ export default function CalendarView({ onSelectTask, onCreateTask, onError, week
     queryFn: async () => listAllTasks({ scope: { kind: 'smart', view: 'all' }, includeCompleted: false, sort: 'manual' }),
     enabled: arranging
   })
-  const items = useMemo(() => (calendarQuery.data ?? []).filter((item) => !isTaskEntry(item) || !hiddenListIds.has(item.listId)), [calendarQuery.data, hiddenListIds])
+  const items = useMemo(() => (calendarQuery.data ?? [])
+    .filter((item) => item.kind !== 'habit')
+    .filter((item) => !isTaskEntry(item) || !hiddenListIds.has(item.listId)), [calendarQuery.data, hiddenListIds])
   const unscheduledTasks = useMemo(() => (unscheduledQuery.data ?? []).filter((task: TaskDTO) => !task.startAt && !task.dueAt && !task.localDate && !hiddenListIds.has(task.listId)), [unscheduledQuery.data, hiddenListIds])
 
   useEffect(() => {
@@ -414,7 +420,7 @@ export default function CalendarView({ onSelectTask, onCreateTask, onError, week
     if (calendarQuery.isError) return <div className="calendar-error"><strong>日历加载失败</strong><span>请检查数据后重试。</span><button className="secondary-button" type="button" onClick={() => calendarQuery.refetch()}>重试</button></div>
     if (activeView === 'year') return <CalendarYearView year={anchorDate.getFullYear()} items={items} showLunar={showLunar} showHolidays={showHolidays} weekStartsOn={weekStartsOn} onSelectMonth={selectMonth} onSelectDate={selectDate} />
     if (activeView === 'agenda') return <CalendarAgendaView items={items} showLunar={showLunar} showHolidays={showHolidays} timeFormat={timeFormat} onSelectTask={onSelectTask} />
-    if (activeView === 'month') return <CalendarMonthStream anchorDate={anchorDate} items={items} weekStartsOn={weekStartsOn} showLunar={showLunar} showHolidays={showHolidays} onAnchorDateChange={setAnchorDate} onSelectTask={onSelectTask} onCreateDate={(date, source) => openDraft(createDraftFromSelection(date, null, true), source)} onMoveTask={(item, date) => { void moveMonthStreamTask(item, date) }} />
+    if (activeView === 'month') return <CalendarMonthStream anchorDate={anchorDate} positionRequestId={monthPositionRequest} items={items} weekStartsOn={weekStartsOn} showLunar={showLunar} showHolidays={showHolidays} onAnchorDateChange={setAnchorDate} onSelectTask={onSelectTask} onCreateDate={(date, source) => openDraft(createDraftFromSelection(date, null, true), source)} onMoveTask={(item, date) => { void moveMonthStreamTask(item, date) }} />
     if (!fullCalendarView) return null
 
     return (
@@ -511,7 +517,7 @@ export default function CalendarView({ onSelectTask, onCreateTask, onError, week
         onAdd={(trigger) => openDraft({ allDay: true, localDate: localDateKey(anchorDate), startAt: null, dueAt: null }, trigger)}
         onChangeView={selectView}
         onPrevious={() => setAnchorDate((date) => moveCalendarAnchor(activeView, date, -1))}
-        onToday={() => setAnchorDate(new Date())}
+        onToday={() => { setAnchorDate(new Date()); setMonthPositionRequest((request) => request + 1) }}
         onNext={() => setAnchorDate((date) => moveCalendarAnchor(activeView, date, 1))}
         onToggleLunar={toggleLunar}
         onToggleHolidays={toggleHolidays}

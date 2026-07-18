@@ -5,7 +5,7 @@ import ListIcon from './ListIcon'
 describe('ListIcon', () => {
   it('renders the semantic label and tone from shared metadata', () => {
     render(<ListIcon icon="work" />)
-    expect(screen.getByRole('img', { name: '工作' })).toHaveClass('tone-red')
+    expect(screen.getByRole('img', { name: '工作' })).toHaveClass('tone-neutral')
   })
 
   it('uses the colored work glyph shown for TickTick-style list navigation', () => {

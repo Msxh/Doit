@@ -195,6 +195,15 @@ describe('App overlay coordination', () => {
     expect(document.documentElement.style.getPropertyValue('--sidebar-active-background')).toBe('color-mix(in srgb, #E88491 27%, var(--surface))')
   })
 
+  it('applies a selected built-in background theme across the desktop shell', async () => {
+    appTestState.appearance = { colorTheme: 'mint', accentColor: '#36C5AA', interfaceStyle: 'classic', density: 'comfortable', completedTaskStyle: 'line-through', backgroundPreset: 'city-tokyo' }
+    render(<App />)
+
+    await waitFor(() => expect(document.documentElement).toHaveAttribute('data-background', 'custom'))
+    expect(document.documentElement).toHaveAttribute('data-background-preset', 'city-tokyo')
+    expect(document.documentElement.style.getPropertyValue('--app-background-image')).toContain('linear-gradient')
+  })
+
   it('wires Ctrl+K commands to application navigation and settings', () => {
     render(<App />)
     fireEvent.keyDown(window, { key: 'k', ctrlKey: true })

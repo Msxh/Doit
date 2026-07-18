@@ -163,7 +163,7 @@ export default function ListPane(props: Props) {
   }, [collapsedTasks, completedTasks, habitEntries, orderedNotes, primaryTasks, props.completedCollapsed, props.groupMode, props.groupingLists, props.lists, props.sections, props.tags, props.timeZone])
 
   const virtualizer = useVirtualizer({ count: items.length, getScrollElement: () => scrollRef.current, estimateSize: (index) => ['completed-heading', 'group-heading'].includes(items[index]?.kind) ? 40 : 44, overscan: 12 })
-  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 8 } }), useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }))
+  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { delay: 160, tolerance: 5 } }), useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }))
   const selectedTasks = useMemo(() => props.tasks.filter((task) => batchSelected.has(task.id)), [batchSelected, props.tasks])
 
   const selectTask = (task: TaskDTO, event: React.MouseEvent<HTMLButtonElement>) => {
@@ -258,7 +258,7 @@ export default function ListPane(props: Props) {
                       ) : item.kind === 'group-heading' ? (
                         <div className="task-group-heading"><span>{item.title}</span><small>{item.count}</small></div>
                       ) : item.kind === 'task' ? (
-                        <TaskRow task={item.task} listName={props.lists.find((list) => list.id === item.task.listId)?.name ?? null} depth={item.depth} hasChildren={item.hasChildren} expanded={!collapsedTasks.has(item.task.id)} indentTargetId={findPreviousTask(items, virtualRow.index)?.id ?? null} selected={batchSelected.has(item.task.id) || (batchSelected.size === 0 && props.selection?.kind === 'task' && props.selection.id === item.task.id)} batchMode={batchSelected.size > 0} menuOpen={menuState?.taskId === item.task.id} timeZone={props.timeZone} onToggleExpanded={() => setCollapsedTasks((current) => { const next = new Set(current); if (next.has(item.task.id)) next.delete(item.task.id); else next.add(item.task.id); return next })} onRelocate={(patch) => props.onRelocate(item.task, patch)} onSelect={(event) => selectTask(item.task, event)} onToggleCompletion={() => props.onToggleCompletion(item.task)} onOpenMenu={(anchor, anchorPoint = null) => setMenuState({ taskId: item.task.id, revision: item.task.revision, anchor, anchorPoint })} />
+                        <TaskRow task={item.task} listName={props.activeList?.id === item.task.listId ? null : props.lists.find((list) => list.id === item.task.listId)?.name ?? null} depth={item.depth} hasChildren={item.hasChildren} expanded={!collapsedTasks.has(item.task.id)} indentTargetId={findPreviousTask(items, virtualRow.index)?.id ?? null} selected={batchSelected.has(item.task.id) || (batchSelected.size === 0 && props.selection?.kind === 'task' && props.selection.id === item.task.id)} batchMode={batchSelected.size > 0} menuOpen={menuState?.taskId === item.task.id} timeZone={props.timeZone} onToggleExpanded={() => setCollapsedTasks((current) => { const next = new Set(current); if (next.has(item.task.id)) next.delete(item.task.id); else next.add(item.task.id); return next })} onRelocate={(patch) => props.onRelocate(item.task, patch)} onSelect={(event) => selectTask(item.task, event)} onToggleCompletion={() => props.onToggleCompletion(item.task)} onOpenMenu={(anchor, anchorPoint = null) => setMenuState({ taskId: item.task.id, revision: item.task.revision, anchor, anchorPoint })} />
                       ) : item.kind === 'habit' ? (
                         <SmartHabitRow entry={item.entry} showDate={props.view === 'today' || props.view === 'next7'} onCheckIn={() => setHabitCheckInTarget({ habit: item.entry.habit, localDate: item.entry.localDate, existing: item.entry.checkIn })} />
                       ) : (
@@ -376,6 +376,7 @@ function TaskRow({ task, listName, depth, hasChildren, expanded, indentTargetId,
       if (event.key === 'ArrowLeft' && task.parentTaskId) { event.preventDefault(); void onRelocate({ parentTaskId: task.parentPath.at(-2)?.id ?? null }) }
       if (event.key === 'ArrowRight' && indentTargetId) { event.preventDefault(); void onRelocate({ parentTaskId: indentTargetId }) }
     }}>
+      {sortable && <button className="drag-handle" {...attributes} {...listeners} onClick={(event) => event.stopPropagation()} aria-label={`拖动排序：${task.title}`}><GripVertical size={16} /></button>}
       {hasChildren ? <button className="task-tree-toggle" onClick={onToggleExpanded} aria-label={`${expanded ? '收起' : '展开'}子任务`} aria-expanded={expanded}>{expanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}</button> : <span className="task-tree-spacer" />}
       <button disabled={task.status === 'deleted'} className={`task-check status-${task.status} ${priorityClass(task.priority)}`} onClick={(event) => { event.stopPropagation(); onToggleCompletion() }} onKeyDown={(event) => event.stopPropagation()} aria-label={completionLabel} title={task.status === 'completed' || task.status === 'abandoned' ? '恢复为未完成' : undefined}>
         {task.status === 'completed' ? <Check size={12} strokeWidth={2.4} /> : task.status === 'abandoned' ? <Ban size={11} /> : <span className="task-check-mark" />}
@@ -393,7 +394,6 @@ function TaskRow({ task, listName, depth, hasChildren, expanded, indentTargetId,
       </div>
       </button>
       <button className="task-more" onClick={(event) => { event.stopPropagation(); onOpenMenu(event.currentTarget, null) }} aria-label={`更多操作：${task.title}`} aria-haspopup="menu" aria-expanded={menuOpen}><MoreHorizontal size={16} /></button>
-      {sortable && <button className="drag-handle" {...attributes} {...listeners} onClick={(event) => event.stopPropagation()} aria-label={`拖动排序：${task.title}`}><GripVertical size={16} /></button>}
     </article>
   )
 }

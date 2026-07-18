@@ -185,6 +185,25 @@ describe('SettingsDialog', () => {
     await waitFor(() => expect(update).toHaveBeenCalledWith({ appearance: { colorTheme: 'custom', accentColor: '#25304C' } }))
   })
 
+  it('extends the colour palette with a direct custom colour and original background theme series', async () => {
+    const update = vi.fn(async () => ({ ok: true as const, data: settings }))
+    Object.defineProperty(window, 'doit', { configurable: true, value: { settings: { update } } })
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(<QueryClientProvider client={queryClient}><SettingsDialog open settings={settings} onClose={vi.fn()} onChanged={vi.fn()} /></QueryClientProvider>)
+
+    expect(screen.getByRole('button', { name: '绯红主题' })).toBeVisible()
+    expect(screen.getByLabelText('自定义主题颜色')).toBeVisible()
+    expect(screen.getByRole('heading', { name: '春节系列' })).toBeVisible()
+    expect(screen.getByRole('heading', { name: '城市系列' })).toBeVisible()
+    expect(screen.getByRole('heading', { name: '摄影系列' })).toBeVisible()
+
+    fireEvent.change(screen.getByLabelText('自定义主题颜色'), { target: { value: '#7C3AED' } })
+    fireEvent.click(screen.getByRole('button', { name: '东京城市主题' }))
+
+    await waitFor(() => expect(update).toHaveBeenCalledWith({ appearance: { colorTheme: 'custom', accentColor: '#7C3AED' } }))
+    expect(update).toHaveBeenCalledWith({ appearance: { backgroundPreset: 'city-tokyo' } })
+  })
+
   it('persists a selected TickTick application icon from its dedicated appearance tab', async () => {
     const update = vi.fn(async () => ({ ok: true as const, data: settings }))
     Object.defineProperty(window, 'doit', { configurable: true, value: { settings: { update } } })

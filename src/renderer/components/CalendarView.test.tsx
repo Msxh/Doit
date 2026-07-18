@@ -32,6 +32,11 @@ const calendarItem: CalendarItemDTO = {
   allDay: false, priority: 'high', completed: false, listColor: '#12AB34', parentPath: []
 }
 
+const habitCalendarItem = {
+  kind: 'habit' as const, id: 'habit:water:2026-09-06', habitId: 'water', title: '喝水', start: '2026-09-06T09:00:00.000Z', end: null,
+  allDay: false as const, completed: false, color: '#8B72D9'
+}
+
 const duplicateTask: TaskDTO = {
   ...unscheduledTask, id: 'duplicate', title: '产品评审', startAt: '2026-09-06T09:00:00.000Z', dueAt: '2026-09-06T10:00:00.000Z', revision: 4
 }
@@ -78,6 +83,18 @@ beforeEach(() => {
 })
 
 describe('CalendarView', () => {
+  it('keeps habits out of the task calendar', async () => {
+    const entries = window.doit.calendar.entries as ReturnType<typeof vi.fn>
+    entries.mockResolvedValue({ ok: true, data: [calendarItem, habitCalendarItem] })
+    renderCalendar()
+
+    await waitFor(() => expect(entries).toHaveBeenCalled())
+    expect(entries.mock.calls[0][2]).toMatchObject({ tasks: true, habits: false })
+    await showInteractiveCalendar()
+    await waitFor(() => expect(calendarMock.props.events).toHaveLength(1))
+    expect(calendarMock.props.events[0]).toMatchObject({ id: 'event-1', title: '产品评审' })
+  })
+
   it('renders the seven-view controls and keeps toolbar and dock selection synchronized', async () => {
     renderCalendar()
     expect(screen.getByRole('button', { name: '新建日历任务' })).toBeInTheDocument()

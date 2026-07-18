@@ -40,6 +40,24 @@ describe('ListPane task rows', () => {
     expect(screen.getByText(/^今天，周/)).toBeInTheDocument()
   })
 
+  it('does not repeat the open list name in its own task rows', () => {
+    renderCompletedList({
+      activeList: { id: 'inbox', folderId: null, name: '工作任务', color: '#3974F6', icon: 'work', contentType: 'task', viewType: 'list', position: 1, system: false, itemCount: 1, smartVisibility: 'all' },
+      lists: [{ id: 'inbox', folderId: null, name: '工作任务', color: '#3974F6', icon: 'work', contentType: 'task', viewType: 'list', position: 1, system: false, itemCount: 1, smartVisibility: 'all' }]
+    })
+
+    expect(screen.queryByText('工作任务')).not.toBeInTheDocument()
+  })
+
+  it('keeps list attribution for a smart list task row', () => {
+    renderCompletedList({
+      view: 'today',
+      lists: [{ id: 'inbox', folderId: null, name: '工作任务', color: '#3974F6', icon: 'work', contentType: 'task', viewType: 'list', position: 1, system: false, itemCount: 1, smartVisibility: 'all' }]
+    })
+
+    expect(screen.getAllByText('工作任务')).toHaveLength(2)
+  })
+
   it('matches TickTick’s Today empty state without a generic add-task CTA', () => {
     renderCompletedList({ view: 'today', title: '今天', tasks: [], showCompletedSection: false })
 
@@ -175,7 +193,9 @@ describe('ListPane completed section', () => {
     fireEvent.click(screen.getByRole('button', { name: '恢复为未完成：已完成任务' }))
     expect(onToggleCompletion).toHaveBeenCalledWith(completedTask)
     expect(screen.queryByRole('button', { name: '拖动排序：已完成任务' })).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: '拖动排序：任务 A' })).toBeInTheDocument()
+    const dragHandle = screen.getByRole('button', { name: '拖动排序：任务 A' })
+    expect(dragHandle).toBeInTheDocument()
+    expect(dragHandle.compareDocumentPosition(screen.getByRole('button', { name: '完成任务：任务 A' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 })
 

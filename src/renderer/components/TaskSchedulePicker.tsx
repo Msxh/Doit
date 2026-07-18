@@ -41,6 +41,7 @@ interface Props {
   value: TaskScheduleValue
   disabled?: boolean
   variant?: 'quick' | 'detail'
+  showQuickChevron?: boolean
   weekStartsOn?: 0 | 1
   timeFormat?: TimeFormat
   showTimeZone?: boolean
@@ -53,7 +54,7 @@ const TIMES = Array.from({ length: 96 }, (_, index) => {
   return `${pad(Math.floor(minutes / 60))}:${pad(minutes % 60)}`
 })
 
-export default function TaskSchedulePicker({ value, disabled = false, variant = 'detail', weekStartsOn = 0, timeFormat = 'system', showTimeZone = false, onApply }: Props) {
+export default function TaskSchedulePicker({ value, disabled = false, variant = 'detail', showQuickChevron = true, weekStartsOn = 0, timeFormat = 'system', showTimeZone = false, onApply }: Props) {
   const [anchor, setAnchor] = useState<HTMLButtonElement | null>(null)
   const treeId = `schedule-picker-${useId()}`
   const summary = scheduleSummary(value, timeFormat)
@@ -70,7 +71,7 @@ export default function TaskSchedulePicker({ value, disabled = false, variant = 
       >
         {variant === 'quick' ? (
           <>
-            <span className="schedule-trigger-date"><CalendarDays size={14} strokeWidth={1.8} /><span className="schedule-trigger-date-label">{summary.date}</span><ChevronDown size={13} /></span>
+            <span className="schedule-trigger-date"><CalendarDays size={14} strokeWidth={1.8} /><span className="schedule-trigger-date-label">{summary.date}</span>{showQuickChevron && <ChevronDown size={13} />}</span>
             <span className="schedule-trigger-time"><Clock3 size={14} strokeWidth={1.8} />{summary.time}</span>
           </>
         ) : (

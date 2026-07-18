@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ListDTO, TaskScope } from '../shared/types'
-import { defaultTaskListIdForScope, resolveTaskCreationListId } from './taskCreationScope'
+import { defaultTaskListIdForScope, resolveTaskCreationInput, resolveTaskCreationListId } from './taskCreationScope'
 
 const folderScope: TaskScope = { kind: 'folder', folderId: 'folder-a' }
 const taskList = makeList({ id: 'tasks', folderId: 'folder-a', contentType: 'task' })
@@ -19,6 +19,14 @@ describe('task creation scope', () => {
 
   it('keeps an explicitly selected destination list', () => {
     expect(resolveTaskCreationListId(folderScope, [], 'chosen-list')).toBe('chosen-list')
+  })
+
+  it('adds the open tag to tasks created from a tag view without dropping chosen tags', () => {
+    const scope = { kind: 'tag', tagId: 'tag-current' } as const
+    expect(resolveTaskCreationInput(scope, [], { tags: ['tag-other', 'tag-current'] })).toMatchObject({
+      listId: undefined,
+      tags: ['tag-other', 'tag-current']
+    })
   })
 
   it('leaves smart-list creation unset so the configured default still applies', () => {

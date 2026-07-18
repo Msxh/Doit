@@ -53,6 +53,38 @@ describe('FloatingMenu', () => {
     rect.mockRestore(); anchor.remove()
   })
 
+  it('opens task-style pointer menus below the click point when there is space', async () => {
+    const anchor = document.createElement('button')
+    document.body.append(anchor)
+    const rect = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      if (this === anchor) return { x: 120, y: 120, top: 120, right: 160, bottom: 150, left: 120, width: 40, height: 30, toJSON: () => ({}) } as DOMRect
+      return { x: 0, y: 0, top: 0, right: 220, bottom: 300, left: 0, width: 220, height: 300, toJSON: () => ({}) } as DOMRect
+    })
+
+    render(<FloatingMenu anchor={anchor} anchorPoint={{ x: 420, y: 180 }} anchorPointPlacement="below-point" treeId="pointer-below" label="点击菜单" onClose={vi.fn()}><button role="menuitem">操作</button></FloatingMenu>)
+    const menu = await screen.findByRole('menu', { name: '点击菜单' })
+
+    await waitFor(() => expect(Number.parseFloat(menu.style.top)).toBeGreaterThan(180))
+    expect(Number.parseFloat(menu.style.left)).toBe(420)
+    rect.mockRestore(); anchor.remove()
+  })
+
+  it('keeps large icon pickers aligned below the icon trigger instead of opening left of it', async () => {
+    const anchor = document.createElement('button')
+    document.body.append(anchor)
+    const rect = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      if (this === anchor) return { x: 160, y: 180, top: 180, right: 196, bottom: 216, left: 160, width: 36, height: 36, toJSON: () => ({}) } as DOMRect
+      return { x: 0, y: 0, top: 0, right: 488, bottom: 520, left: 0, width: 488, height: 520, toJSON: () => ({}) } as DOMRect
+    })
+
+    render(<FloatingMenu anchor={anchor} placement="bottom-start" treeId="icon-below" label="图标面板" role="dialog" onClose={vi.fn()}><button>图标</button></FloatingMenu>)
+    const menu = await screen.findByRole('dialog', { name: '图标面板' })
+
+    await waitFor(() => expect(Number.parseFloat(menu.style.top)).toBeGreaterThan(216))
+    expect(Number.parseFloat(menu.style.left)).toBe(160)
+    rect.mockRestore(); anchor.remove()
+  })
+
   it('repositions on scroll and closes when its anchor is removed', async () => {
     const anchor = document.createElement('button')
     document.body.append(anchor)

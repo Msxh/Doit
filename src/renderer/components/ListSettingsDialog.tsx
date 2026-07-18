@@ -80,6 +80,7 @@ export default function ListSettingsDialog({ open, mode, list, defaultFolderId =
   }
 
   const visibleIcons = findListIcons(iconQuery, iconCategory)
+  const selectedIconCategory = LIST_ICON_CATEGORIES.find((category) => category.id === iconCategory)
   const pickRandomIcon = () => {
     const candidates = visibleIcons.filter((item) => item !== icon)
     const next = candidates[Math.floor(Math.random() * candidates.length)] ?? CUSTOM_LIST_ICON_KEYS[0]
@@ -120,14 +121,15 @@ export default function ListSettingsDialog({ open, mode, list, defaultFolderId =
               <button ref={iconPickerTriggerRef} type="button" disabled={saving} aria-label={`选择清单图标：${LIST_ICON_META[icon].label}`} aria-controls={iconPickerId} aria-expanded={iconPickerOpen} onClick={toggleIconPicker} title="选择清单图标"><ListIcon icon={icon} color="currentColor" decorative size={18} /></button>
               <input ref={nameRef} value={name} maxLength={500} disabled={saving} onChange={(event) => setName(event.target.value)} placeholder="名称" aria-label="清单名称" />
             </div>
-            {iconPickerOpen && iconPickerTriggerRef.current && <FloatingMenu anchor={iconPickerTriggerRef.current} treeId={`list-icon-picker-${iconPickerId}`} id={iconPickerId} className="list-icon-picker" label="清单图标" role="dialog" autoFocus={false} onClose={() => setIconPickerOpen(false)}>
+            {iconPickerOpen && iconPickerTriggerRef.current && <FloatingMenu anchor={iconPickerTriggerRef.current} placement="bottom-start" treeId={`list-icon-picker-${iconPickerId}`} id={iconPickerId} className="list-icon-picker" label="清单图标" role="dialog" autoFocus={false} onClose={() => setIconPickerOpen(false)}>
               <label className="list-icon-search"><Search size={18} aria-hidden="true" /><input ref={iconSearchRef} value={iconQuery} disabled={saving} onChange={(event) => setIconQuery(event.target.value)} placeholder="搜索" aria-label="搜索清单图标" /></label>
               <div className="list-icon-category-row" role="toolbar" aria-label="图标分类">
                 {LIST_ICON_CATEGORIES.map((category) => <button key={category.id} type="button" disabled={saving} className={iconCategory === category.id ? 'active' : ''} onClick={() => setIconCategory(category.id)} aria-label={`图标分类：${category.label}`} aria-pressed={iconCategory === category.id} title={category.label}><span aria-hidden="true">{category.symbol}</span></button>)}
                 <span className="list-icon-category-divider" aria-hidden="true" />
-                <button type="button" disabled={saving || visibleIcons.length < 2} onClick={pickRandomIcon} aria-label="随机选择图标" title="随机"><Shuffle size={16} aria-hidden="true" /></button>
-                <button type="button" disabled={saving} onClick={() => { setIcon('list'); setIconQuery(''); setIconCategory('all') }} aria-label="重置图标" title="重置"><RotateCcw size={16} aria-hidden="true" /></button>
+                <button className="list-icon-category-action" type="button" disabled={saving || visibleIcons.length < 2} onClick={pickRandomIcon} aria-label="随机选择图标" title="随机"><Shuffle size={16} aria-hidden="true" /><span>随机</span></button>
+                <button className="list-icon-category-action" type="button" disabled={saving} onClick={() => { setIcon('list'); setIconQuery(''); setIconCategory('all') }} aria-label="重置图标" title="重置"><RotateCcw size={16} aria-hidden="true" /><span>重置</span></button>
               </div>
+              {iconCategory !== 'all' && <p className="list-icon-category-title">⌄ {selectedIconCategory?.label}</p>}
               <div className="list-icon-grid" aria-label="清单图标结果">
                 {visibleIcons.map((item) => <button key={item} type="button" disabled={saving} className={icon === item ? 'active' : ''} onClick={() => { setIcon(item); setIconPickerOpen(false) }} aria-label={LIST_ICON_META[item].label} aria-pressed={icon === item} title={LIST_ICON_META[item].label}><ListIcon icon={item} color={color} decorative size={22} /></button>)}
                 {visibleIcons.length === 0 && <p>没有匹配的图标</p>}

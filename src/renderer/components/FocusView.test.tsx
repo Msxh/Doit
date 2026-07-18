@@ -79,6 +79,24 @@ describe('FocusView', () => {
     expect(document.querySelector('.focus-clock strong')).toHaveTextContent('00:00')
   })
 
+  it('edits the idle pomodoro duration from the clock itself', async () => {
+    const onFocusMinutesChange = vi.fn().mockResolvedValue(undefined)
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(<QueryClientProvider client={client}><FocusView tasks={[]} habits={[]} settings={{
+      focusMinutes: 25, shortBreakMinutes: 5, longBreakMinutes: 15, longBreakEvery: 4,
+      autoStartBreak: false, autoStartFocus: false, notificationSound: true,
+      whiteNoise: 'none', whiteNoiseVolume: 35
+    }} onError={vi.fn()} onFocusMinutesChange={onFocusMinutesChange} /></QueryClientProvider>)
+
+    fireEvent.click(screen.getByRole('button', { name: '调整番茄专注时长' }))
+    const editor = await screen.findByRole('dialog', { name: '调整番茄专注时长' })
+    fireEvent.change(within(editor).getByLabelText('番茄专注分钟'), { target: { value: '45' } })
+    fireEvent.click(within(editor).getByRole('button', { name: '确定' }))
+
+    await waitFor(() => expect(onFocusMinutesChange).toHaveBeenCalledWith(45))
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: '调整番茄专注时长' })).not.toBeInTheDocument())
+  })
+
   it('matches TickTick’s four focus actions and enters the flip-clock immersion mode', async () => {
     const onOpenSettings = vi.fn()
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })

@@ -95,6 +95,25 @@ describe('CalendarMonthStream', () => {
     }
   })
 
+  it('repositions the active month when a calendar today request is repeated', async () => {
+    const originalScrollTo = HTMLElement.prototype.scrollTo
+    const scrollTo = vi.fn(function (this: HTMLElement, options: ScrollToOptions) {
+      Object.defineProperty(this, 'scrollTop', { configurable: true, writable: true, value: options.top ?? 0 })
+    })
+    Object.defineProperty(HTMLElement.prototype, 'scrollTo', { configurable: true, value: scrollTo })
+
+    try {
+      const anchorDate = new Date(2026, 4, 18)
+      const { rerender } = render(<CalendarMonthStream anchorDate={anchorDate} positionRequestId={0} items={[]} weekStartsOn={0} showLunar showHolidays onAnchorDateChange={vi.fn()} onSelectTask={vi.fn()} onCreateDate={vi.fn()} />)
+      await waitFor(() => expect(scrollTo).toHaveBeenCalledTimes(1))
+
+      rerender(<CalendarMonthStream anchorDate={anchorDate} positionRequestId={1} items={[]} weekStartsOn={0} showLunar showHolidays onAnchorDateChange={vi.fn()} onSelectTask={vi.fn()} onCreateDate={vi.fn()} />)
+      await waitFor(() => expect(scrollTo).toHaveBeenCalledTimes(2))
+    } finally {
+      Object.defineProperty(HTMLElement.prototype, 'scrollTo', { configurable: true, value: originalScrollTo })
+    }
+  })
+
   it('moves an active task when it is dropped onto another day in the month stream', () => {
     const onMoveTask = vi.fn()
     render(<CalendarMonthStream anchorDate={new Date(2026, 4, 18)} items={[activeItem]} weekStartsOn={0} showLunar showHolidays onAnchorDateChange={vi.fn()} onSelectTask={vi.fn()} onCreateDate={vi.fn()} onMoveTask={onMoveTask} />)

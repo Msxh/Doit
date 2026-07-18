@@ -1,4 +1,4 @@
-import type { ListDTO, TaskScope } from '../shared/types'
+import type { CreateTaskInput, ListDTO, TaskScope } from '../shared/types'
 
 export function defaultTaskListIdForScope(scope: TaskScope, lists: ListDTO[]): string | undefined {
   if (scope.kind === 'list') return scope.listId
@@ -13,4 +13,14 @@ export function resolveTaskCreationListId(scope: TaskScope, lists: ListDTO[], re
     throw new Error('这个文件夹还没有任务清单，请先创建任务清单')
   }
   return scopedListId
+}
+
+export function resolveTaskCreationInput(scope: TaskScope, lists: ListDTO[], input: Pick<CreateTaskInput, 'listId' | 'tags'>): Pick<CreateTaskInput, 'listId' | 'tags'> {
+  const tags = scope.kind === 'tag'
+    ? [...new Set([...(input.tags ?? []), scope.tagId])]
+    : input.tags
+  return {
+    listId: resolveTaskCreationListId(scope, lists, input.listId),
+    ...(tags ? { tags } : {})
+  }
 }

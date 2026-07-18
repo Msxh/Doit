@@ -6,6 +6,7 @@ import { localDateKey } from '../calendarDates'
 
 interface CalendarMonthStreamProps {
   anchorDate: Date
+  positionRequestId?: number
   items: CalendarEntryDTO[]
   weekStartsOn: 0 | 1
   showLunar: boolean
@@ -44,7 +45,7 @@ function dateKeyForItem(item: CalendarEntryDTO) {
   return localDateKey(new Date(item.start))
 }
 
-export default function CalendarMonthStream({ anchorDate, items, weekStartsOn, showLunar, showHolidays, onAnchorDateChange, onSelectTask, onCreateDate, onMoveTask }: CalendarMonthStreamProps) {
+export default function CalendarMonthStream({ anchorDate, positionRequestId = 0, items, weekStartsOn, showLunar, showHolidays, onAnchorDateChange, onSelectTask, onCreateDate, onMoveTask }: CalendarMonthStreamProps) {
   const streamRef = useRef<HTMLDivElement>(null)
   const sectionRefs = useRef(new Map<string, HTMLElement>())
   const scrollOriginKeyRef = useRef<string | null>(null)
@@ -87,7 +88,8 @@ export default function CalendarMonthStream({ anchorDate, items, weekStartsOn, s
     const stream = streamRef.current
     const target = sectionRefs.current.get(displayAnchorKey)
     if (!stream || !target) return
-    if (positionedWindowKeyRef.current === displayAnchorKey) return
+    const positionKey = `${displayAnchorKey}:${positionRequestId}`
+    if (positionedWindowKeyRef.current === positionKey) return
     const frame = requestAnimationFrame(() => {
       const top = sectionRefs.current.get(displayAnchorKey)?.offsetTop
       if (top == null) return
@@ -98,10 +100,10 @@ export default function CalendarMonthStream({ anchorDate, items, weekStartsOn, s
       programmaticScrollTopRef.current = top
       if (typeof stream.scrollTo === 'function') stream.scrollTo({ top, behavior: 'auto' })
       else stream.scrollTop = top
-      positionedWindowKeyRef.current = displayAnchorKey
+      positionedWindowKeyRef.current = positionKey
     })
     return () => cancelAnimationFrame(frame)
-  }, [displayAnchorKey])
+  }, [displayAnchorKey, positionRequestId])
 
   const updateAnchorFromScroll = () => {
     const stream = streamRef.current

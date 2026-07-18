@@ -145,7 +145,7 @@ export default function TaskActionsMenu(props: Props) {
 
   return (
     <>
-      <FloatingMenu anchor={props.anchor} anchorPoint={props.anchorPoint} treeId={treeId} className="task-actions-menu" label={`任务操作：${props.task.title}`} onClose={handleClose}>
+      <FloatingMenu anchor={props.anchor} anchorPoint={props.anchorPoint} anchorPointPlacement="below-point" treeId={treeId} className="task-actions-menu" label={`任务操作：${props.task.title}`} onClose={handleClose}>
         {props.task.status === 'active' && <>
           <div className={`task-menu-section task-menu-dates${props.task.startAt || props.task.dueAt || props.task.localDate ? ' has-date' : ''}`} aria-label="日期快捷方式">
             <div className="task-menu-date-heading"><span>日期</span>{dateSummary && <small>{dateSummary}</small>}</div>

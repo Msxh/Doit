@@ -239,11 +239,11 @@ export default function Sidebar(props: Props) {
           </div>
           {!sectionCollapsed.filters && filters.map((filter) => <NavButton key={filter.id} active={scope.kind === 'filter' && scope.filterId === filter.id} onClick={() => navigateScope({ kind: 'filter', filterId: filter.id })} icon={<Filter size={16} />} label={filter.name} />)}
         </>}
-      </nav>
-      <nav className="sidebar-footer" aria-label="任务归档">
-        {isSmartVisible('completed') && <NavButton active={scope.kind === 'smart' && scope.view === 'completed'} onClick={() => props.onNavigate('completed')} icon={<CheckCircle2 size={18} />} label="已完成" count={navCount('completed')} />}
-        {isSmartVisible('abandoned') && <NavButton active={scope.kind === 'smart' && scope.view === 'abandoned'} onClick={() => props.onNavigate('abandoned')} icon={<Ban size={18} />} label="不会做" count={navCount('abandoned')} />}
-        {isSmartVisible('trash') && <NavButton active={scope.kind === 'smart' && scope.view === 'trash'} onClick={() => props.onNavigate('trash')} icon={<Trash2 size={18} />} label="回收站" count={navCount('trash')} />}
+        <div className="sidebar-footer" role="group" aria-label="任务归档">
+          {isSmartVisible('completed') && <NavButton active={scope.kind === 'smart' && scope.view === 'completed'} onClick={() => props.onNavigate('completed')} icon={<CheckCircle2 size={18} />} label="已完成" count={navCount('completed')} />}
+          {isSmartVisible('abandoned') && <NavButton active={scope.kind === 'smart' && scope.view === 'abandoned'} onClick={() => props.onNavigate('abandoned')} icon={<Ban size={18} />} label="不会做" count={navCount('abandoned')} />}
+          {isSmartVisible('trash') && <NavButton active={scope.kind === 'smart' && scope.view === 'trash'} onClick={() => props.onNavigate('trash')} icon={<Trash2 size={18} />} label="回收站" count={navCount('trash')} />}
+        </div>
       </nav>
       {confirmDialog}
     </aside>

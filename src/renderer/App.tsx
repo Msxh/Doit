@@ -34,7 +34,8 @@ import { buildSmartHabitEntries, countSmartHabitEntries } from './smartHabits'
 import { listAllTasks } from './taskPages'
 import { useLocalDayKey } from './useLocalDay'
 import { useWhiteNoise } from './focusAudio'
-import { defaultTaskListIdForScope, resolveTaskCreationListId } from './taskCreationScope'
+import { defaultTaskListIdForScope, resolveTaskCreationInput } from './taskCreationScope'
+import { findAppearanceBackgroundPreset } from '../shared/appearancePresets'
 
 const VIEW_TITLES: Record<ViewId, string> = {
   inbox: '收集箱', today: '今天', tomorrow: '明天', next7: '最近7天', all: '任务', completed: '已完成', abandoned: '不会做', trash: '回收站', quadrant: '四象限', calendar: '日历', focus: '专注', habits: '习惯', search: '搜索'
@@ -278,9 +279,9 @@ export default function App() {
     : scope.kind === 'smart' && scope.view === 'tomorrow'
       ? addCalendarDays(localDay, 1)
       : null
-  const createTask = useMutation({ mutationFn: async (input: CreateTaskInput) => unwrap(await window.doit.tasks.create({ ...input, listId: resolveTaskCreationListId(scope, lists, input.listId) })), onSuccess: async (task) => { await invalidate(); openDetail({ kind: 'task', id: task.id }) }, onError: (error) => showToast({ message: `任务创建失败：${error.message}` }) })
+  const createTask = useMutation({ mutationFn: async (input: CreateTaskInput) => unwrap(await window.doit.tasks.create({ ...input, ...resolveTaskCreationInput(scope, lists, input) })), onSuccess: async (task) => { await invalidate(); openDetail({ kind: 'task', id: task.id }) }, onError: (error) => showToast({ message: `任务创建失败：${error.message}` }) })
   const createTaskFromTemplate = async (templateId: string, overrides: Partial<CreateTaskInput>) => {
-    const task = unwrap(await window.doit.templates.createTask(templateId, { ...overrides, listId: resolveTaskCreationListId(scope, lists, overrides.listId) }))
+    const task = unwrap(await window.doit.templates.createTask(templateId, { ...overrides, ...resolveTaskCreationInput(scope, lists, overrides) }))
     await invalidate(); openDetail({ kind: 'task', id: task.id }); return task
   }
   const createNote = useMutation({ mutationFn: async (title: string) => unwrap(await window.doit.notes.create({ title, listId: listId ?? undefined })), onSuccess: async (note) => { await invalidate(); openDetail({ kind: 'note', id: note.id }) }, onError: (error) => showToast({ message: `笔记创建失败：${error.message}` }) })
@@ -585,7 +586,9 @@ export default function App() {
     root.dataset.colorTheme = appearance.colorTheme
     root.dataset.density = appearance.density
     root.dataset.completedStyle = appearance.completedTaskStyle
-    root.dataset.background = appearance.backgroundAssetId ? 'custom' : 'none'
+    const backgroundPreset = findAppearanceBackgroundPreset(appearance.backgroundPreset)
+    root.dataset.background = backgroundPreset || appearance.backgroundAssetId ? 'custom' : 'none'
+    root.dataset.backgroundPreset = backgroundPreset?.id ?? 'none'
     root.style.setProperty('--primary', appearance.accentColor)
     root.style.setProperty('--focus', appearance.accentColor)
     root.style.setProperty('--primary-soft', `color-mix(in srgb, ${appearance.accentColor} 13%, var(--surface))`)
@@ -602,9 +605,13 @@ export default function App() {
     root.style.setProperty('--app-font-size', `${appearance.fontSize}px`)
     root.style.setProperty('--surface-opacity', `${appearance.surfaceOpacity / 100}`)
     root.style.setProperty('--surface-alpha', `${appearance.surfaceOpacity}%`)
+    const backgroundOpacity = backgroundPreset || appearance.backgroundAssetId ? Math.min(appearance.surfaceOpacity, 86) : appearance.surfaceOpacity
+    const backgroundOverlayOpacity = backgroundPreset || appearance.backgroundAssetId ? Math.min(appearance.surfaceOpacity, 46) : appearance.surfaceOpacity
+    root.style.setProperty('--background-content-alpha', `${backgroundOpacity}%`)
+    root.style.setProperty('--background-overlay-alpha', `${backgroundOverlayOpacity}%`)
     root.style.setProperty('--background-brightness', `${appearance.backgroundBrightness}%`)
     root.style.setProperty('--background-blur', `${appearance.backgroundBlur}px`)
-    root.style.setProperty('--app-background-image', appearance.backgroundAssetId ? `url("doit-asset://asset/${appearance.backgroundAssetId}")` : 'none')
+    root.style.setProperty('--app-background-image', backgroundPreset?.background ?? (appearance.backgroundAssetId ? `url("doit-asset://asset/${appearance.backgroundAssetId}")` : 'none'))
     let fontStyle = document.getElementById('doit-imported-font') as HTMLStyleElement | null
     if (!fontStyle) { fontStyle = document.createElement('style'); fontStyle.id = 'doit-imported-font'; document.head.append(fontStyle) }
     if (appearance.fontAssetId) {
@@ -893,7 +900,7 @@ export default function App() {
           ) : view === 'calendar' ? (
             <CalendarView lists={lists} tags={tagsQuery.data ?? []} onSelectTask={(id) => openDetail({ kind: 'task', id })} onCreateTask={createCalendarTask} onError={(message) => showToast({ message })} weekStartsOn={settingsQuery.data?.weekStartsOn ?? 0} timeFormat={settingsQuery.data?.timeFormat ?? 'system'} initialShowLunar={settingsQuery.data?.showLunar ?? true} initialShowHolidays={settingsQuery.data?.showHolidays ?? true} showWeekNumbers={settingsQuery.data?.showWeekNumbers ?? false} onShowLunarChange={async (visible) => { unwrap(await window.doit.settings.update({ showLunar: visible })); await queryClient.invalidateQueries({ queryKey: ['settings'] }) }} onShowHolidaysChange={async (visible) => { unwrap(await window.doit.settings.update({ showHolidays: visible })); await queryClient.invalidateQueries({ queryKey: ['settings'] }) }} onModalOpenChange={setCalendarModalOpen} />
           ) : view === 'focus' ? (
-            <FocusView tasks={focusTasksQuery.data ?? []} habits={moduleHabitsQuery.data ?? []} settings={settingsQuery.data?.focus} timeFormat={settingsQuery.data?.timeFormat ?? 'system'} onError={(message) => showToast({ message })} onOpenSettings={() => openSettingsModal('focus')} />
+            <FocusView tasks={focusTasksQuery.data ?? []} habits={moduleHabitsQuery.data ?? []} settings={settingsQuery.data?.focus} timeFormat={settingsQuery.data?.timeFormat ?? 'system'} onError={(message) => showToast({ message })} onOpenSettings={() => openSettingsModal('focus')} onFocusMinutesChange={async (focusMinutes) => { unwrap(await window.doit.settings.update({ focus: { focusMinutes } })); await queryClient.invalidateQueries({ queryKey: ['settings'] }) }} />
           ) : view === 'habits' ? (
             <HabitsView onError={(message) => showToast({ message })} />
           ) : !folderNeedsTaskList && activeListView === 'board' ? (

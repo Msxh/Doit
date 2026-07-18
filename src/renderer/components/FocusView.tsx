@@ -16,9 +16,10 @@ interface FocusViewProps {
   timeFormat?: TimeFormat
   onError: (message: string) => void
   onOpenSettings?: () => void
+  onFocusMinutesChange?: (minutes: number) => Promise<void>
 }
 
-export default function FocusView({ tasks, habits, settings, timeFormat = 'system', onError, onOpenSettings }: FocusViewProps) {
+export default function FocusView({ tasks, habits, settings, timeFormat = 'system', onError, onOpenSettings, onFocusMinutesChange }: FocusViewProps) {
   const queryClient = useQueryClient()
   const [now, setNow] = useState(Date.now())
   const [mode, setMode] = useState<'pomodoro' | 'stopwatch'>('pomodoro')
@@ -31,6 +32,10 @@ export default function FocusView({ tasks, habits, settings, timeFormat = 'syste
   const [immersive, setImmersive] = useState(false)
   const [miniMode, setMiniMode] = useState(false)
   const [statisticsOpen, setStatisticsOpen] = useState(false)
+  const [durationEditorOpen, setDurationEditorOpen] = useState(false)
+  const [durationDraft, setDurationDraft] = useState('25')
+  const [durationError, setDurationError] = useState('')
+  const durationTriggerRef = useRef<HTMLButtonElement>(null)
   const todayKey = useLocalDayKey()
   const currentQuery = useQuery({ queryKey: ['focus', 'current'], queryFn: async () => unwrap(await window.doit.focus.current()) })
   const { start: monthStart, end: monthEnd } = useMemo(() => localMonthWindow(todayKey), [todayKey])
@@ -50,6 +55,7 @@ export default function FocusView({ tasks, habits, settings, timeFormat = 'syste
     : idleTargetSeconds
   const progress = session?.targetSeconds ? Math.min(1, elapsed / session.targetSeconds) : 0
   const todayStats = statsQuery.data?.daily.find((day) => day.date === todayKey)
+  const canEditDuration = !session && mode === 'pomodoro' && phase === 'focus' && Boolean(onFocusMinutesChange)
 
   const refresh = async () => Promise.all([
     queryClient.invalidateQueries({ queryKey: ['focus'] }),
@@ -61,6 +67,22 @@ export default function FocusView({ tasks, habits, settings, timeFormat = 'syste
     unwrap(await window.doit.focus.start({ mode, phase: mode === 'pomodoro' ? phase : 'focus', linkKind, linkId, note: note.trim() || undefined }))
     setNote('')
   })
+  const openDurationEditor = () => {
+    setDurationDraft(String(settings?.focusMinutes ?? 25))
+    setDurationError('')
+    setDurationEditorOpen(true)
+  }
+  const saveDuration = async (event: React.FormEvent) => {
+    event.preventDefault()
+    const minutes = Number(durationDraft)
+    if (!Number.isInteger(minutes) || minutes < 5 || minutes > 180) { setDurationError('请输入 5–180 分钟'); return }
+    try {
+      await onFocusMinutesChange?.(minutes)
+      setDurationEditorOpen(false)
+    } catch (error) {
+      setDurationError(error instanceof Error ? error.message : '保存专注时长失败')
+    }
+  }
 
   return (
     <section className="focus-view" aria-labelledby="focus-title">
@@ -81,8 +103,9 @@ export default function FocusView({ tasks, habits, settings, timeFormat = 'syste
             <div className="focus-setup"><label><span>关联</span><select value={link} onChange={(event) => setLink(event.target.value)}><option value="">不关联</option><optgroup label="任务">{tasks.filter((task) => task.status === 'active').map((task) => <option key={task.id} value={`task:${task.id}`}>{task.title}</option>)}</optgroup><optgroup label="习惯">{habits.filter((habit) => !habit.archivedAt).map((habit) => <option key={habit.id} value={`habit:${habit.id}`}>{habit.name}</option>)}</optgroup></select></label><label><span>专注笔记</span><input value={note} onChange={(event) => setNote(event.target.value)} maxLength={5000} placeholder="这一轮准备完成什么？" /></label></div>
           </div></details>}
           <div className="focus-clock" style={{ '--focus-progress': `${progress * 360}deg` } as React.CSSProperties}>
-            <div><strong>{formatFocusSeconds(remaining)}</strong><span>{session ? phaseLabel(session.phase) : mode === 'pomodoro' ? phaseLabel(phase) : '准备开始'}</span></div>
+            <div>{canEditDuration ? <button ref={durationTriggerRef} className="focus-duration-trigger" type="button" aria-label="调整番茄专注时长" onClick={openDurationEditor}><strong>{formatFocusSeconds(remaining)}</strong></button> : <strong>{formatFocusSeconds(remaining)}</strong>}<span>{session ? phaseLabel(session.phase) : mode === 'pomodoro' ? phaseLabel(phase) : '准备开始'}</span></div>
           </div>
+          {durationEditorOpen && durationTriggerRef.current && <FloatingMenu anchor={durationTriggerRef.current} treeId="focus-duration-editor" className="focus-duration-editor" label="调整番茄专注时长" role="dialog" autoFocus={false} onClose={() => setDurationEditorOpen(false)}><form onSubmit={(event) => void saveDuration(event)}><label><input autoFocus type="number" min="5" max="180" step="1" value={durationDraft} onChange={(event) => { setDurationDraft(event.target.value); setDurationError('') }} aria-label="番茄专注分钟" /><span>分钟</span></label><p>可选范围：5–180 分钟</p>{durationError && <p className="form-error" role="alert">{durationError}</p>}<footer><button className="primary-button" type="submit">确定</button><button type="button" onClick={() => setDurationEditorOpen(false)}>取消</button></footer></form></FloatingMenu>}
           {session ? (
             <div className="focus-running-copy"><strong>{session.linkedTitle ?? '未关联任务'}</strong><span>{session.status === 'paused' ? '已暂停' : session.targetSeconds && elapsed >= session.targetSeconds ? '本轮已完成' : '专注中'}</span></div>
           ) : null}

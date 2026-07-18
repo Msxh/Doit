@@ -19,10 +19,12 @@ describe('list icon contract', () => {
   })
 
   it('provides a searchable, categorized emoji catalog without weakening validation', () => {
-    expect(CUSTOM_LIST_ICON_KEYS.length).toBeGreaterThan(100)
+    expect(CUSTOM_LIST_ICON_KEYS.length).toBeGreaterThan(300)
     expect(findListIcons('吉他')).toEqual(['guitar'])
     expect(findListIcons('', 'device')).toContain('laptop')
     expect(findListIcons('', 'device')).not.toContain('guitar')
+    expect(findListIcons('', 'food')).toContain('bubble-tea')
+    expect(findListIcons('猕猴桃', 'food')).toEqual(['kiwi'])
     expect(isCustomListIcon('guitar')).toBe(true)
   })
 })

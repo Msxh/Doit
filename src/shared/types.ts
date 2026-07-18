@@ -31,6 +31,7 @@ export type InterfaceStyle = 'classic' | 'card'
 export type InterfaceDensity = 'compact' | 'comfortable' | 'spacious'
 export type CompletedTaskStyle = 'line-through' | 'fade' | 'plain'
 export type ColorTheme = 'blue' | 'sky' | 'mint' | 'teal' | 'reed' | 'amber' | 'rose' | 'purple' | 'brown' | 'navy' | 'gray' | 'custom'
+export type AppearanceBackgroundPreset = 'spring-lantern' | 'spring-garden' | 'spring-fireworks' | 'city-tokyo' | 'city-newyork' | 'city-guangzhou' | 'city-shenzhen' | 'photo-tower' | 'photo-tide' | 'photo-dune' | 'photo-leaves' | 'photo-birds' | 'photo-night' | 'photo-bloom' | 'photo-snow' | 'photo-meadow' | 'photo-ridge'
 export type AppearanceAppIcon = 'default' | 'rose' | 'sky' | 'mint' | 'amber' | 'purple' | 'navy' | 'night'
 export type SortMode = 'manual' | 'due' | 'priority' | 'title' | 'created'
 export type SortDirection = 'asc' | 'desc'
@@ -455,6 +456,7 @@ export interface AppearanceSettingsDTO {
   accentColor: string
   appIcon: AppearanceAppIcon
   backgroundAssetId: ID | null
+  backgroundPreset?: AppearanceBackgroundPreset | null
   backgroundBrightness: number
   backgroundBlur: number
   surfaceOpacity: number

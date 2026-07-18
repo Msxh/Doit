@@ -55,6 +55,23 @@ describe('QuickAddBar', () => {
     })))
   })
 
+  it('opens the property menu from the date arrow without opening the time picker', async () => {
+    const onCreateTask = vi.fn(async () => undefined)
+    render(<QuickAddBar contentType="task" focusSignal={0} lists={[{ id: 'work', folderId: null, name: '工作', color: '#4f7df3', icon: 'work', system: false, position: 1, itemCount: 0, viewType: 'list', contentType: 'task', smartVisibility: 'all' }]} onCreateTask={onCreateTask} onCreateNote={vi.fn()} />)
+    fireEvent.focus(screen.getByLabelText('新任务标题'))
+    fireEvent.click(screen.getByRole('button', { name: '更多新任务属性' }))
+
+    expect(screen.getByRole('dialog', { name: '新任务属性' })).toBeInTheDocument()
+    expect(screen.queryByRole('dialog', { name: '日期与时间' })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '高优先级' }))
+    fireEvent.click(screen.getByRole('button', { name: '选择清单' }))
+    fireEvent.click(screen.getByRole('button', { name: '工作' }))
+    fireEvent.change(screen.getByLabelText('新任务标题'), { target: { value: '发布版本' } })
+    fireEvent.click(screen.getByRole('button', { name: '保存' }))
+
+    await waitFor(() => expect(onCreateTask).toHaveBeenCalledWith(expect.objectContaining({ title: '发布版本', priority: 'high', listId: 'work' })))
+  })
+
   it('lets mixed lists switch kind and resets kind when content type changes', async () => {
     const onCreateNote = vi.fn(async () => undefined)
     const { rerender } = render(<QuickAddBar contentType="mixed" focusSignal={0} onCreateTask={vi.fn()} onCreateNote={onCreateNote} />)

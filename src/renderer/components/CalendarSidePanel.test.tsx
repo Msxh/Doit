@@ -19,6 +19,7 @@ describe('CalendarSidePanel', () => {
 
     expect(screen.getByRole('heading', { name: '2026年7月' })).toBeInTheDocument()
     expect(screen.getByRole('grid', { name: '2026年7月迷你日历' })).toBeInTheDocument()
+    expect(screen.getByRole('radio', { name: '显示全部日历' })).not.toBeChecked()
     expect(screen.getByRole('checkbox', { name: '工作任务' })).not.toBeChecked()
     expect(screen.getByRole('checkbox', { name: '收集箱' })).toBeChecked()
     expect(screen.getByText('电脑前')).toBeInTheDocument()
@@ -27,7 +28,17 @@ describe('CalendarSidePanel', () => {
     expect(onAnchorDateChange).toHaveBeenCalledWith(new Date(2026, 5, 18))
     fireEvent.click(screen.getByRole('checkbox', { name: '工作任务' }))
     expect(onToggleList).toHaveBeenCalledWith('work')
-    fireEvent.click(screen.getByRole('button', { name: '显示全部日历' }))
+    fireEvent.click(screen.getByRole('radio', { name: '显示全部日历' }))
     expect(onShowAllLists).toHaveBeenCalledTimes(1)
+
+    fireEvent.wheel(screen.getByRole('grid', { name: '2026年7月迷你日历' }), { deltaY: 120 })
+    expect(onAnchorDateChange).toHaveBeenLastCalledWith(new Date(2026, 7, 18))
+  })
+
+  it('marks the all-calendar radio when no lists are hidden', () => {
+    render(<CalendarSidePanel anchorDate={new Date(2026, 6, 18)} lists={lists} hiddenListIds={new Set()} onAnchorDateChange={vi.fn()} onToggleList={vi.fn()} onShowAllLists={vi.fn()} />)
+    expect(screen.getByRole('radio', { name: '显示全部日历' })).toBeChecked()
+    expect(screen.getByRole('checkbox', { name: '收集箱' })).toBeChecked()
+    expect(screen.getByRole('checkbox', { name: '工作任务' })).toBeChecked()
   })
 })

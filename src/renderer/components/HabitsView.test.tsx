@@ -141,6 +141,20 @@ describe('HabitsView', () => {
     await waitFor(() => expect(window.doit.habitCheckIns.set).toHaveBeenCalledWith('read', expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/), 30, '状态不错', 'great'))
   }, 10_000)
 
+  it('opens a check-in from the selected habit’s right-side calendar date', async () => {
+    renderView()
+    await screen.findByRole('button', { name: '打卡 阅读' }, { timeout: 5_000 })
+    const current = new Date()
+    const localDate = `${current.getFullYear()}-${String(current.getMonth() + 1).padStart(2, '0')}-${String(current.getDate()).padStart(2, '0')}`
+
+    fireEvent.click(screen.getByRole('button', { name: `打卡日期 ${localDate}` }))
+    const dialog = await screen.findByRole('dialog', { name: '打卡 阅读' })
+    expect(dialog).toHaveTextContent(localDate)
+    fireEvent.change(screen.getByLabelText(/^记录数量/), { target: { value: '25' } })
+    fireEvent.click(screen.getByRole('button', { name: '保存' }))
+    await waitFor(() => expect(window.doit.habitCheckIns.set).toHaveBeenCalledWith('read', localDate, 25, '', null))
+  }, 10_000)
+
   it('blocks duplicate check-ins and closing while a save is pending', async () => {
     let resolveSave!: () => void
     const onClose = vi.fn()

@@ -1,3 +1,4 @@
+import { useRef } from 'react'
 import { CalendarDays, Check, ChevronLeft, ChevronRight, Tag } from 'lucide-react'
 import type { ListDTO, TagDTO } from '../../shared/types'
 import ListIcon from './ListIcon'
@@ -30,6 +31,8 @@ function monthCells(anchorDate: Date) {
 export default function CalendarSidePanel({ anchorDate, lists, tags = [], hiddenListIds, onAnchorDateChange, onToggleList, onShowAllLists }: CalendarSidePanelProps) {
   const calendarLists = lists.filter((list) => list.contentType !== 'note')
   const cells = monthCells(anchorDate)
+  const wheelDelta = useRef(0)
+  const allListsVisible = hiddenListIds.size === 0
   const isToday = (date: Date) => {
     const today = new Date()
     return date.getFullYear() === today.getFullYear() && date.getMonth() === today.getMonth() && date.getDate() === today.getDate()
@@ -44,7 +47,13 @@ export default function CalendarSidePanel({ anchorDate, lists, tags = [], hidden
           <button type="button" aria-label="下个月" onClick={() => onAnchorDateChange(moveMonth(anchorDate, 1))}><ChevronRight size={14} /></button>
         </div>
       </header>
-      <div className="calendar-mini-grid" role="grid" aria-label={`${anchorDate.getFullYear()}年${anchorDate.getMonth() + 1}月迷你日历`}>
+      <div className="calendar-mini-grid" role="grid" aria-label={`${anchorDate.getFullYear()}年${anchorDate.getMonth() + 1}月迷你日历`} onWheel={(event) => {
+        wheelDelta.current += event.deltaY
+        if (Math.abs(wheelDelta.current) < 40) return
+        const amount = wheelDelta.current > 0 ? 1 : -1
+        wheelDelta.current = 0
+        onAnchorDateChange(moveMonth(anchorDate, amount))
+      }}>
         {WEEKDAYS.map((weekday) => <span key={weekday} role="columnheader">{weekday}</span>)}
         {cells.map((date) => {
           const inMonth = date.getMonth() === anchorDate.getMonth()
@@ -53,12 +62,12 @@ export default function CalendarSidePanel({ anchorDate, lists, tags = [], hidden
         })}
       </div>
       <div className="calendar-side-scroll">
-        <button type="button" className="calendar-side-all" aria-label="显示全部日历" onClick={onShowAllLists}><span>所有</span><i aria-hidden="true"><Check size={12} /></i></button>
+        <button type="button" role="radio" aria-checked={allListsVisible} className="calendar-side-all" aria-label="显示全部日历" onClick={onShowAllLists}><span>所有</span><i className={allListsVisible ? 'checked' : ''} aria-hidden="true">{allListsVisible && <Check size={12} />}</i></button>
         <section aria-labelledby="calendar-side-lists">
           <h3 id="calendar-side-lists">清单</h3>
           {calendarLists.map((list) => {
             const visible = !hiddenListIds.has(list.id)
-            return <button key={list.id} type="button" role="checkbox" aria-checked={visible} className="calendar-side-list" onClick={() => onToggleList(list.id)}><ListIcon icon={list.icon} color={list.color} decorative /><span>{list.name}</span><i aria-hidden="true">{visible && <Check size={13} />}</i></button>
+            return <button key={list.id} type="button" role="checkbox" aria-checked={visible} className="calendar-side-list" onClick={() => onToggleList(list.id)}><ListIcon icon={list.icon} color={list.color} decorative /><span>{list.name}</span><i className={visible ? 'checked' : ''} aria-hidden="true">{visible && <Check size={13} />}</i></button>
           })}
         </section>
         {tags.length > 0 && <section aria-labelledby="calendar-side-tags">
