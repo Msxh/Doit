@@ -120,6 +120,7 @@ export default function App() {
   const moduleView = view === 'search' ? searchReturnView : view
   const activeModule: ActivityModule = moduleView === 'quadrant' ? 'quadrant' : moduleView === 'calendar' ? 'calendar' : moduleView === 'focus' ? 'focus' : moduleView === 'habits' ? 'habits' : 'tasks'
   const showTaskNavigation = activeModule === 'tasks' && view !== 'search'
+  const showWorkspaceNavigation = showTaskNavigation || activeModule === 'calendar'
   const showCompletedSection = view === 'quadrant' || shouldShowCompletedSection(view, activeListView, activeContentType) || Boolean(preferenceQuery.data?.showCompleted)
   const completedScopeKey = listId ?? view
   const currentTaskQueryKey = scope.kind === 'smart' || scope.kind === 'list'
@@ -790,7 +791,7 @@ export default function App() {
 
   return (
     <div className={`app-root${view === 'quadrant' ? ' quadrant-mode' : ''}`}>
-      <TitleBar title={activeTitle} onSearch={openSearchModal} showNavigationToggle={narrowNavigation && showTaskNavigation} navigationOpen={navigationOpen} navigationButtonRef={navigationToggleRef} onToggleNavigation={() => navigationOpen ? closeNavigation(false) : setNavigationOpen(true)} variant={view === 'quadrant' ? 'immersive' : 'default'} />
+      <TitleBar title={activeTitle} onSearch={openSearchModal} showNavigationToggle={narrowNavigation && showWorkspaceNavigation} navigationOpen={navigationOpen} navigationButtonRef={navigationToggleRef} onToggleNavigation={() => navigationOpen ? closeNavigation(false) : setNavigationOpen(true)} variant={view === 'quadrant' ? 'immersive' : 'default'} />
       <div className="app-shell-background" inert={shellModalOpen ? true : undefined} aria-hidden={shellModalOpen || undefined}>
         <div className="workspace">
           <ActivityRail
@@ -810,7 +811,7 @@ export default function App() {
             features={settingsQuery.data?.features}
             appIcon={settingsQuery.data?.appearance?.appIcon}
           />
-          {showTaskNavigation && (!narrowNavigation || navigationOpen) && (
+          {showWorkspaceNavigation && (!narrowNavigation || navigationOpen) && (
             <Sidebar
               view={view}
               listId={listId}
@@ -847,7 +848,7 @@ export default function App() {
               }}
             />
           )}
-          {showTaskNavigation && narrowNavigation && navigationOpen && <button className="task-nav-scrim" aria-label="关闭任务导航" onClick={() => closeNavigation(true)} />}
+          {showWorkspaceNavigation && narrowNavigation && navigationOpen && <button className="task-nav-scrim" aria-label="关闭任务导航" onClick={() => closeNavigation(true)} />}
           <main id="main-content" className={`main-content${view === 'calendar' ? ' calendar-active' : ''}${showTaskNavigation ? ' structured-view' : ''}`} tabIndex={-1}>
           {showTaskNavigation && preferenceQuery.data && (
             <ViewPreferenceBar preference={preferenceQuery.data} scope={scope} contentType={activeContentType} onChange={updatePreference} />

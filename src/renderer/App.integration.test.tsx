@@ -235,6 +235,14 @@ describe('App overlay coordination', () => {
     expect(screen.queryByRole('dialog', { name: '搜索' })).not.toBeInTheDocument()
   })
 
+  it('keeps TickTick workspace navigation visible beside the calendar', () => {
+    render(<App />)
+
+    fireEvent.click(screen.getByRole('button', { name: '日历模块' }))
+
+    expect(screen.getByRole('button', { name: '今天导航' })).toBeInTheDocument()
+  })
+
   it('closes the drawer when its selected entity disappears', async () => {
     const { rerender } = render(<App />)
     fireEvent.click(screen.getByRole('button', { name: '任务' }))
