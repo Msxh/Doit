@@ -36,7 +36,9 @@ interface Props {
 }
 
 interface QuadrantMeta { id: QuadrantId; title: string; number: string }
-const QUADRANT_NUMBERS = ['I', 'II', 'III', 'IV']
+// TickTick treats the first two quadrants as urgency alerts, then switches to
+// ordinal marks for the two non-important buckets.
+const QUADRANT_NUMBERS = ['!', '!', 'Ⅲ', 'Ⅳ']
 
 interface QuadrantListGroup { id: string; title: string; tasks: TaskDTO[] }
 type GroupedTasks = Record<QuadrantId, QuadrantListGroup[]>

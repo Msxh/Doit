@@ -30,8 +30,9 @@ function renderView(overrides: Partial<React.ComponentProps<typeof QuadrantView>
 
 describe('QuadrantView', () => {
   it('renders TickTick-style quadrants, list groups and concrete dates', () => {
-    renderView({ tasks: [task(), task({ id: 'undated', title: '无日期任务', priority: 'none', dueAt: null, localDate: null, allDay: false })] })
+    const { container } = renderView({ tasks: [task(), task({ id: 'undated', title: '无日期任务', priority: 'none', dueAt: null, localDate: null, allDay: false })] })
     expect(screen.getByRole('heading', { name: '重要不紧急' })).toBeInTheDocument()
+    expect([...container.querySelectorAll('.quadrant-number')].map((mark) => mark.textContent)).toEqual(['!', '!', 'Ⅲ', 'Ⅳ'])
     expect(screen.getAllByRole('button', { name: /工作任务1/ })).toHaveLength(2)
     expect(screen.getByText('8月20日')).toBeInTheDocument()
     expect(screen.getAllByText('工作任务')).toHaveLength(4)
