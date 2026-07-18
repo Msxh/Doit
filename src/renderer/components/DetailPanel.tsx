@@ -315,7 +315,7 @@ function TaskDetail({ task, childTasks, childTasksLoading, childTasksError, list
 
         <section className="description-section" aria-labelledby="description-title">
           <h3 id="description-title">描述</h3>
-          <RichTextEditor key={`description-${task.revision}-${resetVersion}`} content={task.description ?? EMPTY_DOCUMENT} label="任务描述" readOnly={task.status !== 'active'} onChange={saveEditor} />
+          <RichTextEditor key={`description-${task.id}-${resetVersion}`} content={task.description ?? EMPTY_DOCUMENT} label="任务描述" readOnly={task.status !== 'active'} onChange={saveEditor} />
         </section>
         <section className="attachment-section" aria-labelledby="attachment-title"><h3 id="attachment-title">附件 <span>{task.attachments?.length ?? 0}/20</span></h3><div className="attachment-list">{task.attachments?.map((attachment) => <article key={attachment.id}><Paperclip size={15} /><button className="attachment-open" type="button" onClick={() => void openAttachment(attachment.assetId)}><strong>{attachment.name}</strong><span>{formatFileSize(attachment.size)}</span></button>{task.status === 'active' && <button type="button" aria-label={`删除附件：${attachment.name}`} onClick={() => void removeAttachment(attachment.id)}><X size={14} /></button>}</article>)}</div>{task.status === 'active' && <button className="secondary-button" type="button" onClick={() => void importAttachment()}><Paperclip size={15} />添加附件</button>}</section>
       </div>
@@ -385,7 +385,7 @@ function NoteDetail({ note, lists, sections, tags, onClose, onUpdate, onRemove, 
           />
           <TagProperty selectedTagIds={selectedTagIds} tags={tags} disabled={note.status === 'deleted'} onToggle={toggleTag} />
         </div>
-        <section className="description-section note-editor-section"><RichTextEditor key={`note-content-${note.revision}-${resetVersion}`} content={note.content ?? EMPTY_DOCUMENT} label="笔记正文" readOnly={note.status === 'deleted'} onChange={saveEditor} /></section>
+        <section className="description-section note-editor-section"><RichTextEditor key={`note-content-${note.id}-${resetVersion}`} content={note.content ?? EMPTY_DOCUMENT} label="笔记正文" readOnly={note.status === 'deleted'} onChange={saveEditor} /></section>
       </div>
       <footer className="detail-footer">{note.status === 'deleted' ? <button className="primary-button" onClick={() => void onRestore(note.id).catch(() => undefined)}><RotateCcw size={16} />恢复笔记</button> : <button className="danger-button" onClick={() => void onRemove(note.id).catch(() => undefined)}><Trash2 size={16} />移至回收站</button>}</footer>
     </div>

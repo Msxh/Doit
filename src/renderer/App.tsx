@@ -37,7 +37,7 @@ import { useWhiteNoise } from './focusAudio'
 import { defaultTaskListIdForScope, resolveTaskCreationListId } from './taskCreationScope'
 
 const VIEW_TITLES: Record<ViewId, string> = {
-  inbox: '收集箱', today: '今天', tomorrow: '明天', next7: '最近 7 天', all: '任务', completed: '已完成', abandoned: '不会做', trash: '回收站', quadrant: '四象限', calendar: '日历', focus: '专注', habits: '习惯', search: '搜索'
+  inbox: '收集箱', today: '今天', tomorrow: '明天', next7: '最近7天', all: '任务', completed: '已完成', abandoned: '不会做', trash: '回收站', quadrant: '四象限', calendar: '日历', focus: '专注', habits: '习惯', search: '搜索'
 }
 export default function App() {
   const queryClient = useQueryClient()
@@ -596,6 +596,15 @@ export default function App() {
   }, [settingsQuery.data?.appearance])
 
   useEffect(() => {
+    const features = settingsQuery.data?.features
+    const currentFeatureDisabled = (view === 'calendar' && features?.calendar === false)
+      || (view === 'quadrant' && features?.quadrant === false)
+      || (view === 'focus' && features?.focus === false)
+      || (view === 'habits' && features?.habits === false)
+    if (currentFeatureDisabled) openTaskModule()
+  }, [openTaskModule, settingsQuery.data?.features, view])
+
+  useEffect(() => {
     const media = window.matchMedia('(max-width: 959px)')
     const sync = () => { setNarrowNavigation(media.matches); setNavigationOpen(false) }
     sync()
@@ -751,7 +760,7 @@ export default function App() {
     { id: 'new-list', label: '新建清单', description: '创建任务或笔记清单', keywords: ['添加', '列表'], run: () => { setListError(null); setListDialog({ mode: 'create', list: null, defaultFolderId: null }) } },
     { id: 'today', label: '打开今天', description: '查看逾期和今天的任务', keywords: ['今日'], run: () => setView('today') },
     { id: 'inbox', label: '打开收集箱', description: '查看尚未整理的任务', keywords: ['inbox'], run: () => setView('inbox') },
-    { id: 'next7', label: '打开最近 7 天', description: '查看未来七个本地日期', keywords: ['七天', '未来'], run: () => setView('next7') },
+    { id: 'next7', label: '打开最近7天', description: '查看未来七个本地日期', keywords: ['七天', '未来'], run: () => setView('next7') },
     ...(features?.calendar === false ? [] : [{ id: 'calendar', label: '打开日历', description: '切换到日历视图', keywords: ['日期'], run: () => setView('calendar') }]),
     ...(features?.quadrant === false ? [] : [{ id: 'quadrant', label: '打开四象限', description: '按重要和紧急程度决策', keywords: ['矩阵'], run: () => setView('quadrant') }]),
     ...(features?.focus === false ? [] : [{ id: 'focus', label: '打开专注', description: '开始番茄或正向计时', keywords: ['番茄', '计时'], run: () => setView('focus') }]),

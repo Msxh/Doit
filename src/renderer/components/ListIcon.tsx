@@ -39,14 +39,14 @@ export default function ListIcon({ icon, size = 17, decorative = false, classNam
   const Glyph = GLYPHS[meta.glyph]
   return (
     <span
-      className={`list-semantic-icon tone-${meta.tone}${className ? ` ${className}` : ''}`}
+      className={`list-semantic-icon tone-${meta.tone}${meta.emoji ? ' list-semantic-emoji' : ''}${className ? ` ${className}` : ''}`}
       role={decorative ? undefined : 'img'}
       aria-hidden={decorative || undefined}
       aria-label={decorative ? undefined : meta.label}
       title={decorative ? undefined : meta.label}
       style={color ? { color } : undefined}
     >
-      <Glyph size={size} strokeWidth={1.8} />
+      {meta.emoji ? <span style={{ fontSize: size }}>{meta.emoji}</span> : <Glyph size={size} strokeWidth={1.8} />}
     </span>
   )
 }

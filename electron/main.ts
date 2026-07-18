@@ -31,8 +31,8 @@ if (!gotLock) app.quit()
 if (process.defaultApp && process.argv[1]) app.setAsDefaultProtocolClient('doit', process.execPath, [resolve(process.argv[1])])
 else app.setAsDefaultProtocolClient('doit')
 
-app.setName('Doit')
-app.setAppUserModelId('com.doit.desktop')
+app.setName('滴答清单')
+app.setAppUserModelId('com.ticktick.desktop')
 
 app.whenReady().then(async () => {
   if (!gotLock) return
@@ -224,7 +224,7 @@ function openStickyTask(taskId: string): void {
     frame: false,
     alwaysOnTop: true,
     autoHideMenuBar: true,
-    title: 'Doit 便签',
+    title: '滴答清单便签',
     icon: resolveResourcePath('icon.ico'),
     backgroundColor: '#FFFDF4',
     webPreferences: {
@@ -268,7 +268,7 @@ function guardRendererNavigation(window: BrowserWindow): void {
 
 function createTray(): void {
   tray = new Tray(loadTrayIcon())
-  tray.setToolTip('Doit')
+  tray.setToolTip('滴答清单')
   tray.on('double-click', showWindow)
   updateTrayMenu()
 }
@@ -278,7 +278,7 @@ function updateTrayMenu(): void {
   if (database.requiresRecovery()) {
     tray.setContextMenu(Menu.buildFromTemplate([
       { label: '安全恢复模式', enabled: false },
-      { label: '打开 Doit', click: showWindow },
+      { label: '打开滴答清单', click: showWindow },
       { type: 'separator' },
       { label: '退出', click: () => { quitting = true; app.quit() } }
     ]))
@@ -287,7 +287,7 @@ function updateTrayMenu(): void {
   const todayCount = database.getLists().smartCounts.today
   tray.setContextMenu(Menu.buildFromTemplate([
     { label: `今天 · ${todayCount} 项`, enabled: false },
-    { label: '打开 Doit', click: showWindow },
+    { label: '打开滴答清单', click: showWindow },
     { label: '快速添加', accelerator: 'CommandOrControl+Shift+A', click: () => { showWindow(); mainWindow?.webContents.send('doit:quick-add') } },
     { type: 'separator' },
     { label: '设置', click: () => { showWindow(); mainWindow?.webContents.send('doit:open-settings') } },

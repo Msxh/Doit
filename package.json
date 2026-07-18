@@ -2,9 +2,9 @@
   "name": "doit-desktop",
   "version": "0.1.0",
   "private": true,
-  "description": "Doit - 本地优先的 Windows 桌面效率应用",
+  "description": "滴答清单 - Windows 桌面效率应用",
   "main": "./out/main/index.js",
-  "author": "Doit",
+  "author": "滴答清单",
   "license": "UNLICENSED",
   "type": "module",
   "scripts": {

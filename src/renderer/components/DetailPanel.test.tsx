@@ -148,6 +148,24 @@ describe('DetailPanel list compatibility', () => {
     await waitFor(() => expect(screen.queryByLabelText('设置标签')).not.toBeInTheDocument())
   })
 
+  it('keeps the task description editor mounted when a task refreshes', () => {
+    const { rerender } = render(<DetailPanel open task={task} note={null} lists={lists} tags={[]} {...callbacks} />)
+    const editor = screen.getByLabelText('任务描述')
+
+    rerender(<DetailPanel open task={{ ...task, revision: 2 }} note={null} lists={lists} tags={[]} {...callbacks} />)
+
+    expect(screen.getByLabelText('任务描述')).toBe(editor)
+  })
+
+  it('keeps the note editor mounted when a note refreshes', () => {
+    const { rerender } = render(<DetailPanel open task={null} note={note} lists={lists} tags={[]} {...callbacks} />)
+    const editor = screen.getByLabelText('笔记正文')
+
+    rerender(<DetailPanel open task={null} note={{ ...note, revision: 2 }} lists={lists} tags={[]} {...callbacks} />)
+
+    expect(screen.getByLabelText('笔记正文')).toBe(editor)
+  })
+
   it('rolls task title, tags, check items and reminders back after a failed save', async () => {
     const onUpdateTask = vi.fn().mockRejectedValue(new Error('冲突'))
     const tags = [{ id: 'a', name: '标签 A', color: '#FF0000', parentTagId: null, position: 0, pinned: false }]

@@ -19,6 +19,7 @@ describe('Sidebar', () => {
   it('announces and highlights the active navigation item', () => {
     render(<Sidebar {...baseProps} />)
     expect(screen.getByRole('button', { name: '今天' })).toHaveAttribute('aria-current', 'page')
+    expect(screen.getByRole('button', { name: '最近7天' })).toBeInTheDocument()
     expect(screen.getByText('3')).toBeInTheDocument()
   })
 
@@ -29,10 +30,13 @@ describe('Sidebar', () => {
     expect(onAddList).toHaveBeenCalledTimes(1)
   })
 
-  it('keeps feature modules outside the task navigation', () => {
+  it('defaults the task navigation to TickTick’s three primary smart lists', () => {
     render(<Sidebar {...baseProps} />)
-    expect(screen.getByRole('button', { name: '任务' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: '明天' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '今天' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '最近7天' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /^收集箱/ })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '任务' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '明天' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: '四象限' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: '日历' })).not.toBeInTheDocument()
   })
@@ -82,7 +86,7 @@ describe('Sidebar', () => {
   it('keeps task and a concrete list mutually exclusive and manages the list menu', async () => {
     const custom = { id: 'work', folderId: null, name: '工作任务', color: '#FF5D5D', icon: 'work' as const, system: false, position: 1, itemCount: 4, viewType: 'board' as const, contentType: 'task' as const, smartVisibility: 'all' as const }
     const onEditList = vi.fn()
-    render(<Sidebar {...baseProps} view="all" listId="work" lists={[...baseProps.lists, custom]} onEditList={onEditList} />)
+    render(<Sidebar {...baseProps} view="all" listId="work" lists={[...baseProps.lists, custom]} smartLists={{ inbox: 'show', today: 'show', tomorrow: 'hide', next7: 'show', all: 'show', completed: 'show', abandoned: 'nonempty', trash: 'show' }} onEditList={onEditList} />)
     expect(screen.getByText('工作任务').closest('button')).toHaveAttribute('aria-current', 'page')
     expect(screen.getByRole('button', { name: '任务' })).not.toHaveAttribute('aria-current')
     const trigger = screen.getByRole('button', { name: '管理清单：工作任务' })

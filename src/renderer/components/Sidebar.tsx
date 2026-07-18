@@ -38,7 +38,7 @@ interface Props {
 const smartItems = [
   { id: 'today' as const, label: '今天', icon: CalendarCheck2 },
   { id: 'tomorrow' as const, label: '明天', icon: Sunrise },
-  { id: 'next7' as const, label: '最近 7 天', icon: CalendarDays }
+  { id: 'next7' as const, label: '最近7天', icon: CalendarDays }
 ]
 
 export default function Sidebar(props: Props) {
@@ -63,7 +63,7 @@ export default function Sidebar(props: Props) {
   const folderRenameCancelled = useRef(false)
   const pairFolderSubmitting = useRef(false)
   const inbox = props.lists.find((list) => list.id === 'inbox')
-  const visible = props.smartLists ?? { inbox: 'show', today: 'show', tomorrow: 'show', next7: 'show', all: 'show', completed: 'show', abandoned: 'nonempty', trash: 'show' }
+  const visible = props.smartLists ?? { inbox: 'show', today: 'show', tomorrow: 'hide', next7: 'show', all: 'hide', completed: 'show', abandoned: 'nonempty', trash: 'show' }
   const smartCounts = props.smartCounts ?? { inbox: inbox?.itemCount ?? 0, today: 0, tomorrow: 0, next7: 0, all: 0, completed: 0, abandoned: 0, trash: 0 }
   const countMode = props.countMode ?? (props.showCounts === false ? 'hidden' : 'all')
   const smartCount = (key: SmartListKey) => key === 'inbox' && countMode === 'tasks' ? inbox?.taskCount ?? (inbox?.contentType === 'note' ? 0 : inbox?.itemCount ?? 0) : smartCounts[key]

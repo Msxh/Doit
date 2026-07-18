@@ -14,9 +14,13 @@ describe('TitleBar', () => {
     fireEvent.click(screen.getByRole('button', { name: /搜索任务/ }))
     fireEvent.click(screen.getByRole('button', { name: '打开任务导航' }))
     fireEvent.click(screen.getByRole('button', { name: '最小化' }))
+    fireEvent.click(screen.getByRole('button', { name: '最大化或还原' }))
+    fireEvent.click(screen.getByRole('button', { name: '关闭到系统托盘' }))
     expect(onSearch).toHaveBeenCalledOnce()
     expect(onToggleNavigation).toHaveBeenCalledOnce()
     expect(window.doit.window.minimize).toHaveBeenCalledOnce()
+    expect(window.doit.window.maximize).toHaveBeenCalledOnce()
+    expect(window.doit.window.close).toHaveBeenCalledOnce()
     expect(screen.getByRole('button', { name: /搜索任务/ })).toHaveClass('titlebar-search')
     rerender(<TitleBar title="任务" onSearch={onSearch} showNavigationToggle navigationOpen onToggleNavigation={onToggleNavigation} />)
     expect(screen.getByRole('button', { name: '关闭任务导航' })).toHaveAttribute('aria-expanded', 'true')
@@ -25,5 +29,10 @@ describe('TitleBar', () => {
   it('marks the immersive variant for the quadrant workspace', () => {
     const { container } = render(<TitleBar title="四象限" variant="immersive" onSearch={vi.fn()} />)
     expect(container.querySelector('.titlebar')).toHaveClass('titlebar-immersive')
+  })
+
+  it('uses the TickTick identity in the frameless shell', () => {
+    render(<TitleBar title="任务" onSearch={vi.fn()} />)
+    expect(screen.getByLabelText('滴答清单')).toBeInTheDocument()
   })
 })

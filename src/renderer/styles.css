@@ -750,6 +750,7 @@ button.search-result-check:hover { color: var(--primary); }
 .list-nav-row { min-height: 34px; }
 .list-nav-main { min-height: 34px; }
 .list-semantic-icon { width: 20px; height: 20px; flex: 0 0 auto; display: inline-grid; place-items: center; color: var(--text-muted); vertical-align: middle; }
+.list-semantic-emoji { color: initial; font-family: "Segoe UI Emoji", "Apple Color Emoji", sans-serif; line-height: 1; }
 .list-semantic-icon.tone-red { color: var(--icon-red); }
 .list-semantic-icon.tone-green { color: var(--icon-green); }
 .list-semantic-icon.tone-blue { color: var(--icon-blue); }
@@ -984,7 +985,7 @@ button.search-result-check:hover { color: var(--primary); }
 /* TickTick-style quadrant workspace */
 .quadrant-mode .titlebar-immersive {
   position: fixed;
-  z-index: calc(var(--z-drawer) - 2);
+  z-index: calc(var(--z-drawer) + 1);
   inset: 0 0 auto var(--activity-width);
   width: auto;
   height: 32px;
@@ -1001,12 +1002,9 @@ button.search-result-check:hover { color: var(--primary); }
   width: 138px;
   height: 32px;
   pointer-events: auto;
-  opacity: 0;
+  opacity: 1;
   background: color-mix(in srgb, var(--surface) 88%, transparent);
-  transition: opacity 120ms var(--ease);
 }
-.quadrant-mode .titlebar-immersive .window-controls:hover,
-.quadrant-mode .titlebar-immersive .window-controls:focus-within { opacity: 1; }
 .quadrant-mode .workspace { height: 100%; }
 .quadrant-mode .activity-rail {
   height: 100%;
@@ -1945,7 +1943,7 @@ button.search-result-check:hover { color: var(--primary); }
 
 .titlebar:not(.titlebar-immersive) {
   position: fixed;
-  z-index: calc(var(--z-drawer) - 2);
+  z-index: calc(var(--z-drawer) + 1);
   top: 0;
   right: 0;
   width: 138px;
@@ -1963,12 +1961,9 @@ button.search-result-check:hover { color: var(--primary); }
   width: 138px;
   height: 28px;
   pointer-events: auto;
-  opacity: 0;
+  opacity: 1;
   background: rgb(255 255 255 / 88%);
-  transition: opacity 120ms var(--ease);
 }
-.titlebar:not(.titlebar-immersive) .window-controls:hover,
-.titlebar:not(.titlebar-immersive) .window-controls:focus-within { opacity: 1; }
 .workspace { height: 100%; background: var(--surface); }
 
 .activity-rail {

@@ -162,6 +162,39 @@ describe('DoitDatabase', () => {
     database.close()
   })
 
+  it('defaults the sidebar to TickTick’s three primary smart lists', () => {
+    const database = createDatabase()
+    expect(database.getSettings().smartLists).toMatchObject({
+      today: 'show',
+      next7: 'show',
+      inbox: 'show',
+      tomorrow: 'hide',
+      all: 'hide'
+    })
+    database.close()
+  })
+
+  it('upgrades untouched legacy sidebar defaults to TickTick’s primary smart lists', () => {
+    const directory = mkdtempSync(join(tmpdir(), 'doit-smart-list-migration-'))
+    directories.push(directory)
+    const databasePath = join(directory, 'doit.db')
+    let database = new DoitDatabase(databasePath)
+    database.updateSettings({
+      smartLists: { inbox: 'show', today: 'show', tomorrow: 'show', next7: 'show', all: 'show', completed: 'show', abandoned: 'nonempty', trash: 'show' }
+    })
+    database.close()
+
+    database = new DoitDatabase(databasePath)
+    expect(database.getSettings().smartLists).toMatchObject({
+      today: 'show',
+      next7: 'show',
+      inbox: 'show',
+      tomorrow: 'hide',
+      all: 'hide'
+    })
+    database.close()
+  })
+
   it('does not delete a user tag reused by an optional sample workspace', () => {
     const database = createDatabase(true)
     database.removeSampleWorkspace()

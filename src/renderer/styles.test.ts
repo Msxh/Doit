@@ -5,8 +5,8 @@ import { describe, expect, it } from 'vitest'
 const css = readFileSync(resolve(process.cwd(), 'src/renderer/styles.css'), 'utf8')
 
 describe('desktop layer and semantic color contracts', () => {
-  it('keeps the immersive title bar below the detail drawer', () => {
-    expect(css).toMatch(/\.quadrant-mode \.titlebar-immersive\s*\{[^}]*z-index:\s*calc\(var\(--z-drawer\) - 2\)/s)
+  it('keeps the immersive title bar controls above the detail drawer', () => {
+    expect(css).toMatch(/\.quadrant-mode \.titlebar-immersive\s*\{[^}]*z-index:\s*calc\(var\(--z-drawer\) \+ 1\)/s)
     expect(css).toMatch(/\.detail-panel\s*\{[^}]*z-index:\s*var\(--z-drawer\)/s)
   })
 
@@ -25,5 +25,15 @@ describe('desktop layer and semantic color contracts', () => {
     expect(dockRules.at(-1)?.[1]).toMatch(/position:\s*absolute/)
     expect(dockRules.at(-1)?.[1]).toMatch(/display:\s*flex/)
     expect(dockRules.at(-1)?.[1]).toMatch(/bottom:\s*18px/)
+  })
+
+  it('keeps the window controls fixed and visible in default and immersive workspaces', () => {
+    const defaultControls = [...css.matchAll(/\.titlebar:not\(\.titlebar-immersive\) \.window-controls\s*\{([^}]*)\}/gs)]
+    const immersiveControls = [...css.matchAll(/\.quadrant-mode \.titlebar-immersive \.window-controls\s*\{([^}]*)\}/gs)]
+    expect(defaultControls.find((rule) => /grid-column:\s*1/.test(rule[1]))?.[1]).toMatch(/opacity:\s*1/)
+    expect(immersiveControls.find((rule) => /grid-column:\s*2/.test(rule[1]))?.[1]).toMatch(/opacity:\s*1/)
+    expect(css).toMatch(/\.titlebar:not\(\.titlebar-immersive\)\s*\{[^}]*position:\s*fixed[^}]*top:\s*0[^}]*right:\s*0/s)
+    expect(css).toMatch(/\.titlebar:not\(\.titlebar-immersive\)\s*\{[^}]*z-index:\s*calc\(var\(--z-drawer\) \+ 1\)/s)
+    expect(css).toMatch(/\.quadrant-mode \.titlebar-immersive\s*\{[^}]*z-index:\s*calc\(var\(--z-drawer\) \+ 1\)/s)
   })
 })

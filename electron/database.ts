@@ -55,6 +55,7 @@ import type {
 } from '../src/shared/types'
 import { EMPTY_DOCUMENT } from '../src/shared/types'
 import { isCustomListIcon, normalizeListIcon } from '../src/shared/listIcons'
+import { migrateLegacySmartLists, TICKTICK_PRIMARY_SMART_LISTS } from '../src/shared/settingsDefaults'
 import { habitStreakSummary, isHabitScheduledOn, validateHabitDateRange } from '../src/shared/habitSchedule'
 import { createDefaultQuadrantRules } from '../src/shared/quadrant'
 import { nextUnprocessedRepeatOccurrence, repeatOccurrencesBetween } from '../src/shared/recurrence'
@@ -123,7 +124,7 @@ const DEFAULT_SETTINGS: SettingsDTO = {
   defaultAllDayReminderMinutes: null,
   defaultTagIds: [],
   defaultTaskPosition: 'bottom',
-  smartLists: { inbox: 'show', today: 'show', tomorrow: 'show', next7: 'show', all: 'show', completed: 'show', abandoned: 'nonempty', trash: 'show' },
+  smartLists: TICKTICK_PRIMARY_SMART_LISTS,
   sidebarSections: { tags: true, filters: true }
 }
 
@@ -292,6 +293,12 @@ export class DoitDatabase {
         this.ensureCurrentIndexes()
         const insertSetting = this.db.prepare('INSERT OR IGNORE INTO settings(key, value) VALUES (?, ?)')
         for (const [key, value] of Object.entries(DEFAULT_SETTINGS)) insertSetting.run(key, JSON.stringify(value))
+        const smartListsRow = this.db.prepare("SELECT value FROM settings WHERE key = 'smartLists'").get() as { value: string } | undefined
+        const existingSmartLists = smartListsRow ? safeJson<SettingsDTO['smartLists']>(smartListsRow.value, undefined) : undefined
+        const migratedSmartLists = migrateLegacySmartLists(existingSmartLists)
+        if (migratedSmartLists !== existingSmartLists) {
+          this.db.prepare("UPDATE settings SET value = ? WHERE key = 'smartLists'").run(JSON.stringify(migratedSmartLists))
+        }
         if (this.isNewDatabase && !this.getInternalSetting('sample_workspace_ids')) this.addSampleWorkspace()
         else if (!this.isNewDatabase && !this.getInternalSetting('sample_workspace_ids') && !this.getInternalSetting('sample_prompt_seen')) this.setInternalSetting('sample_prompt_pending', true)
       })()

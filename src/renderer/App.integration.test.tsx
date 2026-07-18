@@ -13,6 +13,7 @@ const appTestState = vi.hoisted(() => ({
   habits: [] as any[],
   habitCheckIns: [] as any[],
   habitsEnabled: true,
+  features: { quadrant: true, calendar: true, focus: true, habits: true, search: true },
   databaseHealthy: true,
   databaseHealthError: false,
   openSettingsListener: null as null | (() => void),
@@ -26,7 +27,7 @@ vi.mock('@tanstack/react-query', () => ({
       : key === 'tags' || key === 'filters' || key === 'sections' ? []
         : key === 'samples' ? { available: true, installed: false, promptPending: false }
           : key === 'view-preference' ? { scope: { kind: 'smart', view: 'today' }, layout: 'list', groupMode: 'none', sortMode: 'manual', sortDirection: 'asc', showCompleted: false }
-        : key === 'settings' ? { theme: 'light', globalShortcut: 'Ctrl+Shift+A', launchAtLogin: false, notificationsEnabled: true, defaultListId: 'inbox', weekStartsOn: 1, quadrantRules: createDefaultQuadrantRules(), features: { quadrant: true, calendar: true, focus: true, habits: appTestState.habitsEnabled, search: true } }
+        : key === 'settings' ? { theme: 'light', globalShortcut: 'Ctrl+Shift+A', launchAtLogin: false, notificationsEnabled: true, defaultListId: 'inbox', weekStartsOn: 1, quadrantRules: createDefaultQuadrantRules(), features: appTestState.features }
           : key === 'database-health' ? appTestState.databaseHealthy
             : key === 'tasks' ? appTestState.tasks
               : key === 'habits' ? appTestState.habits
@@ -66,6 +67,7 @@ beforeEach(() => {
   appTestState.habits = []
   appTestState.habitCheckIns = []
   appTestState.habitsEnabled = true
+  appTestState.features = { quadrant: true, calendar: true, focus: true, habits: true, search: true }
   appTestState.openSettingsListener = null
   appTestState.databaseHealthy = true
   appTestState.databaseHealthError = false
@@ -151,9 +153,20 @@ describe('App overlay coordination', () => {
       reminderTimes: [], showInToday: true, showInNext7: true, logsEnabled: true, checkedStyle: 'check', position: 1, archivedAt: null, createdAt: '', updatedAt: ''
     }]
     appTestState.habitsEnabled = false
+    appTestState.features = { ...appTestState.features, habits: false }
     render(<App />)
     expect(screen.queryByText('智能习惯：阅读')).not.toBeInTheDocument()
     expect(screen.getByText('今天计数：0')).toBeInTheDocument()
+  })
+
+  it('leaves a workspace immediately when that feature is disabled in settings', async () => {
+    appTestState.features = { ...appTestState.features, calendar: false }
+    useAppStore.setState({ view: 'calendar', scope: { kind: 'smart', view: 'calendar' } })
+
+    render(<App />)
+
+    await waitFor(() => expect(screen.getByText('列表视图')).toBeInTheDocument())
+    expect(screen.queryByRole('button', { name: '打开日历模态' })).not.toBeInTheDocument()
   })
 
   it('blocks global search while a calendar-owned modal is active', () => {
