@@ -17,6 +17,7 @@ const appTestState = vi.hoisted(() => ({
   appearance: undefined as any,
   databaseHealthy: true,
   databaseHealthError: false,
+  entityChangedListener: null as null | ((event: { entity: string; id: string }) => void),
   openSettingsListener: null as null | (() => void),
   preference: { scope: { kind: 'smart' as const, view: 'today' as const }, layout: 'list' as 'list' | 'board' | 'timeline', groupMode: 'none' as const, sortMode: 'manual' as const, sortDirection: 'asc' as const, showCompleted: false },
   updateViewPreference: vi.fn(async (_scope: unknown, patch: { layout?: 'list' | 'board' | 'timeline' }) => ({ ok: true as const, data: { ...appTestState.preference, ...patch } })),
@@ -80,6 +81,7 @@ beforeEach(() => {
   appTestState.features = { quadrant: true, calendar: true, focus: true, habits: true, search: true }
   appTestState.appearance = undefined
   delete document.documentElement.dataset.colorTheme
+  appTestState.entityChangedListener = null
   appTestState.openSettingsListener = null
   appTestState.databaseHealthy = true
   appTestState.databaseHealthError = false
@@ -100,7 +102,7 @@ beforeEach(() => {
     get: vi.fn(async () => ({ ok: true, data: appTestState.preference })),
     update: appTestState.updateViewPreference
   }, events: {
-    rendererReady: vi.fn(), onEntityChanged: vi.fn(() => vi.fn()), onQuickAdd: vi.fn(() => vi.fn()), onOpenTask: vi.fn(() => vi.fn()),
+    rendererReady: vi.fn(), onEntityChanged: vi.fn((listener: (event: { entity: string; id: string }) => void) => { appTestState.entityChangedListener = listener; return vi.fn() }), onQuickAdd: vi.fn(() => vi.fn()), onOpenTask: vi.fn(() => vi.fn()),
     onOpenSettings: vi.fn((listener: () => void) => { appTestState.openSettingsListener = listener; return vi.fn() })
   } } })
 })
@@ -146,6 +148,21 @@ describe('App overlay coordination', () => {
     render(<App />)
     fireEvent.keyDown(window, { key: ',', ctrlKey: true })
     expect(screen.getByRole('dialog', { name: '设置' })).toBeInTheDocument()
+  })
+
+  it('turns a rejected global shortcut into a direct shortcut-settings recovery action', () => {
+    render(<App />)
+
+    act(() => appTestState.entityChangedListener?.({ entity: 'settings', id: 'shortcut-unavailable' }))
+
+    const toast = useAppStore.getState().toast
+    expect(toast).toMatchObject({
+      message: '全局快捷键无效或被其他应用占用，请在设置中更换。',
+      actionLabel: '打开设置'
+    })
+    expect(toast?.action).toBeTypeOf('function')
+    act(() => toast?.action?.())
+    expect(useAppStore.getState().settingsOpen).toBe(true)
   })
 
   it('keeps the fixed title bar outside the inert application shell while settings are open', () => {

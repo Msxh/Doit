@@ -536,7 +536,11 @@ export default function App() {
     const cleanups = [
       window.doit.events.onEntityChanged((event) => {
         invalidate()
-        if (event.id === 'shortcut-unavailable') showToast({ message: '全局快捷键无效或被其他应用占用，请在设置中更换。' })
+        if (event.id === 'shortcut-unavailable') showToast({
+          message: '全局快捷键无效或被其他应用占用，请在设置中更换。',
+          actionLabel: '打开设置',
+          action: () => openSettingsModal('shortcuts')
+        })
       }),
       window.doit.events.onQuickAdd(focusQuickAdd),
       window.doit.events.onOpenSettings(openSettingsModal),
