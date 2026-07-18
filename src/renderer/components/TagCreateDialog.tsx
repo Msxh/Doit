@@ -58,9 +58,9 @@ export default function TagCreateDialog({ tags, onCreate, onClose }: Props) {
 
   return <div className="tag-create-layer" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !saving) onClose() }}>
     <form className="tag-create-dialog" role="dialog" aria-modal="true" aria-labelledby="tag-create-title" onSubmit={submit} onKeyDown={(event) => { if (event.key === 'Escape' && !saving) { event.preventDefault(); onClose() } }}>
-      <button className="tag-create-close" type="button" aria-label="取消添加标签" disabled={saving} onClick={onClose}><X size={19} /></button>
+      <button className="tag-create-close" type="button" aria-label="取消添加标签" disabled={saving} onClick={onClose}><X size={16} /></button>
       <h2 id="tag-create-title">添加标签</h2>
-      <label className="tag-create-name"><Tag size={25} strokeWidth={1.7} aria-hidden="true" /><input ref={nameRef} value={name} onChange={(event) => { setName(event.target.value); setError(null) }} aria-label="标签名称" placeholder="名称" disabled={saving} /></label>
+      <label className="tag-create-name"><Tag size={18} strokeWidth={1.7} aria-hidden="true" /><input ref={nameRef} value={name} onChange={(event) => { setName(event.target.value); setError(null) }} aria-label="标签名称" placeholder="名称" disabled={saving} /></label>
       <div className="tag-create-setting">
         <span>颜色</span>
         <div className="tag-create-colors" role="radiogroup" aria-label="标签颜色">

@@ -273,12 +273,13 @@ describe('desktop layer and semantic color contracts', () => {
     expect(themedCalendar).toMatch(/--calendar-event-bg:/)
   })
 
-  it('matches TickTick’s wide tag-creation dialog geometry', () => {
+  it('matches TickTick’s compact tag-creation dialog geometry', () => {
     const dialogs = [...css.matchAll(/\.tag-create-dialog\s*\{([^}]*)\}/gs)]
     const nameFields = [...css.matchAll(/\.tag-create-name\s*\{([^}]*)\}/gs)]
     const dialog = dialogs.find((rule) => /width:/.test(rule[1]))?.[1] ?? ''
-    expect(dialog).toMatch(/width:\s*min\(720px,\s*calc\(100vw\s*-\s*48px\)\)/)
-    expect(dialog).toMatch(/border-radius:\s*26px/)
-    expect(nameFields.at(-1)?.[1]).toMatch(/height:\s*70px/)
+    expect(dialog).toMatch(/width:\s*min\(400px,\s*calc\(100vw\s*-\s*48px\)\)/)
+    expect(dialog).toMatch(/padding:\s*23px\s+24px\s+17px/)
+    expect(dialog).toMatch(/border-radius:\s*18px/)
+    expect(nameFields.at(-1)?.[1]).toMatch(/height:\s*40px/)
   })
 })
