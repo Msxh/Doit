@@ -20,7 +20,7 @@ describe('ActivityRail', () => {
     render(<ActivityRail active="tasks" {...actions} />)
 
     expect(screen.getByLabelText('任务').querySelector('[data-ticktick-glyph="task"]')).toBeInTheDocument()
-    expect(screen.getByLabelText('任务').querySelector('[data-ticktick-glyph="task"] path')).toHaveAttribute('stroke', 'var(--activity-task-check, var(--activity-rail-background))')
+    expect(screen.getByLabelText('任务').querySelector('[data-ticktick-glyph="task"] path')).toHaveAttribute('stroke', '#fff')
     const quadrantGlyph = screen.getByLabelText('四象限').querySelector('[data-ticktick-glyph="quadrant"]')
     expect(quadrantGlyph).toBeInTheDocument()
     expect(quadrantGlyph?.querySelectorAll('circle')).toHaveLength(4)
@@ -42,6 +42,13 @@ describe('ActivityRail', () => {
     render(<ActivityRail active="tasks" appIcon="rose" {...actions} />)
 
     expect(screen.getByLabelText('账户与设置')).toHaveAttribute('data-ticktick-app-icon', 'rose')
+  })
+
+  it('keeps an account avatar in the rail when the application icon changes', () => {
+    const actions = { onTasks: vi.fn(), onQuadrant: vi.fn(), onCalendar: vi.fn(), onSearch: vi.fn(), onSettings: vi.fn() }
+    render(<ActivityRail active="tasks" appIcon="purple" {...actions} />)
+
+    expect(screen.getByLabelText('账户与设置').querySelector('[data-ticktick-glyph="account-avatar"] rect')).toHaveAttribute('fill', '#d85f73')
   })
 
   it('keeps the same module order in quadrant mode and returns the rule trigger element', () => {

@@ -26,7 +26,7 @@ export default function ActivityRail({ active, onTasks, onQuadrant, onCalendar, 
   return (
     <aside className="activity-rail" aria-label="功能导航">
       <button className="activity-brand" data-ticktick-app-icon={appIcon} onClick={() => onSettings()} aria-label="账户与设置" title="账户与设置">
-        <TickTickProfileGlyph appIcon={appIcon} />
+        <TickTickProfileGlyph />
         <span className="activity-premium" aria-hidden="true"><Crown size={8} strokeWidth={2.2} /></span>
       </button>
       <nav className="activity-primary">
@@ -55,7 +55,7 @@ function RailButton({ label, module, active = false, disabled = false, busy = fa
 
 function TickTickRailGlyph({ name }: { name: 'task' | 'quadrant' | 'focus' | 'habit' | 'calendar' | 'search' }) {
   const glyph = { 'data-ticktick-glyph': name, viewBox: '0 0 24 24', fill: 'none', 'aria-hidden': true }
-  if (name === 'task') return <svg {...glyph}><rect x="2" y="2" width="20" height="20" rx="5" fill="currentColor" /><path d="m7.1 12.3 3.1 3.1 6.7-7" stroke="var(--activity-task-check, var(--activity-rail-background))" strokeWidth="2.15" strokeLinecap="round" strokeLinejoin="round" /></svg>
+  if (name === 'task') return <svg {...glyph}><rect x="2" y="2" width="20" height="20" rx="5" fill="currentColor" /><path d="m7.1 12.3 3.1 3.1 6.7-7" stroke="#fff" strokeWidth="2.15" strokeLinecap="round" strokeLinejoin="round" /></svg>
   if (name === 'quadrant') return <svg {...glyph}><circle cx="6.7" cy="6.7" r="3.6" fill="currentColor" /><circle cx="17.3" cy="6.7" r="3.6" fill="currentColor" /><circle cx="6.7" cy="17.3" r="3.6" fill="currentColor" /><circle cx="17.3" cy="17.3" r="3.6" fill="currentColor" /></svg>
   if (name === 'focus') return <svg {...glyph} stroke="currentColor" strokeWidth="2.25"><circle cx="12" cy="12" r="8.35" /><circle cx="12" cy="12" r="2.15" fill="var(--activity-rail-background)" stroke="none" /></svg>
   if (name === 'habit') return <svg {...glyph}><circle cx="12" cy="12" r="9" fill="currentColor" /><path d="M12 6.9v5.55l3.8 2.15" stroke="var(--activity-rail-background)" strokeWidth="1.85" strokeLinecap="round" strokeLinejoin="round" /></svg>
@@ -63,11 +63,7 @@ function TickTickRailGlyph({ name }: { name: 'task' | 'quadrant' | 'focus' | 'ha
   return <svg {...glyph} stroke="currentColor" strokeWidth="2.35" strokeLinecap="round"><circle cx="10.5" cy="10.5" r="6.8" /><path d="m15.5 15.5 5 5" /></svg>
 }
 
-function TickTickProfileGlyph({ appIcon }: { appIcon: AppearanceAppIcon }) {
-  if (appIcon !== 'default') {
-    const fills: Record<Exclude<AppearanceAppIcon, 'default'>, string> = { rose: '#d85f73', sky: '#557af4', mint: '#36c5aa', amber: '#edaa50', purple: '#9476d3', navy: '#354a78', night: '#273142' }
-    return <svg data-ticktick-glyph="account-avatar" viewBox="0 0 34 34" aria-hidden="true"><rect width="34" height="34" rx="8" fill={fills[appIcon]} /><path d="M8.4 17.2 13.5 22l12-12" fill="none" stroke="#fff" strokeWidth="3.3" strokeLinecap="round" strokeLinejoin="round" /><circle cx="25.7" cy="8.3" r="3" fill="rgb(255 255 255 / 42%)" /></svg>
-  }
+function TickTickProfileGlyph() {
   return (
     <svg data-ticktick-glyph="account-avatar" viewBox="0 0 34 34" aria-hidden="true">
       <rect width="34" height="34" rx="8" fill="#d85f73" />
