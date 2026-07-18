@@ -6,6 +6,7 @@ import {
 import type { FilterDTO, FolderDTO, ListDTO, SidebarCountMode, SmartListCountsDTO, SmartListKey, SmartListSettingsDTO, TagDTO, TaskListViewId, TaskScope, ViewId } from '../../shared/types'
 import ListIcon from './ListIcon'
 import { useConfirmDialog } from './ConfirmDialog'
+import TagCreateDialog, { type TagCreateInput } from './TagCreateDialog'
 
 interface Props {
   view: ViewId
@@ -33,7 +34,7 @@ interface Props {
   showListColors?: boolean
   showTags?: boolean
   showFilters?: boolean
-  onCreateTag?: (name: string) => Promise<void>
+  onCreateTag?: (input: TagCreateInput) => Promise<void>
   onOpenTagManagement?: () => void
   onOpenFilterManagement?: () => void
 }
@@ -57,8 +58,6 @@ export default function Sidebar(props: Props) {
   const [creatingFolder, setCreatingFolder] = useState(false)
   const [name, setName] = useState('')
   const [creatingTag, setCreatingTag] = useState(false)
-  const [tagName, setTagName] = useState('')
-  const [tagError, setTagError] = useState<string | null>(null)
   const [renamingFolderId, setRenamingFolderId] = useState<string | null>(null)
   const [folderRename, setFolderRename] = useState('')
   const [folderRenameError, setFolderRenameError] = useState<string | null>(null)
@@ -97,18 +96,6 @@ export default function Sidebar(props: Props) {
     await props.onCreateFolder(name.trim())
     setName('')
     setCreatingFolder(false)
-  }
-  const submitTag = async () => {
-    const nextName = tagName.trim()
-    if (!nextName || !props.onCreateTag) return
-    try {
-      await props.onCreateTag(nextName)
-      setTagName('')
-      setTagError(null)
-      setCreatingTag(false)
-    } catch {
-      setTagError('创建标签失败，请重试')
-    }
   }
   const startFolderRename = (folder: FolderDTO) => {
     folderRenameCancelled.current = false
@@ -227,10 +214,9 @@ export default function Sidebar(props: Props) {
         {props.showTags !== false && <>
           <div className="sidebar-heading sidebar-section-heading" role="group" aria-label="标签" data-sidebar-menu data-hovered={hoveredHeading === 'tags' || menuId?.startsWith('heading:tags:') ? 'true' : undefined} onPointerEnter={() => setHoveredHeading('tags')} onPointerLeave={() => setHoveredHeading((value) => value === 'tags' ? null : value)}>
             <div className="sidebar-heading-label"><button type="button" className="sidebar-heading-toggle" aria-label={`${sectionCollapsed.tags ? '展开' : '折叠'}标签`} aria-expanded={!sectionCollapsed.tags} onClick={() => setSectionCollapsed((state) => ({ ...state, tags: !state.tags }))}>{sectionCollapsed.tags ? <ChevronRight size={14} /> : <ChevronDown size={14} />}</button><span>标签</span></div>
-            <div className="sidebar-heading-actions"><button type="button" onClick={props.onOpenTagManagement} aria-label="管理标签"><MoreHorizontal size={16} /></button><button type="button" onClick={() => { setCreatingTag(true); setTagError(null); setSectionCollapsed((state) => ({ ...state, tags: false })) }} aria-label="新建标签"><Plus size={18} /></button></div>
+            <div className="sidebar-heading-actions"><button type="button" onClick={props.onOpenTagManagement} aria-label="管理标签"><MoreHorizontal size={16} /></button><button type="button" onClick={() => { setCreatingTag(true); setSectionCollapsed((state) => ({ ...state, tags: false })) }} aria-label="新建标签"><Plus size={18} /></button></div>
           </div>
-          {creatingTag && <div className="inline-creator"><input autoFocus value={tagName} onChange={(event) => { setTagName(event.target.value); setTagError(null) }} onKeyDown={(event) => { if (event.key === 'Enter') void submitTag(); if (event.key === 'Escape') { setCreatingTag(false); setTagError(null) } }} placeholder="标签名称" aria-label="标签名称" /><button onClick={() => { setCreatingTag(false); setTagError(null) }} aria-label="取消新建标签"><X size={15} /></button></div>}
-          {tagError && <p className="sidebar-inline-error" role="alert">{tagError}</p>}
+          {creatingTag && props.onCreateTag && <TagCreateDialog tags={tags} onCreate={props.onCreateTag} onClose={() => setCreatingTag(false)} />}
           {!sectionCollapsed.tags && tags.map((tag) => <NavButton key={tag.id} active={scope.kind === 'tag' && scope.tagId === tag.id} onClick={() => navigateScope({ kind: 'tag', tagId: tag.id })} icon={<Tag className="sidebar-tag-icon" size={16} />} label={`${tag.parentTagId ? '　' : ''}${tag.name}`} trailing={<span className="sidebar-tag-dot" style={{ backgroundColor: tag.color }} />} />)}
         </>}
         {props.showFilters !== false && <>

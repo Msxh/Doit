@@ -826,7 +826,7 @@ export default function App() {
               showListColors={settingsQuery.data?.appearance?.showListColors}
               showTags={settingsQuery.data?.sidebarSections?.tags}
               showFilters={settingsQuery.data?.sidebarSections?.filters}
-              onCreateTag={async (name) => { unwrap(await window.doit.tags.create(name)); await invalidate() }}
+              onCreateTag={async ({ name, color, parentTagId }) => { unwrap(await window.doit.tags.create(name, color, parentTagId)); await invalidate() }}
               onOpenTagManagement={() => openSettingsModal('more')}
               onOpenFilterManagement={() => openSettingsModal('more')}
               onNavigate={(nextView, nextListId) => { setView(nextView, nextListId); closeNavigation(narrowNavigation) }}
