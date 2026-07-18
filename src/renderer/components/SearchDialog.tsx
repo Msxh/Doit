@@ -1,6 +1,6 @@
 import { useDeferredValue, useEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { CheckSquare2, CircleX, Command, Search, X } from 'lucide-react'
+import { CheckSquare2, CircleX, Command, Search, Tag, X } from 'lucide-react'
 import type { ListDTO, SearchQuery, TagDTO, TaskSearchQuery } from '../../shared/types'
 import { unwrap } from '../api'
 import {
@@ -19,6 +19,7 @@ interface Props {
   onClose: () => void
   onOpenTask: (query: TaskSearchQuery, taskId?: string) => void
   onOpenList: (listId: string) => void
+  onOpenTag?: (tagId: string) => void
   commands?: SearchCommand[]
 }
 
@@ -31,8 +32,10 @@ export interface SearchCommand {
   run: () => void
 }
 
-export default function SearchDialog({ open, lists, tags, initialQuery, onClose, onOpenTask, onOpenList, commands = [] }: Props) {
-  const [query, setQuery] = useState<SearchQuery>(initialQuery)
+type DialogSearchQuery = SearchQuery | { kind: 'tag'; text: string }
+
+export default function SearchDialog({ open, lists, tags, initialQuery, onClose, onOpenTask, onOpenList, onOpenTag, commands = [] }: Props) {
+  const [query, setQuery] = useState<DialogSearchQuery>(initialQuery)
   const [taskFiltersOpen, setTaskFiltersOpen] = useState(hasTaskFilters(initialQuery))
   const inputRef = useRef<HTMLInputElement>(null)
   const deferredQuery = useDeferredValue(query)
@@ -43,10 +46,11 @@ export default function SearchDialog({ open, lists, tags, initialQuery, onClose,
   const matchingCommands = canShowCommands
     ? commands.filter((command) => [command.label, command.description, ...(command.keywords ?? [])].join(' ').toLocaleLowerCase().includes(commandNeedle)).slice(0, 9)
     : []
-  const canSearch = hasSearchCriteria(deferredQuery) && !commandMode
+  const remoteQuery = deferredQuery.kind === 'tag' ? null : deferredQuery
+  const canSearch = Boolean(remoteQuery && hasSearchCriteria(remoteQuery) && !commandMode)
   const searchQuery = useQuery({
     queryKey: ['search', 'dialog', deferredQuery],
-    queryFn: async () => unwrap(await window.doit.search.query(deferredQuery)),
+    queryFn: async () => unwrap(await window.doit.search.query(remoteQuery!)),
     enabled: open && canSearch,
     staleTime: 10_000
   })
@@ -64,9 +68,13 @@ export default function SearchDialog({ open, lists, tags, initialQuery, onClose,
   const text = query.text ?? ''
   const results = searchQuery.data
   const listNames = new Map(lists.map((list) => [list.id, list.name]))
+  const matchingTags = query.kind === 'tag'
+    ? tags.filter((tag) => !text.trim() || tag.name.toLocaleLowerCase().includes(text.trim().toLocaleLowerCase()))
+    : []
 
   const setText = (value: string) => {
-    if (query.kind === 'list') setQuery({ kind: 'list', text: value })
+    if (query.kind === 'tag') setQuery({ kind: 'tag', text: value })
+    else if (query.kind === 'list') setQuery({ kind: 'list', text: value })
     else setQuery({ ...query, text: value })
   }
 
@@ -81,23 +89,33 @@ export default function SearchDialog({ open, lists, tags, initialQuery, onClose,
     setTaskFiltersOpen(false)
   }
 
+  const openTagSearch = () => {
+    setQuery({ kind: 'tag', text })
+    setTaskFiltersOpen(false)
+  }
+
   const executeCommand = (command: SearchCommand) => {
     onClose()
     command.run()
   }
 
   const submit = () => {
+    if (query.kind === 'tag') {
+      const first = matchingTags[0]
+      if (first) onOpenTag?.(first.id)
+      return
+    }
     if (matchingCommands[0] && (commandMode || !canSearch)) {
       executeCommand(matchingCommands[0])
       return
     }
-    if (!hasSearchCriteria(deferredQuery)) return
-    if (deferredQuery.kind === 'list') {
+    if (!remoteQuery || !hasSearchCriteria(remoteQuery)) return
+    if (remoteQuery.kind === 'list') {
       const first = results?.lists[0]
       if (first) onOpenList(first.id)
       return
     }
-    onOpenTask(deferredQuery)
+    onOpenTask(remoteQuery)
   }
 
   const trapFocus = (event: React.KeyboardEvent<HTMLDivElement>) => {
@@ -138,7 +156,8 @@ export default function SearchDialog({ open, lists, tags, initialQuery, onClose,
             </>
           ) : (
             <div className="search-kind-switch" role="group" aria-label="搜索类型">
-              <button onClick={openTaskSearch}>任务</button>
+              <button className={query.kind === 'task' ? 'active' : ''} onClick={openTaskSearch} aria-pressed={query.kind === 'task'}>任务</button>
+              <button className={query.kind === 'tag' ? 'active' : ''} onClick={openTagSearch} aria-pressed={query.kind === 'tag'}>标签</button>
               <button className={query.kind === 'list' ? 'active' : ''} onClick={openListSearch} aria-pressed={query.kind === 'list'}>清单</button>
             </div>
           )}
@@ -151,7 +170,12 @@ export default function SearchDialog({ open, lists, tags, initialQuery, onClose,
               <span><Command size={15} aria-hidden="true" /></span><span><strong>{command.label}</strong><small>{command.description}</small></span>{command.shortcut && <kbd>{command.shortcut}</kbd>}
             </button>)}
           </section>}
-          {commandMode ? (
+          {query.kind === 'tag' ? (
+            matchingTags.length ? <section className="search-result-section" aria-labelledby="dialog-tag-results">
+              <h2 id="dialog-tag-results">标签</h2>
+              {matchingTags.map((tag) => <button key={tag.id} className="search-tag-result" type="button" aria-label={`搜索标签：${tag.name}`} onClick={() => onOpenTag?.(tag.id)}><Tag size={15} aria-hidden="true" /><span>{tag.name}</span><i style={{ backgroundColor: tag.color }} aria-hidden="true" /></button>)}
+            </section> : <div className="no-results"><Tag size={23} /><p>没有匹配的标签</p><span>试试更短的关键词</span></div>
+          ) : commandMode ? (
             matchingCommands.length === 0 ? <div className="no-results"><Command size={23} /><p>没有匹配的命令</p><span>试试“&gt;今天”或“&gt;设置”</span></div> : null
           ) : !canSearch ? (
             matchingCommands.length > 0 ? <p className="search-command-hint">输入关键词搜索任务，输入 “&gt;” 仅查看命令</p> :

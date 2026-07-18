@@ -972,6 +972,7 @@ export default function App() {
           else showSearchResults(query)
         }}
         onOpenList={(id) => { setView('all', id); openSearch(false) }}
+        onOpenTag={(id) => { setScope({ kind: 'tag', tagId: id }); openSearch(false) }}
         commands={searchCommands}
       />
       <SettingsDialog open={settingsOpen} settings={settingsQuery.data} onClose={() => openSettings(false)} onChanged={async () => { await queryClient.invalidateQueries({ queryKey: ['settings'] }) }} />

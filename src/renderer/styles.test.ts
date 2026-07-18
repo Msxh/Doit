@@ -36,4 +36,11 @@ describe('desktop layer and semantic color contracts', () => {
     expect(css).toMatch(/\.titlebar:not\(\.titlebar-immersive\)\s*\{[^}]*z-index:\s*calc\(var\(--z-drawer\) \+ 1\)/s)
     expect(css).toMatch(/\.quadrant-mode \.titlebar-immersive\s*\{[^}]*z-index:\s*calc\(var\(--z-drawer\) \+ 1\)/s)
   })
+
+  it('reserves the detail scrollbar gutter so property rows never shift as content grows', () => {
+    const detailScrollRules = [...css.matchAll(/\.detail-scroll\s*\{([^}]*)\}/gs)]
+    const detailScroll = detailScrollRules.at(-1)?.[1] ?? ''
+    expect(detailScroll).toMatch(/overflow-y:\s*scroll/)
+    expect(detailScroll).toMatch(/scrollbar-gutter:\s*stable/)
+  })
 })

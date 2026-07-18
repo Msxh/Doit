@@ -29,4 +29,13 @@ describe('SearchDialog', () => {
     expect(onClose).toHaveBeenCalledTimes(1)
     expect(run).toHaveBeenCalledTimes(1)
   })
+
+  it('matches TickTick search categories by opening a tag result from the 标签 tab', () => {
+    const onOpenTag = vi.fn()
+    render(<SearchDialog open lists={[]} tags={[{ id: 'tag-1', name: '重点', color: '#EF4444', parentTagId: null, position: 0, pinned: false }]} initialQuery={{ kind: 'task', text: '' }} onClose={vi.fn()} onOpenTask={vi.fn()} onOpenList={vi.fn()} onOpenTag={onOpenTag} />)
+    fireEvent.click(screen.getByRole('button', { name: '标签' }))
+    expect(screen.getByRole('button', { name: '搜索标签：重点' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '搜索标签：重点' }))
+    expect(onOpenTag).toHaveBeenCalledWith('tag-1')
+  })
 })

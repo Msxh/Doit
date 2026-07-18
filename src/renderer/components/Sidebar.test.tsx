@@ -60,7 +60,10 @@ describe('Sidebar', () => {
     expect(screen.queryByRole('button', { name: '本周重点' })).not.toBeInTheDocument()
 
     rerender(<Sidebar {...baseProps} tags={tags} filters={filters} showTags showFilters />)
-    expect(screen.getByRole('button', { name: '重点' })).toBeInTheDocument()
+    const tagButton = screen.getByRole('button', { name: '重点' })
+    expect(tagButton).toBeInTheDocument()
+    expect(tagButton.querySelector('.sidebar-tag-icon')).toBeInTheDocument()
+    expect(tagButton.querySelector('.sidebar-tag-dot')).toHaveStyle({ backgroundColor: '#EF4444' })
     expect(screen.getByRole('button', { name: '本周重点' })).toBeInTheDocument()
   })
 

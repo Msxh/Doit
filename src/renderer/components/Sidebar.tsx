@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   Ban, Briefcase, CalendarCheck2, CalendarDays, Check, CheckCircle2, ChevronDown, ChevronRight, Filter,
-  Folder, Hash, MoreHorizontal, Plus, Sunrise, Trash2, X
+  Folder, MoreHorizontal, Plus, Sunrise, Tag, Trash2, X
 } from 'lucide-react'
 import type { FilterDTO, FolderDTO, ListDTO, SidebarCountMode, SmartListCountsDTO, SmartListKey, SmartListSettingsDTO, TagDTO, TaskListViewId, TaskScope, ViewId } from '../../shared/types'
 import ListIcon from './ListIcon'
@@ -199,7 +199,7 @@ export default function Sidebar(props: Props) {
           </div>
         ))}
 
-        {props.showTags !== false && tags.length > 0 && <><div className="sidebar-heading"><span>标签</span></div>{tags.map((tag) => <NavButton key={tag.id} active={scope.kind === 'tag' && scope.tagId === tag.id} onClick={() => navigateScope({ kind: 'tag', tagId: tag.id })} icon={<Hash size={16} style={{ color: tag.color }} />} label={`${tag.parentTagId ? '　' : ''}${tag.name}`} />)}</>}
+        {props.showTags !== false && tags.length > 0 && <><div className="sidebar-heading"><span>标签</span></div>{tags.map((tag) => <NavButton key={tag.id} active={scope.kind === 'tag' && scope.tagId === tag.id} onClick={() => navigateScope({ kind: 'tag', tagId: tag.id })} icon={<Tag className="sidebar-tag-icon" size={16} />} label={`${tag.parentTagId ? '　' : ''}${tag.name}`} trailing={<span className="sidebar-tag-dot" style={{ backgroundColor: tag.color }} />} />)}</>}
         {props.showFilters !== false && filters.length > 0 && <><div className="sidebar-heading"><span>过滤器</span></div>{filters.map((filter) => <NavButton key={filter.id} active={scope.kind === 'filter' && scope.filterId === filter.id} onClick={() => navigateScope({ kind: 'filter', filterId: filter.id })} icon={<Filter size={16} />} label={filter.name} />)}</>}
       </nav>
       <nav className="sidebar-footer" aria-label="任务归档">
@@ -248,6 +248,6 @@ function ListNavRow({ list, active, inset, menuOpen, showListColors, triggerRef,
   </div>
 }
 
-function NavButton({ active, icon, label, count, onClick }: { active: boolean; icon: React.ReactNode; label: string; count?: number; onClick: () => void }) {
-  return <button className={`nav-item${active ? ' active' : ''}`} onClick={onClick} aria-current={active ? 'page' : undefined}><span className="nav-icon" aria-hidden="true">{icon}</span><span className="nav-label">{label}</span>{count !== undefined && count > 0 && <span className="nav-count">{count}</span>}</button>
+function NavButton({ active, icon, label, count, trailing, onClick }: { active: boolean; icon: React.ReactNode; label: string; count?: number; trailing?: React.ReactNode; onClick: () => void }) {
+  return <button className={`nav-item${active ? ' active' : ''}`} onClick={onClick} aria-current={active ? 'page' : undefined}><span className="nav-icon" aria-hidden="true">{icon}</span><span className="nav-label">{label}</span>{trailing}{count !== undefined && count > 0 && <span className="nav-count">{count}</span>}</button>
 }
