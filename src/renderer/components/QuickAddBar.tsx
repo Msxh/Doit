@@ -69,7 +69,7 @@ export default function QuickAddBar({ contentType, focusSignal, defaultTaskDate 
       <Plus className="quick-add-icon" size={18} strokeWidth={1.8} aria-hidden="true" />
       {kind === 'task' && isEditing && templates.length > 0 && <select className="quick-template" aria-label="任务模板" value={templateId} onChange={(event) => setTemplateId(event.target.value)}><option value="">模板</option>{templates.map((template) => <option key={template.id} value={template.id}>{template.name}</option>)}</select>}
       <input ref={inputRef} value={title} onChange={(event) => setTitle(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') void add() }} placeholder={kind === 'task' ? '添加任务' : '添加一条笔记'} aria-label={kind === 'task' ? '新任务标题' : '新笔记标题'} autoComplete="off" />
-      {kind === 'task' && isEditing && <div className="quick-schedule" aria-label="任务日期与时间"><TaskSchedulePicker value={taskSchedule} variant="quick" weekStartsOn={settings?.weekStartsOn ?? 1} onApply={(patch) => setTaskSchedule((current) => ({ ...current, ...patch }))} /></div>}
+      {kind === 'task' && isEditing && <div className="quick-schedule" aria-label="任务日期与时间"><TaskSchedulePicker value={taskSchedule} variant="quick" weekStartsOn={settings?.weekStartsOn ?? 0} onApply={(patch) => setTaskSchedule((current) => ({ ...current, ...patch }))} /></div>}
       <button type="button" className="quick-submit" onClick={() => void add()} disabled={(!title.trim() && !templateId) || submitting} aria-label="保存">{submitting ? <span className="spinner" /> : <Check size={17} />}</button>
     </div>
   )

@@ -42,7 +42,7 @@ interface Props {
   onReorderSections?: (ids: string[]) => Promise<void>
 }
 
-export default function TimelineView({ title, tasks, lists = [], sections = [], tags = [], settings, groupMode = 'none', loading, onSelect, defaultTaskDate, onCreateTask, onCreateFromTemplate, weekStartsOn = 1, timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone, onUpdate, onRelocate, onToggleCompletion, onAbandonTask, onSkipTaskOccurrence, onRestoreTask, onRemoveTask, onOpenSubtask, onStartTaskFocus, onDuplicateTask, onCopyTaskLink, onOpenTaskStickyNote, onConvertTaskToNote, onCreateSection, onUpdateSection, onRemoveSection, onReorderSections }: Props) {
+export default function TimelineView({ title, tasks, lists = [], sections = [], tags = [], settings, groupMode = 'none', loading, onSelect, defaultTaskDate, onCreateTask, onCreateFromTemplate, weekStartsOn = 0, timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone, onUpdate, onRelocate, onToggleCompletion, onAbandonTask, onSkipTaskOccurrence, onRestoreTask, onRemoveTask, onOpenSubtask, onStartTaskFocus, onDuplicateTask, onCopyTaskLink, onOpenTaskStickyNote, onConvertTaskToNote, onCreateSection, onUpdateSection, onRemoveSection, onReorderSections }: Props) {
   const quickAddSignal = useAppStore((state) => state.quickAddSignal)
   const [menuState, setMenuState] = useState<TaskViewMenuState | null>(null)
   const model = buildTimelineModel(tasks)

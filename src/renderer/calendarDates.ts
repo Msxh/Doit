@@ -45,7 +45,7 @@ export function localDateKey(date: Date): string {
   return `${year}-${month}-${day}`
 }
 
-export function calendarRange(view: CalendarViewId, anchor: Date, weekStartsOn: 0 | 1 = 1): CalendarDateRange {
+export function calendarRange(view: CalendarViewId, anchor: Date, weekStartsOn: 0 | 1 = 0): CalendarDateRange {
   const day = startOfDay(anchor)
   if (view === 'year') {
     const start = startOfYear(day)

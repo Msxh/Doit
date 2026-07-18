@@ -55,7 +55,7 @@ import type {
 } from '../src/shared/types'
 import { EMPTY_DOCUMENT } from '../src/shared/types'
 import { isCustomListIcon, normalizeListIcon } from '../src/shared/listIcons'
-import { migrateLegacySmartLists, TICKTICK_PRIMARY_SMART_LISTS } from '../src/shared/settingsDefaults'
+import { migrateLegacySmartLists, TICKTICK_PRIMARY_SMART_LISTS, TICKTICK_WEEK_STARTS_ON } from '../src/shared/settingsDefaults'
 import { habitStreakSummary, isHabitScheduledOn, validateHabitDateRange } from '../src/shared/habitSchedule'
 import { createDefaultQuadrantRules } from '../src/shared/quadrant'
 import { nextUnprocessedRepeatOccurrence, repeatOccurrencesBetween } from '../src/shared/recurrence'
@@ -98,7 +98,7 @@ const DEFAULT_SETTINGS: SettingsDTO = {
   completionSoundEnabled: true,
   notificationVolume: 50,
   defaultListId: 'inbox',
-  weekStartsOn: 1,
+  weekStartsOn: TICKTICK_WEEK_STARTS_ON,
   timeFormat: 'system',
   showLunar: true,
   showWeekNumbers: false,

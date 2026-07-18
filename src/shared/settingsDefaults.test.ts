@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { migrateLegacySmartLists } from './settingsDefaults'
+import { migrateLegacySmartLists, TICKTICK_WEEK_STARTS_ON } from './settingsDefaults'
 
 describe('migrateLegacySmartLists', () => {
+  it('uses Sunday as the desktop TickTick calendar baseline', () => {
+    expect(TICKTICK_WEEK_STARTS_ON).toBe(0)
+  })
+
   it('replaces only the untouched pre-parity smart-list default', () => {
     expect(migrateLegacySmartLists({
       inbox: 'show', today: 'show', tomorrow: 'show', next7: 'show', all: 'show', completed: 'show', abandoned: 'nonempty', trash: 'show'

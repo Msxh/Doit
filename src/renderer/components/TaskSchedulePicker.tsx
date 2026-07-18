@@ -53,7 +53,7 @@ const TIMES = Array.from({ length: 96 }, (_, index) => {
   return `${pad(Math.floor(minutes / 60))}:${pad(minutes % 60)}`
 })
 
-export default function TaskSchedulePicker({ value, disabled = false, variant = 'detail', weekStartsOn = 1, timeFormat = 'system', showTimeZone = false, onApply }: Props) {
+export default function TaskSchedulePicker({ value, disabled = false, variant = 'detail', weekStartsOn = 0, timeFormat = 'system', showTimeZone = false, onApply }: Props) {
   const [anchor, setAnchor] = useState<HTMLButtonElement | null>(null)
   const treeId = `schedule-picker-${useId()}`
   const summary = scheduleSummary(value, timeFormat)

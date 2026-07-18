@@ -1,5 +1,8 @@
 import type { SmartListSettingsDTO } from './types'
 
+/** TickTick's desktop calendar starts every week on Sunday by default. */
+export const TICKTICK_WEEK_STARTS_ON = 0 as const
+
 export const TICKTICK_PRIMARY_SMART_LISTS: SmartListSettingsDTO = {
   inbox: 'show',
   today: 'show',
