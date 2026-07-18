@@ -2040,25 +2040,33 @@ button.search-result-check:hover { color: var(--primary); }
   position: fixed;
   z-index: var(--z-window-controls);
   top: 0;
+  left: 0;
   right: 0;
-  width: 138px;
+  width: auto;
   height: 28px;
-  grid-template-columns: 138px;
+  grid-template-columns: minmax(0, 1fr) 138px;
   border: 0;
   background: transparent;
-  pointer-events: none;
+  pointer-events: auto;
+  -webkit-app-region: drag;
 }
 .titlebar:not(.titlebar-immersive) .titlebar-brand,
 .titlebar:not(.titlebar-immersive) .titlebar-drag-space,
 .titlebar:not(.titlebar-immersive) .titlebar-search { display: none; }
 .titlebar:not(.titlebar-immersive) .window-controls {
-  grid-column: 1;
+  grid-column: 2;
   width: 138px;
   height: 28px;
   pointer-events: auto;
   opacity: 1;
   background: rgb(255 255 255 / 88%);
+  -webkit-app-region: no-drag;
 }
+.window-drag-edge { position: fixed; z-index: calc(var(--z-window-controls) - 1); top: 28px; bottom: 0; width: 7px; -webkit-app-region: drag; }
+.window-drag-edge-left { left: 0; }
+.window-drag-edge-right { right: 0; }
+.activity-rail { -webkit-app-region: drag; }
+.activity-rail button, .floating-menu, [role="dialog"] { -webkit-app-region: no-drag; }
 .workspace { height: 100%; background: var(--surface); }
 
 .activity-rail {
