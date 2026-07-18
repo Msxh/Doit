@@ -90,8 +90,8 @@ export default function FocusView({ tasks, habits, settings, timeFormat = 'syste
         <aside className="focus-stats-card">
           <h2>概览</h2>
           <div className="focus-stat-grid"><Stat value={String(todayStats?.sessions ?? 0)} label="今日番茄" /><Stat value={formatCompactDuration(todayStats?.seconds ?? 0)} label="今日专注时长" /><Stat value={String(totalStatsQuery.data?.sessionCount ?? 0)} label="总番茄" /><Stat value={formatCompactDuration(totalStatsQuery.data?.totalSeconds ?? 0)} label="总专注时长" /></div>
-          <h3>专注记录</h3>
-          <div className="focus-records">{(recordsQuery.data ?? []).map((record) => <article key={record.id}><div><strong>{record.linkedTitle ?? '自由专注'}</strong><span>{new Intl.DateTimeFormat('zh-CN', { month: 'numeric', day: 'numeric', ...timeFormatOptions(timeFormat) }).format(new Date(record.startedAt))} · {formatDuration(record.durationSeconds)}{record.mode === 'pomodoro' ? ` · ${record.pomodoroCount} 个番茄` : ''}</span></div><span className="focus-record-actions"><button type="button" aria-label={`编辑专注记录：${record.linkedTitle ?? '自由专注'}`} onClick={() => { setEditingRecord(record); setManualOpen(true) }}><Pencil size={14} /></button><button type="button" aria-label={`删除专注记录：${record.linkedTitle ?? '自由专注'}`} onClick={() => void run(async () => unwrap(await window.doit.focus.removeRecord(record.id)))}><Trash2 size={14} /></button></span></article>)}{recordsQuery.data?.length === 0 && <p>完成第一轮专注后，统计会显示在这里。</p>}</div>
+          <div className="focus-records-heading"><h3>专注记录</h3><button type="button" aria-label="添加专注记录" onClick={() => { setEditingRecord(null); setManualOpen(true) }}><Plus size={18} /></button></div>
+          <div className="focus-records">{(recordsQuery.data ?? []).map((record) => <article key={record.id}><div><strong>{record.linkedTitle ?? '自由专注'}</strong><span>{new Intl.DateTimeFormat('zh-CN', { month: 'numeric', day: 'numeric', ...timeFormatOptions(timeFormat) }).format(new Date(record.startedAt))} · {formatDuration(record.durationSeconds)}{record.mode === 'pomodoro' ? ` · ${record.pomodoroCount} 个番茄` : ''}</span></div><span className="focus-record-actions"><button type="button" aria-label={`编辑专注记录：${record.linkedTitle ?? '自由专注'}`} onClick={() => { setEditingRecord(record); setManualOpen(true) }}><Pencil size={14} /></button><button type="button" aria-label={`删除专注记录：${record.linkedTitle ?? '自由专注'}`} onClick={() => void run(async () => unwrap(await window.doit.focus.removeRecord(record.id)))}><Trash2 size={14} /></button></span></article>)}{recordsQuery.data?.length === 0 && <FocusRecordsEmptyState />}</div>
           <div className="focus-bars" aria-label="每日专注统计">{(statsQuery.data?.daily ?? []).slice(-14).map((day) => <div key={day.date} title={`${day.date} ${formatDuration(day.seconds)}`}><i style={{ height: `${Math.max(6, Math.min(100, day.seconds / 36))}%` }} /><span>{day.date.slice(8)}</span></div>)}</div>
         </aside>
       </div>
@@ -140,6 +140,7 @@ function ManualFocusForm({ initial, tasks, habits, onClose, onSave }: { initial:
 }
 
 function Stat({ value, label }: { value: string; label: string }) { return <div><strong>{value}</strong><span>{label}</span></div> }
+function FocusRecordsEmptyState() { return <div className="focus-record-empty"><div className="focus-record-empty-art" aria-hidden="true"><span className="focus-record-empty-bottle"><i><CirclePlay size={18} /></i></span><span className="focus-record-empty-dot" /></div><p>还没有专注记录</p></div> }
 export function formatFocusSeconds(seconds: number): string {
   const value = Math.max(0, seconds)
   const hours = Math.floor(value / 3600)

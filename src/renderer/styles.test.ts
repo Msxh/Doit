@@ -45,10 +45,17 @@ describe('desktop layer and semantic color contracts', () => {
     expect(immersiveTitlebars.at(-1)?.[1]).toMatch(/z-index:\s*var\(--z-window-controls\)/)
   })
 
-  it('keeps focus and habits page actions clear of the fixed window controls', () => {
+  it('keeps habits clear of fixed window controls and focus controls inside the timer pane', () => {
     expect(css).toMatch(/--window-controls-width:\s*138px/)
     const focusActionRules = [...css.matchAll(/\.focus-header-actions\s*\{([^}]*)\}/gs)]
-    expect(focusActionRules.at(-1)?.[1]).toMatch(/margin-right:\s*calc\(var\(--window-controls-width\) \+ 2px\)/)
+    const focusActionButtonRules = [...css.matchAll(/\.focus-header-action\s*\{([^}]*)\}/gs)]
+    const preciseFocusActionRules = [...css.matchAll(/\.focus-view \.focus-header \.focus-header-actions\s*\{([^}]*)\}/gs)]
+    const positionedFocusActions = focusActionRules.find((rule) => /grid-column:\s*1/.test(rule[1]))?.[1] ?? ''
+    expect(positionedFocusActions).toMatch(/grid-column:\s*1/)
+    expect(positionedFocusActions).toMatch(/gap:\s*0/)
+    expect(positionedFocusActions).toMatch(/margin-right:\s*10px/)
+    expect(focusActionButtonRules.at(-1)?.[1]).toMatch(/width:\s*32px/)
+    expect(preciseFocusActionRules.at(-1)?.[1] ?? '').toMatch(/gap:\s*0/)
     const habitsActionRules = [...css.matchAll(/\.habits-view\s*>\s*\.module-header\s*>\s*div:last-child\s*\{([^}]*)\}/gs)]
     expect(habitsActionRules.at(-1)?.[1]).toMatch(/margin-right:\s*calc\(var\(--window-controls-width\) \+ 2px\)/)
   })
@@ -70,7 +77,52 @@ describe('desktop layer and semantic color contracts', () => {
     const focusLayouts = [...css.matchAll(/\.focus-view \.focus-layout\s*\{([^}]*)\}/gs)]
     const focusClocks = [...css.matchAll(/\.focus-view \.focus-clock\s*\{([^}]*)\}/gs)]
     expect(focusLayouts.at(-1)?.[1]).toMatch(/grid-template-columns:\s*minmax\(0,\s*1\.14fr\)\s+minmax\(480px,\s*1fr\)/)
-    expect(focusClocks.at(-1)?.[1]).toMatch(/transform:\s*translateX\(14px\)/)
+    expect(focusClocks.at(-1)?.[1]).toMatch(/transform:\s*translateX\(0\)/)
+  })
+
+  it('keeps TickTick focus controls in the timer pane while overview reaches the top edge', () => {
+    const focusHeaders = [...css.matchAll(/\.focus-view \.focus-header\s*\{([^}]*)\}/gs)]
+    const focusStats = [...css.matchAll(/\.focus-view \.focus-stats-card\s*\{([^}]*)\}/gs)]
+    const focusSetupDisclosures = [...css.matchAll(/\.focus-setup-disclosure\s*\{([^}]*)\}/gs)]
+
+    expect(focusHeaders.at(-1)?.[1]).toMatch(/grid-template-columns:\s*minmax\(0,\s*1\.14fr\)\s+minmax\(480px,\s*1fr\)/)
+    expect(focusStats.at(-1)?.[1]).toMatch(/margin-top:\s*-68px/)
+    expect(focusSetupDisclosures.at(-1)?.[1]).toMatch(/margin-top:\s*92px/)
+  })
+
+  it('keeps the focus title inset from the 50px activity rail', () => {
+    const focusTitles = [...css.matchAll(/\.focus-view \.focus-header h1\s*\{([^}]*)\}/gs)]
+    expect(focusTitles.at(-1)?.[1] ?? '').toMatch(/margin-left:\s*22px/)
+  })
+
+  it('renders TickTick’s focus-record empty state with an inline add control', () => {
+    const recordHeadings = [...css.matchAll(/\.focus-records-heading\s*\{([^}]*)\}/gs)]
+    const emptyStates = [...css.matchAll(/\.focus-record-empty\s*\{([^}]*)\}/gs)]
+    const emptyArt = [...css.matchAll(/\.focus-record-empty-art\s*\{([^}]*)\}/gs)]
+
+    expect(recordHeadings.at(-1)?.[1] ?? '').toMatch(/justify-content:\s*space-between/)
+    expect(emptyStates.at(-1)?.[1] ?? '').toMatch(/place-items:\s*center/)
+    expect(emptyArt.at(-1)?.[1] ?? '').toMatch(/width:\s*150px/)
+  })
+
+  it('keeps the selected empty-habit date in a compact pink day card', () => {
+    const habitControls = [...css.matchAll(/\.habits-view button\s*\{([^}]*)\}/gs)]
+    const weekButtons = [...css.matchAll(/\.ticktick-habit-week > button\s*\{([^}]*)\}/gs)]
+    const selectedDays = [...css.matchAll(/\.ticktick-habit-week \.today\s*\{([^}]*)\}/gs)]
+    const selectedDateRows = [...css.matchAll(/\.ticktick-habit-selected-date\s*\{([^}]*)\}/gs)]
+
+    expect(habitControls.at(-1)?.[1] ?? '').toMatch(/-webkit-app-region:\s*no-drag/)
+    expect(weekButtons.at(-1)?.[1] ?? '').toMatch(/border:\s*0/)
+    expect(selectedDays.at(-1)?.[1] ?? '').toMatch(/background:\s*var\(--primary-soft\)/)
+    expect(selectedDateRows.at(-1)?.[1] ?? '').toMatch(/font-size:\s*11px/)
+  })
+
+  it('keeps the TickTick habit empty artwork close to its explanatory copy', () => {
+    const emptyContents = [...css.matchAll(/\.ticktick-habit-empty-content\s*\{([^}]*)\}/gs)]
+    const artworkRules = [...css.matchAll(/\.ticktick-habit-artwork\s*\{([^}]*)\}/gs)]
+
+    expect(emptyContents.at(-1)?.[1] ?? '').toMatch(/transform:\s*translateY\(-97px\)/)
+    expect(artworkRules.at(-1)?.[1] ?? '').toMatch(/margin-bottom:\s*-26px/)
   })
 
   it('reserves the detail scrollbar gutter so property rows never shift as content grows', () => {

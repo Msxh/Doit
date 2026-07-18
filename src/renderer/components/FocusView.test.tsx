@@ -91,6 +91,21 @@ describe('FocusView', () => {
     expect(onOpenSettings).toHaveBeenCalledOnce()
   })
 
+  it('shows TickTick’s empty focus-record copy', async () => {
+    window.doit.focus.records = vi.fn().mockResolvedValue({ ok: true, data: [] })
+    renderView()
+
+    expect(await screen.findByText('还没有专注记录')).toBeInTheDocument()
+  })
+
+  it('opens manual entry from the focus-record heading', async () => {
+    renderView()
+
+    fireEvent.click(screen.getByRole('button', { name: '添加专注记录' }))
+
+    expect(await screen.findByRole('dialog', { name: '添加专注记录' })).toBeInTheDocument()
+  })
+
   it('exposes real tabs and edits an existing focus record', async () => {
     renderView()
     expect(screen.getByRole('tab', { name: '番茄计时' })).toHaveAttribute('aria-selected', 'true')

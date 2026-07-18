@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Archive, Check, ChevronDown, Flame, LayoutGrid, MoreHorizontal, Pencil, Plus, RotateCcw, Settings2, SmilePlus, Trash2 } from 'lucide-react'
+import { Archive, Check, ChevronDown, Flame, LayoutGrid, MoreHorizontal, Pencil, Plus, RotateCcw, Settings2, SmilePlus, Trash2, X } from 'lucide-react'
 import type { CreateHabitInput, HabitCheckInDTO, HabitDTO } from '../../shared/types'
 import { isHabitScheduledOn } from '../../shared/habitSchedule'
 import { addCalendarDays } from '../../shared/zonedDate'
@@ -22,6 +22,7 @@ export default function HabitsView({ onError }: HabitsViewProps) {
   const [formTarget, setFormTarget] = useState<HabitFormTarget | null>(null)
   const [checkInTarget, setCheckInTarget] = useState<HabitCheckInTarget | null>(null)
   const [month, setMonth] = useState(() => new Date())
+  const [emptySelectedDate, setEmptySelectedDate] = useState<string | null>(null)
   const habitsQuery = useQuery({ queryKey: ['habits', showArchived], queryFn: async () => unwrap(await window.doit.habits.list(showArchived)) })
   const habits = habitsQuery.data ?? []
   const isTickTickEmpty = !habitsQuery.isLoading && !habitsQuery.isError && habits.length === 0
@@ -58,7 +59,7 @@ export default function HabitsView({ onError }: HabitsViewProps) {
 
   return <section className={`habits-view${isTickTickEmpty ? ' habits-view-empty' : ''}`} aria-labelledby="habits-title">
     <header className="module-header"><div><h1 id="habits-title">习惯{isTickTickEmpty && <ChevronDown size={15} strokeWidth={1.7} aria-hidden="true" />}</h1>{!isTickTickEmpty && <span>小步重复，形成自己的节奏</span>}</div><div>{isTickTickEmpty ? <><button className="habit-header-icon" type="button" aria-label="习惯视图"><LayoutGrid size={17} /></button><button className="habit-header-icon" type="button" aria-label="新习惯" onClick={() => setFormTarget({ mode: 'create' })}><Plus size={20} /></button><button className={showArchived ? 'habit-header-icon active' : 'habit-header-icon'} type="button" aria-label={showArchived ? '隐藏已归档' : '显示已归档'} onClick={() => setShowArchived((value) => !value)}><MoreHorizontal size={20} /></button></> : <><button className={showArchived ? 'secondary-button active' : 'secondary-button'} type="button" disabled={habitsQuery.isLoading} onClick={() => setShowArchived((value) => !value)}><Archive size={15} />已归档</button><button className="primary-button" type="button" disabled={habitsQuery.isLoading || habitsQuery.isError} onClick={() => setFormTarget({ mode: 'create' })}><Plus size={16} />新习惯</button></>}</div></header>
-    {isTickTickEmpty ? <TickTickHabitEmpty today={today} /> : <div className="habits-layout">
+    {isTickTickEmpty ? <TickTickHabitEmpty today={today} selectedDate={emptySelectedDate ?? today} onSelectDate={setEmptySelectedDate} /> : <div className="habits-layout">
       <div className="habit-list-card">
         <div className="habit-section-title"><strong>今日习惯</strong><span>{habitsQuery.isError ? '—' : `${habits.filter((habit) => !habit.archivedAt && isHabitScheduledOn(habit.frequency, today)).length} 项`}</span></div>
         {habitsQuery.isLoading && <div className="habit-query-state"><span className="spinner" />正在读取习惯</div>}
@@ -107,7 +108,7 @@ export default function HabitsView({ onError }: HabitsViewProps) {
   </section>
 }
 
-function TickTickHabitEmpty({ today }: { today: string }) {
+function TickTickHabitEmpty({ today, selectedDate, onSelectDate }: { today: string; selectedDate: string; onSelectDate: (date: string) => void }) {
   const current = new Date(`${today}T00:00:00`)
   const weekStart = new Date(current)
   weekStart.setDate(current.getDate() - current.getDay())
@@ -116,12 +117,15 @@ function TickTickHabitEmpty({ today }: { today: string }) {
     const date = new Date(weekStart)
     date.setDate(weekStart.getDate() + index)
     const key = localDateKey(date)
-    return { label: weekdays[index], date: date.getDate(), today: key === today }
+    return { label: weekdays[index], date: date.getDate(), key, selected: key === selectedDate }
   })
+  const selected = new Date(`${selectedDate}T00:00:00`)
+  const selectedLabel = `${selected.getMonth() + 1}月${selected.getDate()}日`
 
   return <div className="ticktick-habit-empty" data-testid="ticktick-habit-empty">
-    <div className="ticktick-habit-week" aria-label="习惯周视图">{days.map((day) => <div key={`${day.label}-${day.date}`} className={day.today ? 'today' : ''}><span>{day.label}</span><strong>{day.date}</strong><i aria-hidden="true" /></div>)}</div>
-    <div className="ticktick-habit-empty-content"><TickTickHabitArtwork /><strong>来一起养成习惯吧</strong><span>坚持让我们闪闪发光</span></div>
+    <div className="ticktick-habit-week" aria-label="习惯周视图">{days.map((day) => <button key={`${day.label}-${day.date}`} type="button" className={day.selected ? 'today' : ''} aria-label={`${day.label} ${day.date}日`} aria-pressed={day.selected} onClick={() => onSelectDate(day.key)}><span>{day.label}</span><strong>{day.date}</strong><i aria-hidden="true" /></button>)}</div>
+    <div className="ticktick-habit-selected-date"><span aria-hidden="true">⌁</span><span>{selectedLabel}</span><button type="button" aria-label="回到今天" onClick={() => onSelectDate(today)}><X size={12} /></button></div>
+    <div className="ticktick-habit-empty-content"><TickTickHabitArtwork /><strong>你这一天没有习惯</strong><span>坚持让我们闪闪发光</span></div>
   </div>
 }
 
