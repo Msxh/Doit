@@ -15,7 +15,7 @@ describe('ActivityRail', () => {
     expect(actions.onQuadrant).toHaveBeenCalledOnce()
   })
 
-  it('uses the filled TickTick glyph set for the five module buttons', () => {
+  it('uses the TickTick-shaped glyph set for the five module buttons', () => {
     const actions = { onTasks: vi.fn(), onQuadrant: vi.fn(), onCalendar: vi.fn(), onSearch: vi.fn(), onSettings: vi.fn() }
     render(<ActivityRail active="tasks" {...actions} />)
 
@@ -24,9 +24,13 @@ describe('ActivityRail', () => {
     expect(screen.getByLabelText('任务').querySelector('[data-ticktick-glyph="task"] path')).toHaveAttribute('stroke', 'var(--task-glyph-check, #fff)')
     const quadrantGlyph = screen.getByLabelText('四象限').querySelector('[data-ticktick-glyph="quadrant"]')
     expect(quadrantGlyph).toBeInTheDocument()
-    expect(quadrantGlyph?.querySelectorAll('circle')).toHaveLength(4)
+    expect(quadrantGlyph?.querySelectorAll('rect')).toHaveLength(4)
+    expect(quadrantGlyph).toHaveAttribute('fill', 'none')
     expect(screen.getByLabelText('专注').querySelector('[data-ticktick-glyph="focus"]')).toBeInTheDocument()
-    expect(screen.getByLabelText('习惯').querySelector('[data-ticktick-glyph="habit"]')).toBeInTheDocument()
+    const habitGlyph = screen.getByLabelText('习惯').querySelector('[data-ticktick-glyph="habit"]')
+    expect(habitGlyph).toBeInTheDocument()
+    expect(habitGlyph).toHaveAttribute('fill', 'none')
+    expect(habitGlyph).toHaveAttribute('stroke', 'currentColor')
     expect(screen.getByLabelText('日历').querySelector('[data-ticktick-glyph="calendar"]')).toBeInTheDocument()
     expect(screen.getByLabelText('日历').querySelector('[data-ticktick-glyph="calendar"] path')).toHaveAttribute('stroke', 'var(--activity-rail-background)')
   })
