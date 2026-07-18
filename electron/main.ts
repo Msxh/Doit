@@ -11,8 +11,9 @@ import { ReminderScheduler } from './reminders'
 import { FocusScheduler } from './focusScheduler'
 import { taskIdFromArguments } from './deepLinks'
 import { getRuntimeSettingsUpdate } from './settingsRuntime'
+import { appearanceAppIconSvg } from './appearanceIcon'
 import { isTrustedRendererUrl } from './trustedRenderer'
-import type { EntityChangedEvent, SettingsDTO, SettingsPatchDTO } from '../src/shared/types'
+import type { AppearanceAppIcon, EntityChangedEvent, SettingsDTO, SettingsPatchDTO } from '../src/shared/types'
 
 let mainWindow: BrowserWindow | null = null
 const stickyWindows = new Map<string, BrowserWindow>()
@@ -149,21 +150,20 @@ function resolveResourcePath(fileName: string): string {
     : join(__dirname, '../../resources', fileName)
 }
 
-function loadTrayIcon(): NativeImage {
-  const trayIconPath = resolveResourcePath('tray-icon.ico')
-  const fallbackIconPath = resolveResourcePath('icon.ico')
-  const trayIcon = nativeImage.createFromPath(trayIconPath)
-  if (!trayIcon.isEmpty()) return trayIcon
+function createAppearanceAppIcon(appIcon: AppearanceAppIcon): NativeImage {
+  const icon = nativeImage.createFromDataURL(`data:image/svg+xml;base64,${Buffer.from(appearanceAppIconSvg(appIcon)).toString('base64')}`)
+  if (!icon.isEmpty()) return icon
+  return nativeImage.createFromPath(resolveResourcePath('icon.ico'))
+}
 
-  log.warn('Tray icon is unavailable; falling back to application icon', { trayIconPath, fallbackIconPath })
-  const fallbackIcon = nativeImage.createFromPath(fallbackIconPath)
-  if (!fallbackIcon.isEmpty()) return fallbackIcon
-
-  throw new Error(`Tray resources are unavailable: ${trayIconPath}; ${fallbackIconPath}`)
+function applyAppearanceAppIcon(appIcon: AppearanceAppIcon): void {
+  const icon = createAppearanceAppIcon(appIcon)
+  mainWindow?.setIcon(icon)
+  tray?.setImage(icon)
+  for (const window of stickyWindows.values()) if (!window.isDestroyed()) window.setIcon(icon)
 }
 
 function createWindow(): BrowserWindow {
-  const icon = resolveResourcePath('icon.ico')
   const window = new BrowserWindow({
     width: 1280,
     height: 800,
@@ -172,7 +172,7 @@ function createWindow(): BrowserWindow {
     show: false,
     frame: false,
     titleBarStyle: 'hidden',
-    icon,
+    icon: createAppearanceAppIcon(database.getSettings().appearance?.appIcon ?? 'default'),
     backgroundColor: '#F7F8FA',
     webPreferences: {
       preload: join(__dirname, '../preload/index.cjs'),
@@ -226,7 +226,7 @@ function openStickyTask(taskId: string): void {
     alwaysOnTop: true,
     autoHideMenuBar: true,
     title: '滴答清单便签',
-    icon: resolveResourcePath('icon.ico'),
+    icon: createAppearanceAppIcon(database.getSettings().appearance?.appIcon ?? 'default'),
     backgroundColor: '#FFFDF4',
     webPreferences: {
       preload: join(__dirname, '../preload/index.cjs'),
@@ -268,7 +268,7 @@ function guardRendererNavigation(window: BrowserWindow): void {
 }
 
 function createTray(): void {
-  tray = new Tray(loadTrayIcon())
+  tray = new Tray(createAppearanceAppIcon(database.getSettings().appearance?.appIcon ?? 'default'))
   tray.setToolTip('滴答清单')
   tray.on('double-click', showWindow)
   updateTrayMenu()
@@ -317,6 +317,7 @@ function applySettings(settings: SettingsDTO, patch?: SettingsPatchDTO): void {
   const runtimeUpdate = getRuntimeSettingsUpdate(patch)
   if (runtimeUpdate.theme) nativeTheme.themeSource = settings.theme
   if (runtimeUpdate.launchAtLogin) app.setLoginItemSettings({ openAtLogin: settings.launchAtLogin })
+  if (!patch || patch.appearance?.appIcon !== undefined) applyAppearanceAppIcon(settings.appearance?.appIcon ?? 'default')
   if (!runtimeUpdate.globalShortcut) return
   globalShortcut.unregisterAll()
   let registered = false
