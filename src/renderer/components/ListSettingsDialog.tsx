@@ -4,6 +4,7 @@ import { CUSTOM_LIST_ICON_KEYS, LIST_ICON_META, type CustomListIconKey } from '.
 import type { CreateListInput, FolderDTO, ListContentType, ListDTO, ListViewType, SmartVisibility, UpdateListInput } from '../../shared/types'
 import FloatingMenu from './FloatingMenu'
 import ListIcon from './ListIcon'
+import SettingsSelect from './SettingsSelect'
 
 interface Props {
   open: boolean
@@ -117,14 +118,14 @@ export default function ListSettingsDialog({ open, mode, list, defaultFolderId =
             </div>
           </fieldset>
 
-          <label className="list-setting-row select-setting"><span>文件夹</span><select value={folderId ?? ''} disabled={saving} onChange={(event) => setFolderId(event.target.value || null)}><option value="">无</option>{folders.map((folder) => <option key={folder.id} value={folder.id}>{folder.name}</option>)}</select></label>
+          <div className="list-setting-row select-setting"><span>文件夹</span><SettingsSelect ariaLabel="文件夹" className="list-settings-select" value={folderId ?? ''} disabled={saving} options={[{ value: '', label: '无' }, ...folders.map((folder) => ({ value: folder.id, label: folder.name }))]} onChange={(value) => setFolderId(value || null)} /></div>
 
-          <label className="list-setting-row select-setting"><span>类型</span><select value={contentType} disabled={saving} onChange={(event) => chooseContentType(event.target.value as ListContentType)}>
-            {mode === 'edit' && list?.contentType === 'mixed' && <option value="mixed">兼容混合（保留）</option>}
-            <option value="task">任务清单</option><option value="note">笔记清单</option>
-          </select></label>
+          <div className="list-setting-row select-setting"><span>类型</span><SettingsSelect ariaLabel="类型" className="list-settings-select" value={contentType} disabled={saving} options={[
+            ...(mode === 'edit' && list?.contentType === 'mixed' ? [{ value: 'mixed', label: '兼容混合（保留）' }] : []),
+            { value: 'task', label: '任务清单' }, { value: 'note', label: '笔记清单' }
+          ]} onChange={(value) => chooseContentType(value as ListContentType)} /></div>
 
-          {contentType !== 'note' && <label className="list-setting-row select-setting"><span>在智能清单中显示</span><select value={smartVisibility} disabled={saving} onChange={(event) => setSmartVisibility(event.target.value as SmartVisibility)}><option value="all">所有任务</option><option value="list-only">仅本清单</option></select></label>}
+          {contentType !== 'note' && <div className="list-setting-row select-setting"><span>在智能清单中显示</span><SettingsSelect ariaLabel="在智能清单中显示" className="list-settings-select" value={smartVisibility} disabled={saving} options={[{ value: 'all', label: '所有任务' }, { value: 'list-only', label: '仅本清单' }]} onChange={(value) => setSmartVisibility(value as SmartVisibility)} /></div>}
           {contentType === 'mixed' && <p className="compatibility-note">这是旧版兼容清单。你可以继续编辑设置，或在整理内容后改为任务/笔记清单。</p>}
           {error && <p className="form-error" role="alert">{error}</p>}
           <div className="list-settings-actions"><button type="submit" className="primary-button" disabled={saving || !name.trim()}>{saving ? '保存中…' : mode === 'create' ? '添加' : '保存'}</button><button type="button" className="secondary-button" onClick={onClose}>取消</button></div>
