@@ -18,7 +18,11 @@ const appTestState = vi.hoisted(() => ({
   databaseHealthy: true,
   databaseHealthError: false,
   openSettingsListener: null as null | (() => void),
-  setQueryData: vi.fn()
+  preference: { scope: { kind: 'smart' as const, view: 'today' as const }, layout: 'list' as 'list' | 'board' | 'timeline', groupMode: 'none' as const, sortMode: 'manual' as const, sortDirection: 'asc' as const, showCompleted: false },
+  updateViewPreference: vi.fn(async (_scope: unknown, patch: { layout?: 'list' | 'board' | 'timeline' }) => ({ ok: true as const, data: { ...appTestState.preference, ...patch } })),
+  setQueryData: vi.fn((key: any[], value: any) => {
+    if (key[0] === 'view-preference' && typeof value === 'object' && value !== null) appTestState.preference = value as typeof appTestState.preference
+  })
 }))
 
 vi.mock('@tanstack/react-query', () => ({
@@ -27,7 +31,7 @@ vi.mock('@tanstack/react-query', () => ({
     const data = key === 'lists' ? { folders: [], lists: [], smartCounts: { inbox: 0, today: 0, tomorrow: 0, next7: 0, all: 0, completed: 0, abandoned: 0, trash: 0 } }
       : key === 'tags' || key === 'filters' || key === 'sections' ? []
         : key === 'samples' ? { available: true, installed: false, promptPending: false }
-          : key === 'view-preference' ? { scope: { kind: 'smart', view: 'today' }, layout: 'list', groupMode: 'none', sortMode: 'manual', sortDirection: 'asc', showCompleted: false }
+          : key === 'view-preference' ? appTestState.preference
         : key === 'settings' ? { theme: 'light', globalShortcut: 'Ctrl+Shift+A', launchAtLogin: false, notificationsEnabled: true, defaultListId: 'inbox', weekStartsOn: 1, quadrantRules: createDefaultQuadrantRules(), features: appTestState.features, appearance: appTestState.appearance }
           : key === 'database-health' ? appTestState.databaseHealthy
             : key === 'tasks' ? appTestState.tasks
@@ -39,7 +43,12 @@ vi.mock('@tanstack/react-query', () => ({
     return { data, isLoading: false, isFetching: false, isError: key === 'database-health' && appTestState.databaseHealthError, refetch: vi.fn(async () => ({ isError: false })) }
   },
   useMutation: () => ({ mutate: vi.fn(), mutateAsync: vi.fn() }),
-  useQueryClient: () => ({ invalidateQueries: vi.fn(async () => undefined), fetchQuery: vi.fn(), getQueryData: vi.fn(), setQueryData: appTestState.setQueryData })
+  useQueryClient: () => ({
+    invalidateQueries: vi.fn(async () => undefined),
+    fetchQuery: vi.fn(),
+    getQueryData: vi.fn((key: unknown[]) => key[0] === 'view-preference' ? appTestState.preference : undefined),
+    setQueryData: appTestState.setQueryData
+  })
 }))
 
 vi.mock('./components/TitleBar', () => ({ default: ({ onSearch, showNavigationToggle, navigationOpen, navigationButtonRef, onToggleNavigation }: any) => <div data-testid="titlebar"><button onClick={onSearch}>顶栏搜索</button>{showNavigationToggle && <button ref={navigationButtonRef} aria-label={navigationOpen ? '收起任务导航' : '展开任务导航'} onClick={onToggleNavigation}>导航</button>}</div> }))
@@ -74,13 +83,22 @@ beforeEach(() => {
   appTestState.openSettingsListener = null
   appTestState.databaseHealthy = true
   appTestState.databaseHealthError = false
+  appTestState.preference = { scope: { kind: 'smart', view: 'today' }, layout: 'list', groupMode: 'none', sortMode: 'manual', sortDirection: 'asc', showCompleted: false }
+  appTestState.updateViewPreference.mockReset()
+  appTestState.updateViewPreference.mockResolvedValue({ ok: true, data: appTestState.preference })
   appTestState.setQueryData.mockReset()
+  appTestState.setQueryData.mockImplementation((key: any[], value: any) => {
+    if (key[0] === 'view-preference' && typeof value === 'object' && value !== null) appTestState.preference = value as typeof appTestState.preference
+  })
   useAppStore.setState({ view: 'today', listId: null, scope: { kind: 'smart', view: 'today' }, selection: null, detailOpen: false, searchOpen: false, settingsOpen: false, searchQuery: { kind: 'task', text: '' } })
   setViewport(1280)
   Object.defineProperty(window, 'doit', { configurable: true, value: { tasks: {
     list: vi.fn(async () => ({ ok: true, data: appTestState.tasks })),
     complete: vi.fn(async () => ({ ok: true, data: { ...appTestState.tasks[0], status: 'completed', completedAt: '2026-07-14T12:00:00.000Z', revision: 2 } })),
     restore: vi.fn(async () => ({ ok: true, data: { ...appTestState.tasks[0], status: 'active', completedAt: null, revision: 2 } }))
+  }, viewPreferences: {
+    get: vi.fn(async () => ({ ok: true, data: appTestState.preference })),
+    update: appTestState.updateViewPreference
   }, events: {
     rendererReady: vi.fn(), onEntityChanged: vi.fn(() => vi.fn()), onQuickAdd: vi.fn(() => vi.fn()), onOpenTask: vi.fn(() => vi.fn()),
     onOpenSettings: vi.fn((listener: () => void) => { appTestState.openSettingsListener = listener; return vi.fn() })
@@ -230,6 +248,22 @@ describe('App overlay coordination', () => {
     render(<App />)
     expect(screen.getByRole('button', { name: '今天导航' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: '展开任务导航' })).not.toBeInTheDocument()
+  })
+
+  it('switches the workspace layout immediately while the preference write is pending', async () => {
+    let resolveWrite: ((value: { ok: true; data: typeof appTestState.preference }) => void) | undefined
+    appTestState.updateViewPreference.mockImplementation(() => new Promise((resolve) => { resolveWrite = resolve }))
+    const { rerender } = render(<App />)
+
+    const more = screen.getByLabelText('更多操作')
+    fireEvent.click(more)
+    expect(more.closest('details')).toHaveProperty('open', true)
+    fireEvent.click(screen.getByRole('button', { name: '看板视图' }))
+
+    rerender(<App />)
+    expect(screen.getByText('看板')).toBeInTheDocument()
+
+    await act(async () => resolveWrite?.({ ok: true, data: { ...appTestState.preference, layout: 'board' } }))
   })
 
   it('updates the completed section cache immediately after completing a task', async () => {

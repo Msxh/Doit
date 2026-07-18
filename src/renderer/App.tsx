@@ -458,11 +458,15 @@ export default function App() {
   }
 
   const updatePreference = async (patch: Partial<Omit<ViewPreferenceDTO, 'scope'>>) => {
+    const preferenceKey = ['view-preference', scope] as const
+    const previous = queryClient.getQueryData<ViewPreferenceDTO>(preferenceKey)
+    if (previous) queryClient.setQueryData(preferenceKey, { ...previous, ...patch })
     try {
       const updated = unwrap(await window.doit.viewPreferences.update(scope, patch))
-      queryClient.setQueryData(['view-preference', scope], updated)
+      queryClient.setQueryData(preferenceKey, updated)
       await queryClient.invalidateQueries({ queryKey: ['tasks'] })
     } catch (error) {
+      if (previous) queryClient.setQueryData(preferenceKey, previous)
       showToast({ message: `视图设置失败：${error instanceof Error ? error.message : '请重试'}` })
     }
   }
