@@ -529,6 +529,8 @@ export interface SettingsDTO {
   appearance?: AppearanceSettingsDTO
   focus?: FocusSettingsDTO
   smartDateParsing?: boolean
+  smartTagParsing?: boolean
+  smartUrlParsing?: boolean
   defaultPriority?: Priority
   defaultDate?: 'none' | 'today' | 'tomorrow'
   defaultReminderMinutes?: number | null

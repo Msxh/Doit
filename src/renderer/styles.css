@@ -3079,19 +3079,38 @@ select:focus-visible,
 }
 
 .settings-dialog {
-  width: min(780px, calc(100vw - 40px));
-  height: min(680px, calc(100vh - 100px));
-  grid-template-columns: 200px minmax(0, 1fr);
+  width: 100%;
+  height: 100%;
+  grid-template-columns: minmax(244px, 25%) minmax(0, 1fr);
   border: 0;
-  border-radius: 14px;
+  border-radius: 28px;
+  box-shadow: 0 5px 22px rgb(20 26 38 / 17%);
 }
-.settings-nav { padding: 14px 10px; background: color-mix(in srgb, var(--surface-muted) 82%, var(--surface)); }
-.settings-nav h2 { margin: 4px 6px 18px; font-size: 20px; }
-.settings-nav button { height: 38px; margin-bottom: 1px; border-radius: 8px; font-size: 14px; }
-.settings-nav button.active { background: var(--surface-hover); color: var(--text); font-weight: 400; }
-.settings-scroll { padding: 42px 28px 36px; }
+.settings-layer { inset: 0; padding: 8px; }
+.settings-nav { padding: 24px 14px 18px; background: #fafafa; }
+.settings-nav h2 { margin: 0 8px 28px; color: #242426; font-size: 26px; font-weight: 650; letter-spacing: -.5px; }
+.settings-nav button { height: 46px; margin-bottom: 2px; padding: 0 12px; border-radius: 12px; gap: 13px; color: #5c5d61; font-size: 16px; }
+.settings-nav button.active { background: #f1f1f1; color: #4a4b4e; font-weight: 500; }
+.settings-scroll { padding: 72px clamp(32px, 5vw, 76px) 48px; }
+.settings-content > .modal-close { top: 18px; right: 152px; width: 36px; height: 36px; color: var(--text-secondary); }
 .settings-page > header { margin-bottom: 24px; }
 .settings-card.organization-card { border: 0; background: var(--surface-muted); }
+.settings-page > header h3 { font-size: 24px; font-weight: 650; }
+.task-title-recognition { gap: 0; margin: 0 0 34px; padding: 7px 28px; border-radius: 18px; background: #fafafa; }
+.task-title-recognition .settings-card { min-height: 76px; padding: 10px 0; border-bottom: 0; }
+.task-title-recognition .setting-icon, .task-defaults-surface .setting-icon { display: none; }
+.task-title-recognition .setting-copy { gap: 0; }
+.task-title-recognition .setting-copy strong { font-size: 16px; font-weight: 500; }
+.task-title-recognition .setting-copy p { color: #a1a2a6; font-size: 13px; }
+.task-defaults-surface .settings-section { gap: 0; margin-top: 24px; }
+.task-defaults-surface .settings-section h4 { margin: 0 0 18px; color: var(--text); font-size: 22px; font-weight: 650; }
+.task-defaults-surface .settings-card { min-height: 72px; margin: 0; padding: 0 28px; border-bottom-color: rgb(225 226 230 / 64%); background: #fafafa; }
+.task-defaults-surface h4 + .settings-card { border-radius: 18px 18px 0 0; }
+.task-defaults-surface .settings-card:last-child { border-bottom: 0; border-radius: 0 0 18px 18px; }
+.task-defaults-surface .setting-copy { gap: 0; }
+.task-defaults-surface .setting-copy strong { font-size: 16px; font-weight: 500; }
+.task-defaults-surface .setting-copy p { display: none; }
+.task-defaults-surface .settings-card > input, .task-defaults-surface .settings-card > select { width: 180px; border: 0; background: transparent; color: var(--text-muted); text-align: right; }
 
 .floating-menu.schedule-popover {
   width: 264px;

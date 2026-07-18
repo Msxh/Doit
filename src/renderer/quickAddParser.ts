@@ -18,9 +18,10 @@ const PRIORITIES: Record<string, Priority> = {
 
 /** Parses the local-only subset shown by TickTick quick add. Unknown tokens stay in the title. */
 export function parseQuickAdd(title: string, schedule: TaskScheduleValue, context: QuickAddContext): CreateTaskInput {
-  if (context.settings?.smartDateParsing === false) return scheduleInput(title, schedule)
   let clean = title.trim()
   const result: CreateTaskInput = scheduleInput(clean, schedule)
+  const parseDates = context.settings?.smartDateParsing !== false
+  const parseTags = context.settings?.smartTagParsing !== false
 
   clean = consumeNamedTokens(clean, '~', (name) => {
     const list = context.lists.find((item) => item.contentType !== 'note' && item.name.localeCompare(name, undefined, { sensitivity: 'accent' }) === 0)
@@ -29,14 +30,16 @@ export function parseQuickAdd(title: string, schedule: TaskScheduleValue, contex
     return true
   })
 
-  const tagIds: string[] = []
-  clean = consumeNamedTokens(clean, '#', (name) => {
-    const tag = context.tags.find((item) => item.name.localeCompare(name, undefined, { sensitivity: 'accent' }) === 0)
-    if (!tag) return false
-    tagIds.push(tag.id)
-    return true
-  })
-  if (tagIds.length) result.tags = [...new Set(tagIds)]
+  if (parseTags) {
+    const tagIds: string[] = []
+    clean = consumeNamedTokens(clean, '#', (name) => {
+      const tag = context.tags.find((item) => item.name.localeCompare(name, undefined, { sensitivity: 'accent' }) === 0)
+      if (!tag) return false
+      tagIds.push(tag.id)
+      return true
+    })
+    if (tagIds.length) result.tags = [...new Set(tagIds)]
+  }
 
   clean = clean.replace(/(^|\s)!([^\s#~!]+)/gu, (token, prefix: string, value: string) => {
     const priority = PRIORITIES[value.toLowerCase()]
@@ -45,16 +48,18 @@ export function parseQuickAdd(title: string, schedule: TaskScheduleValue, contex
     return prefix
   })
 
-  const dateMatch = clean.match(/(^|\s)(今天|明天|后天|下周[一二三四五六日天])(?=\s|$)/u)
-  const timeMatch = clean.match(/(^|\s)([01]?\d|2[0-3]):([0-5]\d)(?=\s|$)/u)
-  if (dateMatch || timeMatch) {
-    const day = resolveDateWord(dateMatch?.[2], context.now ?? new Date())
-    if (timeMatch) {
-      const due = new Date(`${day}T${timeMatch[2]!.padStart(2, '0')}:${timeMatch[3]}:00`)
-      result.startAt = null; result.dueAt = due.toISOString(); result.localDate = null; result.allDay = false; result.timezone = runtimeTimeZone()
-    } else Object.assign(result, buildAllDayPatch(day, runtimeTimeZone()), { timezone: runtimeTimeZone() })
-    if (dateMatch) clean = clean.replace(dateMatch[0], dateMatch[1] ?? ' ')
-    if (timeMatch) clean = clean.replace(timeMatch[0], timeMatch[1] ?? ' ')
+  if (parseDates) {
+    const dateMatch = clean.match(/(^|\s)(今天|明天|后天|下周[一二三四五六日天])(?=\s|$)/u)
+    const timeMatch = clean.match(/(^|\s)([01]?\d|2[0-3]):([0-5]\d)(?=\s|$)/u)
+    if (dateMatch || timeMatch) {
+      const day = resolveDateWord(dateMatch?.[2], context.now ?? new Date())
+      if (timeMatch) {
+        const due = new Date(`${day}T${timeMatch[2]!.padStart(2, '0')}:${timeMatch[3]}:00`)
+        result.startAt = null; result.dueAt = due.toISOString(); result.localDate = null; result.allDay = false; result.timezone = runtimeTimeZone()
+      } else Object.assign(result, buildAllDayPatch(day, runtimeTimeZone()), { timezone: runtimeTimeZone() })
+      if (dateMatch) clean = clean.replace(dateMatch[0], dateMatch[1] ?? ' ')
+      if (timeMatch) clean = clean.replace(timeMatch[0], timeMatch[1] ?? ' ')
+    }
   }
 
   result.title = clean.replace(/\s{2,}/g, ' ').trim() || title.trim()

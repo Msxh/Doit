@@ -50,4 +50,13 @@ describe('desktop layer and semantic color contracts', () => {
     expect(detailScroll).toMatch(/overflow-y:\s*scroll/)
     expect(detailScroll).toMatch(/scrollbar-gutter:\s*stable/)
   })
+
+  it('uses the near-full-window TickTick settings surface rather than a centered small dialog', () => {
+    const settingsLayers = [...css.matchAll(/\.settings-layer\s*\{([^}]*)\}/gs)]
+    const settingsDialogs = [...css.matchAll(/\.settings-dialog\s*\{([^}]*)\}/gs)]
+    expect(settingsLayers.at(-1)?.[1]).toMatch(/padding:\s*8px/)
+    expect(settingsDialogs.at(-1)?.[1]).toMatch(/width:\s*100%/)
+    expect(settingsDialogs.at(-1)?.[1]).toMatch(/height:\s*100%/)
+    expect(settingsDialogs.at(-1)?.[1]).toMatch(/grid-template-columns:\s*minmax\(244px,\s*25%\)\s+minmax\(0,\s*1fr\)/)
+  })
 })

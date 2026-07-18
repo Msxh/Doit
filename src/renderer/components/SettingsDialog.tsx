@@ -74,7 +74,7 @@ export default function SettingsDialog({ open, settings, initialTab = 'appearanc
   }
 
   return (
-    <div className="modal-layer" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose() }}>
+    <div className="modal-layer settings-layer" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose() }}>
       <div ref={dialogRef} className="settings-dialog" role="dialog" aria-modal="true" aria-labelledby="settings-title" onKeyDown={trapFocus}>
         <aside className="settings-nav">
           <h2 id="settings-title">设置</h2>
@@ -112,9 +112,10 @@ export default function SettingsDialog({ open, settings, initialTab = 'appearanc
                 <SettingRow icon={<CalendarDays size={18} />} title="显示任务时区" description="在日期弹层显示任务保存的 IANA 时区"><Switch checked={settings.showTimeZone ?? false} onChange={(checked) => update({ showTimeZone: checked })} label="显示任务时区" /></SettingRow>
                 <SettingRow icon={<CalendarDays size={18} />} title="智能日期识别" description="快速添加时识别日期、清单、标签与优先级"><Switch checked={settings.smartDateParsing ?? true} onChange={(checked) => update({ smartDateParsing: checked })} label="智能日期识别" /></SettingRow>
               </div>}
-            {tab === 'more' && <div className="settings-page"><header><h3>更多设置</h3><p>设置应用启动方式、任务默认值和本地组织数据。</p></header>
+            {tab === 'more' && <div className="settings-page"><header><h3>更多设置</h3><p>设置标题解析、任务默认值和本地组织数据。</p></header>
+                <TaskTitleRecognition settings={settings} update={update} />
                 <SettingRow icon={<Laptop size={18} />} title="开机时启动" description="默认关闭，可随时修改"><Switch checked={settings.launchAtLogin} onChange={(checked) => update({ launchAtLogin: checked })} label="开机时启动" /></SettingRow>
-                <TaskDefaults settings={settings} update={update} />
+                <div className="task-defaults-surface"><TaskDefaults settings={settings} update={update} /></div>
                 <OrganizationSettings onError={setError} />
               </div>}
             {tab === 'shortcuts' && <div className="settings-page"><header><h3>快捷键</h3><p>设置全局快速添加并查看应用内快捷键。</p></header>
@@ -236,6 +237,14 @@ function TaskDefaults({ settings, update }: { settings: SettingsDTO; update: (pa
   const timedReminder = settings.defaultTimedReminderMinutes ?? settings.defaultReminderMinutes
   const allDayReminder = settings.defaultAllDayReminderMinutes ?? settings.defaultReminderMinutes
   return <div className="settings-section"><h4>任务默认值</h4><SettingRow icon={<FolderOpen size={18} />} title="默认清单" description="从非清单页面添加任务时使用"><select value={settings.defaultListId || 'inbox'} onChange={(event) => update({ defaultListId: event.target.value })}><option value="inbox">收集箱</option>{lists.data?.lists.filter((list) => list.id !== 'inbox' && list.contentType !== 'note').map((list) => <option key={list.id} value={list.id}>{list.name}</option>)}</select></SettingRow><SettingRow icon={<CalendarDays size={18} />} title="默认日期" description="新任务未指定日期时使用"><select value={settings.defaultDate ?? 'none'} onChange={(event) => update({ defaultDate: event.target.value as NonNullable<SettingsDTO['defaultDate']> })}><option value="none">无日期</option><option value="today">今天</option><option value="tomorrow">明天</option></select></SettingRow><SettingRow icon={<CalendarDays size={18} />} title="默认持续时间" description="只有开始时间、没有结束时间时使用"><input aria-label="默认持续时间" type="number" min="1" max="10080" value={settings.defaultDurationMinutes ?? ''} placeholder="分钟" onChange={(event) => update({ defaultDurationMinutes: event.target.value ? Number(event.target.value) : null })} /></SettingRow><SettingRow icon={<Palette size={18} />} title="默认优先级" description="新任务的初始优先级"><select value={settings.defaultPriority ?? 'none'} onChange={(event) => update({ defaultPriority: event.target.value as NonNullable<SettingsDTO['defaultPriority']> })}><option value="none">无</option><option value="low">低</option><option value="medium">中</option><option value="high">高</option></select></SettingRow><SettingRow icon={<Bell size={18} />} title="定时任务默认提醒" description="相对结束时间，留空表示无提醒"><input aria-label="定时任务默认提醒" type="number" value={timedReminder ?? ''} placeholder="分钟" onChange={(event) => update({ defaultTimedReminderMinutes: event.target.value ? Number(event.target.value) : null, defaultReminderMinutes: null })} /></SettingRow><SettingRow icon={<Bell size={18} />} title="全天任务默认提醒" description="相对全天任务结束时间，留空表示无提醒"><input aria-label="全天任务默认提醒" type="number" value={allDayReminder ?? ''} placeholder="分钟" onChange={(event) => update({ defaultAllDayReminderMinutes: event.target.value ? Number(event.target.value) : null, defaultReminderMinutes: null })} /></SettingRow><SettingRow icon={<FolderOpen size={18} />} title="默认标签" description="按住 Ctrl 可选择多个标签"><select multiple aria-label="默认标签" value={settings.defaultTagIds ?? []} onChange={(event) => update({ defaultTagIds: [...event.currentTarget.selectedOptions].map((option) => option.value) })}>{tags.data?.map((tag) => <option key={tag.id} value={tag.id}>{tag.name}</option>)}</select></SettingRow><SettingRow icon={<FolderOpen size={18} />} title="新任务位置" description="控制任务在手动排序中的初始位置"><select aria-label="新任务位置" value={settings.defaultTaskPosition ?? 'bottom'} onChange={(event) => update({ defaultTaskPosition: event.target.value as NonNullable<SettingsDTO['defaultTaskPosition']> })}><option value="top">列表顶部</option><option value="bottom">列表底部</option></select></SettingRow></div>
+}
+
+function TaskTitleRecognition({ settings, update }: { settings: SettingsDTO; update: (patch: SettingsPatchDTO) => Promise<unknown> }) {
+  return <section className="settings-section task-title-recognition" aria-label="任务标题识别">
+    <SettingRow icon={<CalendarDays size={18} />} title="移除文本中的日期" description="添加任务时识别日期，并从任务标题中移除"><Switch checked={settings.smartDateParsing ?? true} onChange={(checked) => update({ smartDateParsing: checked })} label="移除文本中的日期" /></SettingRow>
+    <SettingRow icon={<ListChecks size={18} />} title="移除任务标题中的标签" description="添加任务时识别 #标签，并从任务标题中移除"><Switch checked={settings.smartTagParsing ?? true} onChange={(checked) => update({ smartTagParsing: checked })} label="移除任务标题中的标签" /></SettingRow>
+    <SettingRow icon={<FolderOpen size={18} />} title="网址解析" description="网址任务创建后自动解析网页标题"><Switch checked={settings.smartUrlParsing ?? true} onChange={(checked) => update({ smartUrlParsing: checked })} label="网址解析" /></SettingRow>
+  </section>
 }
 
 function FeatureSettings({ settings, update }: { settings: SettingsDTO; update: (patch: SettingsPatchDTO) => Promise<unknown> }) {

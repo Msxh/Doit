@@ -18,4 +18,17 @@ describe('parseQuickAdd', () => {
     expect(parseQuickAdd('保留 #新标签 明天', schedule, { lists: [], tags: [], settings }).title).toBe('保留 #新标签 明天')
     expect(parseQuickAdd('保留 #新标签', schedule, { lists: [], tags: [] }).title).toBe('保留 #新标签')
   })
+
+  it('keeps date and tag recognition as independent TickTick settings', () => {
+    const settings = { smartDateParsing: false, smartTagParsing: true } as SettingsDTO
+    const now = new Date('2026-07-18T08:00:00+08:00')
+    const parsedWithoutDate = parseQuickAdd('保留 #紧急 明天', schedule, { lists: [list], tags: [tag], settings, now })
+    expect(parsedWithoutDate).toMatchObject({ title: '保留 明天', tags: ['urgent'] })
+    expect(parsedWithoutDate.localDate).toBeUndefined()
+
+    const retainTags = { smartDateParsing: true, smartTagParsing: false } as SettingsDTO
+    const parsedWithoutTag = parseQuickAdd('保留 #紧急 明天', schedule, { lists: [list], tags: [tag], settings: retainTags, now })
+    expect(parsedWithoutTag).toMatchObject({ title: '保留 #紧急', localDate: '2026-07-19' })
+    expect(parsedWithoutTag.tags).toBeUndefined()
+  })
 })

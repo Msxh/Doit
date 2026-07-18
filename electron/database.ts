@@ -116,6 +116,8 @@ const DEFAULT_SETTINGS: SettingsDTO = {
     autoStartBreak: false, autoStartFocus: false, notificationSound: true, whiteNoise: 'none', whiteNoiseVolume: 35
   },
   smartDateParsing: true,
+  smartTagParsing: true,
+  smartUrlParsing: true,
   defaultPriority: 'none',
   defaultDate: 'none',
   defaultReminderMinutes: null,

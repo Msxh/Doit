@@ -72,7 +72,7 @@ describe('IPC validation boundaries', () => {
   })
 
   it('validates advanced task defaults', () => {
-    expect(settingsPatchSchema.safeParse({ defaultDurationMinutes: 45, defaultTimedReminderMinutes: -10, defaultAllDayReminderMinutes: -540, defaultTagIds: ['tag-one'], defaultTaskPosition: 'top' }).success).toBe(true)
+    expect(settingsPatchSchema.safeParse({ smartDateParsing: true, smartTagParsing: false, smartUrlParsing: true, defaultDurationMinutes: 45, defaultTimedReminderMinutes: -10, defaultAllDayReminderMinutes: -540, defaultTagIds: ['tag-one'], defaultTaskPosition: 'top' }).success).toBe(true)
     expect(settingsPatchSchema.safeParse({ defaultDurationMinutes: 0, defaultTaskPosition: 'middle' }).success).toBe(false)
   })
 

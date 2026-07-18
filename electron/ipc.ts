@@ -9,6 +9,7 @@ import { DoitDatabase } from './database'
 import { log } from './logger'
 import { parseSearchQuery } from './search-schema'
 import { createListSchema, updateListSchema } from './listSchemas'
+import { resolveWebPageTitle } from './webPageTitle'
 
 export const idSchema = z.string().min(1).max(128)
 const titleSchema = z.string().trim().min(1, '标题不能为空').max(500)
@@ -147,6 +148,8 @@ export const settingsPatchSchema = z.object({
     autoStartBreak: z.boolean(), autoStartFocus: z.boolean(), notificationSound: z.boolean(), whiteNoise: z.enum(['none', 'white', 'pink', 'brown', 'rain', 'cafe', 'water']), whiteNoiseVolume: z.number().int().min(0).max(100)
   }).partial().optional(),
   smartDateParsing: z.boolean().optional(),
+  smartTagParsing: z.boolean().optional(),
+  smartUrlParsing: z.boolean().optional(),
   defaultPriority: z.enum(['none', 'low', 'medium', 'high']).optional(),
   defaultDate: z.enum(['none', 'today', 'tomorrow']).optional(),
   defaultReminderMinutes: z.number().int().min(-525600).max(525600).nullable().optional(),
@@ -235,8 +238,19 @@ export function registerIpc(options: IpcOptions): void {
   handle('doit:tasks:list', (query) => database.listTasks(taskQuerySchema.parse(query)))
   handle('doit:tasks:get', (id) => database.getTask(idSchema.parse(id)))
   handle('doit:tasks:create', (input) => {
-    const task = database.createTask(taskInputSchema.parse(input))
+    const parsedInput = taskInputSchema.parse(input)
+    const task = database.createTask(parsedInput)
     onDataChanged({ entity: 'task', id: task.id })
+    if (database.getSettings().smartUrlParsing !== false) {
+      const originalUrl = task.title
+      void resolveWebPageTitle(originalUrl).then((pageTitle) => {
+        if (!pageTitle || pageTitle === originalUrl) return
+        const current = database.getTask(task.id)
+        if (current.title !== originalUrl) return
+        database.updateTask(task.id, { title: pageTitle, descriptionText: current.descriptionText || originalUrl }, current.revision)
+        onDataChanged({ entity: 'task', id: task.id })
+      }).catch(() => undefined)
+    }
     return task
   })
   handle('doit:tasks:duplicate', (id) => {

@@ -51,6 +51,7 @@ describe('SettingsDialog', () => {
     expect(scroll).not.toBeNull()
     expect(scroll).not.toContainElement(close)
     expect(close.parentElement).toHaveClass('settings-content')
+    expect(dialog.parentElement).toHaveClass('settings-layer')
   })
 
   it('opens the requested settings section directly for cross-module entries', () => {
@@ -186,6 +187,22 @@ describe('SettingsDialog', () => {
     expect(update).toHaveBeenCalledWith({ defaultTimedReminderMinutes: -10, defaultReminderMinutes: null })
     expect(update).toHaveBeenCalledWith({ defaultAllDayReminderMinutes: -540, defaultReminderMinutes: null })
     expect(update).toHaveBeenCalledWith({ defaultTaskPosition: 'top' })
+  })
+
+  it('keeps task-title date and tag recognition as separate persisted controls', async () => {
+    const update = vi.fn(async () => ({ ok: true as const, data: settings }))
+    Object.defineProperty(window, 'doit', { configurable: true, value: { settings: { update } } })
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(<QueryClientProvider client={queryClient}><SettingsDialog open settings={settings} onClose={vi.fn()} onChanged={vi.fn()} /></QueryClientProvider>)
+
+    fireEvent.click(screen.getByRole('button', { name: '更多设置' }))
+    fireEvent.click(screen.getByRole('switch', { name: '移除文本中的日期' }))
+    fireEvent.click(screen.getByRole('switch', { name: '移除任务标题中的标签' }))
+    fireEvent.click(screen.getByRole('switch', { name: '网址解析' }))
+
+    await waitFor(() => expect(update).toHaveBeenCalledWith({ smartDateParsing: false }))
+    expect(update).toHaveBeenCalledWith({ smartTagParsing: false })
+    expect(update).toHaveBeenCalledWith({ smartUrlParsing: false })
   })
 
   it('saves independent sidebar visibility for tags and filters', async () => {
