@@ -3109,7 +3109,7 @@ select:focus-visible,
 .main-content.structured-view > .list-pane { width: min(470px, 100%); }
 .view-preference-bar { left: min(394px, calc(100% - 76px)); }
 .list-header h1,
-.feature-header h1 { font-size: 22px; }
+.feature-header h1 { font-size: 20px; }
 .quick-add { height: 36px; margin: 6px 20px 8px; padding: 0 13px; gap: 7px; }
 .quick-add:focus-within,
 .quick-add.is-editing { background: #fff; box-shadow: inset 0 0 0 1px #4c72ff; }

@@ -161,6 +161,12 @@ describe('desktop layer and semantic color contracts', () => {
     expect(activeInterfaceChoices.at(-1)?.[1]).not.toMatch(/0\s+0\s+0\s+2px/)
   })
 
+  it('keeps task-workspace page titles at TickTick’s compact 20px scale', () => {
+    const workspaceHeadings = [...css.matchAll(/\.list-header h1,\s*\.feature-header h1\s*\{([^}]*)\}/gs)]
+
+    expect(workspaceHeadings.at(-1)?.[1]).toMatch(/font-size:\s*20px/)
+  })
+
   it('uses fixed-size TickTick theme swatches instead of stretching them across the settings page', () => {
     const paletteRules = [...css.matchAll(/\.color-theme-palette\s*\{([^}]*)\}/gs)]
     const swatchRules = [...css.matchAll(/\.color-theme-palette button > span,\s*\.color-theme-palette label > span\s*\{([^}]*)\}/gs)]

@@ -16,6 +16,20 @@ describe('Sidebar', () => {
     onCreateFolder: vi.fn(async () => undefined)
   }
 
+  it('uses the compact TickTick calendar glyphs for Today and Next 7 Days', () => {
+    render(<Sidebar {...baseProps} />)
+
+    const today = screen.getByRole('button', { name: '今天' }).querySelector('[data-ticktick-smart-glyph="today"]')
+    const next7 = screen.getByRole('button', { name: '最近7天' }).querySelector('[data-ticktick-smart-glyph="next7"]')
+
+    expect(today).toBeInTheDocument()
+    expect(today).toHaveAttribute('width', '18')
+    expect(today).toHaveAttribute('height', '18')
+    expect(next7).toBeInTheDocument()
+    expect(next7).toHaveAttribute('width', '18')
+    expect(next7).toHaveAttribute('height', '18')
+  })
+
   it('announces and highlights the active navigation item', () => {
     render(<Sidebar {...baseProps} />)
     expect(screen.getByRole('button', { name: '今天' })).toHaveAttribute('aria-current', 'page')

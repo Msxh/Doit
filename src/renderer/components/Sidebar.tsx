@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
-  Ban, Briefcase, CalendarCheck2, CalendarDays, Check, CheckCircle2, ChevronDown, ChevronRight, Filter,
+  Ban, Briefcase, Check, CheckCircle2, ChevronDown, ChevronRight, Filter,
   Folder, MoreHorizontal, Plus, Sunrise, Tag, Trash2, X
 } from 'lucide-react'
 import type { FilterDTO, FolderDTO, ListDTO, SidebarCountMode, SmartListCountsDTO, SmartListKey, SmartListSettingsDTO, TagDTO, TaskListViewId, TaskScope, ViewId } from '../../shared/types'
@@ -36,9 +36,9 @@ interface Props {
 }
 
 const smartItems = [
-  { id: 'today' as const, label: '今天', icon: CalendarCheck2 },
-  { id: 'tomorrow' as const, label: '明天', icon: Sunrise },
-  { id: 'next7' as const, label: '最近7天', icon: CalendarDays }
+  { id: 'today' as const, label: '今天', glyph: 'today' as const },
+  { id: 'tomorrow' as const, label: '明天', glyph: 'tomorrow' as const },
+  { id: 'next7' as const, label: '最近7天', glyph: 'next7' as const }
 ]
 
 export default function Sidebar(props: Props) {
@@ -158,7 +158,7 @@ export default function Sidebar(props: Props) {
       <nav className="sidebar-scroll">
         <div className="nav-section">
           {isSmartVisible('all') && <NavButton active={scope.kind === 'smart' && scope.view === 'all'} onClick={() => props.onNavigate('all')} icon={<Briefcase size={18} />} label="任务" count={navCount('all')} />}
-          {smartItems.filter(({ id }) => isSmartVisible(id)).map(({ id, label, icon: Icon }) => <NavButton key={id} active={scope.kind === 'smart' && scope.view === id} onClick={() => props.onNavigate(id)} icon={<Icon size={18} />} label={label} count={navCount(id)} />)}
+          {smartItems.filter(({ id }) => isSmartVisible(id)).map(({ id, label, glyph }) => <NavButton key={id} active={scope.kind === 'smart' && scope.view === id} onClick={() => props.onNavigate(id)} icon={<TickTickSmartListGlyph name={glyph} />} label={label} count={navCount(id)} />)}
           {isSmartVisible('inbox') && <NavButton active={scope.kind === 'smart' && scope.view === 'inbox'} onClick={() => props.onNavigate('inbox')} icon={<ListIcon icon="inbox" decorative />} label="收集箱" count={navCount('inbox')} />}
         </div>
 
@@ -236,6 +236,18 @@ export default function Sidebar(props: Props) {
       }
     }
   }
+}
+
+function TickTickSmartListGlyph({ name }: { name: 'today' | 'tomorrow' | 'next7' }) {
+  if (name === 'tomorrow') return <Sunrise size={18} />
+  const label = name === 'today' ? '17' : 'Fr'
+  return (
+    <svg data-ticktick-smart-glyph={name} width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <rect x="2.8" y="3.7" width="18.4" height="17.5" rx="3.2" stroke="currentColor" strokeWidth="1.8" />
+      <path d="M2.8 9.2h18.4M7.5 2.6v3.6M16.5 2.6v3.6" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+      <text x="12" y="17.1" fill="currentColor" fontSize={name === 'today' ? '7.2' : '6.2'} fontWeight="650" textAnchor="middle">{label}</text>
+    </svg>
+  )
 }
 
 function ListNavRow({ list, active, inset, menuOpen, showListColors, triggerRef, onNavigate, onToggleMenu, onCloseMenu, onEdit, onRemove, onDragStart, onDrop }: {
