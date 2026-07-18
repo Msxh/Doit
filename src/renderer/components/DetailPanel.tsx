@@ -51,6 +51,26 @@ interface Props {
 
 export default function DetailPanel(props: Props) {
   const panelRef = useRef<HTMLElement>(null)
+  const [retainedTask, setRetainedTask] = useState<TaskDTO | null>(props.task)
+  const [retainedNote, setRetainedNote] = useState<NoteDTO | null>(props.note)
+
+  useEffect(() => {
+    if (!props.open) {
+      setRetainedTask(null)
+      setRetainedNote(null)
+      return
+    }
+    if (props.task) {
+      setRetainedTask(props.task)
+      setRetainedNote(null)
+    } else if (props.note) {
+      setRetainedNote(props.note)
+      setRetainedTask(null)
+    }
+  }, [props.open, props.note, props.task])
+
+  const task = props.task ?? (props.note ? null : retainedTask)
+  const note = props.note ?? (props.task ? null : retainedNote)
 
   useEffect(() => {
     if (!props.open) return
@@ -59,7 +79,7 @@ export default function DetailPanel(props: Props) {
       ;(preferred ?? panelRef.current?.querySelector<HTMLElement>('[data-detail-initial]'))?.focus()
     })
     return () => cancelAnimationFrame(timer)
-  }, [props.open, props.initialFocus, props.task?.id, props.note?.id])
+  }, [props.open, props.initialFocus, task?.id, note?.id])
 
   if (!props.open) return null
 
@@ -70,11 +90,11 @@ export default function DetailPanel(props: Props) {
 
   return (
     <aside ref={panelRef} className="detail-panel open" role="dialog" aria-labelledby="detail-dialog-label" onKeyDown={handlePanelKeyDown}>
-        <h2 id="detail-dialog-label" className="sr-only">{props.task ? '任务详情' : '笔记详情'}</h2>
-        {props.task ? (
-          <TaskDetail key={props.task.id} task={props.task} childTasks={props.childTasks ?? []} childTasksLoading={props.childTasksLoading ?? false} childTasksError={props.childTasksError ?? false} lists={props.lists} sections={props.sections ?? []} tags={props.tags} weekStartsOn={props.weekStartsOn ?? 0} timeFormat={props.timeFormat ?? 'system'} showTimeZone={props.showTimeZone ?? false} onClose={props.onClose} onUpdate={props.onUpdateTask} onRemove={props.onRemoveTask} onRestore={props.onRestoreTask} onAbandon={props.onAbandonTask ?? (async () => undefined)} onSkipOccurrence={props.onSkipTaskOccurrence ?? (async () => undefined)} onStartFocus={props.onStartFocus ?? (async () => undefined)} onRelocate={props.onRelocateTask ?? (async () => undefined)} onCreateChildTask={props.onCreateChildTask ?? (async () => props.task!)} onToggleChildTask={props.onToggleChildTask ?? (async () => undefined)} onRetryChildTasks={props.onRetryChildTasks ?? (() => undefined)} onOpenTask={props.onOpenTask ?? (() => undefined)} onRelationsChanged={props.onRelationsChanged ?? (async () => undefined)} onError={props.onError ?? (() => undefined)} />
-        ) : props.note ? (
-          <NoteDetail key={props.note.id} note={props.note} lists={props.lists} sections={props.sections ?? []} tags={props.tags} onClose={props.onClose} onUpdate={props.onUpdateNote} onRemove={props.onRemoveNote} onRestore={props.onRestoreNote} />
+        <h2 id="detail-dialog-label" className="sr-only">{task ? '任务详情' : '笔记详情'}</h2>
+        {task ? (
+          <TaskDetail key={task.id} task={task} childTasks={props.childTasks ?? []} childTasksLoading={props.childTasksLoading ?? false} childTasksError={props.childTasksError ?? false} lists={props.lists} sections={props.sections ?? []} tags={props.tags} weekStartsOn={props.weekStartsOn ?? 0} timeFormat={props.timeFormat ?? 'system'} showTimeZone={props.showTimeZone ?? false} onClose={props.onClose} onUpdate={props.onUpdateTask} onRemove={props.onRemoveTask} onRestore={props.onRestoreTask} onAbandon={props.onAbandonTask ?? (async () => undefined)} onSkipOccurrence={props.onSkipTaskOccurrence ?? (async () => undefined)} onStartFocus={props.onStartFocus ?? (async () => undefined)} onRelocate={props.onRelocateTask ?? (async () => undefined)} onCreateChildTask={props.onCreateChildTask ?? (async () => task)} onToggleChildTask={props.onToggleChildTask ?? (async () => undefined)} onRetryChildTasks={props.onRetryChildTasks ?? (() => undefined)} onOpenTask={props.onOpenTask ?? (() => undefined)} onRelationsChanged={props.onRelationsChanged ?? (async () => undefined)} onError={props.onError ?? (() => undefined)} />
+        ) : note ? (
+          <NoteDetail key={note.id} note={note} lists={props.lists} sections={props.sections ?? []} tags={props.tags} onClose={props.onClose} onUpdate={props.onUpdateNote} onRemove={props.onRemoveNote} onRestore={props.onRestoreNote} />
         ) : (
           <div className="detail-empty"><span><FileText size={24} /></span><p>选择一项查看详情</p></div>
         )}

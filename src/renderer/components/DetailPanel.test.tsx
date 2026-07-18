@@ -166,6 +166,17 @@ describe('DetailPanel list compatibility', () => {
     expect(screen.getByLabelText('笔记正文')).toBe(editor)
   })
 
+  it('keeps the current detail visible while a task refresh temporarily has no entity', () => {
+    const { rerender } = render(<DetailPanel open task={task} note={null} lists={lists} tags={[]} {...callbacks} />)
+    const drawer = screen.getByRole('dialog', { name: '任务详情' })
+
+    rerender(<DetailPanel open task={null} note={null} lists={lists} tags={[]} {...callbacks} />)
+
+    expect(screen.getByRole('dialog', { name: '任务详情' })).toBe(drawer)
+    expect(screen.getByLabelText('任务标题')).toHaveValue('任务')
+    expect(screen.queryByText('选择一项查看详情')).not.toBeInTheDocument()
+  })
+
   it('rolls task title, tags, check items and reminders back after a failed save', async () => {
     const onUpdateTask = vi.fn().mockRejectedValue(new Error('冲突'))
     const tags = [{ id: 'a', name: '标签 A', color: '#FF0000', parentTagId: null, position: 0, pinned: false }]
