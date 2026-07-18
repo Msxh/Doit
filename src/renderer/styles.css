@@ -3102,7 +3102,7 @@ select:focus-visible,
 /* Measured against the installed TickTick Windows client at 1140 × 780. */
 :root {
   --activity-width: 50px;
-  --sidebar-width: 276px;
+  --sidebar-width: 244px;
   --detail-width: 376px;
   --activity-rail-background: #fff;
   --activity-rail-border: #ededed;
@@ -3981,12 +3981,12 @@ body { font-size: var(--app-font-size); }
 :root {
   --activity-rail-background: var(--primary);
   --activity-rail-border: var(--primary);
-  --sidebar-background: color-mix(in srgb, var(--primary) 24%, var(--surface));
-  --sidebar-border: color-mix(in srgb, var(--primary) 18%, var(--surface));
-  --sidebar-footer-background: color-mix(in srgb, var(--primary) 24%, var(--surface));
-  --sidebar-hover-background: color-mix(in srgb, var(--primary) 31%, var(--surface));
-  --sidebar-active-background: color-mix(in srgb, var(--primary) 43%, var(--surface));
-  --sidebar-active-color: color-mix(in srgb, var(--primary) 20%, var(--text));
+  --sidebar-background: color-mix(in srgb, var(--primary) 14%, var(--surface));
+  --sidebar-border: color-mix(in srgb, var(--primary) 12%, var(--surface));
+  --sidebar-footer-background: color-mix(in srgb, var(--primary) 14%, var(--surface));
+  --sidebar-hover-background: color-mix(in srgb, var(--primary) 19%, var(--surface));
+  --sidebar-active-background: color-mix(in srgb, var(--primary) 27%, var(--surface));
+  --sidebar-active-color: color-mix(in srgb, var(--primary) 13%, var(--text));
 }
 :root[data-color-theme] .calendar-content .fc .fc-event.calendar-task {
   --calendar-event-color: var(--primary) !important;

@@ -3,6 +3,7 @@ import type { ComponentProps } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import type { HabitDTO, NoteDTO, TaskDTO, TaskPatchInput } from '../../shared/types'
 import { EMPTY_DOCUMENT } from '../../shared/types'
+import { dateKeyInTimeZone } from '../../shared/zonedDate'
 import ListPane from './ListPane'
 
 vi.mock('@tanstack/react-virtual', () => ({ useVirtualizer: ({ count }: { count: number }) => ({ getTotalSize: () => count * 42, getVirtualItems: () => Array.from({ length: count }, (_, index) => ({ index, start: index * 42, size: 42 })) }) }))
@@ -31,6 +32,12 @@ describe('ListPane task rows', () => {
   it('marks overdue active dates with the danger class', () => {
     const { container } = render(<ListPane title="今天" view="today" loading={false} tasks={[{ ...task, localDate: '2000-01-01' }]} notes={[]} lists={[]} tags={[]} sections={[]} groupMode="none" weekStartsOn={1} timeZone="Asia/Shanghai" contentType="task" showCompletedSection={false} completedCollapsed={false} onToggleCompletedCollapsed={vi.fn()} selection={null} onSelect={vi.fn()} onCreateTask={vi.fn()} onCreateNote={vi.fn()} onToggleCompletion={vi.fn()} onUpdateTask={vi.fn()} onRemoveTask={vi.fn()} onRestoreTask={vi.fn()} onOpenSubtask={vi.fn()} onReorder={vi.fn()} onRelocate={vi.fn()} onCreateSection={vi.fn()} onUpdateSection={vi.fn()} onRemoveSection={vi.fn()} onEmptyTrash={vi.fn()} />)
     expect(container.querySelector('.date-meta')).toHaveClass('overdue')
+  })
+
+  it('keeps today tasks under the TickTick-style date heading', () => {
+    const today = dateKeyInTimeZone(new Date(), 'Asia/Shanghai')
+    render(<ListPane title="今天" view="today" loading={false} tasks={[{ ...task, localDate: today }]} notes={[]} lists={[]} tags={[]} sections={[]} groupMode="none" weekStartsOn={1} timeZone="Asia/Shanghai" contentType="task" showCompletedSection={false} completedCollapsed={false} onToggleCompletedCollapsed={vi.fn()} selection={null} onSelect={vi.fn()} onCreateTask={vi.fn()} onCreateNote={vi.fn()} onToggleCompletion={vi.fn()} onUpdateTask={vi.fn()} onRemoveTask={vi.fn()} onRestoreTask={vi.fn()} onOpenSubtask={vi.fn()} onReorder={vi.fn()} onRelocate={vi.fn()} onCreateSection={vi.fn()} onUpdateSection={vi.fn()} onRemoveSection={vi.fn()} onEmptyTrash={vi.fn()} />)
+    expect(screen.getByText(/^今天，周/)).toBeInTheDocument()
   })
 
   it('matches TickTick’s Today empty state without a generic add-task CTA', () => {
@@ -220,7 +227,7 @@ describe('ListPane smart habits', () => {
       onSetHabitCheckIn
     })
 
-    expect(screen.getByText('习惯')).toBeInTheDocument()
+    expect(screen.getByText('今日习惯')).toBeInTheDocument()
     expect(screen.getByText('阅读')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: '打卡 阅读 2026-07-16' }))
     expect(screen.getByRole('dialog', { name: '打卡 阅读' })).toBeInTheDocument()
@@ -230,5 +237,25 @@ describe('ListPane smart habits', () => {
     fireEvent.click(screen.getByRole('button', { name: '保存' }))
 
     await waitFor(() => expect(onSetHabitCheckIn).toHaveBeenCalledWith('read', '2026-07-16', 30, '读完一章', 'great'))
+  })
+
+  it('groups next-seven-day habits by date instead of collecting them under one generic heading', () => {
+    const habit: HabitDTO = {
+      id: 'read', name: '阅读', encouragement: '', icon: '📖', color: '#5B8FF9', section: 'evening',
+      frequency: { type: 'daily', target: 1, daysOfWeek: [], startDate: '2026-07-16', endDate: null }, checkInMode: 'manual', targetAmount: 20, unit: '分钟',
+      reminderTimes: [], showInToday: true, showInNext7: true, logsEnabled: true, checkedStyle: 'check', position: 1, archivedAt: null,
+      createdAt: '', updatedAt: ''
+    }
+    renderCompletedList({
+      view: 'next7', tasks: [], showCompletedSection: false,
+      habitEntries: [
+        { id: 'read:2026-07-16', habit, localDate: '2026-07-16', checkIn: null },
+        { id: 'read:2026-07-17', habit, localDate: '2026-07-17', checkIn: null }
+      ]
+    })
+
+    expect(screen.getByText('7月16日，周四')).toBeInTheDocument()
+    expect(screen.getByText('7月17日，周五')).toBeInTheDocument()
+    expect(screen.queryByText('今日习惯')).not.toBeInTheDocument()
   })
 })

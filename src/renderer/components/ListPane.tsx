@@ -123,11 +123,16 @@ export default function ListPane(props: Props) {
   const orderedNotes = useMemo(() => sortNotes(props.notes, props.sortMode ?? 'manual', props.sortDirection ?? 'asc'), [props.notes, props.sortDirection, props.sortMode])
   const items = useMemo(() => {
     const next: ListItem[] = []
-    const taskGroups = groupTasks(primaryTasks, props.groupMode, props.sections, props.groupingLists ?? props.lists, props.tags, props.timeZone)
+    const smartDateGrouping = props.groupMode === 'none' && (props.view === 'today' || props.view === 'next7')
+    const taskGroups = smartDateGrouping
+      ? groupSmartListTasks(primaryTasks, props.timeZone)
+      : groupTasks(primaryTasks, props.groupMode, props.sections, props.groupingLists ?? props.lists, props.tags, props.timeZone)
     const groups = props.groupMode === 'tag' ? addNoteTagGroups(taskGroups, orderedNotes, props.tags) : taskGroups
-    for (const group of groups) {
-      const notes = orderedNotes.filter((note) => noteMatchesGroup(note, group.value, props.groupMode))
-      if (props.groupMode !== 'none') next.push({ key: `group:${group.id}`, kind: 'group-heading', title: group.title, count: group.tasks.length + notes.length })
+    for (const [groupIndex, group] of groups.entries()) {
+      const notes = smartDateGrouping
+        ? groupIndex === 0 ? orderedNotes : []
+        : orderedNotes.filter((note) => noteMatchesGroup(note, group.value, props.groupMode))
+      if (props.groupMode !== 'none' || smartDateGrouping) next.push({ key: `group:${group.id}`, kind: 'group-heading', title: group.title, count: group.tasks.length + notes.length })
       const flattened = flattenTaskTree(group.tasks)
       for (const item of flattened) {
         if (item.task.parentPath.some((parent) => collapsedTasks.has(parent.id))) continue
@@ -136,8 +141,17 @@ export default function ListPane(props: Props) {
       next.push(...notes.map((note): ListItem => ({ key: `note:${note.id}`, kind: 'note', note })))
     }
     if (habitEntries.length > 0) {
-      next.push({ key: 'group:habits', kind: 'group-heading', title: '习惯', count: habitEntries.length })
-      next.push(...habitEntries.map((entry): ListItem => ({ key: `habit:${entry.id}`, kind: 'habit', entry })))
+      if (props.view === 'next7') {
+        const byDate = new Map<string, SmartHabitEntry[]>()
+        for (const entry of habitEntries) byDate.set(entry.localDate, [...(byDate.get(entry.localDate) ?? []), entry])
+        for (const [localDate, entries] of byDate) {
+          next.push({ key: `group:habits:${localDate}`, kind: 'group-heading', title: smartHabitGroupTitle(localDate, props.timeZone), count: entries.length })
+          next.push(...entries.map((entry): ListItem => ({ key: `habit:${entry.id}`, kind: 'habit', entry })))
+        }
+      } else {
+        next.push({ key: 'group:habits', kind: 'group-heading', title: '今日习惯', count: habitEntries.length })
+        next.push(...habitEntries.map((entry): ListItem => ({ key: `habit:${entry.id}`, kind: 'habit', entry })))
+      }
     }
     if (completedTasks.length > 0) {
       next.push({ key: 'completed-heading', kind: 'completed-heading' })
@@ -246,7 +260,7 @@ export default function ListPane(props: Props) {
                       ) : item.kind === 'task' ? (
                         <TaskRow task={item.task} listName={props.lists.find((list) => list.id === item.task.listId)?.name ?? null} depth={item.depth} hasChildren={item.hasChildren} expanded={!collapsedTasks.has(item.task.id)} indentTargetId={findPreviousTask(items, virtualRow.index)?.id ?? null} selected={batchSelected.has(item.task.id) || (batchSelected.size === 0 && props.selection?.kind === 'task' && props.selection.id === item.task.id)} batchMode={batchSelected.size > 0} menuOpen={menuState?.taskId === item.task.id} timeZone={props.timeZone} onToggleExpanded={() => setCollapsedTasks((current) => { const next = new Set(current); if (next.has(item.task.id)) next.delete(item.task.id); else next.add(item.task.id); return next })} onRelocate={(patch) => props.onRelocate(item.task, patch)} onSelect={(event) => selectTask(item.task, event)} onToggleCompletion={() => props.onToggleCompletion(item.task)} onOpenMenu={(anchor, anchorPoint = null) => setMenuState({ taskId: item.task.id, revision: item.task.revision, anchor, anchorPoint })} />
                       ) : item.kind === 'habit' ? (
-                        <SmartHabitRow entry={item.entry} showDate={props.view === 'next7'} onCheckIn={() => setHabitCheckInTarget({ habit: item.entry.habit, localDate: item.entry.localDate, existing: item.entry.checkIn })} />
+                        <SmartHabitRow entry={item.entry} showDate={props.view === 'today' || props.view === 'next7'} onCheckIn={() => setHabitCheckInTarget({ habit: item.entry.habit, localDate: item.entry.localDate, existing: item.entry.checkIn })} />
                       ) : (
                         <NoteRow note={item.note} showTags={props.groupMode !== 'tag'} selected={props.selection?.kind === 'note' && props.selection.id === item.note.id} onSelect={() => props.onSelect({ kind: 'note', id: item.note.id })} />
                       )}
@@ -279,13 +293,47 @@ function SmartHabitRow({ entry, showDate, onCheckIn }: { entry: SmartHabitEntry;
   const completion = completed && entry.habit.checkedStyle === 'icon' ? entry.habit.icon : completed ? <Check size={12} strokeWidth={2.4} /> : null
   return <article className={`item-row habit-smart-row${completed ? ' completed' : ''}`}>
     <button type="button" className={`task-check habit-smart-check${completed ? ' completed' : ''}`} style={{ '--habit-color': entry.habit.color } as React.CSSProperties} aria-label={`打卡 ${entry.habit.name} ${entry.localDate}`} onClick={onCheckIn}>{completion}</button>
-    <button type="button" className="item-row-main" onClick={onCheckIn}><span className="habit-smart-icon" style={{ '--habit-color': entry.habit.color } as React.CSSProperties}>{entry.habit.icon}</span><span className="item-body"><span className="item-title">{entry.habit.name}</span><span className="item-meta"><span>目标 {entry.habit.targetAmount}{entry.habit.unit}</span>{showDate && <span className="date-meta">{formatDate(null, entry.localDate)}</span>}{entry.checkIn && <span>{entry.checkIn.amount}{entry.habit.unit}</span>}</span></span></button>
+    <button type="button" className="item-row-main" onClick={onCheckIn}><span className="habit-smart-icon" style={{ '--habit-color': entry.habit.color } as React.CSSProperties}>{entry.habit.icon}</span><span className="item-body"><span className="item-title">{entry.habit.name}</span><span className="item-meta">{showDate ? <span className="date-meta">{formatDate(null, entry.localDate)}</span> : <span>目标 {entry.habit.targetAmount}{entry.habit.unit}</span>}{entry.checkIn && <span>{entry.checkIn.amount}{entry.habit.unit}</span>}</span></span></button>
   </article>
 }
 
 function ListHeaderIcon({ list }: { list?: ListDTO | null }) {
   if (list) return <ListIcon icon={list.icon} color={list.color} size={20} decorative />
   return <TickTickWorkspaceGlyph />
+}
+
+function smartHabitGroupTitle(localDate: string, timeZone: string): string {
+  const date = new Date(`${localDate}T00:00:00`)
+  const weekday = new Intl.DateTimeFormat('zh-CN', { weekday: 'short' }).format(date)
+  if (localDate === dateKeyInTimeZone(new Date(), timeZone)) return `今日习惯，${weekday}`
+  return `${date.getMonth() + 1}月${date.getDate()}日，${weekday}`
+}
+
+function groupSmartListTasks(tasks: TaskDTO[], timeZone: string) {
+  const grouped = new Map<string, TaskDTO[]>()
+  for (const task of tasks) {
+    const localDate = task.localDate ?? task.dueAt?.slice(0, 10) ?? task.startAt?.slice(0, 10) ?? 'unscheduled'
+    grouped.set(localDate, [...(grouped.get(localDate) ?? []), task])
+  }
+  const today = dateKeyInTimeZone(new Date(), timeZone)
+  const orderedDates = [...grouped.keys()].sort((left, right) => {
+    if (left === 'unscheduled') return 1
+    if (right === 'unscheduled') return -1
+    return left.localeCompare(right)
+  })
+  return orderedDates.map((localDate) => ({
+    id: `smart-date:${localDate}`,
+    title: localDate === 'unscheduled' ? '未安排' : smartTaskGroupTitle(localDate, today),
+    value: null,
+    tasks: grouped.get(localDate) ?? []
+  }))
+}
+
+function smartTaskGroupTitle(localDate: string, today: string): string {
+  const date = new Date(`${localDate}T00:00:00`)
+  const weekday = new Intl.DateTimeFormat('zh-CN', { weekday: 'short' }).format(date)
+  if (localDate === today) return `今天，${weekday}`
+  return `${date.getMonth() + 1}月${date.getDate()}日，${weekday}`
 }
 
 function TickTickWorkspaceGlyph() {
