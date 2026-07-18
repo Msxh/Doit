@@ -3165,6 +3165,7 @@ select:focus-visible,
 
 .detail-scrim { pointer-events: none; background: transparent; }
 .detail-panel { box-shadow: none; }
+.detail-header { padding-right: calc(var(--window-controls-width) + 10px); }
 .detail-scroll {
   overflow-x: hidden;
   overflow-y: scroll;

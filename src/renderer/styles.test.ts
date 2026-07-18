@@ -129,6 +129,13 @@ describe('desktop layer and semantic color contracts', () => {
     expect(detailScroll).toMatch(/scrollbar-gutter:\s*stable/)
   })
 
+  it('keeps detail-header actions clear of the fixed Windows control strip', () => {
+    const detailHeaderRules = [...css.matchAll(/\.detail-header\s*\{([^}]*)\}/gs)]
+    const detailHeader = detailHeaderRules.at(-1)?.[1] ?? ''
+
+    expect(detailHeader).toMatch(/padding-right:\s*calc\(var\(--window-controls-width\)\s*\+\s*10px\)/)
+  })
+
   it('keeps task-menu action glyphs left-aligned while reserving the far edge for real submenu chevrons', () => {
     expect(css).toMatch(/\.task-menu-section\s*>\s*button\s*>\s*svg:not\(:only-child\):last-child\s*\{[^}]*margin-left:\s*auto/s)
     expect(css).not.toMatch(/\.task-menu-section\s*>\s*button\s*>\s*svg:last-child\s*\{[^}]*margin-left:\s*auto/s)
