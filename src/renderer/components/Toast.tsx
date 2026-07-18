@@ -5,6 +5,7 @@ import { useAppStore } from '../store'
 export default function Toast() {
   const toast = useAppStore((state) => state.toast)
   const showToast = useAppStore((state) => state.showToast)
+  const dismiss = () => showToast(null)
   useEffect(() => {
     if (!toast) return
     const timer = setTimeout(() => showToast(null), 4500)
@@ -14,8 +15,8 @@ export default function Toast() {
   return (
     <div className="toast" role="status" aria-live="polite">
       <span>{toast.message}</span>
-      {toast.action && <button onClick={() => { toast.action?.(); showToast(null) }}>{toast.actionLabel ?? '撤销'}</button>}
-      <button className="toast-close" onClick={() => showToast(null)} aria-label="关闭提示"><X size={15} /></button>
+      {toast.action && <button type="button" onClick={() => { toast.action?.(); dismiss() }}>{toast.actionLabel ?? '撤销'}</button>}
+      <button type="button" className="toast-close" onMouseDown={dismiss} onClick={dismiss} aria-label="关闭提示"><X size={15} /></button>
     </div>
   )
 }

@@ -11,6 +11,7 @@ import { ReminderScheduler } from './reminders'
 import { FocusScheduler } from './focusScheduler'
 import { taskIdFromArguments } from './deepLinks'
 import { getRuntimeSettingsUpdate } from './settingsRuntime'
+import { ShortcutFailureFeedback } from './shortcutFeedback'
 import { appearanceAppIconSvg } from './appearanceIcon'
 import { isTrustedRendererUrl } from './trustedRenderer'
 import type { AppearanceAppIcon, EntityChangedEvent, SettingsDTO, SettingsPatchDTO } from '../src/shared/types'
@@ -24,6 +25,7 @@ let focusScheduler: FocusScheduler
 let quitting = false
 let pendingTaskLink = taskIdFromArguments(process.argv)
 let trayRefreshTimer: NodeJS.Timeout | null = null
+const shortcutFailureFeedback = new ShortcutFailureFeedback()
 
 protocol.registerSchemesAsPrivileged([{ scheme: 'doit-asset', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true } }])
 
@@ -333,5 +335,7 @@ function applySettings(settings: SettingsDTO, patch?: SettingsPatchDTO): void {
       message: error instanceof Error ? error.message : String(error)
     })
   }
-  if (!registered && runtimeUpdate.announceShortcutFailure) mainWindow?.webContents.send('doit:entity-changed', { entity: 'settings', id: 'shortcut-unavailable' })
+  if (shortcutFailureFeedback.shouldAnnounce(settings.globalShortcut, registered, runtimeUpdate.announceShortcutFailure)) {
+    mainWindow?.webContents.send('doit:entity-changed', { entity: 'settings', id: 'shortcut-unavailable' })
+  }
 }
