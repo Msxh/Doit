@@ -3575,6 +3575,11 @@ body { font-size: var(--app-font-size); }
   background: transparent;
   color: #4b78f5;
 }
+:root[data-color-theme="rose"] .activity-button.activity-tasks.active .activity-button-icon {
+  color: #fff;
+  --task-glyph-fill: #fff;
+  --task-glyph-check: var(--activity-rail-background);
+}
 :root[data-background="custom"] .workspace,
 :root[data-background="custom"] .main-content,
 :root[data-background="custom"] .main-content.calendar-active,

@@ -20,7 +20,8 @@ describe('ActivityRail', () => {
     render(<ActivityRail active="tasks" {...actions} />)
 
     expect(screen.getByLabelText('任务').querySelector('[data-ticktick-glyph="task"]')).toBeInTheDocument()
-    expect(screen.getByLabelText('任务').querySelector('[data-ticktick-glyph="task"] path')).toHaveAttribute('stroke', '#fff')
+    expect(screen.getByLabelText('任务').querySelector('[data-ticktick-glyph="task"] rect')).toHaveAttribute('fill', 'var(--task-glyph-fill, currentColor)')
+    expect(screen.getByLabelText('任务').querySelector('[data-ticktick-glyph="task"] path')).toHaveAttribute('stroke', 'var(--task-glyph-check, #fff)')
     const quadrantGlyph = screen.getByLabelText('四象限').querySelector('[data-ticktick-glyph="quadrant"]')
     expect(quadrantGlyph).toBeInTheDocument()
     expect(quadrantGlyph?.querySelectorAll('circle')).toHaveLength(4)
