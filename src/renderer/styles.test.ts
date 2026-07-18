@@ -88,4 +88,11 @@ describe('desktop layer and semantic color contracts', () => {
     const sidebarRules = [...css.matchAll(/\.sidebar\s*\{([^}]*)\}/gs)]
     expect(sidebarRules.some((rule) => /background:\s*var\(--sidebar-background\)/.test(rule[1]))).toBe(true)
   })
+
+  it('applies the rose appearance palette to calendar task cards', () => {
+    const roseCalendarRules = [...css.matchAll(/:root\[data-color-theme="rose"\]\s+\.calendar-content \.fc \.fc-event\.calendar-task\s*\{([^}]*)\}/gs)]
+    const roseCalendar = roseCalendarRules.at(-1)?.[1] ?? ''
+    expect(roseCalendar).toMatch(/--calendar-event-color:\s*var\(--primary\)\s*!important/)
+    expect(roseCalendar).toMatch(/--calendar-event-bg:/)
+  })
 })

@@ -3016,6 +3016,11 @@ select:focus-visible,
   --sidebar-active-color: #3e3436;
 }
 
+:root[data-color-theme="rose"] .calendar-content .fc .fc-event.calendar-task {
+  --calendar-event-color: var(--primary) !important;
+  --calendar-event-bg: color-mix(in srgb, var(--primary) 39%, var(--surface)) !important;
+}
+
 .activity-rail,
 .quadrant-mode .activity-rail {
   width: var(--activity-width);

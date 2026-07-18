@@ -17,9 +17,10 @@ describe('calendar dates', () => {
     expect(localDateKey(calendarRange('week', anchor, 0).start)).toBe('2026-09-13')
   })
 
-  it('keeps compact reference titles and moves by each view span', () => {
+  it('uses TickTick month titles with an explicit year and moves by each view span', () => {
     const anchor = new Date(2026, 11, 31, 12)
     expect(calendarTitle('year', anchor)).toBe('2026年')
+    expect(calendarTitle('month', anchor)).toBe('2026年12月')
     expect(calendarTitle('week', anchor)).toBe('12月')
     expect(localDateKey(moveCalendarAnchor('year', anchor, 1))).toBe('2027-12-31')
     expect(localDateKey(moveCalendarAnchor('month', anchor, 1))).toBe('2027-01-31')

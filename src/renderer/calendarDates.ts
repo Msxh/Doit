@@ -73,7 +73,9 @@ export function calendarRange(view: CalendarViewId, anchor: Date, weekStartsOn: 
 }
 
 export function calendarTitle(view: CalendarViewId, anchor: Date): string {
-  return view === 'year' ? `${anchor.getFullYear()}年` : `${anchor.getMonth() + 1}月`
+  if (view === 'year') return `${anchor.getFullYear()}年`
+  if (view === 'month') return `${anchor.getFullYear()}年${anchor.getMonth() + 1}月`
+  return `${anchor.getMonth() + 1}月`
 }
 
 export function moveCalendarAnchor(view: CalendarViewId, anchor: Date, direction: -1 | 1): Date {

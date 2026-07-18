@@ -147,7 +147,7 @@ export default function CalendarView({ onSelectTask, onCreateTask, onError, week
     end: item.end ?? undefined,
     allDay: item.allDay,
     editable: isTaskEntry(item) && !item.completed,
-    classNames: [isTaskEntry(item) ? `calendar-priority-${item.priority}` : `calendar-${item.kind}`, 'completed' in item && item.completed ? 'calendar-completed' : '', isTaskEntry(item) && selectedEvents.has(`${item.taskId}:${item.occurrenceKey ?? 'series'}`) ? 'calendar-selected' : ''].filter(Boolean),
+    classNames: [isTaskEntry(item) ? 'calendar-task' : `calendar-${item.kind}`, isTaskEntry(item) ? `calendar-priority-${item.priority}` : '', 'completed' in item && item.completed ? 'calendar-completed' : '', isTaskEntry(item) && selectedEvents.has(`${item.taskId}:${item.occurrenceKey ?? 'series'}`) ? 'calendar-selected' : ''].filter(Boolean),
     extendedProps: {
       kind: item.kind ?? 'task',
       taskId: isTaskEntry(item) ? item.taskId : null,

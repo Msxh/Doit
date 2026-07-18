@@ -98,6 +98,7 @@ describe('CalendarView', () => {
     expect(calendarMock.props.snapDuration).toBe('00:15:00')
     expect(calendarMock.props.weekNumberContent({ num: 29 })).toBe('W29')
     expect(calendarMock.props.events[0].classNames).toContain('calendar-priority-high')
+    expect(calendarMock.props.events[0].classNames).toContain('calendar-task')
     render(calendarMock.props.eventContent({ event: { title: '产品评审', extendedProps: calendarMock.props.events[0].extendedProps }, timeText: '09:00' }))
     expect(screen.getByLabelText('高优先级')).toHaveClass('priority-high')
     fireEvent.click(screen.getByRole('button', { name: '模拟日历事件' }))
