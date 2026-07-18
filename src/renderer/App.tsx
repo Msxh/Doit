@@ -279,7 +279,18 @@ export default function App() {
     : scope.kind === 'smart' && scope.view === 'tomorrow'
       ? addCalendarDays(localDay, 1)
       : null
-  const createTask = useMutation({ mutationFn: async (input: CreateTaskInput) => unwrap(await window.doit.tasks.create({ ...input, ...resolveTaskCreationInput(scope, lists, input) })), onSuccess: async (task) => { await invalidate(); openDetail({ kind: 'task', id: task.id }) }, onError: (error) => showToast({ message: `任务创建失败：${error.message}` }) })
+  const createTask = async (input: CreateTaskInput) => {
+    try {
+      const task = unwrap(await window.doit.tasks.create({ ...input, ...resolveTaskCreationInput(scope, lists, input) }))
+      await invalidate()
+      openDetail({ kind: 'task', id: task.id })
+      return task
+    } catch (error) {
+      const message = error instanceof Error ? error.message : '请重试'
+      showToast({ message: `任务创建失败：${message}` })
+      throw error
+    }
+  }
   const createTaskFromTemplate = async (templateId: string, overrides: Partial<CreateTaskInput>) => {
     const task = unwrap(await window.doit.templates.createTask(templateId, { ...overrides, ...resolveTaskCreationInput(scope, lists, overrides) }))
     await invalidate(); openDetail({ kind: 'task', id: task.id }); return task
@@ -904,9 +915,9 @@ export default function App() {
           ) : view === 'habits' ? (
             <HabitsView onError={(message) => showToast({ message })} />
           ) : !folderNeedsTaskList && activeListView === 'board' ? (
-            <BoardView title={activeTitle} tasks={tasksQuery.data ?? []} lists={groupingLists} sections={sectionsQuery.data ?? []} tags={tagsQuery.data ?? []} settings={settingsQuery.data} groupMode={preferenceQuery.data?.groupMode ?? 'none'} loading={loading} onSelect={(id) => openDetail({ kind: 'task', id })} defaultTaskDate={quickAddDefaultDate} onCreateTask={(input) => createTask.mutateAsync(input)} onCreateFromTemplate={createTaskFromTemplate} onUpdate={updateTask} onRelocate={relocateTask} weekStartsOn={settingsQuery.data?.weekStartsOn ?? 0} timeZone={runtimeTimeZone()} onToggleCompletion={toggleTaskCompletion} onAbandonTask={abandonTask} onSkipTaskOccurrence={skipTaskOccurrence} onRestoreTask={(task) => restoreTask(task.id)} onRemoveTask={(task) => removeTask(task.id)} onOpenSubtask={(task) => openDetail({ kind: 'task', id: task.id }, 'subtask')} onStartTaskFocus={startTaskFocus} onDuplicateTask={duplicateTask} onCopyTaskLink={copyTaskLink} onOpenTaskStickyNote={openTaskStickyNote} onConvertTaskToNote={convertTaskToNote} onCreateSection={createSection} onUpdateSection={updateSection} onRemoveSection={removeSection} onReorderSections={reorderSections} onRefresh={async () => { await queryClient.invalidateQueries({ queryKey: ['tasks'] }) }} />
+            <BoardView title={activeTitle} tasks={tasksQuery.data ?? []} lists={groupingLists} sections={sectionsQuery.data ?? []} tags={tagsQuery.data ?? []} settings={settingsQuery.data} groupMode={preferenceQuery.data?.groupMode ?? 'none'} loading={loading} onSelect={(id) => openDetail({ kind: 'task', id })} defaultTaskDate={quickAddDefaultDate} onCreateTask={createTask} onCreateFromTemplate={createTaskFromTemplate} onUpdate={updateTask} onRelocate={relocateTask} weekStartsOn={settingsQuery.data?.weekStartsOn ?? 0} timeZone={runtimeTimeZone()} onToggleCompletion={toggleTaskCompletion} onAbandonTask={abandonTask} onSkipTaskOccurrence={skipTaskOccurrence} onRestoreTask={(task) => restoreTask(task.id)} onRemoveTask={(task) => removeTask(task.id)} onOpenSubtask={(task) => openDetail({ kind: 'task', id: task.id }, 'subtask')} onStartTaskFocus={startTaskFocus} onDuplicateTask={duplicateTask} onCopyTaskLink={copyTaskLink} onOpenTaskStickyNote={openTaskStickyNote} onConvertTaskToNote={convertTaskToNote} onCreateSection={createSection} onUpdateSection={updateSection} onRemoveSection={removeSection} onReorderSections={reorderSections} onRefresh={async () => { await queryClient.invalidateQueries({ queryKey: ['tasks'] }) }} />
           ) : !folderNeedsTaskList && activeListView === 'timeline' ? (
-            <TimelineView title={activeTitle} tasks={tasksQuery.data ?? []} lists={groupingLists} sections={sectionsQuery.data ?? []} tags={tagsQuery.data ?? []} settings={settingsQuery.data} groupMode={preferenceQuery.data?.groupMode ?? 'none'} loading={loading} onSelect={(id) => openDetail({ kind: 'task', id })} defaultTaskDate={quickAddDefaultDate} onCreateTask={(input) => createTask.mutateAsync(input)} onCreateFromTemplate={createTaskFromTemplate} weekStartsOn={settingsQuery.data?.weekStartsOn ?? 0} timeZone={runtimeTimeZone()} onUpdate={updateTask} onRelocate={relocateTask} onToggleCompletion={toggleTaskCompletion} onAbandonTask={abandonTask} onSkipTaskOccurrence={skipTaskOccurrence} onRestoreTask={(task) => restoreTask(task.id)} onRemoveTask={(task) => removeTask(task.id)} onOpenSubtask={(task) => openDetail({ kind: 'task', id: task.id }, 'subtask')} onStartTaskFocus={startTaskFocus} onDuplicateTask={duplicateTask} onCopyTaskLink={copyTaskLink} onOpenTaskStickyNote={openTaskStickyNote} onConvertTaskToNote={convertTaskToNote} onCreateSection={createSection} onUpdateSection={updateSection} onRemoveSection={removeSection} onReorderSections={reorderSections} />
+            <TimelineView title={activeTitle} tasks={tasksQuery.data ?? []} lists={groupingLists} sections={sectionsQuery.data ?? []} tags={tagsQuery.data ?? []} settings={settingsQuery.data} groupMode={preferenceQuery.data?.groupMode ?? 'none'} loading={loading} onSelect={(id) => openDetail({ kind: 'task', id })} defaultTaskDate={quickAddDefaultDate} onCreateTask={createTask} onCreateFromTemplate={createTaskFromTemplate} weekStartsOn={settingsQuery.data?.weekStartsOn ?? 0} timeZone={runtimeTimeZone()} onUpdate={updateTask} onRelocate={relocateTask} onToggleCompletion={toggleTaskCompletion} onAbandonTask={abandonTask} onSkipTaskOccurrence={skipTaskOccurrence} onRestoreTask={(task) => restoreTask(task.id)} onRemoveTask={(task) => removeTask(task.id)} onOpenSubtask={(task) => openDetail({ kind: 'task', id: task.id }, 'subtask')} onStartTaskFocus={startTaskFocus} onDuplicateTask={duplicateTask} onCopyTaskLink={copyTaskLink} onOpenTaskStickyNote={openTaskStickyNote} onConvertTaskToNote={convertTaskToNote} onCreateSection={createSection} onUpdateSection={updateSection} onRemoveSection={removeSection} onReorderSections={reorderSections} />
           ) : (
             <ListPane
               title={activeTitle}
@@ -935,7 +946,7 @@ export default function App() {
               onToggleCompletedCollapsed={() => setCompletedCollapsedByScope((current) => ({ ...current, [completedScopeKey]: !current[completedScopeKey] }))}
               selection={selection}
               onSelect={(target) => { if (target) openDetail(target); else closeDetail() }}
-              onCreateTask={(input) => createTask.mutateAsync(input)}
+              onCreateTask={createTask}
               onCreateFromTemplate={createTaskFromTemplate}
               onCreateNote={(title) => createNote.mutateAsync(title)}
               onSetHabitCheckIn={setSmartHabitCheckIn}

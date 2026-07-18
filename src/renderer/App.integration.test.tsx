@@ -10,6 +10,7 @@ const appTestState = vi.hoisted(() => ({
     startAt: null, dueAt: null, allDay: false, localDate: null, timezone: 'Asia/Shanghai', repeatRule: null, position: 1, revision: 1,
     createdAt: '2026-07-14', updatedAt: '2026-07-14', completedAt: null as string | null, deletedAt: null, tags: [], checkItems: [], reminders: []
   }],
+  tags: [{ id: 'tag-low', name: '低重要', color: '#4699F5', parentTagId: null, position: 0, pinned: false }],
   habits: [] as any[],
   habitCheckIns: [] as any[],
   habitsEnabled: true,
@@ -31,7 +32,8 @@ vi.mock('@tanstack/react-query', () => ({
   useQuery: ({ queryKey }: { queryKey: unknown[] }) => {
     const key = queryKey[0]
     const data = key === 'lists' ? { folders: [], lists: [], smartCounts: { inbox: 0, today: 0, tomorrow: 0, next7: 0, all: 0, completed: 0, abandoned: 0, trash: 0 } }
-      : key === 'tags' || key === 'filters' || key === 'sections' ? []
+      : key === 'tags' ? appTestState.tags
+        : key === 'filters' || key === 'sections' ? []
         : key === 'samples' ? { available: true, installed: false, promptPending: false }
           : key === 'view-preference' ? appTestState.preference
         : key === 'settings' ? { theme: 'light', globalShortcut: 'Ctrl+Shift+A', launchAtLogin: false, notificationsEnabled: true, defaultListId: 'inbox', weekStartsOn: 1, quadrantRules: createDefaultQuadrantRules(), features: appTestState.features, appearance: appTestState.appearance }
@@ -55,8 +57,8 @@ vi.mock('@tanstack/react-query', () => ({
 
 vi.mock('./components/TitleBar', () => ({ default: ({ onSearch, showNavigationToggle, navigationOpen, navigationButtonRef, onToggleNavigation }: any) => <div data-testid="titlebar"><button onClick={onSearch}>顶栏搜索</button>{showNavigationToggle && <button ref={navigationButtonRef} aria-label={navigationOpen ? '收起任务导航' : '展开任务导航'} onClick={onToggleNavigation}>导航</button>}</div> }))
 vi.mock('./components/ActivityRail', () => ({ default: ({ onTasks, onQuadrant, onCalendar, onSettings }: any) => <nav><button onClick={onTasks}>任务模块</button><button onClick={onQuadrant}>四象限模块</button><button onClick={onCalendar}>日历模块</button><button onClick={onSettings}>设置入口</button></nav> }))
-vi.mock('./components/Sidebar', () => ({ default: ({ onAddList, onNavigate, smartCounts }: any) => <aside className="sidebar"><button aria-current="page" onClick={() => onNavigate('today')}>今天导航</button><span>今天计数：{smartCounts?.today ?? 0}</span><button onClick={onAddList}>添加清单</button></aside> }))
-vi.mock('./components/ListPane', () => ({ default: ({ tasks, habitEntries = [], onSelect, onToggleCompletion }: any) => <div>列表视图{tasks.map((task: any) => <span key={task.id}><button onClick={() => onSelect({ kind: 'task', id: task.id })}>{task.title}</button><button aria-label={`切换完成：${task.title}`} onClick={() => onToggleCompletion(task)}>切换</button></span>)}{habitEntries.map((entry: any) => <span key={entry.id}>智能习惯：{entry.habit.name}</span>)}</div> }))
+vi.mock('./components/Sidebar', () => ({ default: ({ onAddList, onNavigate, onNavigateScope, smartCounts }: any) => <aside className="sidebar"><button aria-current="page" onClick={() => onNavigate('today')}>今天导航</button><button onClick={() => onNavigateScope({ kind: 'tag', tagId: 'tag-low' })}>低重要导航</button><span>今天计数：{smartCounts?.today ?? 0}</span><button onClick={onAddList}>添加清单</button></aside> }))
+vi.mock('./components/ListPane', () => ({ default: ({ tasks, habitEntries = [], onSelect, onToggleCompletion, onCreateTask }: any) => <div>列表视图<button onClick={() => void onCreateTask({ title: '标签中新建任务' })}>标签页新增任务</button>{tasks.map((task: any) => <span key={task.id}><button onClick={() => onSelect({ kind: 'task', id: task.id })}>{task.title}</button><button aria-label={`切换完成：${task.title}`} onClick={() => onToggleCompletion(task)}>切换</button></span>)}{habitEntries.map((entry: any) => <span key={entry.id}>智能习惯：{entry.habit.name}</span>)}</div> }))
 vi.mock('./components/DetailPanel', () => ({ default: ({ open }: { open: boolean }) => open ? <div role="dialog" aria-label="任务详情">详情</div> : null }))
 vi.mock('./components/CalendarView', () => ({ default: ({ onModalOpenChange }: { onModalOpenChange: (open: boolean) => void }) => <><aside aria-label="日历导航">日历筛选</aside><button onClick={() => onModalOpenChange(true)}>打开日历模态</button></> }))
 vi.mock('./components/SearchDialog', () => ({ default: ({ open, commands = [] }: { open: boolean; commands?: Array<{ id: string; label: string; run: () => void }> }) => open ? <div role="dialog" aria-label="搜索">搜索{commands.map((command) => <button key={command.id} onClick={command.run}>{command.label}</button>)}</div> : null }))
@@ -76,6 +78,7 @@ beforeEach(() => {
     startAt: null, dueAt: null, allDay: false, localDate: null, timezone: 'Asia/Shanghai', repeatRule: null, position: 1, revision: 1,
     createdAt: '2026-07-14', updatedAt: '2026-07-14', completedAt: null, deletedAt: null, tags: [], checkItems: [], reminders: []
   }]
+  appTestState.tags = [{ id: 'tag-low', name: '低重要', color: '#4699F5', parentTagId: null, position: 0, pinned: false }]
   appTestState.habits = []
   appTestState.habitCheckIns = []
   appTestState.habitsEnabled = true
@@ -98,6 +101,7 @@ beforeEach(() => {
   setViewport(1280)
   Object.defineProperty(window, 'doit', { configurable: true, value: { tasks: {
     list: vi.fn(async () => ({ ok: true, data: appTestState.tasks })),
+    create: vi.fn(async (input: { title: string, tags?: string[] }) => ({ ok: true, data: { ...appTestState.tasks[0], id: 'created-task', title: input.title, tags: (input.tags ?? []).map((id) => appTestState.tags.find((tag) => tag.id === id)).filter(Boolean) } })),
     complete: vi.fn(async () => ({ ok: true, data: { ...appTestState.tasks[0], status: 'completed', completedAt: '2026-07-14T12:00:00.000Z', revision: 2 } })),
     restore: vi.fn(async () => ({ ok: true, data: { ...appTestState.tasks[0], status: 'active', completedAt: null, revision: 2 } }))
   }, viewPreferences: {
@@ -115,6 +119,18 @@ function setViewport(width: number) {
 }
 
 describe('App overlay coordination', () => {
+  it('passes the current tag to a task created after navigating into a tag view', async () => {
+    render(<App />)
+
+    fireEvent.click(screen.getByRole('button', { name: '低重要导航' }))
+    fireEvent.click(screen.getByRole('button', { name: '标签页新增任务' }))
+
+    await waitFor(() => expect(window.doit.tasks.create).toHaveBeenCalledWith(expect.objectContaining({
+      title: '标签中新建任务',
+      tags: ['tag-low']
+    })))
+  })
+
   it('shows only the recovery screen when the database health check fails', () => {
     appTestState.databaseHealthy = false
     render(<App />)
