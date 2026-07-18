@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { Columns3, GanttChartSquare, ListTree } from 'lucide-react'
 import { CUSTOM_LIST_ICON_KEYS, LIST_ICON_META, type CustomListIconKey } from '../../shared/listIcons'
 import type { CreateListInput, FolderDTO, ListContentType, ListDTO, ListViewType, SmartVisibility, UpdateListInput } from '../../shared/types'
+import FloatingMenu from './FloatingMenu'
 import ListIcon from './ListIcon'
 
 interface Props {
@@ -29,6 +30,8 @@ export default function ListSettingsDialog({ open, mode, list, defaultFolderId =
   const [smartVisibility, setSmartVisibility] = useState<SmartVisibility>('all')
   const [iconPickerOpen, setIconPickerOpen] = useState(false)
   const nameRef = useRef<HTMLInputElement>(null)
+  const iconPickerTriggerRef = useRef<HTMLButtonElement>(null)
+  const iconPickerId = useId()
 
   useEffect(() => {
     if (!open) return
@@ -88,12 +91,12 @@ export default function ListSettingsDialog({ open, mode, list, defaultFolderId =
 
           <div className="list-name-control">
             <div className="list-name-field">
-              <button type="button" disabled={saving} aria-label={`选择清单图标：${LIST_ICON_META[icon].label}`} aria-expanded={iconPickerOpen} onClick={() => setIconPickerOpen((value) => !value)} title="选择清单图标"><ListIcon icon={icon} color="currentColor" decorative size={18} /></button>
+              <button ref={iconPickerTriggerRef} type="button" disabled={saving} aria-label={`选择清单图标：${LIST_ICON_META[icon].label}`} aria-controls={iconPickerId} aria-expanded={iconPickerOpen} onClick={() => setIconPickerOpen((value) => !value)} title="选择清单图标"><ListIcon icon={icon} color="currentColor" decorative size={18} /></button>
               <input ref={nameRef} value={name} maxLength={500} disabled={saving} onChange={(event) => setName(event.target.value)} placeholder="名称" aria-label="清单名称" />
             </div>
-            {iconPickerOpen && <div className="list-icon-picker" role="group" aria-label="清单图标">
+            {iconPickerOpen && iconPickerTriggerRef.current && <FloatingMenu anchor={iconPickerTriggerRef.current} treeId={`list-icon-picker-${iconPickerId}`} id={iconPickerId} className="list-icon-picker" label="清单图标" role="dialog" autoFocus={false} onClose={() => setIconPickerOpen(false)}>
               {CUSTOM_LIST_ICON_KEYS.map((item) => <button key={item} type="button" disabled={saving} className={icon === item ? 'active' : ''} onClick={() => { setIcon(item); setIconPickerOpen(false) }} aria-label={LIST_ICON_META[item].label} aria-pressed={icon === item} title={LIST_ICON_META[item].label}><ListIcon icon={item} color={color} decorative size={18} /></button>)}
-            </div>}
+            </FloatingMenu>}
           </div>
 
           <fieldset className="list-setting-row color-setting">

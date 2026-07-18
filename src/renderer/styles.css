@@ -589,6 +589,7 @@ button.search-result-check:hover { color: var(--primary); }
 .list-name-field input:focus-visible { position: static; box-shadow: none !important; }
 .list-name-field input::placeholder { color: var(--text-muted); }
 .list-icon-picker { position: absolute; top: 44px; left: 0; right: 0; z-index: 5; max-height: 158px; overflow: auto; padding: 8px; border: 1px solid var(--border); border-radius: 10px; display: grid; grid-template-columns: repeat(8, 1fr); gap: 4px; background: var(--surface-raised); box-shadow: var(--shadow-popover); }
+.floating-menu.list-icon-picker { top: auto; right: auto; left: auto; width: min(332px, calc(100vw - 16px)); }
 .list-icon-picker button { width: 34px; height: 34px; border: 1px solid transparent; border-radius: 7px; display: grid; place-items: center; background: transparent; color: var(--text-secondary); }
 .list-icon-picker button:hover { background: var(--surface-hover); }
 .list-icon-picker button.active { border-color: var(--primary); background: var(--primary-soft); }
