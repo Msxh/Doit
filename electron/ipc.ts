@@ -1,7 +1,7 @@
 import { app, BrowserWindow, ipcMain, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron'
 import rrule from 'rrule'
 import { z } from 'zod'
-import type { AppError, EntityChangedEvent, FilterExpression, Result, SettingsDTO } from '../src/shared/types'
+import type { AppError, EntityChangedEvent, FilterExpression, Result, SettingsDTO, SettingsPatchDTO } from '../src/shared/types'
 import { AppException } from './errors'
 import { BackupManager } from './backup'
 import { AssetManager } from './assets'
@@ -209,7 +209,7 @@ interface IpcOptions {
   openStickyTask: (taskId: string) => void
   consumePendingTaskLink: () => string | null
   onDataChanged: (event: EntityChangedEvent) => void
-  onSettingsChanged: (settings: SettingsDTO) => void
+  onSettingsChanged: (settings: SettingsDTO, patch: SettingsPatchDTO) => void
   isTrustedRenderer: (url: string) => boolean
 }
 
@@ -437,7 +437,7 @@ export function registerIpc(options: IpcOptions): void {
       smartLists: parsed.smartLists ? { ...current.smartLists!, ...parsed.smartLists } : undefined,
       sidebarSections: parsed.sidebarSections ? { ...current.sidebarSections!, ...parsed.sidebarSections } : undefined
     })
-    onSettingsChanged(settings)
+    onSettingsChanged(settings, parsed)
     onDataChanged({ entity: 'settings' })
     return settings
   })

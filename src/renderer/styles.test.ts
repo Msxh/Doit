@@ -76,6 +76,21 @@ describe('desktop layer and semantic color contracts', () => {
     expect(settingsDialogs.at(-1)?.[1]).toMatch(/grid-template-columns:\s*minmax\(244px,\s*25%\)\s+minmax\(0,\s*1fr\)/)
   })
 
+  it('keeps settings typography compact and uses one selection outline', () => {
+    const navHeadings = [...css.matchAll(/\.settings-nav h2\s*\{([^}]*)\}/gs)]
+    const navButtons = [...css.matchAll(/\.settings-nav button\s*\{([^}]*)\}/gs)]
+    const pageHeadings = [...css.matchAll(/\.settings-page > header h3\s*\{([^}]*)\}/gs)]
+    const interfaceChoices = [...css.matchAll(/\.interface-style-options > button\s*\{([^}]*)\}/gs)]
+    const activeInterfaceChoices = [...css.matchAll(/\.interface-style-options > button\.active\s*\{([^}]*)\}/gs)]
+
+    expect(navHeadings.some((rule) => /font-size:\s*22px/.test(rule[1]))).toBe(true)
+    expect(navButtons.some((rule) => /font-size:\s*14px/.test(rule[1]))).toBe(true)
+    expect(pageHeadings.some((rule) => /font-size:\s*20px/.test(rule[1]))).toBe(true)
+    expect(interfaceChoices.at(-1)?.[1]).toMatch(/min-height:\s*88px/)
+    expect(activeInterfaceChoices.at(-1)?.[1]).toMatch(/box-shadow:\s*inset\s+0\s+0\s+0\s+1px\s+var\(--primary\)/)
+    expect(activeInterfaceChoices.at(-1)?.[1]).not.toMatch(/0\s+0\s+0\s+2px/)
+  })
+
   it('keeps the entire TickTick-style settings surface on the active dark palette', () => {
     const darkNavRules = [...css.matchAll(/:root\[data-theme="dark"\]\s+\.settings-nav\s*\{([^}]*)\}/gs)]
     expect(darkNavRules.at(-1)?.[1]).toMatch(/background:\s*var\(--surface-muted\)/)

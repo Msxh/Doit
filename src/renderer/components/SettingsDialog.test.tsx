@@ -41,6 +41,16 @@ describe('SettingsDialog', () => {
     expect(onClose).toHaveBeenCalledOnce()
   })
 
+  it('closes from the visible close control', () => {
+    const onClose = vi.fn()
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(<QueryClientProvider client={queryClient}><SettingsDialog open settings={settings} onClose={onClose} onChanged={vi.fn()} /></QueryClientProvider>)
+
+    fireEvent.click(screen.getByRole('button', { name: '关闭设置' }))
+
+    expect(onClose).toHaveBeenCalledOnce()
+  })
+
   it('keeps the close button outside the scrolling settings content', () => {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     render(<QueryClientProvider client={queryClient}><SettingsDialog open settings={settings} onClose={vi.fn()} onChanged={vi.fn()} /></QueryClientProvider>)
