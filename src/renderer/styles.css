@@ -3998,9 +3998,11 @@ body { font-size: var(--app-font-size); }
 .tag-create-color.neutral > i { width: 2px; height: 18px; border-radius: 2px; background: #ff6368; transform: rotate(45deg); }
 .tag-create-color.selected { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--tag-create-color); }
 .tag-create-parent { margin-top: 11px; }
-.tag-create-select { height: 34px; flex: 1; padding: 0 10px; border: 1px solid var(--border-strong); border-radius: 9px; display: flex; align-items: center; background: var(--surface); color: var(--text); }
-.tag-create-select select { width: 100%; border: 0; outline: 0; appearance: none; background: transparent; color: inherit; font: inherit; font-size: 16px; }
-.tag-create-select svg { color: var(--text-muted); pointer-events: none; }
+.settings-select.tag-create-select { width: auto; min-width: 0; flex: 1; }
+.settings-select.tag-create-select > button { min-height: 34px; padding: 0 10px; border: 1px solid var(--border-strong); border-radius: 9px; justify-content: space-between; background: var(--surface); color: var(--text); font-size: 16px; }
+.settings-select.tag-create-select.open > button,
+.settings-select.tag-create-select > button:hover,
+.settings-select.tag-create-select > button:focus-visible { border-color: var(--primary); background: var(--surface); box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 12%, transparent); }
 .tag-create-error { margin: 12px 0 -10px 180px; color: var(--danger); font-size: 13px; }
 .tag-create-dialog footer { margin-top: 20px; display: flex; justify-content: flex-end; gap: 12px; }
 .tag-create-dialog footer button { min-width: 94px; height: 34px; border-radius: 10px; font-size: 16px; }

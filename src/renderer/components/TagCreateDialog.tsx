@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
-import { ChevronDown, Tag, X } from 'lucide-react'
+import { Tag, X } from 'lucide-react'
 import type { TagDTO } from '../../shared/types'
+import SettingsSelect from './SettingsSelect'
 
 export interface TagCreateInput {
   name: string
@@ -74,7 +75,7 @@ export default function TagCreateDialog({ tags, onCreate, tag, initialParentTagI
           {colors.map(([label, value], index) => <button key={value} type="button" role="radio" aria-checked={color === value} aria-label={`颜色：${label}`} className={`tag-create-color${color === value ? ' selected' : ''}${index === 0 ? ' neutral' : ''}`} style={{ '--tag-create-color': value } as React.CSSProperties} disabled={saving} onClick={() => setColor(value)}><i /></button>)}
         </div>
       </div>
-      <label className="tag-create-setting tag-create-parent"><span>上级标签</span><span className="tag-create-select"><select value={parentTagId} onChange={(event) => setParentTagId(event.target.value)} disabled={saving} aria-label="上级标签"><option value="">无</option>{parentTags.map((tag) => <option key={tag.id} value={tag.id}>{tag.name}</option>)}</select><ChevronDown size={18} aria-hidden="true" /></span></label>
+      <div className="tag-create-setting tag-create-parent"><span>上级标签</span><SettingsSelect ariaLabel="上级标签" className="tag-create-select" value={parentTagId} disabled={saving} options={[{ value: '', label: '无' }, ...parentTags.map((parent) => ({ value: parent.id, label: parent.name }))]} onChange={setParentTagId} /></div>
       {error && <p className="tag-create-error" role="alert">{error}</p>}
       <footer><button type="submit" className="tag-create-save" disabled={saving || !name.trim()} aria-label="保存标签">{saving ? '保存中…' : '保存'}</button><button type="button" className="tag-create-cancel" disabled={saving} onClick={onClose}>取消</button></footer>
     </form>
