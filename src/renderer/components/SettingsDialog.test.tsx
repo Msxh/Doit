@@ -94,6 +94,8 @@ describe('SettingsDialog', () => {
       expect(within(dialog).getByRole('button', { name: label })).toBeVisible()
     }
     fireEvent.click(within(dialog).getByRole('button', { name: '功能模块' }))
+    expect(screen.queryByRole('tab', { name: '主题' })).not.toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: '功能模块' })).toBeVisible()
     fireEvent.click(screen.getByRole('switch', { name: '日历' }))
     await waitFor(() => expect(update).toHaveBeenCalledWith({ features: { calendar: false } }))
   })
@@ -225,20 +227,37 @@ describe('SettingsDialog', () => {
     expect(update).toHaveBeenCalledWith({ defaultTaskPosition: 'top' })
   })
 
-  it('keeps task-title date and tag recognition as separate persisted controls', async () => {
+  it('keeps task-title recognition controls independently persisted', async () => {
     const update = vi.fn(async () => ({ ok: true as const, data: settings }))
     Object.defineProperty(window, 'doit', { configurable: true, value: { settings: { update } } })
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     render(<QueryClientProvider client={queryClient}><SettingsDialog open settings={settings} onClose={vi.fn()} onChanged={vi.fn()} /></QueryClientProvider>)
 
     fireEvent.click(screen.getByRole('button', { name: '更多设置' }))
-    fireEvent.click(screen.getByRole('switch', { name: '移除文本中的日期' }))
-    fireEvent.click(screen.getByRole('switch', { name: '移除任务标题中的标签' }))
+    fireEvent.click(screen.getByRole('switch', { name: '日期识别' }))
+    fireEvent.click(screen.getByRole('checkbox', { name: '移除任务标题中的标签' }))
     fireEvent.click(screen.getByRole('switch', { name: '网址解析' }))
 
     await waitFor(() => expect(update).toHaveBeenCalledWith({ smartDateParsing: false }))
-    expect(update).toHaveBeenCalledWith({ smartTagParsing: false })
+    expect(update).toHaveBeenCalledWith({ smartTagRemoveText: false })
     expect(update).toHaveBeenCalledWith({ smartUrlParsing: false })
+  })
+
+  it('uses TickTick’s language and recognition hierarchy in more settings', async () => {
+    const update = vi.fn(async () => ({ ok: true as const, data: settings }))
+    Object.defineProperty(window, 'doit', { configurable: true, value: { settings: { update } } })
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(<QueryClientProvider client={queryClient}><SettingsDialog open settings={settings} onClose={vi.fn()} onChanged={vi.fn()} /></QueryClientProvider>)
+
+    fireEvent.click(screen.getByRole('button', { name: '更多设置' }))
+    expect(screen.getByText('语言')).toBeVisible()
+    expect(screen.getByText('简体中文')).toBeVisible()
+    expect(screen.getByRole('heading', { name: '智能识别' })).toBeVisible()
+    expect(screen.getByText('日期识别')).toBeVisible()
+    expect(screen.getByText('标签识别')).toBeVisible()
+    fireEvent.click(screen.getByRole('checkbox', { name: '移除文本中的日期' }))
+
+    await waitFor(() => expect(update).toHaveBeenCalledWith({ smartDateRemoveText: false }))
   })
 
   it('saves independent sidebar visibility for tags and filters', async () => {

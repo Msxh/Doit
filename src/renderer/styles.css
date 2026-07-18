@@ -3193,29 +3193,39 @@ select:focus-visible,
 .appearance-settings-page .display-option-grid > button.active::after { width: 14px; height: 14px; border: 2px solid #fff; border-radius: 50%; position: absolute; right: -4px; bottom: -4px; display: grid; place-items: center; background: var(--primary); color: #fff; content: '✓'; font-size: 8px; line-height: 1; }
 .appearance-settings-page .font-size-preview { height: 17px; }
 .appearance-settings-page .sidebar-count-preview { width: 54px; height: 18px; padding: 3px 5px; }
-.task-title-recognition { gap: 0; margin: 0 0 34px; padding: 7px 28px; border-radius: 18px; background: #fafafa; }
-.task-title-recognition .settings-card { min-height: 76px; padding: 10px 0; border-bottom: 0; }
-.task-title-recognition .setting-icon, .task-defaults-surface .setting-icon { display: none; }
-.task-title-recognition .setting-copy { gap: 0; }
-.task-title-recognition .setting-copy strong { font-size: 16px; font-weight: 500; }
-.task-title-recognition .setting-copy p { color: #a1a2a6; font-size: 13px; }
-.task-defaults-surface .settings-section { gap: 0; margin-top: 24px; }
-.task-defaults-surface .settings-section h4 { margin: 0 0 18px; color: var(--text); font-size: 22px; font-weight: 650; }
-.task-defaults-surface .settings-card { min-height: 72px; margin: 0; padding: 0 28px; border-bottom-color: rgb(225 226 230 / 64%); background: #fafafa; }
-.task-defaults-surface h4 + .settings-card { border-radius: 18px 18px 0 0; }
-.task-defaults-surface .settings-card:last-child { border-bottom: 0; border-radius: 0 0 18px 18px; }
+.more-settings-page > header { display: none; }
+.more-language-row { height: 52px; margin: 10px 0 29px; padding: 0 18px; border-radius: 12px; display: flex; align-items: center; justify-content: space-between; background: #fafafa; color: var(--text); font-size: 14px; }
+.more-language-row > span:last-child { display: flex; align-items: center; gap: 3px; color: #92949a; }
+.task-title-recognition { gap: 0; margin: 0 0 30px; padding: 0; background: transparent; }
+.task-title-recognition > h4 { margin: 0 0 13px; color: var(--text); font-size: 16px; font-weight: 650; }
+.task-title-recognition-card { overflow: hidden; padding: 10px 18px; border-radius: 12px; background: #fafafa; }
+.recognition-setting { min-height: 72px; padding: 6px 0; display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+.recognition-setting > div { min-width: 0; }
+.recognition-setting strong { display: block; color: var(--text); font-size: 14px; font-weight: 500; line-height: 20px; }
+.recognition-setting p { margin: 2px 0 0; color: #a1a2a6; font-size: 12px; line-height: 17px; }
+.recognition-setting > .switch { margin-top: 7px; }
+.recognition-checkbox { margin-top: 7px; padding: 0; border: 0; display: inline-flex; align-items: center; gap: 7px; background: transparent; color: #56585e; font-size: 13px; }
+.recognition-checkbox > span { width: 14px; height: 14px; border: 1px solid #d3d5da; border-radius: 4px; display: grid; place-items: center; color: #fff; font-size: 10px; line-height: 1; }
+.recognition-checkbox.checked > span { border-color: var(--primary); background: var(--primary); }
+.task-defaults-surface .settings-section { gap: 0; margin-top: 0; }
+.task-defaults-surface .settings-section h4 { margin: 0 0 13px; color: var(--text); font-size: 16px; font-weight: 650; }
+.task-defaults-surface .settings-card { min-height: 40px; margin: 0; padding: 0 18px; border-bottom-color: rgb(225 226 230 / 64%); background: #fafafa; }
+.task-defaults-surface h4 + .settings-card { border-radius: 12px 12px 0 0; }
+.task-defaults-surface .settings-card:last-child { border-bottom: 0; border-radius: 0 0 12px 12px; }
+.task-defaults-surface .setting-icon { display: none; }
 .task-defaults-surface .setting-copy { gap: 0; }
-.task-defaults-surface .setting-copy strong { font-size: 16px; font-weight: 500; }
+.task-defaults-surface .setting-copy strong { font-size: 14px; font-weight: 400; }
 .task-defaults-surface .setting-copy p { display: none; }
-.task-defaults-surface .settings-card > input, .task-defaults-surface .settings-card > select { width: 180px; border: 0; background: transparent; color: var(--text-muted); text-align: right; }
+.task-defaults-surface .settings-card > input, .task-defaults-surface .settings-card > select { width: 160px; height: 32px; border: 0; background: transparent; color: var(--text-muted); font-size: 14px; text-align: right; }
 
 :root[data-theme="dark"] .settings-nav { background: var(--surface-muted); }
 :root[data-theme="dark"] .settings-nav h2 { color: var(--text); }
 :root[data-theme="dark"] .settings-nav button { color: var(--text-secondary); }
 :root[data-theme="dark"] .settings-nav button.active { background: var(--surface-hover); color: var(--text); }
-:root[data-theme="dark"] .task-title-recognition,
+:root[data-theme="dark"] .more-language-row,
+:root[data-theme="dark"] .task-title-recognition-card,
 :root[data-theme="dark"] .task-defaults-surface .settings-card { background: var(--surface-muted); }
-:root[data-theme="dark"] .task-title-recognition .setting-copy p { color: var(--text-muted); }
+:root[data-theme="dark"] .recognition-setting p { color: var(--text-muted); }
 :root[data-theme="dark"] .task-defaults-surface .settings-card { border-bottom-color: var(--border); }
 :root[data-theme="dark"] .quick-add { background: var(--surface-muted); }
 :root[data-theme="dark"] .quick-add:hover { background: var(--surface-hover); }

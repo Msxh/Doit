@@ -31,4 +31,12 @@ describe('parseQuickAdd', () => {
     expect(parsedWithoutTag).toMatchObject({ title: '保留 #紧急', localDate: '2026-07-19' })
     expect(parsedWithoutTag.tags).toBeUndefined()
   })
+
+  it('can retain recognized date and tag text in the task title', () => {
+    const settings = { smartDateParsing: true, smartTagParsing: true, smartDateRemoveText: false, smartTagRemoveText: false } as SettingsDTO
+
+    const parsed = parseQuickAdd('保留 #紧急 明天', schedule, { lists: [list], tags: [tag], settings, now: new Date('2026-07-18T08:00:00+08:00') })
+
+    expect(parsed).toMatchObject({ title: '保留 #紧急 明天', tags: ['urgent'], localDate: '2026-07-19' })
+  })
 })

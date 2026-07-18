@@ -531,7 +531,9 @@ export interface SettingsDTO {
   appearance?: AppearanceSettingsDTO
   focus?: FocusSettingsDTO
   smartDateParsing?: boolean
+  smartDateRemoveText?: boolean
   smartTagParsing?: boolean
+  smartTagRemoveText?: boolean
   smartUrlParsing?: boolean
   defaultPriority?: Priority
   defaultDate?: 'none' | 'today' | 'tomorrow'

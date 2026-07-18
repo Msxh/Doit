@@ -21,7 +21,9 @@ export function parseQuickAdd(title: string, schedule: TaskScheduleValue, contex
   let clean = title.trim()
   const result: CreateTaskInput = scheduleInput(clean, schedule)
   const parseDates = context.settings?.smartDateParsing !== false
+  const removeDates = context.settings?.smartDateRemoveText !== false
   const parseTags = context.settings?.smartTagParsing !== false
+  const removeTags = context.settings?.smartTagRemoveText !== false
 
   clean = consumeNamedTokens(clean, '~', (name) => {
     const list = context.lists.find((item) => item.contentType !== 'note' && item.name.localeCompare(name, undefined, { sensitivity: 'accent' }) === 0)
@@ -36,7 +38,7 @@ export function parseQuickAdd(title: string, schedule: TaskScheduleValue, contex
       const tag = context.tags.find((item) => item.name.localeCompare(name, undefined, { sensitivity: 'accent' }) === 0)
       if (!tag) return false
       tagIds.push(tag.id)
-      return true
+      return removeTags
     })
     if (tagIds.length) result.tags = [...new Set(tagIds)]
   }
@@ -57,8 +59,8 @@ export function parseQuickAdd(title: string, schedule: TaskScheduleValue, contex
         const due = new Date(`${day}T${timeMatch[2]!.padStart(2, '0')}:${timeMatch[3]}:00`)
         result.startAt = null; result.dueAt = due.toISOString(); result.localDate = null; result.allDay = false; result.timezone = runtimeTimeZone()
       } else Object.assign(result, buildAllDayPatch(day, runtimeTimeZone()), { timezone: runtimeTimeZone() })
-      if (dateMatch) clean = clean.replace(dateMatch[0], dateMatch[1] ?? ' ')
-      if (timeMatch) clean = clean.replace(timeMatch[0], timeMatch[1] ?? ' ')
+      if (removeDates && dateMatch) clean = clean.replace(dateMatch[0], dateMatch[1] ?? ' ')
+      if (removeDates && timeMatch) clean = clean.replace(timeMatch[0], timeMatch[1] ?? ' ')
     }
   }
 

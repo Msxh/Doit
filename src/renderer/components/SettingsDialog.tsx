@@ -112,10 +112,11 @@ export default function SettingsDialog({ open, settings, initialTab = 'appearanc
                 <SettingRow icon={<CalendarDays size={18} />} title="显示任务时区" description="在日期弹层显示任务保存的 IANA 时区"><Switch checked={settings.showTimeZone ?? false} onChange={(checked) => update({ showTimeZone: checked })} label="显示任务时区" /></SettingRow>
                 <SettingRow icon={<CalendarDays size={18} />} title="智能日期识别" description="快速添加时识别日期、清单、标签与优先级"><Switch checked={settings.smartDateParsing ?? true} onChange={(checked) => update({ smartDateParsing: checked })} label="智能日期识别" /></SettingRow>
               </div>}
-            {tab === 'more' && <div className="settings-page"><header><h3>更多设置</h3><p>设置标题解析、任务默认值和本地组织数据。</p></header>
+            {tab === 'more' && <div className="settings-page more-settings-page">
+                <div className="more-language-row"><span>语言</span><span>简体中文<ChevronRight size={15} /></span></div>
                 <TaskTitleRecognition settings={settings} update={update} />
-                <SettingRow icon={<Laptop size={18} />} title="开机时启动" description="默认关闭，可随时修改"><Switch checked={settings.launchAtLogin} onChange={(checked) => update({ launchAtLogin: checked })} label="开机时启动" /></SettingRow>
                 <div className="task-defaults-surface"><TaskDefaults settings={settings} update={update} /></div>
+                <SettingRow icon={<Laptop size={18} />} title="开机时启动" description="默认关闭，可随时修改"><Switch checked={settings.launchAtLogin} onChange={(checked) => update({ launchAtLogin: checked })} label="开机时启动" /></SettingRow>
                 <OrganizationSettings onError={setError} />
               </div>}
             {tab === 'shortcuts' && <div className="settings-page"><header><h3>快捷键</h3><p>设置全局快速添加并查看应用内快捷键。</p></header>
@@ -238,11 +239,22 @@ function TaskDefaults({ settings, update }: { settings: SettingsDTO; update: (pa
 }
 
 function TaskTitleRecognition({ settings, update }: { settings: SettingsDTO; update: (patch: SettingsPatchDTO) => Promise<unknown> }) {
-  return <section className="settings-section task-title-recognition" aria-label="任务标题识别">
-    <SettingRow icon={<CalendarDays size={18} />} title="移除文本中的日期" description="添加任务时识别日期，并从任务标题中移除"><Switch checked={settings.smartDateParsing ?? true} onChange={(checked) => update({ smartDateParsing: checked })} label="移除文本中的日期" /></SettingRow>
-    <SettingRow icon={<ListChecks size={18} />} title="移除任务标题中的标签" description="添加任务时识别 #标签，并从任务标题中移除"><Switch checked={settings.smartTagParsing ?? true} onChange={(checked) => update({ smartTagParsing: checked })} label="移除任务标题中的标签" /></SettingRow>
-    <SettingRow icon={<FolderOpen size={18} />} title="网址解析" description="网址任务创建后自动解析网页标题"><Switch checked={settings.smartUrlParsing ?? true} onChange={(checked) => update({ smartUrlParsing: checked })} label="网址解析" /></SettingRow>
+  return <section className="settings-section task-title-recognition" aria-label="智能识别">
+    <h4>智能识别</h4>
+    <div className="task-title-recognition-card">
+      <RecognitionSetting title="日期识别" description="添加任务时，识别日期和时间信息并自动设置提醒。" checked={settings.smartDateParsing ?? true} onChange={(checked) => update({ smartDateParsing: checked })} label="日期识别"><RecognitionCheckbox checked={settings.smartDateRemoveText ?? true} onChange={(checked) => update({ smartDateRemoveText: checked })} label="移除文本中的日期" /></RecognitionSetting>
+      <RecognitionSetting title="标签识别" description="添加任务时，你可以选择在任务标题中保留或移除标签文本。"><RecognitionCheckbox checked={settings.smartTagRemoveText ?? true} onChange={(checked) => update({ smartTagRemoveText: checked })} label="移除任务标题中的标签" /></RecognitionSetting>
+      <RecognitionSetting title="网址解析" description="当任务标题为网址时，将识别为网页标题以便查看。" checked={settings.smartUrlParsing ?? true} onChange={(checked) => update({ smartUrlParsing: checked })} label="网址解析" />
+    </div>
   </section>
+}
+
+function RecognitionSetting({ title, description, checked, onChange, label, children }: { title: string; description: string; checked?: boolean; onChange?: (checked: boolean) => Promise<unknown>; label?: string; children?: React.ReactNode }) {
+  return <div className="recognition-setting"><div><strong>{title}</strong><p>{description}</p>{children}</div>{onChange && <Switch checked={checked ?? true} onChange={onChange} label={label ?? title} />}</div>
+}
+
+function RecognitionCheckbox({ checked, onChange, label }: { checked: boolean; onChange: (checked: boolean) => Promise<unknown>; label: string }) {
+  return <button type="button" className={`recognition-checkbox${checked ? ' checked' : ''}`} role="checkbox" aria-checked={checked} aria-label={label} onClick={() => void onChange(!checked)}><span>{checked ? '✓' : ''}</span>{label}</button>
 }
 
 function FeatureSettings({ settings, update }: { settings: SettingsDTO; update: (patch: SettingsPatchDTO) => Promise<unknown> }) {

@@ -149,7 +149,9 @@ export const settingsPatchSchema = z.object({
     autoStartBreak: z.boolean(), autoStartFocus: z.boolean(), notificationSound: z.boolean(), whiteNoise: z.enum(['none', 'white', 'pink', 'brown', 'rain', 'cafe', 'water']), whiteNoiseVolume: z.number().int().min(0).max(100)
   }).partial().optional(),
   smartDateParsing: z.boolean().optional(),
+  smartDateRemoveText: z.boolean().optional(),
   smartTagParsing: z.boolean().optional(),
+  smartTagRemoveText: z.boolean().optional(),
   smartUrlParsing: z.boolean().optional(),
   defaultPriority: z.enum(['none', 'low', 'medium', 'high']).optional(),
   defaultDate: z.enum(['none', 'today', 'tomorrow']).optional(),

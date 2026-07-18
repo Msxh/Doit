@@ -109,10 +109,20 @@ describe('desktop layer and semantic color contracts', () => {
     expect(displayLabels.at(-1)?.[1]).toMatch(/font-size:\s*11px/)
   })
 
+  it('matches TickTick more-settings compact language and defaults geometry', () => {
+    const languageRows = [...css.matchAll(/\.more-language-row\s*\{([^}]*)\}/gs)]
+    const recognitionHeadings = [...css.matchAll(/\.task-title-recognition > h4\s*\{([^}]*)\}/gs)]
+    const defaultRows = [...css.matchAll(/\.task-defaults-surface \.settings-card\s*\{([^}]*)\}/gs)]
+
+    expect(languageRows.at(-1)?.[1]).toMatch(/height:\s*52px/)
+    expect(recognitionHeadings.at(-1)?.[1]).toMatch(/font-size:\s*16px/)
+    expect(defaultRows.some((rule) => /min-height:\s*40px/.test(rule[1]))).toBe(true)
+  })
+
   it('keeps the entire TickTick-style settings surface on the active dark palette', () => {
     const darkNavRules = [...css.matchAll(/:root\[data-theme="dark"\]\s+\.settings-nav\s*\{([^}]*)\}/gs)]
     expect(darkNavRules.at(-1)?.[1]).toMatch(/background:\s*var\(--surface-muted\)/)
-    expect(css).toMatch(/:root\[data-theme="dark"\]\s+\.task-title-recognition,\s*:root\[data-theme="dark"\]\s+\.task-defaults-surface\s+\.settings-card\s*\{[^}]*background:\s*var\(--surface-muted\)/s)
+    expect(css).toMatch(/:root\[data-theme="dark"\]\s+\.more-language-row,\s*:root\[data-theme="dark"\]\s+\.task-title-recognition-card,\s*:root\[data-theme="dark"\]\s+\.task-defaults-surface\s+\.settings-card\s*\{[^}]*background:\s*var\(--surface-muted\)/s)
     const darkQuickAddRules = [...css.matchAll(/:root\[data-theme="dark"\]\s+\.quick-add\s*\{([^}]*)\}/gs)]
     expect(darkQuickAddRules.at(-1)?.[1]).toMatch(/background:\s*var\(--surface-muted\)/)
   })
