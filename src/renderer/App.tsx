@@ -771,8 +771,8 @@ export default function App() {
 
   return (
     <div className={`app-root${view === 'quadrant' ? ' quadrant-mode' : ''}`}>
+      <TitleBar title={activeTitle} onSearch={openSearchModal} showNavigationToggle={narrowNavigation && showTaskNavigation} navigationOpen={navigationOpen} navigationButtonRef={navigationToggleRef} onToggleNavigation={() => navigationOpen ? closeNavigation(false) : setNavigationOpen(true)} variant={view === 'quadrant' ? 'immersive' : 'default'} />
       <div className="app-shell-background" inert={shellModalOpen ? true : undefined} aria-hidden={shellModalOpen || undefined}>
-        <TitleBar title={activeTitle} onSearch={openSearchModal} showNavigationToggle={narrowNavigation && showTaskNavigation} navigationOpen={navigationOpen} navigationButtonRef={navigationToggleRef} onToggleNavigation={() => navigationOpen ? closeNavigation(false) : setNavigationOpen(true)} variant={view === 'quadrant' ? 'immersive' : 'default'} />
         <div className="workspace">
           <ActivityRail
             active={activeModule}

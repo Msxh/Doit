@@ -44,6 +44,14 @@ describe('desktop layer and semantic color contracts', () => {
     expect(immersiveTitlebars.at(-1)?.[1]).toMatch(/z-index:\s*var\(--z-window-controls\)/)
   })
 
+  it('keeps focus and habits page actions clear of the fixed window controls', () => {
+    expect(css).toMatch(/--window-controls-width:\s*138px/)
+    const focusActionRules = [...css.matchAll(/\.focus-header-actions\s*\{([^}]*)\}/gs)]
+    expect(focusActionRules.at(-1)?.[1]).toMatch(/margin-right:\s*calc\(var\(--window-controls-width\) \+ 2px\)/)
+    const habitsActionRules = [...css.matchAll(/\.habits-view\s*>\s*\.module-header\s*>\s*div:last-child\s*\{([^}]*)\}/gs)]
+    expect(habitsActionRules.at(-1)?.[1]).toMatch(/margin-right:\s*calc\(var\(--window-controls-width\) \+ 2px\)/)
+  })
+
   it('reserves the detail scrollbar gutter so property rows never shift as content grows', () => {
     const detailScrollRules = [...css.matchAll(/\.detail-scroll\s*\{([^}]*)\}/gs)]
     const detailScroll = detailScrollRules.at(-1)?.[1] ?? ''

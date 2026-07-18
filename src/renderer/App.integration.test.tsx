@@ -41,7 +41,7 @@ vi.mock('@tanstack/react-query', () => ({
   useQueryClient: () => ({ invalidateQueries: vi.fn(async () => undefined), fetchQuery: vi.fn(), getQueryData: vi.fn(), setQueryData: appTestState.setQueryData })
 }))
 
-vi.mock('./components/TitleBar', () => ({ default: ({ onSearch, showNavigationToggle, navigationOpen, navigationButtonRef, onToggleNavigation }: any) => <div><button onClick={onSearch}>顶栏搜索</button>{showNavigationToggle && <button ref={navigationButtonRef} aria-label={navigationOpen ? '收起任务导航' : '展开任务导航'} onClick={onToggleNavigation}>导航</button>}</div> }))
+vi.mock('./components/TitleBar', () => ({ default: ({ onSearch, showNavigationToggle, navigationOpen, navigationButtonRef, onToggleNavigation }: any) => <div data-testid="titlebar"><button onClick={onSearch}>顶栏搜索</button>{showNavigationToggle && <button ref={navigationButtonRef} aria-label={navigationOpen ? '收起任务导航' : '展开任务导航'} onClick={onToggleNavigation}>导航</button>}</div> }))
 vi.mock('./components/ActivityRail', () => ({ default: ({ onTasks, onQuadrant, onCalendar, onSettings }: any) => <nav><button onClick={onTasks}>任务模块</button><button onClick={onQuadrant}>四象限模块</button><button onClick={onCalendar}>日历模块</button><button onClick={onSettings}>设置入口</button></nav> }))
 vi.mock('./components/Sidebar', () => ({ default: ({ onAddList, onNavigate, smartCounts }: any) => <aside className="sidebar"><button aria-current="page" onClick={() => onNavigate('today')}>今天导航</button><span>今天计数：{smartCounts?.today ?? 0}</span><button onClick={onAddList}>添加清单</button></aside> }))
 vi.mock('./components/ListPane', () => ({ default: ({ tasks, habitEntries = [], onSelect, onToggleCompletion }: any) => <div>列表视图{tasks.map((task: any) => <span key={task.id}><button onClick={() => onSelect({ kind: 'task', id: task.id })}>{task.title}</button><button aria-label={`切换完成：${task.title}`} onClick={() => onToggleCompletion(task)}>切换</button></span>)}{habitEntries.map((entry: any) => <span key={entry.id}>智能习惯：{entry.habit.name}</span>)}</div> }))
@@ -125,6 +125,14 @@ describe('App overlay coordination', () => {
     render(<App />)
     fireEvent.keyDown(window, { key: ',', ctrlKey: true })
     expect(screen.getByRole('dialog', { name: '设置' })).toBeInTheDocument()
+  })
+
+  it('keeps the fixed title bar outside the inert application shell while settings are open', () => {
+    const { container } = render(<App />)
+    fireEvent.keyDown(window, { key: ',', ctrlKey: true })
+    expect(screen.getByRole('dialog', { name: '设置' })).toBeInTheDocument()
+    expect(screen.getByTestId('titlebar').closest('.app-shell-background')).toBeNull()
+    expect(container.querySelector('.app-shell-background')).toHaveAttribute('inert')
   })
 
   it('wires Ctrl+K commands to application navigation and settings', () => {
