@@ -115,6 +115,28 @@ describe('Sidebar', () => {
     expect(onOpenFilterManagement).toHaveBeenCalledTimes(1)
   })
 
+  it('reveals a tag-row menu on hover and saves edits through the existing tag dialog', async () => {
+    const tag = { id: 'tag', name: '重点', color: '#EF4444', parentTagId: null, position: 0, pinned: false }
+    const onUpdateTag = vi.fn(async () => undefined)
+    render(<Sidebar {...baseProps} tags={[tag]} onUpdateTag={onUpdateTag} />)
+
+    const row = screen.getByRole('button', { name: '重点' }).closest('.tag-nav-row')!
+    expect(row).not.toHaveAttribute('data-hovered', 'true')
+    fireEvent.pointerEnter(row)
+    expect(row).toHaveAttribute('data-hovered', 'true')
+    fireEvent.click(screen.getByRole('button', { name: '管理标签：重点' }))
+    expect(screen.getByRole('menu', { name: '标签菜单：重点' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('menuitem', { name: '编辑' }))
+
+    expect(screen.getByRole('dialog', { name: '编辑标签' })).toBeInTheDocument()
+    expect(screen.getByRole('textbox', { name: '标签名称' })).toHaveValue('重点')
+    fireEvent.change(screen.getByRole('textbox', { name: '标签名称' }), { target: { value: '重要' } })
+    fireEvent.click(screen.getByRole('radio', { name: '颜色：橙色' }))
+    fireEvent.click(screen.getByRole('button', { name: '保存标签' }))
+
+    await waitFor(() => expect(onUpdateTag).toHaveBeenCalledWith(tag, { name: '重要', color: '#FFA62F', parentTagId: null }))
+  })
+
   it('can exclude note counts without hiding task counts', () => {
     const mixedInbox = { ...baseProps.lists[0], itemCount: 3, taskCount: 1, noteCount: 2 }
     const noteList = { id: 'notes', folderId: null, name: '笔记清单', color: '#16A085', icon: 'list' as const, system: false, position: 1, itemCount: 4, taskCount: 0, noteCount: 4, viewType: 'list' as const, contentType: 'note' as const, smartVisibility: 'all' as const }

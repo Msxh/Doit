@@ -828,6 +828,9 @@ export default function App() {
               showTags={settingsQuery.data?.sidebarSections?.tags}
               showFilters={settingsQuery.data?.sidebarSections?.filters}
               onCreateTag={async ({ name, color, parentTagId }) => { unwrap(await window.doit.tags.create(name, color, parentTagId)); await invalidate() }}
+              onUpdateTag={async (tag, { name, color, parentTagId }) => { unwrap(await window.doit.tags.update(tag.id, { name, color, parentTagId })); await invalidate() }}
+              onToggleTagPinned={async (tag, pinned) => { unwrap(await window.doit.tags.update(tag.id, { pinned })); await invalidate() }}
+              onRemoveTag={async (tag) => { unwrap(await window.doit.tags.remove(tag.id)); await invalidate() }}
               onOpenTagManagement={() => openSettingsModal('more')}
               onOpenFilterManagement={() => openSettingsModal('more')}
               onNavigate={(nextView, nextListId) => { setView(nextView, nextListId); closeNavigation(narrowNavigation) }}
