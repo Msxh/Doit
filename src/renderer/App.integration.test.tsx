@@ -14,6 +14,7 @@ const appTestState = vi.hoisted(() => ({
   habitCheckIns: [] as any[],
   habitsEnabled: true,
   features: { quadrant: true, calendar: true, focus: true, habits: true, search: true },
+  appearance: undefined as any,
   databaseHealthy: true,
   databaseHealthError: false,
   openSettingsListener: null as null | (() => void),
@@ -27,7 +28,7 @@ vi.mock('@tanstack/react-query', () => ({
       : key === 'tags' || key === 'filters' || key === 'sections' ? []
         : key === 'samples' ? { available: true, installed: false, promptPending: false }
           : key === 'view-preference' ? { scope: { kind: 'smart', view: 'today' }, layout: 'list', groupMode: 'none', sortMode: 'manual', sortDirection: 'asc', showCompleted: false }
-        : key === 'settings' ? { theme: 'light', globalShortcut: 'Ctrl+Shift+A', launchAtLogin: false, notificationsEnabled: true, defaultListId: 'inbox', weekStartsOn: 1, quadrantRules: createDefaultQuadrantRules(), features: appTestState.features }
+        : key === 'settings' ? { theme: 'light', globalShortcut: 'Ctrl+Shift+A', launchAtLogin: false, notificationsEnabled: true, defaultListId: 'inbox', weekStartsOn: 1, quadrantRules: createDefaultQuadrantRules(), features: appTestState.features, appearance: appTestState.appearance }
           : key === 'database-health' ? appTestState.databaseHealthy
             : key === 'tasks' ? appTestState.tasks
               : key === 'habits' ? appTestState.habits
@@ -68,6 +69,8 @@ beforeEach(() => {
   appTestState.habitCheckIns = []
   appTestState.habitsEnabled = true
   appTestState.features = { quadrant: true, calendar: true, focus: true, habits: true, search: true }
+  appTestState.appearance = undefined
+  delete document.documentElement.dataset.colorTheme
   appTestState.openSettingsListener = null
   appTestState.databaseHealthy = true
   appTestState.databaseHealthError = false
@@ -133,6 +136,13 @@ describe('App overlay coordination', () => {
     expect(screen.getByRole('dialog', { name: '设置' })).toBeInTheDocument()
     expect(screen.getByTestId('titlebar').closest('.app-shell-background')).toBeNull()
     expect(container.querySelector('.app-shell-background')).toHaveAttribute('inert')
+  })
+
+  it('exposes the selected appearance palette to the application shell', async () => {
+    appTestState.appearance = { colorTheme: 'rose', accentColor: '#E88491', interfaceStyle: 'classic', density: 'comfortable', completedTaskStyle: 'line-through' }
+    render(<App />)
+    await waitFor(() => expect(document.documentElement).toHaveAttribute('data-color-theme', 'rose'))
+    expect(document.documentElement.style.getPropertyValue('--primary')).toBe('#E88491')
   })
 
   it('wires Ctrl+K commands to application navigation and settings', () => {

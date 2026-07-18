@@ -11,10 +11,11 @@ describe('desktop layer and semantic color contracts', () => {
     expect(css).toMatch(/\.detail-panel\s*\{[^}]*z-index:\s*var\(--z-drawer\)/s)
   })
 
-  it('keeps the official white activity rail unchanged in quadrant mode and task priorities independent from quadrant colors', () => {
+  it('keeps the default white activity rail in quadrant mode and task priorities independent from appearance colors', () => {
     const railRules = [...css.matchAll(/\.quadrant-mode \.activity-rail\s*\{([^}]*)\}/gs)]
     const activeRules = [...css.matchAll(/\.quadrant-mode \.activity-button\.active\s*\{([^}]*)\}/gs)]
-    expect(railRules.some((rule) => /background:\s*#fff/.test(rule[1]))).toBe(true)
+    expect(css).toMatch(/--activity-rail-background:\s*#fff/)
+    expect(railRules.some((rule) => /background:\s*var\(--activity-rail-background\)/.test(rule[1]))).toBe(true)
     expect(activeRules.at(-1)?.[1]).toMatch(/background:\s*transparent[^}]*color:\s*#4b78f5/s)
     expect(css).toMatch(/\.quadrant-task-check\.priority-high\s*\{[^}]*var\(--priority-high\)/s)
     expect(css).toMatch(/\.quadrant-task-check\.priority-medium\s*\{[^}]*var\(--priority-medium\)/s)
@@ -59,10 +60,10 @@ describe('desktop layer and semantic color contracts', () => {
     expect(detailScroll).toMatch(/scrollbar-gutter:\s*stable/)
   })
 
-  it('uses the near-full-window TickTick settings surface rather than a centered small dialog', () => {
+  it('uses an edge-to-edge TickTick settings surface without a thick outer frame', () => {
     const settingsLayers = [...css.matchAll(/\.settings-layer\s*\{([^}]*)\}/gs)]
     const settingsDialogs = [...css.matchAll(/\.settings-dialog\s*\{([^}]*)\}/gs)]
-    expect(settingsLayers.at(-1)?.[1]).toMatch(/padding:\s*8px/)
+    expect(settingsLayers.at(-1)?.[1]).toMatch(/padding:\s*0/)
     expect(settingsDialogs.at(-1)?.[1]).toMatch(/width:\s*100%/)
     expect(settingsDialogs.at(-1)?.[1]).toMatch(/height:\s*100%/)
     expect(settingsDialogs.at(-1)?.[1]).toMatch(/grid-template-columns:\s*minmax\(244px,\s*25%\)\s+minmax\(0,\s*1fr\)/)
@@ -74,5 +75,17 @@ describe('desktop layer and semantic color contracts', () => {
     expect(css).toMatch(/:root\[data-theme="dark"\]\s+\.task-title-recognition,\s*:root\[data-theme="dark"\]\s+\.task-defaults-surface\s+\.settings-card\s*\{[^}]*background:\s*var\(--surface-muted\)/s)
     const darkQuickAddRules = [...css.matchAll(/:root\[data-theme="dark"\]\s+\.quick-add\s*\{([^}]*)\}/gs)]
     expect(darkQuickAddRules.at(-1)?.[1]).toMatch(/background:\s*var\(--surface-muted\)/)
+  })
+
+  it('extends the rose appearance palette to TickTick-style navigation surfaces', () => {
+    const rosePaletteRules = [...css.matchAll(/:root\[data-color-theme="rose"\]\s*\{([^}]*)\}/gs)]
+    const rosePalette = rosePaletteRules.at(-1)?.[1] ?? ''
+    expect(rosePalette).toMatch(/--activity-rail-background:\s*#E88491/i)
+    expect(rosePalette).toMatch(/--sidebar-background:/)
+    expect(rosePalette).toMatch(/--sidebar-active-background:/)
+    const finalRailRules = [...css.matchAll(/\.activity-rail,\s*\.quadrant-mode \.activity-rail\s*\{([^}]*)\}/gs)]
+    expect(finalRailRules.at(-1)?.[1]).toMatch(/background:\s*var\(--activity-rail-background\)/)
+    const sidebarRules = [...css.matchAll(/\.sidebar\s*\{([^}]*)\}/gs)]
+    expect(sidebarRules.some((rule) => /background:\s*var\(--sidebar-background\)/.test(rule[1]))).toBe(true)
   })
 })

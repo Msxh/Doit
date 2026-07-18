@@ -573,6 +573,7 @@ export default function App() {
     if (!appearance) return
     const root = document.documentElement
     root.dataset.interface = appearance.interfaceStyle
+    root.dataset.colorTheme = appearance.colorTheme
     root.dataset.density = appearance.density
     root.dataset.completedStyle = appearance.completedTaskStyle
     root.dataset.background = appearance.backgroundAssetId ? 'custom' : 'none'
