@@ -132,6 +132,11 @@ describe('desktop layer and semantic color contracts', () => {
     expect(detailScroll).toMatch(/scrollbar-gutter:\s*stable/)
   })
 
+  it('keeps task-menu action glyphs left-aligned while reserving the far edge for real submenu chevrons', () => {
+    expect(css).toMatch(/\.task-menu-section\s*>\s*button\s*>\s*svg:not\(:only-child\):last-child\s*\{[^}]*margin-left:\s*auto/s)
+    expect(css).not.toMatch(/\.task-menu-section\s*>\s*button\s*>\s*svg:last-child\s*\{[^}]*margin-left:\s*auto/s)
+  })
+
   it('uses TickTick’s centered 780px settings dialog without a thick outer frame', () => {
     const settingsLayers = [...css.matchAll(/\.settings-layer\s*\{([^}]*)\}/gs)]
     const settingsDialogs = [...css.matchAll(/\.settings-dialog\s*\{([^}]*)\}/gs)]

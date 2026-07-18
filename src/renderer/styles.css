@@ -879,7 +879,7 @@ button.search-result-check:hover { color: var(--primary); }
 .task-menu-section:last-child { border-bottom: 0; }
 .task-menu-section > button, .task-submenu-list > button { width: 100%; min-height: 34px; padding: 0 9px; border: 0; border-radius: 6px; display: flex; align-items: center; gap: 9px; background: transparent; color: var(--text-secondary); text-align: left; }
 .task-menu-section > button:hover, .task-menu-section > button:focus-visible, .task-submenu-list > button:hover, .task-submenu-list > button:focus-visible { background: var(--surface-hover); color: var(--text); }
-.task-menu-section > button > svg:last-child { margin-left: auto; }
+.task-menu-section > button > svg:not(:only-child):last-child { margin-left: auto; }
 .task-menu-section > button.danger { color: var(--danger); }
 .task-menu-dates { padding: 6px 7px 7px; }
 .task-menu-date-heading { margin-bottom: 5px; display: flex; align-items: center; justify-content: space-between; color: var(--text-muted); font-size: 11px; }
