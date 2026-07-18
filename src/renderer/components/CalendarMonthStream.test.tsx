@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import type { CalendarItemDTO } from '../../shared/types'
 import CalendarMonthStream from './CalendarMonthStream'
@@ -72,6 +72,27 @@ describe('CalendarMonthStream', () => {
     expect(onAnchorDateChange).toHaveBeenCalledTimes(1)
     expect(document.getElementById('calendar-stream-month-2025-10')).toBeNull()
     expect(document.getElementById('calendar-stream-month-2026-5')).toBeInTheDocument()
+  })
+
+  it('does not treat its own initial positioning scroll as month navigation', async () => {
+    const onAnchorDateChange = vi.fn()
+    const originalScrollTo = HTMLElement.prototype.scrollTo
+    const scrollTo = vi.fn(function (this: HTMLElement, options: ScrollToOptions) {
+      Object.defineProperty(this, 'scrollTop', { configurable: true, writable: true, value: options.top ?? 0 })
+    })
+    Object.defineProperty(HTMLElement.prototype, 'scrollTo', { configurable: true, value: scrollTo })
+
+    try {
+      render(<CalendarMonthStream anchorDate={new Date(2026, 4, 18)} items={[]} weekStartsOn={0} showLunar showHolidays onAnchorDateChange={onAnchorDateChange} onSelectTask={vi.fn()} onCreateDate={vi.fn()} />)
+
+      const stream = screen.getByRole('region', { name: '连续月历' })
+      await waitFor(() => expect(scrollTo).toHaveBeenCalled())
+      fireEvent.scroll(stream)
+
+      expect(onAnchorDateChange).not.toHaveBeenCalled()
+    } finally {
+      Object.defineProperty(HTMLElement.prototype, 'scrollTo', { configurable: true, value: originalScrollTo })
+    }
   })
 
   it('moves an active task when it is dropped onto another day in the month stream', () => {

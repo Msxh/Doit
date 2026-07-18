@@ -48,6 +48,7 @@ export default function CalendarMonthStream({ anchorDate, items, weekStartsOn, s
   const streamRef = useRef<HTMLDivElement>(null)
   const sectionRefs = useRef(new Map<string, HTMLElement>())
   const scrollOriginKeyRef = useRef<string | null>(null)
+  const programmaticScrollTopRef = useRef<number | null>(null)
   const positionedWindowKeyRef = useRef<string | null>(null)
   const draggedItemIdRef = useRef<string | null>(null)
   const [dragOverDate, setDragOverDate] = useState<string | null>(null)
@@ -90,6 +91,11 @@ export default function CalendarMonthStream({ anchorDate, items, weekStartsOn, s
     const frame = requestAnimationFrame(() => {
       const top = sectionRefs.current.get(displayAnchorKey)?.offsetTop
       if (top == null) return
+      // Native scroll events are also emitted for this positioning jump.  Do
+      // not interpret that event as a user changing the focused month; doing
+      // so feeds a new anchor back into this component and continuously
+      // recenters the stream.
+      programmaticScrollTopRef.current = top
       if (typeof stream.scrollTo === 'function') stream.scrollTo({ top, behavior: 'auto' })
       else stream.scrollTop = top
       positionedWindowKeyRef.current = displayAnchorKey
@@ -100,6 +106,14 @@ export default function CalendarMonthStream({ anchorDate, items, weekStartsOn, s
   const updateAnchorFromScroll = () => {
     const stream = streamRef.current
     if (!stream) return
+    const programmaticTop = programmaticScrollTopRef.current
+    if (programmaticTop != null) {
+      if (Math.abs(stream.scrollTop - programmaticTop) <= 1) {
+        programmaticScrollTopRef.current = null
+        return
+      }
+      programmaticScrollTopRef.current = null
+    }
     const probe = stream.scrollTop + 72
     const next = months.reduce<StreamMonth>((closest, month) => {
       const section = sectionRefs.current.get(month.key)
