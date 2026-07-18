@@ -1580,14 +1580,12 @@ button.search-result-check:hover { color: var(--primary); }
 }
 .preference-icon-button:hover,
 .preference-icon-button:focus-visible,
-.sort-options[open] > .preference-icon-button,
-.view-options[open] > .preference-icon-button {
+.sort-options.is-open > .preference-icon-button,
+.view-preference-options.is-open > .preference-icon-button {
   background: color-mix(in srgb, var(--text) 6%, transparent);
   color: var(--text);
 }
-.sort-options, .view-options { position: relative; }
-.sort-options > summary, .view-options > summary { cursor: pointer; }
-.sort-options > summary::-webkit-details-marker, .view-options > summary::-webkit-details-marker { display: none; }
+.sort-options, .view-preference-options { position: relative; }
 .preference-popover {
   position: absolute;
   top: calc(100% + 8px);
@@ -2117,19 +2115,19 @@ button.search-result-check:hover { color: var(--primary); }
   left: min(504px, calc(100% - 76px));
   min-height: 32px;
 }
-.preference-icon-button { width: 32px; height: 32px; border-radius: 7px; }
+.preference-icon-button { width: 32px; height: 32px; border-radius: 7px; -webkit-app-region: no-drag; }
 .view-options-popover { width: 174px; }
 .preference-popover { border-radius: 12px; box-shadow: 0 12px 26px rgb(32 37 49 / 17%); }
 
 .list-header {
   height: 70px;
   padding: 0 108px 0 22px;
-  -webkit-app-region: drag;
+  -webkit-app-region: no-drag;
 }
 .list-header button,
 .view-preference-bar,
 .quick-add { -webkit-app-region: no-drag; }
-.list-header-copy { gap: 9px; }
+.list-header-copy { gap: 9px; -webkit-app-region: drag; }
 .list-header h1,
 .feature-header h1 {
   font-size: 20px;

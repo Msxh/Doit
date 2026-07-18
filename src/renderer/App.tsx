@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { AlignJustify, ArrowDownUp, Check, Columns3, Eye, EyeOff, GanttChartSquare, MoreHorizontal } from 'lucide-react'
 import type { CreateListInput, CreateTaskInput, EntityKind, FilterCondition, FilterExpression, GroupMode, HabitCheckInDTO, ListContentType, ListDTO, ListViewType, NotePatchInput, QuadrantId, QuadrantRulesDTO, RelocateTaskInput, SortDirection, SortMode, TaskDTO, TaskPatchInput, TaskScope, TaskSearchQuery, UpdateListInput, ViewId, ViewPreferenceDTO } from '../shared/types'
@@ -1010,20 +1010,43 @@ function ViewPreferenceBar({ preference, scope, contentType, onChange }: {
   contentType: ListContentType
   onChange: (patch: Partial<Omit<ViewPreferenceDTO, 'scope'>>) => Promise<void>
 }) {
-  const sortDetailsRef = useRef<HTMLDetailsElement>(null)
-  const viewDetailsRef = useRef<HTMLDetailsElement>(null)
+  const [openPopover, setOpenPopover] = useState<'sort' | 'view' | null>(null)
+  const sortPopoverRef = useRef<HTMLDivElement>(null)
+  const viewPopoverRef = useRef<HTMLDivElement>(null)
+  const pointerPressHandledRef = useRef(false)
+  const togglePopover = (target: 'sort' | 'view') => setOpenPopover((current) => current === target ? null : target)
+  const consumePointerPress = () => {
+    pointerPressHandledRef.current = true
+    window.setTimeout(() => { pointerPressHandledRef.current = false }, 0)
+  }
+  const openFromPointerDown = (target: 'sort' | 'view', event: ReactPointerEvent<HTMLButtonElement>) => {
+    consumePointerPress()
+    event.preventDefault()
+    event.stopPropagation()
+    event.currentTarget.focus({ preventScroll: true })
+    togglePopover(target)
+  }
+  const openFromMouseDown = (target: 'sort' | 'view', event: ReactMouseEvent<HTMLButtonElement>) => {
+    if (pointerPressHandledRef.current) return
+    consumePointerPress()
+    event.preventDefault()
+    event.stopPropagation()
+    event.currentTarget.focus({ preventScroll: true })
+    togglePopover(target)
+  }
+  const openFromKeyboardClick = (target: 'sort' | 'view', event: ReactMouseEvent<HTMLButtonElement>) => {
+    if (!pointerPressHandledRef.current && event.detail === 0) togglePopover(target)
+  }
   useEffect(() => {
     const closeOutside = (event: PointerEvent) => {
       const target = event.target as Node
-      if (!sortDetailsRef.current?.contains(target)) sortDetailsRef.current?.removeAttribute('open')
-      if (!viewDetailsRef.current?.contains(target)) viewDetailsRef.current?.removeAttribute('open')
+      if (!sortPopoverRef.current?.contains(target) && !viewPopoverRef.current?.contains(target)) setOpenPopover(null)
     }
     const closeOnEscape = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return
       const active = document.activeElement
-      sortDetailsRef.current?.removeAttribute('open')
-      viewDetailsRef.current?.removeAttribute('open')
-      if (active instanceof HTMLElement && active.closest('.preference-popover')) active.closest('details')?.querySelector<HTMLElement>('summary')?.focus()
+      setOpenPopover(null)
+      if (active instanceof HTMLElement && active.closest('.preference-popover')) active.closest('.sort-options, .view-preference-options')?.querySelector<HTMLElement>('.preference-icon-button')?.focus()
     }
     document.addEventListener('pointerdown', closeOutside)
     window.addEventListener('keydown', closeOnEscape)
@@ -1040,25 +1063,25 @@ function ViewPreferenceBar({ preference, scope, contentType, onChange }: {
     { value: 'tag', label: '按标签' }
   ]
   return <div className="view-preference-bar" aria-label="视图设置">
-    <details ref={sortDetailsRef} className="sort-options" onToggle={(event) => { if (event.currentTarget.open) viewDetailsRef.current?.removeAttribute('open') }}>
-      <summary className="preference-icon-button" aria-label="分组与排序" title="分组与排序"><ArrowDownUp size={18} /></summary>
-      <div className="preference-popover sort-options-popover">
+    <div ref={sortPopoverRef} className={`sort-options${openPopover === 'sort' ? ' is-open' : ''}`}>
+      <button type="button" className="preference-icon-button" aria-label="分组与排序" aria-expanded={openPopover === 'sort'} aria-controls="sort-options-popover" title="分组与排序" onPointerDown={(event) => openFromPointerDown('sort', event)} onMouseDown={(event) => openFromMouseDown('sort', event)} onClick={(event) => openFromKeyboardClick('sort', event)}><ArrowDownUp size={18} /></button>
+      {openPopover === 'sort' && <div id="sort-options-popover" className="preference-popover sort-options-popover">
         <label><span>分组</span><select aria-label="分组方式" value={preference.groupMode} onChange={(event) => void onChange({ groupMode: event.target.value as GroupMode })}>{groupOptions.map((option) => <option value={option.value} key={option.value}>{option.label}</option>)}</select></label>
         <label><span>排序</span><select aria-label="排序方式" value={preference.sortMode} onChange={(event) => void onChange({ sortMode: event.target.value as SortMode })}><option value="manual">手动</option>{contentType !== 'note' && <option value="due">日期</option>}{contentType !== 'note' && <option value="priority">优先级</option>}<option value="title">标题</option><option value="created">创建时间</option></select></label>
         <button className="sort-direction-button" type="button" onClick={() => void onChange({ sortDirection: (preference.sortDirection === 'asc' ? 'desc' : 'asc') as SortDirection })} aria-label="切换排序方向">
           <ArrowDownUp size={15} /><span>{preference.sortDirection === 'asc' ? '升序' : '降序'}</span>
         </button>
-      </div>
-    </details>
-    <details ref={viewDetailsRef} className="view-options" onToggle={(event) => { if (event.currentTarget.open) sortDetailsRef.current?.removeAttribute('open') }}>
-      <summary className="preference-icon-button" aria-label="更多操作" title="更多操作"><MoreHorizontal size={19} /></summary>
-      <div className="preference-popover view-options-popover">
+      </div>}
+    </div>
+    <div ref={viewPopoverRef} className={`view-preference-options${openPopover === 'view' ? ' is-open' : ''}`}>
+      <button type="button" className="preference-icon-button" aria-label="更多操作" aria-expanded={openPopover === 'view'} aria-controls="view-options-popover" title="更多操作" onPointerDown={(event) => openFromPointerDown('view', event)} onMouseDown={(event) => openFromMouseDown('view', event)} onClick={(event) => openFromKeyboardClick('view', event)}><MoreHorizontal size={19} /></button>
+      {openPopover === 'view' && <div id="view-options-popover" className="preference-popover view-options-popover">
         {contentType === 'task' && <div className="view-layout-picker" role="group" aria-label="视图布局">
           <span>视图</span>
           <div>
-            <button type="button" className={preference.layout === 'list' ? 'active' : ''} onClick={() => void onChange({ layout: 'list' })} aria-label="列表视图" aria-pressed={preference.layout === 'list'}><AlignJustify size={18} /></button>
-            <button type="button" className={preference.layout === 'board' ? 'active' : ''} onClick={() => void onChange({ layout: 'board' })} aria-label="看板视图" aria-pressed={preference.layout === 'board'}><Columns3 size={18} /></button>
-            <button type="button" className={preference.layout === 'timeline' ? 'active' : ''} onClick={() => void onChange({ layout: 'timeline' })} aria-label="时间线视图" aria-pressed={preference.layout === 'timeline'}><GanttChartSquare size={18} /></button>
+            <button type="button" className={preference.layout === 'list' ? 'active' : ''} onClick={() => { setOpenPopover(null); void onChange({ layout: 'list' }) }} aria-label="列表视图" aria-pressed={preference.layout === 'list'}><AlignJustify size={18} /></button>
+            <button type="button" className={preference.layout === 'board' ? 'active' : ''} onClick={() => { setOpenPopover(null); void onChange({ layout: 'board' }) }} aria-label="看板视图" aria-pressed={preference.layout === 'board'}><Columns3 size={18} /></button>
+            <button type="button" className={preference.layout === 'timeline' ? 'active' : ''} onClick={() => { setOpenPopover(null); void onChange({ layout: 'timeline' }) }} aria-label="时间线视图" aria-pressed={preference.layout === 'timeline'}><GanttChartSquare size={18} /></button>
           </div>
         </div>}
         <button className="preference-menu-row" type="button" onClick={() => void onChange({ showCompleted: !preference.showCompleted })} aria-pressed={preference.showCompleted}>
@@ -1066,8 +1089,8 @@ function ViewPreferenceBar({ preference, scope, contentType, onChange }: {
           {preference.showCompleted ? <Eye size={16} /> : <EyeOff size={16} />}
           <span>显示已完成</span>
         </button>
-      </div>
-    </details>
+      </div>}
+    </div>
   </div>
 }
 

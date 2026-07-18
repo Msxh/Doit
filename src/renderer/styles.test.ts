@@ -53,6 +53,19 @@ describe('desktop layer and semantic color contracts', () => {
     expect(habitsActionRules.at(-1)?.[1]).toMatch(/margin-right:\s*calc\(var\(--window-controls-width\) \+ 2px\)/)
   })
 
+  it('marks the compact view controls as no-drag targets in the frameless shell', () => {
+    const preferenceButtons = [...css.matchAll(/\.preference-icon-button\s*\{([^}]*)\}/gs)]
+    expect(preferenceButtons.at(-1)?.[1]).toMatch(/-webkit-app-region:\s*no-drag/)
+  })
+
+  it('limits the frameless drag region to the task header copy, leaving view controls clickable', () => {
+    const listHeaders = [...css.matchAll(/\.list-header\s*\{([^}]*)\}/gs)]
+    const listHeaderCopies = [...css.matchAll(/\.list-header-copy\s*\{([^}]*)\}/gs)]
+
+    expect(listHeaders.at(-1)?.[1]).toMatch(/-webkit-app-region:\s*no-drag/)
+    expect(listHeaderCopies.at(-1)?.[1]).toMatch(/-webkit-app-region:\s*drag/)
+  })
+
   it('matches TickTick’s near-balanced focus split pane', () => {
     const focusLayouts = [...css.matchAll(/\.focus-view \.focus-layout\s*\{([^}]*)\}/gs)]
     const focusClocks = [...css.matchAll(/\.focus-view \.focus-clock\s*\{([^}]*)\}/gs)]

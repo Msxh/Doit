@@ -257,13 +257,76 @@ describe('App overlay coordination', () => {
 
     const more = screen.getByLabelText('更多操作')
     fireEvent.click(more)
-    expect(more.closest('details')).toHaveProperty('open', true)
+    expect(more).toHaveAttribute('aria-expanded', 'true')
     fireEvent.click(screen.getByRole('button', { name: '看板视图' }))
 
     rerender(<App />)
     expect(screen.getByText('看板')).toBeInTheDocument()
 
     await act(async () => resolveWrite?.({ ok: true, data: { ...appTestState.preference, layout: 'board' } }))
+  })
+
+  it('exposes an explicit expanded state when opening the layout switcher', () => {
+    render(<App />)
+
+    const more = screen.getByLabelText('更多操作')
+    expect(more).toHaveAttribute('aria-expanded', 'false')
+
+    fireEvent.click(more)
+
+    expect(more).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByRole('group', { name: '视图布局' })).toBeInTheDocument()
+  })
+
+  it('opens the layout switcher from the pointer press used by the frameless desktop shell', () => {
+    render(<App />)
+
+    const more = screen.getByLabelText('更多操作')
+    fireEvent.pointerDown(more)
+
+    expect(more).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByRole('group', { name: '视图布局' })).toBeInTheDocument()
+  })
+
+  it('opens the layout switcher from a mouse press when pointer events are unavailable', () => {
+    render(<App />)
+
+    const more = screen.getByLabelText('更多操作')
+    fireEvent.mouseDown(more)
+
+    expect(more).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByRole('group', { name: '视图布局' })).toBeInTheDocument()
+  })
+
+  it('does not close the layout switcher when a pointer press is followed by an accessibility click', () => {
+    render(<App />)
+
+    const more = screen.getByLabelText('更多操作')
+    fireEvent.pointerDown(more)
+    fireEvent.click(more, { detail: 0 })
+
+    expect(more).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByRole('group', { name: '视图布局' })).toBeInTheDocument()
+  })
+
+  it('keeps workspace menu rows out of the list-settings view-option layout', () => {
+    render(<App />)
+    fireEvent.click(screen.getByLabelText('更多操作'))
+
+    const completed = screen.getByRole('button', { name: '显示已完成' })
+    expect(completed.closest('.view-options')).toBeNull()
+    expect(completed.closest('.view-preference-options')).not.toBeNull()
+  })
+
+  it('closes the layout switcher after choosing a workspace layout', () => {
+    render(<App />)
+    const more = screen.getByLabelText('更多操作')
+    fireEvent.click(more)
+
+    fireEvent.click(screen.getByRole('button', { name: '看板视图' }))
+
+    expect(more).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByRole('group', { name: '视图布局' })).not.toBeInTheDocument()
   })
 
   it('updates the completed section cache immediately after completing a task', async () => {
