@@ -588,6 +588,7 @@ export default function App() {
     root.style.setProperty('--primary', appearance.accentColor)
     root.style.setProperty('--focus', appearance.accentColor)
     root.style.setProperty('--primary-soft', `color-mix(in srgb, ${appearance.accentColor} 13%, var(--surface))`)
+    root.style.setProperty('--primary-hover', `color-mix(in srgb, ${appearance.accentColor} 86%, #000)`)
     root.style.setProperty('--app-font-size', `${appearance.fontSize}px`)
     root.style.setProperty('--surface-opacity', `${appearance.surfaceOpacity / 100}`)
     root.style.setProperty('--surface-alpha', `${appearance.surfaceOpacity}%`)

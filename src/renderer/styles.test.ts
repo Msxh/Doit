@@ -185,6 +185,14 @@ describe('desktop layer and semantic color contracts', () => {
     expect(displayLabels.at(-1)?.[1]).toMatch(/font-size:\s*11px/)
   })
 
+  it('renders settings dropdown values as borderless inline controls', () => {
+    const settingSelects = [...css.matchAll(/\.settings-dialog \.settings-card > select\s*\{([^}]*)\}/gs)]
+
+    expect(settingSelects.at(-1)?.[1]).toMatch(/border:\s*0/)
+    expect(settingSelects.at(-1)?.[1]).toMatch(/background:\s*transparent/)
+    expect(settingSelects.at(-1)?.[1]).toMatch(/text-align:\s*right/)
+  })
+
   it('matches TickTick more-settings compact language and defaults geometry', () => {
     const languageRows = [...css.matchAll(/\.more-language-row\s*\{([^}]*)\}/gs)]
     const recognitionHeadings = [...css.matchAll(/\.task-title-recognition > h4\s*\{([^}]*)\}/gs)]
@@ -213,6 +221,34 @@ describe('desktop layer and semantic color contracts', () => {
     expect(finalRailRules.at(-1)?.[1]).toMatch(/background:\s*var\(--activity-rail-background\)/)
     const sidebarRules = [...css.matchAll(/\.sidebar\s*\{([^}]*)\}/gs)]
     expect(sidebarRules.some((rule) => /background:\s*var\(--sidebar-background\)/.test(rule[1]))).toBe(true)
+  })
+
+  it('carries the selected appearance accent through task focus and date controls', () => {
+    const quickAddFocusRules = [...css.matchAll(/\.quick-add:focus-within,\s*\.quick-add\.is-editing\s*\{([^}]*)\}/gs)]
+    const taskDateRules = [...css.matchAll(/\.date-meta\s*\{([^}]*)\}/gs)]
+    const scheduleSelectedRules = [...css.matchAll(/\.schedule-days button\.selected::before\s*\{([^}]*)\}/gs)]
+
+    expect(quickAddFocusRules.at(-1)?.[1]).toMatch(/var\(--primary\)/)
+    expect(taskDateRules.at(-1)?.[1]).toMatch(/var\(--primary\)/)
+    expect(scheduleSelectedRules.at(-1)?.[1]).toMatch(/var\(--primary\)/)
+  })
+
+  it('uses the appearance accent throughout the task scheduling flow', () => {
+    const selectors = [
+      '.quick-schedule .quick-date.has-value',
+      '.schedule-trigger-quick.has-value',
+      '.schedule-endpoint.active > button',
+      '.schedule-all-day input:checked + i',
+      '.schedule-days button.today',
+      '.schedule-time-toggle > span.active',
+      '.schedule-confirm',
+    ]
+
+    for (const selector of selectors) {
+      const escapedSelector = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+')
+      const rules = [...css.matchAll(new RegExp(`${escapedSelector}\\s*\\{([^}]*)\\}`, 'gs'))]
+      expect(rules.at(-1)?.[1], selector).toMatch(/var\(--primary\)/)
+    }
   })
 
   it('keeps TickTick’s blue task mark and muted companion glyphs on the rose module rail', () => {
