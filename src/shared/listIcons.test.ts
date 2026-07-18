@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { CUSTOM_LIST_ICON_KEYS, LIST_ICON_META, isCustomListIcon, normalizeListIcon } from './listIcons'
+import { CUSTOM_LIST_ICON_KEYS, findListIcons, LIST_ICON_META, isCustomListIcon, normalizeListIcon } from './listIcons'
 
 describe('list icon contract', () => {
   it('provides complete glyph, label, and tone metadata', () => {
@@ -16,5 +16,13 @@ describe('list icon contract', () => {
     expect(normalizeListIcon('legacy-custom')).toBe('list')
     expect(isCustomListIcon('work')).toBe(true)
     expect(isCustomListIcon('inbox')).toBe(false)
+  })
+
+  it('provides a searchable, categorized emoji catalog without weakening validation', () => {
+    expect(CUSTOM_LIST_ICON_KEYS.length).toBeGreaterThan(100)
+    expect(findListIcons('吉他')).toEqual(['guitar'])
+    expect(findListIcons('', 'device')).toContain('laptop')
+    expect(findListIcons('', 'device')).not.toContain('guitar')
+    expect(isCustomListIcon('guitar')).toBe(true)
   })
 })

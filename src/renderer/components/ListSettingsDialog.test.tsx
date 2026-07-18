@@ -38,6 +38,18 @@ describe('ListSettingsDialog', () => {
     await waitFor(() => expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ icon: 'work' })))
   })
 
+  it('searches the extended emoji catalog and persists the selected semantic icon', async () => {
+    const onSubmit = vi.fn(async (_input: CreateListInput | UpdateListInput) => undefined)
+    render(<ListSettingsDialog open mode="create" list={null} folders={[]} saving={false} error={null} onClose={vi.fn()} onSubmit={onSubmit} />)
+    fireEvent.change(screen.getByLabelText('清单名称'), { target: { value: '乐队排练' } })
+    fireEvent.click(screen.getByRole('button', { name: '选择清单图标：普通清单' }))
+    fireEvent.change(screen.getByLabelText('搜索清单图标'), { target: { value: '吉他' } })
+    expect(screen.getByRole('button', { name: '吉他' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '吉他' }))
+    fireEvent.click(screen.getByRole('button', { name: '添加' }))
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ icon: 'guitar' })))
+  })
+
   it('keeps mixed compatibility without submitting contentType', async () => {
     const onSubmit = vi.fn(async (_input: CreateListInput | UpdateListInput) => undefined)
     render(<ListSettingsDialog open mode="edit" list={mixedList} folders={[]} saving={false} error={null} onClose={vi.fn()} onSubmit={onSubmit} />)
