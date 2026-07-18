@@ -179,6 +179,7 @@ describe('App overlay coordination', () => {
     await waitFor(() => expect(document.documentElement).toHaveAttribute('data-color-theme', 'rose'))
     expect(document.documentElement.style.getPropertyValue('--primary')).toBe('#E88491')
     expect(document.documentElement.style.getPropertyValue('--primary-hover')).toBe('color-mix(in srgb, #E88491 86%, #000)')
+    expect(document.documentElement.style.getPropertyValue('--primary-ink')).toBe('color-mix(in srgb, #E88491 78%, var(--text))')
   })
 
   it('wires Ctrl+K commands to application navigation and settings', () => {
