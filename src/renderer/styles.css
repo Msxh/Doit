@@ -4001,6 +4001,18 @@ body { font-size: var(--app-font-size); }
 .task-defaults-surface .settings-select > button { height: 32px; padding-right: 2px; border-radius: 6px; color: var(--text-muted); font-size: 14px; }
 .smart-list-grid .settings-select { width: 132px; }
 .smart-list-grid .settings-select > button { min-height: 30px; padding-right: 0; }
+.organization-card .settings-select { width: 100%; min-width: 0; }
+.organization-card .settings-select > button { min-height: 32px; border: 1px solid var(--border); border-radius: 7px; justify-content: space-between; background: var(--surface); color: var(--text); }
+.organization-card .settings-select.open > button,
+.organization-card .settings-select > button:hover,
+.organization-card .settings-select > button:focus-visible { border-color: color-mix(in srgb, var(--primary) 65%, var(--border)); background: var(--surface); }
+.organization-card .inline-setting-form .settings-select { width: 100%; }
+.organization-card .tag-admin-list .tag-parent-select { width: 112px; max-width: none; }
+.organization-card .tag-admin-list .tag-parent-select > button { min-height: 28px; padding: 0 6px 0 8px; font-size: 12px; }
+.organization-card .filter-condition-row > .settings-select { width: 100%; min-width: 0; }
+.organization-card .filter-condition-row > .settings-select > button { min-height: 32px; font-size: 12px; }
+.organization-card .filter-builder-actions label .settings-select { display: inline-block; width: 68px; margin-left: 4px; vertical-align: middle; }
+.organization-card .filter-builder-actions label .settings-select > button { min-height: 28px; padding: 0 5px; font-size: 12px; }
 @media (max-width: 660px) { .settings-select { width: min(180px, 46vw); } .task-defaults-surface .settings-select { width: min(150px, 46vw); } }
 
 /* The native matrix starts directly beneath the frameless window controls. */

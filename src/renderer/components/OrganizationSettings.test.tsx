@@ -27,15 +27,33 @@ beforeEach(() => {
 })
 
 describe('OrganizationSettings', () => {
+  it('uses the TickTick-style popover to choose a parent for a new tag', async () => {
+    vi.mocked(window.doit.tags.all).mockResolvedValue({ ok: true, data: [
+      { id: 'tag-work', name: '工作', color: '#3974F6', parentTagId: null, pinned: false, position: 0 }
+    ] })
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(<QueryClientProvider client={client}><OrganizationSettings /></QueryClientProvider>)
+
+    await screen.findByRole('button', { name: '工作' })
+    const parent = await screen.findByRole('combobox', { name: '父标签' })
+    fireEvent.click(parent)
+
+    expect(screen.getByRole('listbox', { name: '父标签选项' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('option', { name: '工作 的子标签' }))
+    expect(parent).toHaveTextContent('工作 的子标签')
+  })
+
   it('offers abandoned tasks as a saved-filter status', async () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     render(<QueryClientProvider client={client}><OrganizationSettings /></QueryClientProvider>)
     const row = await screen.findByText('关键词').then((option) => option.closest('.filter-condition-row') as HTMLElement)
-    const selects = within(row).getAllByRole('combobox')
+    const field = within(row).getByRole('combobox', { name: '过滤条件字段' })
 
-    fireEvent.change(selects[0], { target: { value: 'status' } })
+    fireEvent.click(field)
+    fireEvent.click(screen.getByRole('option', { name: '状态' }))
+    fireEvent.click(within(row).getByRole('combobox', { name: '过滤条件取值' }))
 
-    expect(within(row).getByRole('option', { name: '不会做' })).toHaveValue('abandoned')
+    expect(screen.getByRole('option', { name: '不会做' })).toBeInTheDocument()
   })
 
   it('reopens multi-field simple filters without changing them into two advanced groups', async () => {
