@@ -5,6 +5,11 @@ import type { SettingsDTO } from '../../shared/types'
 import SettingsDialog from './SettingsDialog'
 import { createDefaultQuadrantRules } from '../../shared/quadrant'
 
+function chooseSetting(label: string, option: string) {
+  fireEvent.click(screen.getByRole('combobox', { name: label }))
+  fireEvent.click(within(screen.getByRole('listbox', { name: `${label}选项` })).getByRole('option', { name: option }))
+}
+
 const settings: SettingsDTO = {
   theme: 'light', globalShortcut: 'CommandOrControl+Shift+A', launchAtLogin: false,
   notificationsEnabled: true, defaultListId: 'inbox', weekStartsOn: 1, quadrantRules: createDefaultQuadrantRules()
@@ -106,7 +111,7 @@ describe('SettingsDialog', () => {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     render(<QueryClientProvider client={queryClient}><SettingsDialog open settings={settings} onClose={vi.fn()} onChanged={vi.fn()} /></QueryClientProvider>)
     fireEvent.click(screen.getByRole('button', { name: '日期与时间' }))
-    fireEvent.change(screen.getByRole('combobox', { name: '时间格式' }), { target: { value: '12h' } })
+    chooseSetting('时间格式', '12 小时制')
     fireEvent.click(screen.getByRole('switch', { name: '显示农历' }))
     fireEvent.click(screen.getByRole('switch', { name: '显示周数' }))
     fireEvent.click(screen.getByRole('switch', { name: '显示节假日调休' }))
@@ -199,7 +204,7 @@ describe('SettingsDialog', () => {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     render(<QueryClientProvider client={queryClient}><SettingsDialog open settings={settings} onClose={vi.fn()} onChanged={vi.fn()} /></QueryClientProvider>)
     fireEvent.click(screen.getByRole('button', { name: '提醒与通知' }))
-    fireEvent.change(screen.getByRole('combobox', { name: '通知内容' }), { target: { value: 'private' } })
+    chooseSetting('通知内容', '隐藏任务内容')
     fireEvent.click(screen.getByRole('switch', { name: '持续提醒' }))
     fireEvent.click(screen.getByRole('switch', { name: '完成提示音' }))
     fireEvent.change(screen.getByRole('slider', { name: '提示音量' }), { target: { value: '80' } })
@@ -219,7 +224,7 @@ describe('SettingsDialog', () => {
     fireEvent.change(screen.getByRole('spinbutton', { name: '默认持续时间' }), { target: { value: '45' } })
     fireEvent.change(screen.getByRole('spinbutton', { name: '定时任务默认提醒' }), { target: { value: '-10' } })
     fireEvent.change(screen.getByRole('spinbutton', { name: '全天任务默认提醒' }), { target: { value: '-540' } })
-    fireEvent.change(screen.getByRole('combobox', { name: '新任务位置' }), { target: { value: 'top' } })
+    chooseSetting('新任务位置', '列表顶部')
 
     await waitFor(() => expect(update).toHaveBeenCalledWith({ defaultDurationMinutes: 45 }))
     expect(update).toHaveBeenCalledWith({ defaultTimedReminderMinutes: -10, defaultReminderMinutes: null })
@@ -266,8 +271,8 @@ describe('SettingsDialog', () => {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     render(<QueryClientProvider client={queryClient}><SettingsDialog open settings={settings} onClose={vi.fn()} onChanged={vi.fn()} /></QueryClientProvider>)
     fireEvent.click(screen.getByRole('button', { name: '智能清单' }))
-    fireEvent.change(screen.getByRole('combobox', { name: '标签区域显示方式' }), { target: { value: 'hide' } })
-    fireEvent.change(screen.getByRole('combobox', { name: '过滤器区域显示方式' }), { target: { value: 'hide' } })
+    chooseSetting('标签区域显示方式', '隐藏')
+    chooseSetting('过滤器区域显示方式', '隐藏')
 
     await waitFor(() => expect(update).toHaveBeenCalledWith({ sidebarSections: { tags: false } }))
     expect(update).toHaveBeenCalledWith({ sidebarSections: { filters: false } })
