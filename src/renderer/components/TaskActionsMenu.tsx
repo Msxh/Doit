@@ -93,6 +93,10 @@ export default function TaskActionsMenu(props: Props) {
     setSubmenu('move')
     void loadMoveSections()
   }
+  const openMoveSectionPicker = (listId: string) => {
+    setMoveSectionListId(listId)
+    setSubmenu('move-section')
+  }
   const openTagPicker = () => {
     if (submenu === 'tags') return
     setTagDraft(props.task.tags.map((tag) => tag.id))
@@ -201,8 +205,8 @@ export default function TaskActionsMenu(props: Props) {
             const failed = moveSectionsFailed.has(list.id)
             const hasSections = sections.length > 0
             const currentAtRoot = list.id === props.task.listId && !props.task.sectionId
-            return <button ref={(node) => { moveListTriggers.current[list.id] = node }} key={list.id} role="menuitem" disabled={moveSectionsLoading || failed} aria-haspopup={hasSections ? 'menu' : undefined} aria-expanded={hasSections ? submenu === 'move-section' && moveSectionListId === list.id : undefined} aria-current={currentAtRoot ? 'true' : undefined} onClick={() => {
-              if (hasSections) { setMoveSectionListId(list.id); setSubmenu('move-section'); return }
+            return <button ref={(node) => { moveListTriggers.current[list.id] = node }} key={list.id} role="menuitem" disabled={moveSectionsLoading || failed} aria-haspopup={hasSections ? 'menu' : undefined} aria-expanded={hasSections ? submenu === 'move-section' && moveSectionListId === list.id : undefined} aria-current={currentAtRoot ? 'true' : undefined} onPointerEnter={() => { if (hasSections) openMoveSectionPicker(list.id) }} onClick={() => {
+              if (hasSections) { openMoveSectionPicker(list.id); return }
               void run(() => props.onRelocate ? props.onRelocate({ listId: list.id, sectionId: null, parentTaskId: null }) : Promise.resolve())
             }}><ListIcon icon={list.icon} color={list.color} decorative size={15} /><span>{list.name}</span>{hasSections ? <ChevronRight className="task-move-branch" size={14} /> : currentAtRoot && <Check className="task-move-current" size={14} />}</button>
           }) : <span className="task-menu-empty">没有匹配的清单</span>}

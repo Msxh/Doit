@@ -123,6 +123,21 @@ describe('TaskActionsMenu', () => {
     await waitFor(() => expect(onRelocate).toHaveBeenCalledWith({ listId: 'work', sectionId: 'section-next', parentTaskId: null }))
   })
 
+  it('opens a list section branch when the pointer rests on the list row', async () => {
+    const value = props()
+    const onLoadSections = vi.fn(async (listId: string) => listId === 'work' ? [
+      { id: 'section-todo', listId: 'work', name: '待规划', position: 0 }
+    ] : [])
+    render(<TaskActionsMenu {...value} onLoadSections={onLoadSections} />)
+
+    fireEvent.pointerEnter(screen.getByRole('menuitem', { name: /移动到/ }))
+    const targetList = await screen.findByRole('menuitem', { name: '工作' })
+    await waitFor(() => expect(targetList).toHaveAttribute('aria-haspopup', 'menu'))
+    fireEvent.pointerEnter(targetList)
+
+    expect(screen.getByRole('menu', { name: '移动到工作栏目' })).toBeInTheDocument()
+  })
+
   it('cancels a tag draft without mutating the task or closing the parent menu', () => {
     const value = props()
     render(<TaskActionsMenu {...value} />)
