@@ -59,6 +59,21 @@ describe('CalendarMonthStream', () => {
     expect(screen.getByRole('heading', { name: '2025年11月' })).toBeInTheDocument()
   })
 
+  it('recenters its finite DOM window only after the user scrolls into an edge buffer', () => {
+    const onAnchorDateChange = vi.fn()
+    render(<CalendarMonthStream anchorDate={new Date(2026, 4, 18)} items={[]} weekStartsOn={0} showLunar showHolidays onAnchorDateChange={onAnchorDateChange} onSelectTask={vi.fn()} onCreateDate={vi.fn()} />)
+
+    const stream = screen.getByRole('region', { name: '连续月历' })
+    const months = screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.closest('section')!)
+    months.forEach((month, index) => Object.defineProperty(month, 'offsetTop', { configurable: true, value: index * 720 }))
+    Object.defineProperty(stream, 'scrollTop', { configurable: true, value: 13 * 720, writable: true })
+    fireEvent.scroll(stream)
+
+    expect(onAnchorDateChange).toHaveBeenCalledTimes(1)
+    expect(document.getElementById('calendar-stream-month-2025-10')).toBeNull()
+    expect(document.getElementById('calendar-stream-month-2026-5')).toBeInTheDocument()
+  })
+
   it('moves an active task when it is dropped onto another day in the month stream', () => {
     const onMoveTask = vi.fn()
     render(<CalendarMonthStream anchorDate={new Date(2026, 4, 18)} items={[activeItem]} weekStartsOn={0} showLunar showHolidays onAnchorDateChange={vi.fn()} onSelectTask={vi.fn()} onCreateDate={vi.fn()} onMoveTask={onMoveTask} />)

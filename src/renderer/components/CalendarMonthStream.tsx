@@ -22,6 +22,7 @@ interface StreamMonth {
 }
 
 const WEEKDAYS_SUNDAY = ['周日', '周一', '周二', '周三', '周四', '周五', '周六']
+const STREAM_EDGE_BUFFER_MONTHS = 2
 
 function monthKey(date: Date) { return `${date.getFullYear()}-${date.getMonth()}` }
 
@@ -70,11 +71,14 @@ export default function CalendarMonthStream({ anchorDate, items, weekStartsOn, s
   const itemsById = useMemo(() => new Map(items.map((item) => [item.id, item])), [items])
 
   useEffect(() => {
-    if (anchorKey === displayAnchorKey) return
-    if (scrollOriginKeyRef.current === anchorKey) {
-      scrollOriginKeyRef.current = null
+    // Parent anchor updates are asynchronous.  While a user scroll is being
+    // reported, keep the local month window intact instead of treating the
+    // previous parent value as an external navigation command.
+    if (scrollOriginKeyRef.current) {
+      if (scrollOriginKeyRef.current === anchorKey) scrollOriginKeyRef.current = null
       return
     }
+    if (anchorKey === displayAnchorKey) return
     setDisplayAnchorDate(monthStart(anchorDate))
   }, [anchorDate, anchorKey, displayAnchorKey])
 
@@ -103,6 +107,13 @@ export default function CalendarMonthStream({ anchorDate, items, weekStartsOn, s
     }, months[0])
     if (!next || next.key === anchorKey || next.key === scrollOriginKeyRef.current) return
     scrollOriginKeyRef.current = next.key
+    const nextIndex = months.findIndex((month) => month.key === next.key)
+    if (nextIndex <= STREAM_EDGE_BUFFER_MONTHS || nextIndex >= months.length - STREAM_EDGE_BUFFER_MONTHS - 1) {
+      // Rebuild only when the user reaches the finite stream's buffer.  The
+      // active month remains on screen while its section moves back to the
+      // middle of the new window, so scrolling can continue indefinitely.
+      setDisplayAnchorDate(monthStart(next.date))
+    }
     onAnchorDateChange(new Date(next.date.getFullYear(), next.date.getMonth(), 1))
   }
 
