@@ -3068,7 +3068,25 @@ select:focus-visible,
 .view-preference-bar { left: min(394px, calc(100% - 76px)); }
 .list-header h1,
 .feature-header h1 { font-size: 22px; }
-.quick-add { height: 40px; margin: 4px 20px 8px; }
+.quick-add { height: 36px; margin: 6px 20px 8px; padding: 0 13px; gap: 7px; }
+.quick-add:focus-within,
+.quick-add.is-editing { background: #fff; box-shadow: inset 0 0 0 1px #4c72ff; }
+.quick-add-icon { flex: 0 0 auto; color: #b5b7bd; }
+.quick-add > input::placeholder { color: #b7b9bf; }
+.quick-add .quick-schedule { height: 28px; }
+.quick-add .schedule-trigger-quick {
+  width: 40px;
+  height: 28px;
+  min-width: 40px;
+  justify-content: center;
+  padding: 0;
+  color: #747980;
+}
+.quick-add .schedule-trigger-quick.has-value { color: #747980; }
+.quick-add .schedule-trigger-date { padding: 0; gap: 6px; }
+.quick-add .schedule-trigger-date-label,
+.quick-add .schedule-trigger-time { display: none; }
+.quick-add .quick-submit { display: none; }
 
 .detail-scrim { pointer-events: none; background: transparent; }
 .detail-panel { box-shadow: none; }

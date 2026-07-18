@@ -70,7 +70,7 @@ export default function TaskSchedulePicker({ value, disabled = false, variant = 
       >
         {variant === 'quick' ? (
           <>
-            <span className="schedule-trigger-date"><CalendarDays size={14} strokeWidth={1.8} />{summary.date}<ChevronDown size={13} /></span>
+            <span className="schedule-trigger-date"><CalendarDays size={14} strokeWidth={1.8} /><span className="schedule-trigger-date-label">{summary.date}</span><ChevronDown size={13} /></span>
             <span className="schedule-trigger-time"><Clock3 size={14} strokeWidth={1.8} />{summary.time}</span>
           </>
         ) : (
