@@ -79,7 +79,7 @@ describe('FocusView', () => {
     expect(document.querySelector('.focus-clock strong')).toHaveTextContent('00:00')
   })
 
-  it('matches TickTick’s add and more controls with a white-noise settings entry', async () => {
+  it('matches TickTick’s four focus actions and enters the flip-clock immersion mode', async () => {
     const onOpenSettings = vi.fn()
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     render(<QueryClientProvider client={client}><FocusView tasks={[]} habits={[]} onError={vi.fn()} onOpenSettings={onOpenSettings} /></QueryClientProvider>)
@@ -87,7 +87,28 @@ describe('FocusView', () => {
     expect(screen.getByRole('button', { name: '补录专注' })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: '更多专注操作' }))
     expect(await screen.findByRole('menu', { name: '专注更多操作' })).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('menuitem', { name: '白噪声设置' }))
+    expect(screen.getByRole('menuitem', { name: '沉浸模式' })).toBeInTheDocument()
+    expect(screen.getByRole('menuitem', { name: 'Mini 模式' })).toBeInTheDocument()
+    expect(screen.getByRole('menuitem', { name: '统计' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('menuitem', { name: '沉浸模式' }))
+    expect(await screen.findByRole('dialog', { name: '沉浸模式' })).toHaveTextContent('25')
+    expect(screen.getByRole('dialog', { name: '沉浸模式' })).toHaveTextContent('00')
+    fireEvent.keyDown(screen.getByRole('dialog', { name: '沉浸模式' }), { key: 'Escape' })
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: '沉浸模式' })).not.toBeInTheDocument())
+
+    fireEvent.click(screen.getByRole('button', { name: '更多专注操作' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Mini 模式' }))
+    expect(await screen.findByRole('dialog', { name: 'Mini 模式' })).toHaveTextContent('25:00')
+    fireEvent.click(screen.getByRole('button', { name: '关闭 Mini 模式' }))
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Mini 模式' })).not.toBeInTheDocument())
+
+    fireEvent.click(screen.getByRole('button', { name: '更多专注操作' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: '统计' }))
+    expect(await screen.findByRole('dialog', { name: '专注统计' })).toHaveTextContent('累计专注时长')
+    fireEvent.click(screen.getByRole('button', { name: '关闭专注统计' }))
+
+    fireEvent.click(screen.getByRole('button', { name: '更多专注操作' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: '专注设置' }))
     expect(onOpenSettings).toHaveBeenCalledOnce()
   })
 

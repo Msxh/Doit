@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { CirclePause, CirclePlay, MoreHorizontal, Pencil, Plus, RotateCcw, Square, Trash2 } from 'lucide-react'
+import { ChartPie, CirclePause, CirclePlay, Maximize2, Minimize2, MoreHorizontal, Pencil, Plus, RotateCcw, Scan, SlidersHorizontal, Square, Trash2, X } from 'lucide-react'
 import type { CreateFocusRecordInput, FocusPhase, FocusRecordDTO, FocusSettingsDTO, HabitDTO, TaskDTO, TimeFormat } from '../../shared/types'
 import { focusElapsedSeconds } from '../../shared/focusTime'
 import { unwrap } from '../api'
@@ -28,6 +28,9 @@ export default function FocusView({ tasks, habits, settings, timeFormat = 'syste
   const [manualOpen, setManualOpen] = useState(false)
   const [editingRecord, setEditingRecord] = useState<FocusRecordDTO | null>(null)
   const [moreAnchor, setMoreAnchor] = useState<HTMLButtonElement | null>(null)
+  const [immersive, setImmersive] = useState(false)
+  const [miniMode, setMiniMode] = useState(false)
+  const [statisticsOpen, setStatisticsOpen] = useState(false)
   const todayKey = useLocalDayKey()
   const currentQuery = useQuery({ queryKey: ['focus', 'current'], queryFn: async () => unwrap(await window.doit.focus.current()) })
   const { start: monthStart, end: monthEnd } = useMemo(() => localMonthWindow(todayKey), [todayKey])
@@ -65,7 +68,12 @@ export default function FocusView({ tasks, habits, settings, timeFormat = 'syste
         <button role="tab" aria-selected={mode === 'pomodoro'} tabIndex={mode === 'pomodoro' ? 0 : -1} className={mode === 'pomodoro' ? 'active' : ''} disabled={Boolean(session)} onClick={() => setMode('pomodoro')}>番茄计时</button>
         <button role="tab" aria-selected={mode === 'stopwatch'} tabIndex={mode === 'stopwatch' ? 0 : -1} className={mode === 'stopwatch' ? 'active' : ''} disabled={Boolean(session)} onClick={() => setMode('stopwatch')}>正计时</button>
       </div><div className="focus-header-actions"><button className="focus-header-action" type="button" onClick={() => { setEditingRecord(null); setManualOpen(true) }} aria-label="补录专注"><Plus size={20} /></button><button className="focus-header-action focus-more" type="button" onClick={(event) => setMoreAnchor(moreAnchor ? null : event.currentTarget)} aria-label="更多专注操作" aria-haspopup="menu" aria-expanded={Boolean(moreAnchor)}><MoreHorizontal size={20} /></button></div></header>
-      {moreAnchor && <FloatingMenu anchor={moreAnchor} treeId="focus-more" className="focus-more-menu" label="专注更多操作" onClose={() => setMoreAnchor(null)}><button type="button" role="menuitem" onClick={() => { setMoreAnchor(null); onOpenSettings?.() }}>白噪声设置</button><button type="button" role="menuitem" onClick={() => { setMoreAnchor(null); onOpenSettings?.() }}>专注设置</button></FloatingMenu>}
+      {moreAnchor && <FloatingMenu anchor={moreAnchor} treeId="focus-more" className="focus-more-menu" label="专注更多操作" onClose={() => setMoreAnchor(null)}>
+        <button type="button" role="menuitem" onClick={() => { setMoreAnchor(null); setImmersive(true) }}><Scan size={16} />沉浸模式</button>
+        <button type="button" role="menuitem" onClick={() => { setMoreAnchor(null); setMiniMode(true) }}><Minimize2 size={16} />Mini 模式</button>
+        <button type="button" role="menuitem" onClick={() => { setMoreAnchor(null); setStatisticsOpen(true) }}><ChartPie size={16} />统计</button>
+        <button type="button" role="menuitem" onClick={() => { setMoreAnchor(null); onOpenSettings?.() }}><SlidersHorizontal size={16} />专注设置</button>
+      </FloatingMenu>}
       <div className="focus-layout">
         <div className="focus-timer-card">
           {!session && <details className="focus-setup-disclosure"><summary>{link ? linkedName(link, tasks, habits) : mode === 'pomodoro' ? phaseLabel(phase) : '专注'} <span>›</span></summary><div className="focus-setup-panel">
@@ -99,8 +107,36 @@ export default function FocusView({ tasks, habits, settings, timeFormat = 'syste
         const saved = await run(async () => editingRecord ? unwrap(await window.doit.focus.updateRecord(editingRecord.id, input)) : unwrap(await window.doit.focus.addRecord(input)))
         if (saved) { setManualOpen(false); setEditingRecord(null) }
       }} />}
+      {immersive && <FocusImmersive time={formatFocusSeconds(remaining)} running={session?.status === 'running'} paused={session?.status === 'paused'} disabled={currentQuery.isLoading || currentQuery.isError} onStart={() => void start()} onPause={() => void run(async () => unwrap(await window.doit.focus.pause()))} onResume={() => void run(async () => unwrap(await window.doit.focus.resume()))} onFinish={() => void run(async () => unwrap(await window.doit.focus.finish()))} onExit={() => setImmersive(false)} />}
+      {miniMode && <FocusMini time={formatFocusSeconds(remaining)} running={session?.status === 'running'} paused={session?.status === 'paused'} disabled={currentQuery.isLoading || currentQuery.isError} onStart={() => void start()} onPause={() => void run(async () => unwrap(await window.doit.focus.pause()))} onResume={() => void run(async () => unwrap(await window.doit.focus.resume()))} onExit={() => setMiniMode(false)} />}
+      {statisticsOpen && <FocusStatisticsDialog totalSeconds={totalStatsQuery.data?.totalSeconds ?? 0} sessionCount={totalStatsQuery.data?.sessionCount ?? 0} focusedDays={totalStatsQuery.data?.focusedDays ?? 0} onClose={() => setStatisticsOpen(false)} />}
     </section>
   )
+}
+
+function FocusImmersive({ time, running, paused, disabled, onStart, onPause, onResume, onFinish, onExit }: { time: string; running: boolean; paused: boolean; disabled: boolean; onStart: () => void; onPause: () => void; onResume: () => void; onFinish: () => void; onExit: () => void }) {
+  const [minutes, seconds] = time.split(':').slice(-2)
+  const actionLabel = !running && !paused ? '开始' : paused ? '继续' : '暂停'
+  const action = !running && !paused ? onStart : paused ? onResume : onPause
+  return <div className="focus-immersive" role="dialog" aria-modal="true" aria-label="沉浸模式" tabIndex={-1} onKeyDown={(event) => { if (event.key === 'Escape') { event.preventDefault(); onExit() } }}>
+    <div className="focus-immersive-content">
+      <div className="focus-flip-clock" aria-label={`剩余时间 ${time}`}><strong>{minutes}</strong><strong>{seconds}</strong></div>
+      <p>{running ? '正在专注' : paused ? '已暂停专注' : '准备好开始专注吧'}</p>
+      <div className="focus-immersive-actions"><button className="primary-button" type="button" disabled={disabled} onClick={action}>{actionLabel}</button>{(running || paused) && <button className="focus-immersive-finish" type="button" onClick={onFinish}>完成本轮</button>}</div>
+    </div>
+    <span className="focus-immersive-pages" aria-hidden="true"><i /><i /></span>
+    <button className="focus-immersive-exit" type="button" aria-label="退出沉浸模式" onClick={onExit}><Maximize2 size={20} /></button>
+  </div>
+}
+
+function FocusMini({ time, running, paused, disabled, onStart, onPause, onResume, onExit }: { time: string; running: boolean; paused: boolean; disabled: boolean; onStart: () => void; onPause: () => void; onResume: () => void; onExit: () => void }) {
+  const actionLabel = !running && !paused ? '开始' : paused ? '继续' : '暂停'
+  const action = !running && !paused ? onStart : paused ? onResume : onPause
+  return <div className="focus-mini" role="dialog" aria-modal="false" aria-label="Mini 模式"><button type="button" aria-label="关闭 Mini 模式" onClick={onExit}><X size={15} /></button><strong>{time}</strong><button className="primary-button" type="button" disabled={disabled} onClick={action}>{actionLabel}</button></div>
+}
+
+function FocusStatisticsDialog({ totalSeconds, sessionCount, focusedDays, onClose }: { totalSeconds: number; sessionCount: number; focusedDays: number; onClose: () => void }) {
+  return <div className="module-dialog-backdrop focus-statistics-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose() }}><section className="module-dialog focus-statistics-dialog" role="dialog" aria-modal="true" aria-label="专注统计" onKeyDown={(event) => { if (event.key === 'Escape') { event.preventDefault(); onClose() } }}><header><h2>专注统计</h2><button type="button" aria-label="关闭专注统计" onClick={onClose}><X size={18} /></button></header><div><strong>{formatCompactDuration(totalSeconds)}</strong><span>累计专注时长</span></div><div><strong>{sessionCount}</strong><span>累计番茄</span></div><div><strong>{focusedDays}</strong><span>专注天数</span></div></section></div>
 }
 
 function ManualFocusForm({ initial, tasks, habits, onClose, onSave }: { initial: FocusRecordDTO | null; tasks: TaskDTO[]; habits: HabitDTO[]; onClose: () => void; onSave: (input: CreateFocusRecordInput) => Promise<void> }) {
