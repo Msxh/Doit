@@ -57,7 +57,7 @@ const api: DoitAPI = {
   },
   tags: {
     all: () => ipcRenderer.invoke('doit:tags:all'),
-    create: (name, color, parentTagId) => ipcRenderer.invoke('doit:tags:create', name, color, parentTagId),
+    create: (name, color, parentTagId, icon) => ipcRenderer.invoke('doit:tags:create', name, color, parentTagId, icon),
     update: (id, patch) => ipcRenderer.invoke('doit:tags:update', id, patch),
     remove: (id) => ipcRenderer.invoke('doit:tags:remove', id),
     reorder: (parentTagId, ids) => ipcRenderer.invoke('doit:tags:reorder', parentTagId, ids)

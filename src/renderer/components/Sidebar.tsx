@@ -5,6 +5,7 @@ import {
 } from 'lucide-react'
 import type { FilterDTO, FolderDTO, ListDTO, SidebarCountMode, SmartListCountsDTO, SmartListKey, SmartListSettingsDTO, TagDTO, TaskListViewId, TaskScope, ViewId } from '../../shared/types'
 import ListIcon from './ListIcon'
+import TagIcon from './TagIcon'
 import { useConfirmDialog } from './ConfirmDialog'
 import FloatingMenu from './FloatingMenu'
 import TagCreateDialog, { type TagCreateInput } from './TagCreateDialog'
@@ -307,7 +308,7 @@ function TagNavRow({ tag, active, hovered, menuOpen, onHoverChange, onNavigate, 
 }) {
   const menuTriggerRef = useRef<HTMLButtonElement>(null)
   return <div className={`tag-nav-row${active ? ' active' : ''}${tag.parentTagId ? ' inset' : ''}`} data-sidebar-menu data-hovered={hovered || menuOpen ? 'true' : undefined} onPointerEnter={() => onHoverChange(true)} onPointerLeave={() => onHoverChange(false)}>
-    <button className="tag-nav-main" onClick={onNavigate} aria-current={active ? 'page' : undefined}><Tag className="sidebar-tag-icon" size={16} /><span className="nav-label">{tag.name}</span><span className="sidebar-tag-dot" style={{ backgroundColor: tag.color }} /></button>
+    <button className="tag-nav-main" onClick={onNavigate} aria-current={active ? 'page' : undefined}><TagIcon tag={tag} className="sidebar-tag-icon" size={16} /><span className="nav-label">{tag.name}</span><span className="sidebar-tag-dot" style={{ backgroundColor: tag.color }} /></button>
     <button ref={menuTriggerRef} className="tag-more" type="button" aria-label={`管理标签：${tag.name}`} aria-haspopup="menu" aria-expanded={menuOpen} onClick={onToggleMenu}><MoreHorizontal size={16} /></button>
     {menuOpen && <FloatingMenu anchor={menuTriggerRef.current} treeId={`sidebar-tag:${tag.id}`} className="tag-menu" label={`标签菜单：${tag.name}`} onClose={onCloseMenu}><button type="button" role="menuitem" onClick={onEdit}>编辑</button><button type="button" role="menuitem" onClick={onTogglePin}>{tag.pinned ? '取消置顶' : '置顶'}</button><button type="button" role="menuitem" onClick={onCreateChild}>添加子标签</button><button type="button" role="menuitem" onClick={onManage}>合并标签到...</button><button type="button" role="menuitem" onClick={onManage}>打开新窗口</button><button type="button" role="menuitem" className="danger" onClick={onRemove}>删除</button></FloatingMenu>}
   </div>

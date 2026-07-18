@@ -229,6 +229,7 @@ export interface TagDTO {
   id: ID
   name: string
   color: string
+  icon?: string | null
   parentTagId: ID | null
   position: number
   pinned: boolean
@@ -728,8 +729,8 @@ export interface DoitAPI {
   }
   tags: {
     all(): Promise<Result<TagDTO[]>>
-    create(name: string, color?: string, parentTagId?: ID | null): Promise<Result<TagDTO>>
-    update(id: ID, patch: Partial<Pick<TagDTO, 'name' | 'color' | 'parentTagId' | 'position' | 'pinned'>>): Promise<Result<TagDTO>>
+    create(name: string, color?: string, parentTagId?: ID | null, icon?: string | null): Promise<Result<TagDTO>>
+    update(id: ID, patch: Partial<Pick<TagDTO, 'name' | 'color' | 'icon' | 'parentTagId' | 'position' | 'pinned'>>): Promise<Result<TagDTO>>
     remove(id: ID): Promise<Result<void>>
     reorder(parentTagId: ID | null, ids: ID[]): Promise<Result<TagDTO[]>>
   }

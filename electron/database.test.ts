@@ -104,7 +104,7 @@ describe('DoitDatabase', () => {
     expect(database.getLists().lists.find((list) => list.id === 'inbox')).toBeTruthy()
     expect(database.listTasks({ scope: { kind: 'smart', view: 'all' } }).length).toBeGreaterThan(0)
     expect(database.getLists().folders.some((folder) => folder.name === '示例工作区')).toBe(true)
-    expect(database.schemaVersion()).toBe(8)
+    expect(database.schemaVersion()).toBe(9)
     expect(database.getLists().lists.find((list) => list.id === 'inbox')).toMatchObject({ contentType: 'mixed', viewType: 'list', smartVisibility: 'all' })
     database.close()
   })
@@ -231,7 +231,7 @@ describe('DoitDatabase', () => {
     expect(lists['notes-only'].contentType).toBe('note')
     expect(lists.mixed.contentType).toBe('mixed')
     expect(lists.empty.contentType).toBe('task')
-    expect(database.schemaVersion()).toBe(8)
+    expect(database.schemaVersion()).toBe(9)
     database.close()
   })
 
@@ -326,7 +326,7 @@ describe('DoitDatabase', () => {
     raw.close()
 
     const migrated = new DoitDatabase(file)
-    expect(migrated.schemaVersion()).toBe(8)
+    expect(migrated.schemaVersion()).toBe(9)
     expect(migrated.listFocusRecords().map((record) => ({ id: record.id, pomodoroCount: record.pomodoroCount }))).toEqual([
       { id: 'old-stopwatch', pomodoroCount: 0 },
       { id: 'old-pomodoro', pomodoroCount: 1 }
@@ -360,7 +360,7 @@ describe('DoitDatabase', () => {
     const target = join(directory, 'doit.db')
     copyFileSync(source, target)
     const database = new DoitDatabase(target)
-    expect(database.schemaVersion()).toBe(8)
+    expect(database.schemaVersion()).toBe(9)
     expect(database.getLists().lists.find((list) => list.id === 'inbox')?.contentType).toBe('mixed')
     database.close()
   })
@@ -382,7 +382,7 @@ describe('DoitDatabase', () => {
     expect(database.getTask('legacy-task').checkItems).toEqual([
       { id: 'legacy-check', taskId: 'legacy-task', title: '旧检查事项', completed: true, position: 7, dueAt: null, reminderAt: null }
     ])
-    expect(database.schemaVersion()).toBe(8)
+    expect(database.schemaVersion()).toBe(9)
     database.close()
 
     const inspected = new Database(file, { readonly: true })

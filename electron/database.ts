@@ -65,7 +65,7 @@ import { AppException } from './errors'
 type Sqlite = Database.Database
 type Row = Record<string, unknown>
 
-export const LATEST_SCHEMA_VERSION = 8
+export const LATEST_SCHEMA_VERSION = 9
 
 export interface ReminderCandidate {
   kind: 'task' | 'check-item'
@@ -539,6 +539,10 @@ export class DoitDatabase {
       `)
       this.db.prepare('INSERT INTO schema_migrations(version, applied_at) VALUES (8, ?)').run(new Date().toISOString())
     })()
+    if (this.schemaVersion() < 9) this.db.transaction(() => {
+      this.db.exec('ALTER TABLE tags ADD COLUMN icon TEXT')
+      this.db.prepare('INSERT INTO schema_migrations(version, applied_at) VALUES (9, ?)').run(new Date().toISOString())
+    })()
   }
 
   private ensureCurrentColumns(): void {
@@ -838,7 +842,7 @@ export class DoitDatabase {
   }
 
   getTags(): TagDTO[] {
-    const tags = (this.db.prepare('SELECT id, name, color, parent_tag_id, position, pinned FROM tags').all() as Row[]).map(hydrateTag)
+    const tags = (this.db.prepare('SELECT id, name, color, icon, parent_tag_id, position, pinned FROM tags').all() as Row[]).map(hydrateTag)
     const compare = (left: TagDTO, right: TagDTO) => Number(right.pinned) - Number(left.pinned) || left.position - right.position || left.name.localeCompare(right.name)
     const roots = tags.filter((tag) => !tag.parentTagId).sort(compare)
     const ordered = roots.flatMap((root) => [root, ...tags.filter((tag) => tag.parentTagId === root.id).sort(compare)])
@@ -846,31 +850,31 @@ export class DoitDatabase {
     return [...ordered, ...tags.filter((tag) => !included.has(tag.id)).sort(compare)]
   }
 
-  createTag(name: string, color = '#64748B', parentTagId: string | null = null): TagDTO {
+  createTag(name: string, color = '#64748B', parentTagId: string | null = null, icon: string | null = null): TagDTO {
     const trimmed = name.trim()
     if (!trimmed) throw new AppException('VALIDATION_ERROR', '标签名称不能为空')
     this.assertTagParent(null, parentTagId)
-    const tag = { id: randomUUID(), name: trimmed, color, parentTagId, position: Date.now(), pinned: false }
+    const tag = { id: randomUUID(), name: trimmed, color, icon, parentTagId, position: Date.now(), pinned: false }
     try {
-      this.db.prepare('INSERT INTO tags(id, name, color, parent_tag_id, position, pinned, created_at) VALUES (?, ?, ?, ?, ?, 0, ?)')
-        .run(tag.id, tag.name, tag.color, tag.parentTagId, tag.position, new Date().toISOString())
+      this.db.prepare('INSERT INTO tags(id, name, color, icon, parent_tag_id, position, pinned, created_at) VALUES (?, ?, ?, ?, ?, ?, 0, ?)')
+        .run(tag.id, tag.name, tag.color, tag.icon, tag.parentTagId, tag.position, new Date().toISOString())
       return tag
     } catch {
-      const existing = this.db.prepare('SELECT id, name, color, parent_tag_id, position, pinned FROM tags WHERE name = ? COLLATE NOCASE').get(tag.name) as Row | undefined
+      const existing = this.db.prepare('SELECT id, name, color, icon, parent_tag_id, position, pinned FROM tags WHERE name = ? COLLATE NOCASE').get(tag.name) as Row | undefined
       if (existing) return hydrateTag(existing)
       throw new AppException('DATABASE_ERROR', '标签创建失败')
     }
   }
 
-  updateTag(id: string, patch: Partial<Pick<TagDTO, 'name' | 'color' | 'parentTagId' | 'position' | 'pinned'>>): TagDTO {
+  updateTag(id: string, patch: Partial<Pick<TagDTO, 'name' | 'color' | 'icon' | 'parentTagId' | 'position' | 'pinned'>>): TagDTO {
     const current = this.getTag(id)
     const name = patch.name?.trim() ?? current.name
     if (!name) throw new AppException('VALIDATION_ERROR', '标签名称不能为空')
     const parentTagId = patch.parentTagId === undefined ? current.parentTagId : patch.parentTagId
     this.assertTagParent(id, parentTagId)
     try {
-      this.db.prepare('UPDATE tags SET name = ?, color = ?, parent_tag_id = ?, position = ?, pinned = ? WHERE id = ?')
-        .run(name, patch.color ?? current.color, parentTagId, patch.position ?? current.position, (patch.pinned ?? current.pinned) ? 1 : 0, id)
+      this.db.prepare('UPDATE tags SET name = ?, color = ?, icon = ?, parent_tag_id = ?, position = ?, pinned = ? WHERE id = ?')
+        .run(name, patch.color ?? current.color, patch.icon === undefined ? current.icon : patch.icon, parentTagId, patch.position ?? current.position, (patch.pinned ?? current.pinned) ? 1 : 0, id)
     } catch {
       throw new AppException('VALIDATION_ERROR', '标签名称已存在')
     }
@@ -901,7 +905,7 @@ export class DoitDatabase {
   }
 
   private getTag(id: string): TagDTO {
-    const row = this.db.prepare('SELECT id, name, color, parent_tag_id, position, pinned FROM tags WHERE id = ?').get(id) as Row | undefined
+    const row = this.db.prepare('SELECT id, name, color, icon, parent_tag_id, position, pinned FROM tags WHERE id = ?').get(id) as Row | undefined
     if (!row) throw new AppException('NOT_FOUND', '标签不存在')
     return hydrateTag(row)
   }
@@ -2367,7 +2371,7 @@ export class DoitDatabase {
   private hydrateTask(row: Row): TaskDTO {
     const id = String(row.id)
     const tags = (this.db.prepare(`
-      SELECT g.id, g.name, g.color, g.parent_tag_id, g.position, g.pinned
+      SELECT g.id, g.name, g.color, g.icon, g.parent_tag_id, g.position, g.pinned
       FROM tags g JOIN task_tags tt ON tt.tag_id = g.id WHERE tt.task_id = ? ORDER BY tt.position, g.position
     `).all(id) as Row[]).map(hydrateTag)
     const reminders = (this.db.prepare(`SELECT id, task_id, offset_minutes, trigger_at, snoozed_until, fired_at FROM reminders WHERE task_id = ?`).all(id) as Row[]).map((item) => ({
@@ -2418,7 +2422,7 @@ export class DoitDatabase {
   private hydrateNote(row: Row): NoteDTO {
     const id = String(row.id)
     const tags = (this.db.prepare(`
-      SELECT g.id, g.name, g.color, g.parent_tag_id, g.position, g.pinned
+      SELECT g.id, g.name, g.color, g.icon, g.parent_tag_id, g.position, g.pinned
       FROM tags g JOIN note_tags nt ON nt.tag_id = g.id WHERE nt.note_id = ? ORDER BY g.position, g.name
     `).all(id) as Row[]).map(hydrateTag)
     return {
@@ -2624,6 +2628,7 @@ function hydrateTag(row: Row): TagDTO {
     id: String(row.id),
     name: String(row.name),
     color: String(row.color),
+    icon: nullableString(row.icon),
     parentTagId: nullableString(row.parent_tag_id),
     position: Number(row.position),
     pinned: Boolean(row.pinned)

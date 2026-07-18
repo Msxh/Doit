@@ -5,6 +5,7 @@ import type { CreateListInput, FolderDTO, ListContentType, ListDTO, ListViewType
 import FloatingMenu from './FloatingMenu'
 import ListIcon from './ListIcon'
 import SettingsSelect from './SettingsSelect'
+import ColorPalettePicker from './ColorPalettePicker'
 
 interface Props {
   open: boolean
@@ -139,7 +140,7 @@ export default function ListSettingsDialog({ open, mode, list, defaultFolderId =
             <div className="color-options">
               <button type="button" disabled={saving} className={`default-color${color.toLowerCase() === DEFAULT_COLOR.toLowerCase() ? ' active' : ''}`} style={{ '--list-color': DEFAULT_COLOR } as React.CSSProperties} onClick={() => setColor(DEFAULT_COLOR)} aria-label="跟随主题颜色" aria-pressed={color.toLowerCase() === DEFAULT_COLOR.toLowerCase()} />
               {COLORS.map((item) => <button key={item} type="button" disabled={saving} className={color.toLowerCase() === item.toLowerCase() ? 'active' : ''} style={{ '--list-color': item } as React.CSSProperties} onClick={() => setColor(item)} aria-label={`选择颜色 ${item}`} aria-pressed={color.toLowerCase() === item.toLowerCase()} />)}
-              <label className={`custom-color${[DEFAULT_COLOR, ...COLORS].some((item) => item.toLowerCase() === color.toLowerCase()) ? '' : ' active'}`} title="自定义颜色"><input type="color" value={color} disabled={saving} onChange={(event) => setColor(event.target.value.toUpperCase())} aria-label="自定义清单颜色" /><span /></label>
+              <ColorPalettePicker color={color} onChange={setColor} disabled={saving} ariaLabel="自定义清单颜色" className="custom-color" />
             </div>
           </fieldset>
 

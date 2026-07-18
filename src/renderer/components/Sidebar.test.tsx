@@ -113,7 +113,7 @@ describe('Sidebar', () => {
     fireEvent.change(tagName, { target: { value: '电脑前' } })
     fireEvent.click(screen.getByRole('radio', { name: '颜色：珊瑚红' }))
     fireEvent.click(screen.getByRole('button', { name: '保存标签' }))
-    await waitFor(() => expect(onCreateTag).toHaveBeenCalledWith({ name: '电脑前', color: '#FF6368', parentTagId: null }))
+    await waitFor(() => expect(onCreateTag).toHaveBeenCalledWith({ name: '电脑前', color: '#FF6368', icon: null, parentTagId: null }))
 
     const filterHeading = screen.getByRole('group', { name: '过滤器' })
     fireEvent.pointerEnter(filterHeading)
@@ -144,7 +144,7 @@ describe('Sidebar', () => {
     fireEvent.click(screen.getByRole('radio', { name: '颜色：橙色' }))
     fireEvent.click(screen.getByRole('button', { name: '保存标签' }))
 
-    await waitFor(() => expect(onUpdateTag).toHaveBeenCalledWith(tag, { name: '重要', color: '#FFA62F', parentTagId: null }))
+    await waitFor(() => expect(onUpdateTag).toHaveBeenCalledWith(tag, { name: '重要', color: '#FFA62F', icon: null, parentTagId: null }))
   })
 
   it('can exclude note counts without hiding task counts', () => {
