@@ -67,13 +67,13 @@ describe('desktop layer and semantic color contracts', () => {
     expect(detailScroll).toMatch(/scrollbar-gutter:\s*stable/)
   })
 
-  it('uses an edge-to-edge TickTick settings surface without a thick outer frame', () => {
+  it('uses TickTick’s centered 780px settings dialog without a thick outer frame', () => {
     const settingsLayers = [...css.matchAll(/\.settings-layer\s*\{([^}]*)\}/gs)]
     const settingsDialogs = [...css.matchAll(/\.settings-dialog\s*\{([^}]*)\}/gs)]
-    expect(settingsLayers.at(-1)?.[1]).toMatch(/padding:\s*0/)
-    expect(settingsDialogs.at(-1)?.[1]).toMatch(/width:\s*100%/)
-    expect(settingsDialogs.at(-1)?.[1]).toMatch(/height:\s*100%/)
-    expect(settingsDialogs.at(-1)?.[1]).toMatch(/grid-template-columns:\s*minmax\(244px,\s*25%\)\s+minmax\(0,\s*1fr\)/)
+    expect(settingsLayers.at(-1)?.[1]).toMatch(/padding:\s*50px\s+0/)
+    expect(settingsDialogs.at(-1)?.[1]).toMatch(/width:\s*min\(780px,\s*calc\(100vw\s*-\s*40px\)\)/)
+    expect(settingsDialogs.at(-1)?.[1]).toMatch(/height:\s*min\(680px,\s*calc\(100vh\s*-\s*100px\)\)/)
+    expect(settingsDialogs.at(-1)?.[1]).toMatch(/grid-template-columns:\s*200px\s+minmax\(0,\s*1fr\)/)
   })
 
   it('keeps settings typography compact and uses one selection outline', () => {
@@ -83,12 +83,21 @@ describe('desktop layer and semantic color contracts', () => {
     const interfaceChoices = [...css.matchAll(/\.interface-style-options > button\s*\{([^}]*)\}/gs)]
     const activeInterfaceChoices = [...css.matchAll(/\.interface-style-options > button\.active\s*\{([^}]*)\}/gs)]
 
-    expect(navHeadings.some((rule) => /font-size:\s*22px/.test(rule[1]))).toBe(true)
+    expect(navHeadings.some((rule) => /font-size:\s*20px/.test(rule[1]))).toBe(true)
     expect(navButtons.some((rule) => /font-size:\s*14px/.test(rule[1]))).toBe(true)
     expect(pageHeadings.some((rule) => /font-size:\s*20px/.test(rule[1]))).toBe(true)
     expect(interfaceChoices.at(-1)?.[1]).toMatch(/min-height:\s*88px/)
     expect(activeInterfaceChoices.at(-1)?.[1]).toMatch(/box-shadow:\s*inset\s+0\s+0\s+0\s+1px\s+var\(--primary\)/)
     expect(activeInterfaceChoices.at(-1)?.[1]).not.toMatch(/0\s+0\s+0\s+2px/)
+  })
+
+  it('uses fixed-size TickTick theme swatches instead of stretching them across the settings page', () => {
+    const paletteRules = [...css.matchAll(/\.color-theme-palette\s*\{([^}]*)\}/gs)]
+    const swatchRules = [...css.matchAll(/\.color-theme-palette button > span,\s*\.color-theme-palette label > span\s*\{([^}]*)\}/gs)]
+
+    expect(paletteRules.at(-1)?.[1]).toMatch(/grid-template-columns:\s*repeat\(8,\s*53px\)/)
+    expect(swatchRules.at(-1)?.[1]).toMatch(/width:\s*53px/)
+    expect(swatchRules.at(-1)?.[1]).toMatch(/height:\s*53px/)
   })
 
   it('keeps the entire TickTick-style settings surface on the active dark palette', () => {

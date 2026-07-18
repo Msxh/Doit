@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArchiveRestore, Bell, CalendarDays, DatabaseBackup, Download, Focus, FolderOpen, Image, Keyboard, Laptop, ListChecks, Moon, Palette, RotateCcw, Settings2, SlidersHorizontal, Sun, Type, Upload, X } from 'lucide-react'
+import { ArchiveRestore, Bell, CalendarDays, ChevronRight, DatabaseBackup, Download, Focus, FolderOpen, Image, Keyboard, Laptop, ListChecks, Palette, RotateCcw, Settings2, SlidersHorizontal, Sun, Type, Upload, X } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
-import type { AppearanceSettingsDTO, FocusSettingsDTO, SettingsDTO, SettingsPatchDTO, ThemeMode } from '../../shared/types'
+import type { AppearanceSettingsDTO, FocusSettingsDTO, SettingsDTO, SettingsPatchDTO } from '../../shared/types'
 import { unwrap } from '../api'
 import OrganizationSettings from './OrganizationSettings'
 import { useConfirmDialog } from './ConfirmDialog'
@@ -147,7 +147,6 @@ function Appearance({ settings, update, onError }: { settings: SettingsDTO; upda
   const [section, setSection] = useState<'theme' | 'display'>('theme')
   const [resourceBusy, setResourceBusy] = useState(false)
   const resourceBusyRef = useRef(false)
-  const themes: Array<{ id: ThemeMode; label: string; icon: typeof Sun }> = [{ id: 'light', label: '浅色', icon: Sun }, { id: 'dark', label: '深色', icon: Moon }, { id: 'system', label: '跟随系统', icon: Laptop }]
   const appearance: AppearanceSettingsDTO = settings.appearance ?? { interfaceStyle: 'classic', colorTheme: 'blue', accentColor: '#3974F6', backgroundAssetId: null, backgroundBrightness: 100, backgroundBlur: 0, surfaceOpacity: 100, density: 'comfortable', fontFamily: 'Segoe UI Variable, Microsoft YaHei UI, sans-serif', fontAssetId: null, fontSize: 13, showListColors: true, showSidebarCounts: true, sidebarCountMode: 'all', completedTaskStyle: 'line-through' }
   // Older renderer test harnesses and a v3 preload can briefly coexist during an
   // in-place update. Keep appearance usable until the new font namespace arrives.
@@ -184,26 +183,18 @@ function Appearance({ settings, update, onError }: { settings: SettingsDTO; upda
   }
 
   return <div className="settings-page appearance-settings-page">
-    <header><h3>外观</h3></header>
     <div className="appearance-tabs" role="tablist" aria-label="外观设置">
       <button type="button" role="tab" aria-selected={section === 'theme'} className={section === 'theme' ? 'active' : ''} onClick={() => setSection('theme')}>主题</button>
       <button type="button" role="tab" aria-selected={section === 'display'} className={section === 'display' ? 'active' : ''} onClick={() => setSection('display')}>显示</button>
     </div>
 
     {section === 'theme' ? <div className="appearance-pane" role="tabpanel" aria-label="主题">
-      <fieldset className="theme-options"><legend>主题模式</legend>{themes.map(({ id, label, icon: Icon }) => <button type="button" key={id} className={settings.theme === id ? 'active' : ''} onClick={() => update({ theme: id })} aria-pressed={settings.theme === id}><span className={`theme-preview theme-${id}`}><span /><i /></span><span><Icon size={16} />{label}</span></button>)}</fieldset>
+      <div className="appearance-summary" aria-label="主题快速设置">
+        <button type="button" onClick={() => updateAppearance({ interfaceStyle: appearance.interfaceStyle === 'classic' ? 'card' : 'classic' })}><span>界面样式</span><span>{appearance.interfaceStyle === 'classic' ? '扁平' : '卡片'}<ChevronRight size={16} /></span></button>
+        <button type="button" onClick={() => update({ theme: settings.theme === 'system' ? 'light' : 'system' })}><span>跟随系统切换暗色主题</span><span>{settings.theme === 'system' ? '开启' : '关闭'}<ChevronRight size={16} /></span></button>
+      </div>
 
-      <fieldset className="appearance-choice-group interface-style-options">
-        <legend>界面样式</legend>
-        <button type="button" aria-label="扁平界面" aria-pressed={appearance.interfaceStyle === 'classic'} className={appearance.interfaceStyle === 'classic' ? 'active' : ''} onClick={() => updateAppearance({ interfaceStyle: 'classic' })}>
-          <span className="interface-style-preview flat"><i /><i /><i /></span><strong>扁平</strong>
-        </button>
-        <button type="button" aria-label="卡片界面" aria-pressed={appearance.interfaceStyle === 'card'} className={appearance.interfaceStyle === 'card' ? 'active' : ''} onClick={() => updateAppearance({ interfaceStyle: 'card' })}>
-          <span className="interface-style-preview card"><i /><i /><i /></span><strong>卡片</strong>
-        </button>
-      </fieldset>
-
-      <fieldset className="color-theme-palette"><legend>颜色主题</legend>{palette.map(([name, label, color]) => <button type="button" key={name} aria-label={`${label}主题`} aria-pressed={appearance.colorTheme === name} className={appearance.colorTheme === name ? 'active' : ''} onClick={() => updateAppearance({ colorTheme: name, accentColor: color })}><span style={{ background: name === 'blue' ? `linear-gradient(145deg, #f8fafc, ${color} 165%)` : color }} /><small>{label}</small></button>)}<label className={appearance.colorTheme === 'custom' ? 'active' : ''}><span className="custom-color-preview" style={{ '--custom-color': appearance.accentColor } as React.CSSProperties}><input type="color" aria-label="自定义强调色" value={appearance.accentColor} onChange={(event) => updateAppearance({ colorTheme: 'custom', accentColor: event.target.value })} /></span><small>自定义</small></label></fieldset>
+      <fieldset className="color-theme-palette"><legend>颜色主题</legend>{palette.map(([name, label, color]) => <button type="button" key={name} aria-label={`${label}主题`} aria-pressed={appearance.colorTheme === name} className={appearance.colorTheme === name ? 'active' : ''} onClick={() => updateAppearance({ colorTheme: name, accentColor: color })}><span style={{ background: name === 'blue' ? `linear-gradient(145deg, #f8fafc, ${color} 165%)` : color }} /><small>{label}</small></button>)}<button type="button" aria-label="暗夜主题" aria-pressed={appearance.colorTheme === 'custom' && appearance.accentColor === '#25304C'} className={appearance.colorTheme === 'custom' && appearance.accentColor === '#25304C' ? 'active' : ''} onClick={() => updateAppearance({ colorTheme: 'custom', accentColor: '#25304C' })}><span className="dark-night-preview" /><small>暗夜</small></button></fieldset>
       <SettingRow icon={<Image size={18} />} title="背景图片" description={appearance.backgroundAssetId ? '已使用本地背景' : '未设置背景'}><div className="settings-inline-actions"><button type="button" disabled={resourceBusy} onClick={() => void runResourceAction('导入背景图片', async () => { const asset = unwrap(await window.doit.assets.importBackground()); if (!asset) return; const previous = appearance.backgroundAssetId; const applied = await updateAppearance({ backgroundAssetId: asset.id }); if (applied && previous && previous !== asset.id) await removeAssetQuietly(previous); if (!applied) await removeAssetQuietly(asset.id) })}>选择图片</button>{appearance.backgroundAssetId && <button type="button" disabled={resourceBusy} onClick={() => void runResourceAction('清除背景图片', async () => { const id = appearance.backgroundAssetId!; if (await updateAppearance({ backgroundAssetId: null })) await removeAssetQuietly(id) })}>清除</button>}</div></SettingRow>
       {appearance.backgroundAssetId && <><SettingRow icon={<Sun size={18} />} title="背景亮度" description={`${appearance.backgroundBrightness}%`}><input aria-label="背景亮度" type="range" min="0" max="100" value={appearance.backgroundBrightness} onChange={(event) => updateAppearance({ backgroundBrightness: Number(event.target.value) })} /></SettingRow><SettingRow icon={<Image size={18} />} title="背景模糊" description={`${appearance.backgroundBlur}px`}><input aria-label="背景模糊" type="range" min="0" max="40" value={appearance.backgroundBlur} onChange={(event) => updateAppearance({ backgroundBlur: Number(event.target.value) })} /></SettingRow></>}
       <SettingRow icon={<Palette size={18} />} title="界面透明度" description={`${appearance.surfaceOpacity}%`}><input aria-label="界面透明度" type="range" min="20" max="100" value={appearance.surfaceOpacity} onChange={(event) => updateAppearance({ surfaceOpacity: Number(event.target.value) })} /></SettingRow>

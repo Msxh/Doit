@@ -148,7 +148,7 @@ describe('SettingsDialog', () => {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     render(<QueryClientProvider client={queryClient}><SettingsDialog open settings={settings} onClose={vi.fn()} onChanged={vi.fn()} /></QueryClientProvider>)
 
-    fireEvent.click(screen.getByRole('button', { name: '卡片界面' }))
+    fireEvent.click(screen.getByRole('button', { name: '界面样式扁平' }))
     await waitFor(() => expect(update).toHaveBeenCalledWith({ appearance: { interfaceStyle: 'card' } }))
   })
 
@@ -163,6 +163,19 @@ describe('SettingsDialog', () => {
     }
     fireEvent.click(screen.getByRole('button', { name: '秘青主题' }))
     await waitFor(() => expect(update).toHaveBeenCalledWith({ appearance: { colorTheme: 'teal', accentColor: '#6AAEB3' } }))
+  })
+
+  it('uses compact TickTick theme rows and a fixed dark-night palette option', async () => {
+    const update = vi.fn(async () => ({ ok: true as const, data: settings }))
+    Object.defineProperty(window, 'doit', { configurable: true, value: { settings: { update } } })
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(<QueryClientProvider client={queryClient}><SettingsDialog open settings={settings} onClose={vi.fn()} onChanged={vi.fn()} /></QueryClientProvider>)
+
+    expect(screen.getByText('跟随系统切换暗色主题')).toBeVisible()
+    expect(screen.getByRole('button', { name: '暗夜主题' })).toBeVisible()
+    fireEvent.click(screen.getByRole('button', { name: '暗夜主题' }))
+
+    await waitFor(() => expect(update).toHaveBeenCalledWith({ appearance: { colorTheme: 'custom', accentColor: '#25304C' } }))
   })
 
   it('saves notification privacy, persistence, completion sound, and volume', async () => {

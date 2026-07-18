@@ -3141,23 +3141,36 @@ select:focus-visible,
 }
 
 .settings-dialog {
-  width: 100%;
-  height: 100%;
-  grid-template-columns: minmax(244px, 25%) minmax(0, 1fr);
+  width: min(780px, calc(100vw - 40px));
+  height: min(680px, calc(100vh - 100px));
+  grid-template-columns: 200px minmax(0, 1fr);
   border: 0;
-  border-radius: 28px;
+  border-radius: 26px;
   box-shadow: 0 5px 22px rgb(20 26 38 / 17%);
 }
-.settings-layer { inset: 0; padding: 0; }
-.settings-nav { padding: 24px 14px 18px; background: #fafafa; }
-.settings-nav h2 { margin: 0 8px 22px; color: #242426; font-size: 22px; font-weight: 650; letter-spacing: -.5px; }
-.settings-nav button { height: 42px; margin-bottom: 2px; padding: 0 12px; border-radius: 10px; gap: 12px; color: #5c5d61; font-size: 14px; }
+.settings-layer { inset: 0; padding: 50px 0; }
+.settings-nav { padding: 14px 8px 12px; background: #fafafa; }
+.settings-nav h2 { margin: 0 8px 16px; color: #242426; font-size: 20px; font-weight: 650; letter-spacing: -.35px; }
+.settings-nav button { height: 40px; margin-bottom: 1px; padding: 0 12px; border-radius: 10px; gap: 10px; color: #5c5d61; font-size: 14px; }
 .settings-nav button.active { background: #f1f1f1; color: #4a4b4e; font-weight: 500; }
-.settings-scroll { padding: 72px clamp(32px, 5vw, 76px) 48px; }
-.settings-content > .modal-close { top: 18px; right: 152px; width: 36px; height: 36px; color: var(--text-secondary); }
+.settings-scroll { padding: 44px 28px 36px; }
+.settings-content > .modal-close { top: 12px; right: 12px; width: 32px; height: 32px; color: var(--text-secondary); }
 .settings-page > header { margin-bottom: 24px; }
 .settings-card.organization-card { border: 0; background: var(--surface-muted); }
 .settings-page > header h3 { font-size: 20px; font-weight: 650; }
+.appearance-settings-page > header { display: none; }
+.appearance-tabs { width: 235px; height: 34px; margin: 0 auto 22px; padding: 3px; border-radius: 17px; }
+.appearance-tabs button { border-radius: 14px; font-size: 13px; }
+.appearance-summary { overflow: hidden; margin: 0 0 24px; border-radius: 12px; background: #fafafa; }
+.appearance-summary > button { width: 100%; height: 52px; padding: 0 18px; border: 0; display: flex; align-items: center; justify-content: space-between; background: transparent; color: var(--text); font-size: 14px; text-align: left; }
+.appearance-summary > button:hover { background: #f4f4f4; }
+.appearance-summary > button > span:last-child { display: flex; align-items: center; gap: 3px; color: #92949a; }
+.color-theme-palette { margin: 0; grid-template-columns: repeat(8, 53px); gap: 14px; }
+.color-theme-palette legend { margin-bottom: 10px; color: var(--text); font-size: 16px; }
+.color-theme-palette button > span, .color-theme-palette label > span { width: 53px; height: 53px; aspect-ratio: auto; border-radius: 10px; }
+.color-theme-palette button.active > span::after, .color-theme-palette label.active > span::after { right: -5px; bottom: -5px; width: 17px; height: 17px; border-width: 2px; font-size: 10px; }
+.color-theme-palette small { font-size: 11px; line-height: 14px; }
+.dark-night-preview { background: linear-gradient(145deg, #404a5c, #202731); }
 .task-title-recognition { gap: 0; margin: 0 0 34px; padding: 7px 28px; border-radius: 18px; background: #fafafa; }
 .task-title-recognition .settings-card { min-height: 76px; padding: 10px 0; border-bottom: 0; }
 .task-title-recognition .setting-icon, .task-defaults-surface .setting-icon { display: none; }
