@@ -3,7 +3,7 @@ import { DndContext, KeyboardSensor, PointerSensor, closestCenter, useSensor, us
 import { SortableContext, useSortable, sortableKeyboardCoordinates, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { useVirtualizer } from '@tanstack/react-virtual'
-import { Ban, CalendarDays, Check, CheckCircle2, ChevronDown, ChevronRight, CircleDotDashed, FileText, Flag, FolderInput, GripVertical, Inbox, ListTodo, MoreHorizontal, Plus, SearchX, Sunrise, Tags, Trash2, X } from 'lucide-react'
+import { Ban, CalendarDays, Check, CheckCircle2, ChevronDown, ChevronRight, FileText, Flag, FolderInput, GripVertical, MoreHorizontal, Plus, SearchX, Tags, Trash2, X } from 'lucide-react'
 import type { CreateTaskInput, EntityKind, GroupMode, HabitCheckInDTO, ListContentType, ListDTO, NoteDTO, RelocateTaskInput, SectionDTO, SettingsDTO, SortDirection, SortMode, TagDTO, TaskDTO, TaskPatchInput, ViewId } from '../../shared/types'
 import { priorityClass } from '../../shared/priority'
 import { dateKeyInTimeZone } from '../../shared/zonedDate'
@@ -200,7 +200,7 @@ export default function ListPane(props: Props) {
     <section className="list-pane" aria-labelledby="list-title">
       <header className="list-header">
         <div className="list-header-copy">
-          <span className="list-header-mark" aria-hidden="true"><ListHeaderIcon view={props.view} list={props.activeList} /></span>
+          <span className="list-header-mark" aria-hidden="true"><ListHeaderIcon list={props.activeList} /></span>
           <h1 id="list-title" data-detail-focus-fallback tabIndex={-1}>{props.title}</h1>
           <span className="list-header-count">{primaryTasks.length + props.notes.length + habitEntries.length} 项</span>
         </div>
@@ -283,16 +283,17 @@ function SmartHabitRow({ entry, showDate, onCheckIn }: { entry: SmartHabitEntry;
   </article>
 }
 
-function ListHeaderIcon({ view, list }: { view: ViewId; list?: ListDTO | null }) {
+function ListHeaderIcon({ list }: { list?: ListDTO | null }) {
   if (list) return <ListIcon icon={list.icon} color={list.color} size={20} decorative />
-  if (view === 'inbox') return <Inbox size={20} strokeWidth={1.7} />
-  if (view === 'today') return <CircleDotDashed size={20} strokeWidth={1.7} />
-  if (view === 'tomorrow') return <Sunrise size={20} strokeWidth={1.7} />
-  if (view === 'next7') return <CalendarDays size={20} strokeWidth={1.7} />
-  if (view === 'completed') return <CheckCircle2 size={20} strokeWidth={1.7} />
-  if (view === 'abandoned') return <Ban size={20} strokeWidth={1.7} />
-  if (view === 'trash') return <Trash2 size={20} strokeWidth={1.7} />
-  return <ListTodo size={20} strokeWidth={1.7} />
+  return <TickTickWorkspaceGlyph />
+}
+
+function TickTickWorkspaceGlyph() {
+  return (
+    <svg data-ticktick-workspace-glyph="navigation" width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path d="M3.5 5.5h17M3.5 12h12M3.5 18.5h17" stroke="currentColor" strokeWidth="2.15" strokeLinecap="round" />
+    </svg>
+  )
 }
 
 function TaskRow({ task, listName, depth, hasChildren, expanded, indentTargetId, selected, batchMode, menuOpen, timeZone, onToggleExpanded, onRelocate, onSelect, onToggleCompletion, onOpenMenu }: {

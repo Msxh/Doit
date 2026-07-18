@@ -25,6 +25,7 @@ describe('ListPane task rows', () => {
     expect(main.parentElement).toBe(more.parentElement)
     expect(main).not.toContainElement(more)
     expect(screen.getByRole('button', { name: '完成任务：任务 A' })).toHaveClass('priority-high')
+    expect(document.querySelector('[data-ticktick-workspace-glyph="navigation"]')).toBeInTheDocument()
   })
 
   it('marks overdue active dates with the danger class', () => {
