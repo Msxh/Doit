@@ -4012,6 +4012,7 @@ body { font-size: var(--app-font-size); }
 .settings-select > button > span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .settings-select > button > svg { flex: 0 0 auto; color: var(--text-muted); }
 .settings-select-menu { min-width: max(100%, 154px); max-width: min(330px, calc(100vw - 48px)); max-height: 310px; overflow: auto; padding: 5px; border: 1px solid color-mix(in srgb, var(--border) 70%, transparent); border-radius: 12px; position: absolute; z-index: var(--z-dropdown); top: calc(100% + 5px); right: 0; background: var(--surface-raised); box-shadow: 0 12px 30px rgb(15 23 42 / 16%); }
+.floating-menu.settings-select-menu { top: auto; right: auto; width: max-content; min-width: 154px; }
 .settings-select-menu > div { display: grid; }
 .settings-select-menu > button, .settings-select-menu > div > button { width: 100%; min-height: 34px; padding: 0 8px 0 10px; border: 0; border-radius: 7px; display: flex; align-items: center; gap: 8px; background: transparent; color: var(--text-secondary); font: inherit; font-size: 13px; text-align: left; white-space: nowrap; }
 .settings-select-menu button > span { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; }

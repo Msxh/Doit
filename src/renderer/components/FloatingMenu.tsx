@@ -7,10 +7,12 @@ interface Props {
   anchor: HTMLElement | null
   anchorPoint?: { x: number; y: number } | null
   treeId: string
+  id?: string
   placement?: 'bottom-end' | 'right-start'
   className?: string
   label: string
-  role?: 'menu' | 'dialog'
+  role?: 'menu' | 'dialog' | 'listbox'
+  ariaMultiselectable?: boolean
   autoFocus?: boolean
   restoreFocus?: boolean
   onClose: (reason: FloatingMenuCloseReason) => void
@@ -19,7 +21,7 @@ interface Props {
 
 const SAFE_AREA = 8
 
-export default function FloatingMenu({ anchor, anchorPoint = null, treeId, placement = 'bottom-end', className = '', label, role = 'menu', autoFocus = true, restoreFocus = true, onClose, children }: Props) {
+export default function FloatingMenu({ anchor, anchorPoint = null, treeId, id, placement = 'bottom-end', className = '', label, role = 'menu', ariaMultiselectable, autoFocus = true, restoreFocus = true, onClose, children }: Props) {
   const menuRef = useRef<HTMLDivElement>(null)
   const onCloseRef = useRef(onClose)
   onCloseRef.current = onClose
@@ -102,14 +104,17 @@ export default function FloatingMenu({ anchor, anchorPoint = null, treeId, place
       const last = items[items.length - 1]
       if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus() }
       else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus() }
-    } else if (role === 'menu' && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
+    } else if ((role === 'menu' || role === 'listbox') && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
       event.preventDefault()
       const delta = event.key === 'ArrowDown' ? 1 : -1
       items[(index + delta + items.length) % items.length]?.focus()
-    } else if (role === 'menu' && (event.key === 'Home' || event.key === 'End')) {
+    } else if ((role === 'menu' || role === 'listbox') && (event.key === 'Home' || event.key === 'End')) {
       event.preventDefault(); items[event.key === 'Home' ? 0 : items.length - 1]?.focus()
-    } else if (role === 'menu' && event.key === 'Tab') {
+    } else if ((role === 'menu' || role === 'listbox') && event.key === 'Tab') {
       onCloseRef.current('tab')
+    } else if (role === 'listbox' && (event.key === 'Enter' || event.key === ' ')) {
+      const current = document.activeElement as HTMLElement | null
+      if (current?.getAttribute('role') === 'option') { event.preventDefault(); current.click() }
     } else if (role === 'menu' && event.key === 'ArrowRight') {
       const current = document.activeElement as HTMLElement | null
       if (current?.dataset.submenuTrigger === 'true') { event.preventDefault(); current.click() }
@@ -121,8 +126,10 @@ export default function FloatingMenu({ anchor, anchorPoint = null, treeId, place
   return createPortal(
     <div
       ref={menuRef}
+      id={id}
       role={role}
       aria-label={label}
+      aria-multiselectable={ariaMultiselectable || undefined}
       data-floating-tree={treeId}
       className={`floating-menu ${className}`}
       style={{ position: 'fixed', top: position.top, left: position.left, maxHeight: position.maxHeight, visibility: position.ready ? 'visible' : 'hidden' }}
@@ -136,5 +143,5 @@ export default function FloatingMenu({ anchor, anchorPoint = null, treeId, place
 
 function menuItems(root: ParentNode | null): HTMLElement[] {
   if (!root) return []
-  return [...root.querySelectorAll<HTMLElement>('button:not([disabled]), [role="menuitem"]:not([disabled]), [role="menuitemradio"]:not([disabled]), [role="menuitemcheckbox"]:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])')]
+  return [...root.querySelectorAll<HTMLElement>('button:not([disabled]), [role="menuitem"]:not([disabled]), [role="menuitemradio"]:not([disabled]), [role="menuitemcheckbox"]:not([disabled]), [role="option"]:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])')]
 }
