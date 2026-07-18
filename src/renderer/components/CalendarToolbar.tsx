@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, MoreHorizontal, NotebookTabs, PanelRightOpen, Plus, Printer, Settings2, X } from 'lucide-react'
 import { CALENDAR_VIEWS, type CalendarViewId } from '../calendarDates'
 import type { ListDTO } from '../../shared/types'
+import FloatingMenu from './FloatingMenu'
 
 interface CalendarToolbarProps {
   title: string
@@ -31,13 +32,15 @@ export default function CalendarToolbar({ title, activeView, calendarNavigationO
   const [menuOpen, setMenuOpen] = useState(false)
   const [displaySettingsOpen, setDisplaySettingsOpen] = useState(false)
   const [filterOpen, setFilterOpen] = useState(false)
+  const [viewPickerOpen, setViewPickerOpen] = useState(false)
   const menuRef = useRef<HTMLDivElement>(null)
   const filterRef = useRef<HTMLDivElement>(null)
   const triggerRef = useRef<HTMLButtonElement>(null)
   const filterTriggerRef = useRef<HTMLButtonElement>(null)
+  const viewPickerTriggerRef = useRef<HTMLButtonElement>(null)
 
   useEffect(() => {
-    if (!menuOpen && !filterOpen && !displaySettingsOpen) return
+    if (!menuOpen && !filterOpen && !displaySettingsOpen && !viewPickerOpen) return
     const close = (event: PointerEvent) => {
       const target = event.target as Node
       if (!menuRef.current?.contains(target)) setMenuOpen(false)
@@ -47,6 +50,7 @@ export default function CalendarToolbar({ title, activeView, calendarNavigationO
       if (event.key === 'Escape') {
         if (displaySettingsOpen) { setDisplaySettingsOpen(false); triggerRef.current?.focus() }
         else if (filterOpen) { setFilterOpen(false); filterTriggerRef.current?.focus() }
+        else if (viewPickerOpen) { setViewPickerOpen(false); viewPickerTriggerRef.current?.focus() }
         else { setMenuOpen(false); triggerRef.current?.focus() }
       }
     }
@@ -56,12 +60,17 @@ export default function CalendarToolbar({ title, activeView, calendarNavigationO
       document.removeEventListener('pointerdown', close)
       window.removeEventListener('keydown', onKeyDown)
     }
-  }, [menuOpen, filterOpen, displaySettingsOpen])
+  }, [menuOpen, filterOpen, displaySettingsOpen, viewPickerOpen])
 
   const runMenuAction = (action: () => void) => {
     action()
     setMenuOpen(false)
     triggerRef.current?.focus()
+  }
+  const selectView = (view: CalendarViewId) => {
+    setViewPickerOpen(false)
+    onChangeView(view)
+    requestAnimationFrame(() => viewPickerTriggerRef.current?.focus())
   }
   const taskLists = lists.filter((list) => list.contentType !== 'note')
 
@@ -92,20 +101,14 @@ export default function CalendarToolbar({ title, activeView, calendarNavigationO
       </div>
       <div className="calendar-toolbar-actions">
         <button className="calendar-icon-button" type="button" aria-label="新建日历任务" onClick={(event) => onAdd(event.currentTarget)}><Plus size={17} /></button>
-        <label className="calendar-view-select">
-          <span className="sr-only">选择日历视图</span>
-          <select aria-label="选择日历视图" value={activeView} onChange={(event) => onChangeView(event.target.value as CalendarViewId)}>
-            {CALENDAR_VIEWS.map((view) => <option key={view.id} value={view.id}>{view.shortLabel}</option>)}
-          </select>
-          <ChevronDown size={13} aria-hidden="true" />
-        </label>
+        <button ref={viewPickerTriggerRef} className="calendar-view-select" type="button" aria-label="选择日历视图" aria-haspopup="listbox" aria-expanded={viewPickerOpen} onClick={() => { setMenuOpen(false); setFilterOpen(false); setViewPickerOpen((open) => !open) }}><span>{CALENDAR_VIEWS.find((view) => view.id === activeView)?.shortLabel}</span><ChevronDown size={13} aria-hidden="true" /></button>
         <div className="calendar-date-navigation" aria-label="日期导航">
           <button type="button" aria-label="上一个周期" onClick={onPrevious}><ChevronLeft size={16} /></button>
           <button type="button" aria-label="回到今天" onClick={onToday}>今天</button>
           <button type="button" aria-label="下一个周期" onClick={onNext}><ChevronRight size={16} /></button>
         </div>
         <div className="calendar-more" ref={menuRef}>
-          <button ref={triggerRef} className="calendar-icon-button" type="button" aria-label="更多日历操作" aria-haspopup="menu" aria-expanded={menuOpen} onClick={() => setMenuOpen((open) => !open)}><MoreHorizontal size={18} /></button>
+          <button ref={triggerRef} className="calendar-icon-button" type="button" aria-label="更多日历操作" aria-haspopup="menu" aria-expanded={menuOpen} onClick={() => { setViewPickerOpen(false); setMenuOpen((open) => !open) }}><MoreHorizontal size={18} /></button>
           {menuOpen && (
             <div className="calendar-more-menu" role="menu">
               <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); setDisplaySettingsOpen(true) }}><Settings2 size={14} />显示设置</button>
@@ -116,6 +119,7 @@ export default function CalendarToolbar({ title, activeView, calendarNavigationO
           )}
         </div>
       </div>
+      {viewPickerOpen && <FloatingMenu anchor={viewPickerTriggerRef.current} treeId="calendar-view-picker" className="calendar-view-picker" label="选择日历视图" role="listbox" onClose={() => setViewPickerOpen(false)}>{CALENDAR_VIEWS.map((view) => <button key={view.id} type="button" role="option" aria-selected={activeView === view.id} onClick={() => selectView(view.id)}><span>{view.label}</span>{activeView === view.id && <Check size={15} aria-hidden="true" />}</button>)}</FloatingMenu>}
       {displaySettingsOpen && (
         <section className="calendar-display-settings" role="dialog" aria-modal="true" aria-label="日历显示设置">
           <header><h2>显示设置</h2><button type="button" aria-label="关闭日历显示设置" onClick={() => { setDisplaySettingsOpen(false); triggerRef.current?.focus() }}><X size={17} /></button></header>

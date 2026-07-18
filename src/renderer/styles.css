@@ -1406,6 +1406,10 @@ button.search-result-check:hover { color: var(--primary); }
 .calendar-view-select { position: relative; height: 31px; display: flex; align-items: center; }
 .calendar-view-select select { min-width: 54px; height: 31px; appearance: none; padding: 0 24px 0 11px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); font-size: 12px; }
 .calendar-view-select > svg { position: absolute; right: 7px; pointer-events: none; color: var(--text-muted); }
+.calendar-view-picker { min-width: 118px; padding: 5px; border-radius: 10px; background: var(--surface-raised); box-shadow: var(--shadow-popover); }
+.calendar-view-picker > button { width: 100%; min-height: 32px; padding: 0 8px 0 10px; border: 0; border-radius: 7px; display: flex; align-items: center; justify-content: space-between; gap: 12px; background: transparent; color: var(--text-secondary); font: inherit; font-size: 13px; text-align: left; }
+.calendar-view-picker > button:hover, .calendar-view-picker > button:focus-visible, .calendar-view-picker > button[aria-selected="true"] { background: var(--primary-soft); color: var(--text); outline: 0; }
+.calendar-view-picker > button > svg { color: var(--primary); }
 .calendar-date-navigation { height: 31px; display: grid; grid-template-columns: 33px 54px 33px; overflow: hidden; border: 1px solid var(--border); border-radius: 8px; }
 .calendar-date-navigation button { padding: 0; border: 0; border-right: 1px solid var(--border); display: grid; place-items: center; background: var(--surface); color: var(--text-secondary); font-size: 12px; }
 .calendar-date-navigation button:last-child { border-right: 0; }
@@ -3579,6 +3583,8 @@ select:focus-visible,
 }
 .calendar-icon-button { border-color: transparent; background: transparent; }
 .calendar-view-select select { border-color: transparent; background: #f4f4f5; }
+.calendar-view-select { min-width: 84px; padding: 0 28px 0 13px; border: 0; border-radius: 9px; justify-content: flex-start; background: #f4f4f5; color: var(--text); font: inherit; font-size: 12px; text-align: left; }
+.calendar-view-select:hover, .calendar-view-select[aria-expanded="true"] { background: #ececef; }
 .calendar-date-navigation { border-color: transparent; }
 .calendar-date-navigation button { border-color: transparent; background: transparent; }
 .calendar-icon-button:hover,

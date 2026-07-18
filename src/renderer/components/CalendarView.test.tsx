@@ -51,7 +51,8 @@ function renderCalendar(overrides: Partial<{ onSelectTask: (id: string) => void;
 }
 
 async function showInteractiveCalendar() {
-  fireEvent.change(screen.getByRole('combobox', { name: '选择日历视图' }), { target: { value: 'week' } })
+  fireEvent.click(screen.getByRole('button', { name: '选择日历视图' }))
+  fireEvent.click(screen.getByRole('option', { name: '周视图' }))
   await screen.findByRole('button', { name: '模拟日历事件' })
 }
 
@@ -80,11 +81,11 @@ describe('CalendarView', () => {
   it('renders the seven-view controls and keeps toolbar and dock selection synchronized', async () => {
     renderCalendar()
     expect(screen.getByRole('button', { name: '新建日历任务' })).toBeInTheDocument()
-    expect(screen.getByRole('combobox', { name: '选择日历视图' })).toHaveValue('month')
+    expect(screen.getByRole('button', { name: '选择日历视图' })).toHaveTextContent('月')
     expect(screen.getAllByRole('tab')).toHaveLength(7)
 
     fireEvent.click(screen.getByRole('tab', { name: '年视图' }))
-    await waitFor(() => expect(screen.getByRole('combobox', { name: '选择日历视图' })).toHaveValue('year'))
+    await waitFor(() => expect(screen.getByRole('button', { name: '选择日历视图' })).toHaveTextContent('年'))
     expect(await screen.findByLabelText(/年日历$/)).toBeInTheDocument()
   })
 
