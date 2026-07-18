@@ -43,6 +43,22 @@ describe('CalendarMonthStream', () => {
     expect(date.getMonth()).toBe(5)
   })
 
+  it('keeps the rendered stream stable when its own scroll updates the query anchor', () => {
+    const onAnchorDateChange = vi.fn()
+    const { rerender } = render(<CalendarMonthStream anchorDate={new Date(2026, 4, 18)} items={[]} weekStartsOn={0} showLunar showHolidays onAnchorDateChange={onAnchorDateChange} onSelectTask={vi.fn()} onCreateDate={vi.fn()} />)
+
+    const stream = screen.getByRole('region', { name: '连续月历' })
+    const months = screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.closest('section')!)
+    months.forEach((month, index) => Object.defineProperty(month, 'offsetTop', { configurable: true, value: index * 720 }))
+    Object.defineProperty(stream, 'scrollTop', { configurable: true, value: 5050, writable: true })
+    fireEvent.scroll(stream)
+
+    const date = onAnchorDateChange.mock.calls.at(-1)?.[0] as Date
+    rerender(<CalendarMonthStream anchorDate={date} items={[]} weekStartsOn={0} showLunar showHolidays onAnchorDateChange={onAnchorDateChange} onSelectTask={vi.fn()} onCreateDate={vi.fn()} />)
+
+    expect(screen.getByRole('heading', { name: '2025年11月' })).toBeInTheDocument()
+  })
+
   it('moves an active task when it is dropped onto another day in the month stream', () => {
     const onMoveTask = vi.fn()
     render(<CalendarMonthStream anchorDate={new Date(2026, 4, 18)} items={[activeItem]} weekStartsOn={0} showLunar showHolidays onAnchorDateChange={vi.fn()} onSelectTask={vi.fn()} onCreateDate={vi.fn()} onMoveTask={onMoveTask} />)

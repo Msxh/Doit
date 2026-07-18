@@ -46,15 +46,17 @@ function dateKeyForItem(item: CalendarEntryDTO) {
 export default function CalendarMonthStream({ anchorDate, items, weekStartsOn, showLunar, showHolidays, onAnchorDateChange, onSelectTask, onCreateDate, onMoveTask }: CalendarMonthStreamProps) {
   const streamRef = useRef<HTMLDivElement>(null)
   const sectionRefs = useRef(new Map<string, HTMLElement>())
-  const lastScrollMonthRef = useRef<string | null>(null)
-  const priorAnchorRef = useRef<string | null>(null)
+  const scrollOriginKeyRef = useRef<string | null>(null)
+  const positionedWindowKeyRef = useRef<string | null>(null)
   const draggedItemIdRef = useRef<string | null>(null)
   const [dragOverDate, setDragOverDate] = useState<string | null>(null)
+  const [displayAnchorDate, setDisplayAnchorDate] = useState(() => monthStart(anchorDate))
   const anchorKey = monthKey(anchorDate)
+  const displayAnchorKey = monthKey(displayAnchorDate)
   const months = useMemo<StreamMonth[]>(() => Array.from({ length: 15 }, (_, index) => {
-    const date = addMonths(anchorDate, index - 6)
+    const date = addMonths(displayAnchorDate, index - 6)
     return { date, key: monthKey(date) }
-  }), [anchorDate.getFullYear(), anchorDate.getMonth()])
+  }), [displayAnchorDate.getFullYear(), displayAnchorDate.getMonth()])
   const entriesByDate = useMemo(() => {
     const next = new Map<string, CalendarEntryDTO[]>()
     for (const item of items) {
@@ -68,21 +70,28 @@ export default function CalendarMonthStream({ anchorDate, items, weekStartsOn, s
   const itemsById = useMemo(() => new Map(items.map((item) => [item.id, item])), [items])
 
   useEffect(() => {
-    const stream = streamRef.current
-    const target = sectionRefs.current.get(anchorKey)
-    if (!stream || !target) return
-    if (lastScrollMonthRef.current === anchorKey) {
-      lastScrollMonthRef.current = null
+    if (anchorKey === displayAnchorKey) return
+    if (scrollOriginKeyRef.current === anchorKey) {
+      scrollOriginKeyRef.current = null
       return
     }
+    setDisplayAnchorDate(monthStart(anchorDate))
+  }, [anchorDate, anchorKey, displayAnchorKey])
+
+  useEffect(() => {
+    const stream = streamRef.current
+    const target = sectionRefs.current.get(displayAnchorKey)
+    if (!stream || !target) return
+    if (positionedWindowKeyRef.current === displayAnchorKey) return
     const frame = requestAnimationFrame(() => {
-      const top = target.offsetTop
-      if (typeof stream.scrollTo === 'function') stream.scrollTo({ top, behavior: priorAnchorRef.current ? 'smooth' : 'auto' })
+      const top = sectionRefs.current.get(displayAnchorKey)?.offsetTop
+      if (top == null) return
+      if (typeof stream.scrollTo === 'function') stream.scrollTo({ top, behavior: 'auto' })
       else stream.scrollTop = top
+      positionedWindowKeyRef.current = displayAnchorKey
     })
-    priorAnchorRef.current = anchorKey
     return () => cancelAnimationFrame(frame)
-  }, [anchorKey])
+  }, [displayAnchorKey])
 
   const updateAnchorFromScroll = () => {
     const stream = streamRef.current
@@ -92,8 +101,8 @@ export default function CalendarMonthStream({ anchorDate, items, weekStartsOn, s
       const section = sectionRefs.current.get(month.key)
       return section && section.offsetTop <= probe ? month : closest
     }, months[0])
-    if (!next || next.key === anchorKey || next.key === lastScrollMonthRef.current) return
-    lastScrollMonthRef.current = next.key
+    if (!next || next.key === anchorKey || next.key === scrollOriginKeyRef.current) return
+    scrollOriginKeyRef.current = next.key
     onAnchorDateChange(new Date(next.date.getFullYear(), next.date.getMonth(), 1))
   }
 

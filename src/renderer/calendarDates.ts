@@ -72,6 +72,26 @@ export function calendarRange(view: CalendarViewId, anchor: Date, weekStartsOn: 
   return { start: day, end: addDays(day, 1) }
 }
 
+/**
+ * The month stream renders six months before and eight months after its anchor.
+ * The IPC contract deliberately caps any one calendar read at 400 days, so the
+ * visual stream needs two contiguous reads instead of a single oversized one.
+ */
+export function continuousMonthRanges(anchor: Date, maxRangeDays = 400): CalendarDateRange[] {
+  const start = startOfMonth(addMonths(anchor, -6))
+  const end = startOfMonth(addMonths(anchor, 9))
+  const maxDuration = maxRangeDays * 86_400_000
+  const ranges: CalendarDateRange[] = []
+
+  for (let cursor = start; cursor < end;) {
+    const next = new Date(Math.min(cursor.getTime() + maxDuration, end.getTime()))
+    ranges.push({ start: cursor, end: next })
+    cursor = next
+  }
+
+  return ranges
+}
+
 export function calendarTitle(view: CalendarViewId, anchor: Date): string {
   if (view === 'year') return `${anchor.getFullYear()}年`
   if (view === 'month') return `${anchor.getFullYear()}年${anchor.getMonth() + 1}月`

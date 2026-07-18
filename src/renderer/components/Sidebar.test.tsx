@@ -125,7 +125,10 @@ describe('Sidebar', () => {
     fireEvent.pointerEnter(row)
     expect(row).toHaveAttribute('data-hovered', 'true')
     fireEvent.click(screen.getByRole('button', { name: '管理标签：重点' }))
-    expect(screen.getByRole('menu', { name: '标签菜单：重点' })).toBeInTheDocument()
+    const menu = screen.getByRole('menu', { name: '标签菜单：重点' })
+    expect(menu).toBeInTheDocument()
+    expect(menu).toHaveClass('floating-menu', 'tag-menu')
+    expect(menu.closest('.sidebar')).toBeNull()
     fireEvent.click(screen.getByRole('menuitem', { name: '编辑' }))
 
     expect(screen.getByRole('dialog', { name: '编辑标签' })).toBeInTheDocument()

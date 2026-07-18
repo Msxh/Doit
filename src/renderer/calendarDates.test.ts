@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { calendarRange, calendarTitle, createDraftFromSelection, localDateKey, moveCalendarAnchor } from './calendarDates'
+import { calendarRange, calendarTitle, continuousMonthRanges, createDraftFromSelection, localDateKey, moveCalendarAnchor } from './calendarDates'
 
 describe('calendar dates', () => {
   it('uses deterministic local ranges for all seven views', () => {
@@ -26,6 +26,16 @@ describe('calendar dates', () => {
     expect(localDateKey(moveCalendarAnchor('month', anchor, 1))).toBe('2027-01-31')
     expect(localDateKey(moveCalendarAnchor('threeDay', anchor, 1))).toBe('2027-01-03')
     expect(localDateKey(moveCalendarAnchor('twoWeek', anchor, -1))).toBe('2026-12-17')
+  })
+
+  it('splits the continuous month stream into IPC-safe query windows', () => {
+    const ranges = continuousMonthRanges(new Date(2026, 6, 18, 12))
+
+    expect(ranges).toHaveLength(2)
+    expect(localDateKey(ranges[0].start)).toBe('2026-01-01')
+    expect(localDateKey(ranges.at(-1)!.end)).toBe('2027-04-01')
+    expect(ranges[0].end.getTime()).toBe(ranges[1].start.getTime())
+    expect(ranges.every(({ start, end }) => end.getTime() - start.getTime() <= 400 * 86_400_000)).toBe(true)
   })
 
   it('normalizes click, timed selection, and exclusive all-day end values', () => {

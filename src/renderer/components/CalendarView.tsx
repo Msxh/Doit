@@ -12,7 +12,7 @@ import { unwrap } from '../api'
 import { listAllTasks } from '../taskPages'
 import { buildAllDayPatch } from '../taskDates'
 import { calendarEventStyle, calendarEventTime } from '../calendarEvents'
-import { calendarRange, calendarTitle, createDraftFromSelection, FULL_CALENDAR_VIEW, localDateKey, moveCalendarAnchor, type CalendarCreateDraft, type CalendarViewId } from '../calendarDates'
+import { calendarRange, calendarTitle, continuousMonthRanges, createDraftFromSelection, FULL_CALENDAR_VIEW, localDateKey, moveCalendarAnchor, type CalendarCreateDraft, type CalendarViewId } from '../calendarDates'
 import { calendarSecondaryLabel, chinaHolidayStatus } from '../calendarLunar'
 import CalendarAgendaView from './CalendarAgendaView'
 import CalendarArrangePanel from './CalendarArrangePanel'
@@ -61,13 +61,6 @@ interface CalendarViewProps {
 }
 
 const CALENDAR_UPDATE_ERROR = '日历更新失败，请重试'
-
-function continuousMonthRange(anchorDate: Date) {
-  return {
-    start: new Date(anchorDate.getFullYear() - 1, 0, 1),
-    end: new Date(anchorDate.getFullYear() + 2, 0, 1)
-  }
-}
 
 export default function CalendarView({ onSelectTask, onCreateTask, onError, weekStartsOn, lists, tags, timeFormat = 'system', initialShowLunar = true, initialShowHolidays = true, showWeekNumbers = false, onShowLunarChange, onShowHolidaysChange, onModalOpenChange }: CalendarViewProps) {
   const queryClient = useQueryClient()
@@ -122,14 +115,16 @@ export default function CalendarView({ onSelectTask, onCreateTask, onError, week
     return () => { cancelAnimationFrame(frame); window.removeEventListener('pointerdown', close); window.removeEventListener('keydown', onKeyDown) }
   }, [eventMenu])
 
-  const queryRange = activeView === 'month' ? continuousMonthRange(anchorDate) : range
-  const rangeStart = queryRange.start.toISOString()
-  const rangeEnd = queryRange.end.toISOString()
+  const queryRanges = activeView === 'month' ? continuousMonthRanges(anchorDate) : [range]
+  const rangeKeys = queryRanges.map(({ start, end }) => [start.toISOString(), end.toISOString()] as const)
   const calendarQuery = useQuery({
-    queryKey: ['calendar', rangeStart, rangeEnd, entryVisibility],
-    queryFn: async () => unwrap(await (typeof window.doit.calendar.entries === 'function'
-      ? window.doit.calendar.entries(rangeStart, rangeEnd, entryVisibility)
-      : window.doit.calendar.range(rangeStart, rangeEnd)))
+    queryKey: ['calendar', rangeKeys, entryVisibility],
+    queryFn: async () => {
+      const batches = await Promise.all(rangeKeys.map(async ([start, end]) => unwrap(await (typeof window.doit.calendar.entries === 'function'
+        ? window.doit.calendar.entries(start, end, entryVisibility)
+        : window.doit.calendar.range(start, end)))))
+      return [...new Map(batches.flat().map((entry) => [entry.id, entry])).values()]
+    }
   })
   const unscheduledQuery = useQuery({
     queryKey: ['calendar-unscheduled'],

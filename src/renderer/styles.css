@@ -553,6 +553,10 @@ button.search-result-check:hover { color: var(--primary); }
 .tag-nav-row[data-hovered="true"] .tag-more, .tag-more:focus-visible, .tag-more[aria-expanded="true"] { color: var(--text-muted); }
 .tag-more:hover, .tag-more[aria-expanded="true"] { background: color-mix(in srgb, var(--surface) 72%, transparent); color: var(--text); }
 .tag-menu { width: 156px; top: 35px; }
+.floating-menu.tag-menu { padding: 5px; }
+.floating-menu.tag-menu > button { width: 100%; min-height: 34px; padding: 0 10px; border: 0; border-radius: 6px; background: transparent; color: var(--text-secondary); text-align: left; }
+.floating-menu.tag-menu > button:hover, .floating-menu.tag-menu > button:focus-visible { background: var(--surface-hover); color: var(--text); }
+.floating-menu.tag-menu > button.danger { color: var(--danger); }
 .list-menu button.danger { color: var(--danger); }
 .list-header { border-bottom-color: color-mix(in srgb, var(--border) 62%, transparent); }
 .list-header h1, .feature-header h1 { color: var(--text); font-weight: 700; }
@@ -3054,7 +3058,7 @@ select:focus-visible,
 /* Measured against the installed TickTick Windows client at 1140 × 780. */
 :root {
   --activity-width: 50px;
-  --sidebar-width: 244px;
+  --sidebar-width: 276px;
   --detail-width: 376px;
   --activity-rail-background: #fff;
   --activity-rail-border: #ededed;
@@ -3640,7 +3644,7 @@ body { font-size: var(--app-font-size); }
 .calendar-main { min-width: 0; min-height: 0; flex: 1; display: grid; grid-template-rows: 70px minmax(0, 1fr); overflow: hidden; }
 .calendar-main > .calendar-toolbar { min-width: 0; }
 .calendar-view > .calendar-dock-zone { display: none; }
-.calendar-side-panel { width: 244px; min-width: 244px; display: flex; flex-direction: column; overflow: hidden; border-right: 1px solid #eceef3; background: #fbfbfd; color: #31343d; }
+.calendar-side-panel { width: var(--sidebar-width); min-width: var(--sidebar-width); display: flex; flex-direction: column; overflow: hidden; border-right: 1px solid #eceef3; background: #fbfbfd; color: #31343d; }
 .calendar-side-month-header { height: 52px; min-height: 52px; padding: 0 12px 0 16px; display: flex; align-items: center; justify-content: space-between; }
 .calendar-side-month-header h2 { margin: 0; font-size: 14px; font-weight: 650; letter-spacing: -.15px; }
 .calendar-side-month-header > div { display: flex; gap: 3px; }

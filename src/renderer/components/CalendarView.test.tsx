@@ -61,6 +61,7 @@ beforeEach(() => {
     configurable: true,
     value: {
       calendar: {
+        entries: vi.fn().mockResolvedValue({ ok: true, data: [calendarItem] }),
         range: vi.fn().mockResolvedValue({ ok: true, data: [calendarItem] }),
         updateOccurrence: vi.fn().mockResolvedValue({ ok: true, data: undefined })
       },
@@ -96,6 +97,17 @@ describe('CalendarView', () => {
     expect(screen.getByRole('button', { name: '展开日历导航' })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: '展开日历导航' }))
     expect(screen.getByRole('complementary', { name: '日历导航' })).toBeInTheDocument()
+  })
+
+  it('loads the continuous month stream through contiguous IPC-safe calendar reads', async () => {
+    renderCalendar()
+
+    const entries = window.doit.calendar.entries as ReturnType<typeof vi.fn>
+    await waitFor(() => expect(entries).toHaveBeenCalledTimes(2))
+    const [[firstStart, firstEnd], [secondStart, secondEnd]] = entries.mock.calls
+    expect(Date.parse(firstEnd) - Date.parse(firstStart)).toBeLessThanOrEqual(400 * 86_400_000)
+    expect(Date.parse(secondEnd) - Date.parse(secondStart)).toBeLessThanOrEqual(400 * 86_400_000)
+    expect(firstEnd).toBe(secondStart)
   })
 
   it('adapts list color and opens the selected task without routing', async () => {

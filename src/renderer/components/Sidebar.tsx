@@ -6,6 +6,7 @@ import {
 import type { FilterDTO, FolderDTO, ListDTO, SidebarCountMode, SmartListCountsDTO, SmartListKey, SmartListSettingsDTO, TagDTO, TaskListViewId, TaskScope, ViewId } from '../../shared/types'
 import ListIcon from './ListIcon'
 import { useConfirmDialog } from './ConfirmDialog'
+import FloatingMenu from './FloatingMenu'
 import TagCreateDialog, { type TagCreateInput } from './TagCreateDialog'
 
 interface Props {
@@ -91,7 +92,10 @@ export default function Sidebar(props: Props) {
 
   useEffect(() => {
     if (!menuId) return
-    const closeOutside = (event: PointerEvent) => { if (!(event.target as HTMLElement).closest('[data-sidebar-menu]')) setMenuId(null) }
+    const closeOutside = (event: PointerEvent) => {
+      const target = event.target as HTMLElement
+      if (!target.closest('[data-sidebar-menu]') && !target.closest('[data-floating-tree^="sidebar-tag:"]')) setMenuId(null)
+    }
     document.addEventListener('pointerdown', closeOutside)
     return () => document.removeEventListener('pointerdown', closeOutside)
   }, [menuId])
@@ -223,7 +227,7 @@ export default function Sidebar(props: Props) {
           </div>
           {creatingTagParentId !== undefined && props.onCreateTag && <TagCreateDialog tags={tags} initialParentTagId={creatingTagParentId} onCreate={props.onCreateTag} onClose={() => setCreatingTagParentId(undefined)} />}
           {editingTag && props.onUpdateTag && <TagCreateDialog tags={tags} tag={editingTag} onUpdate={props.onUpdateTag} onClose={() => setEditingTag(null)} />}
-          {!sectionCollapsed.tags && tags.map((tag) => <TagNavRow key={tag.id} tag={tag} active={scope.kind === 'tag' && scope.tagId === tag.id} hovered={hoveredTagId === tag.id} menuOpen={menuId === `tag:${tag.id}`} onHoverChange={(hovered) => setHoveredTagId(hovered ? tag.id : (current) => current === tag.id ? null : current)} onNavigate={() => navigateScope({ kind: 'tag', tagId: tag.id })} onToggleMenu={() => setMenuId((value) => value === `tag:${tag.id}` ? null : `tag:${tag.id}`)} onEdit={() => { setMenuId(null); setEditingTag(tag) }} onTogglePin={() => { setMenuId(null); void props.onToggleTagPinned?.(tag, !tag.pinned) }} onCreateChild={() => { setMenuId(null); setCreatingTagParentId(tag.id); setSectionCollapsed((state) => ({ ...state, tags: false })) }} onManage={() => { setMenuId(null); props.onOpenTagManagement?.() }} onRemove={() => { setMenuId(null); void (async () => { if (await confirmAction({ title: '删除标签', message: `删除“${tag.name}”后，任务上的该标签也会被移除。`, confirmLabel: '删除', tone: 'danger' })) await props.onRemoveTag?.(tag) })() }} />)}
+          {!sectionCollapsed.tags && tags.map((tag) => <TagNavRow key={tag.id} tag={tag} active={scope.kind === 'tag' && scope.tagId === tag.id} hovered={hoveredTagId === tag.id} menuOpen={menuId === `tag:${tag.id}`} onHoverChange={(hovered) => setHoveredTagId(hovered ? tag.id : (current) => current === tag.id ? null : current)} onNavigate={() => navigateScope({ kind: 'tag', tagId: tag.id })} onToggleMenu={() => setMenuId((value) => value === `tag:${tag.id}` ? null : `tag:${tag.id}`)} onCloseMenu={() => setMenuId(null)} onEdit={() => { setMenuId(null); setEditingTag(tag) }} onTogglePin={() => { setMenuId(null); void props.onToggleTagPinned?.(tag, !tag.pinned) }} onCreateChild={() => { setMenuId(null); setCreatingTagParentId(tag.id); setSectionCollapsed((state) => ({ ...state, tags: false })) }} onManage={() => { setMenuId(null); props.onOpenTagManagement?.() }} onRemove={() => { setMenuId(null); void (async () => { if (await confirmAction({ title: '删除标签', message: `删除“${tag.name}”后，任务上的该标签也会被移除。`, confirmLabel: '删除', tone: 'danger' })) await props.onRemoveTag?.(tag) })() }} />)}
         </>}
         {props.showFilters !== false && <>
           <div className="sidebar-heading sidebar-section-heading" role="group" aria-label="过滤器" data-sidebar-menu data-hovered={hoveredHeading === 'filters' || menuId?.startsWith('heading:filters:') ? 'true' : undefined} onPointerEnter={() => setHoveredHeading('filters')} onPointerLeave={() => setHoveredHeading((value) => value === 'filters' ? null : value)}>
@@ -295,12 +299,13 @@ function NavButton({ active, icon, label, count, trailing, onClick }: { active: 
   return <button className={`nav-item${active ? ' active' : ''}`} onClick={onClick} aria-current={active ? 'page' : undefined}><span className="nav-icon" aria-hidden="true">{icon}</span><span className="nav-label">{label}</span>{trailing}{count !== undefined && count > 0 && <span className="nav-count">{count}</span>}</button>
 }
 
-function TagNavRow({ tag, active, hovered, menuOpen, onHoverChange, onNavigate, onToggleMenu, onEdit, onTogglePin, onCreateChild, onManage, onRemove }: {
-  tag: TagDTO; active: boolean; hovered: boolean; menuOpen: boolean; onHoverChange: (hovered: boolean) => void; onNavigate: () => void; onToggleMenu: () => void; onEdit: () => void; onTogglePin: () => void; onCreateChild: () => void; onManage: () => void; onRemove: () => void
+function TagNavRow({ tag, active, hovered, menuOpen, onHoverChange, onNavigate, onToggleMenu, onCloseMenu, onEdit, onTogglePin, onCreateChild, onManage, onRemove }: {
+  tag: TagDTO; active: boolean; hovered: boolean; menuOpen: boolean; onHoverChange: (hovered: boolean) => void; onNavigate: () => void; onToggleMenu: () => void; onCloseMenu: () => void; onEdit: () => void; onTogglePin: () => void; onCreateChild: () => void; onManage: () => void; onRemove: () => void
 }) {
+  const menuTriggerRef = useRef<HTMLButtonElement>(null)
   return <div className={`tag-nav-row${active ? ' active' : ''}${tag.parentTagId ? ' inset' : ''}`} data-sidebar-menu data-hovered={hovered || menuOpen ? 'true' : undefined} onPointerEnter={() => onHoverChange(true)} onPointerLeave={() => onHoverChange(false)}>
     <button className="tag-nav-main" onClick={onNavigate} aria-current={active ? 'page' : undefined}><Tag className="sidebar-tag-icon" size={16} /><span className="nav-label">{tag.name}</span><span className="sidebar-tag-dot" style={{ backgroundColor: tag.color }} /></button>
-    <button className="tag-more" type="button" aria-label={`管理标签：${tag.name}`} aria-haspopup="menu" aria-expanded={menuOpen} onClick={onToggleMenu}><MoreHorizontal size={16} /></button>
-    {menuOpen && <div className="list-menu tag-menu" role="menu" aria-label={`标签菜单：${tag.name}`}><button type="button" role="menuitem" autoFocus onClick={onEdit}>编辑</button><button type="button" role="menuitem" onClick={onTogglePin}>{tag.pinned ? '取消置顶' : '置顶'}</button><button type="button" role="menuitem" onClick={onCreateChild}>添加子标签</button><button type="button" role="menuitem" onClick={onManage}>合并标签到...</button><button type="button" role="menuitem" onClick={onManage}>打开新窗口</button><button type="button" role="menuitem" className="danger" onClick={onRemove}>删除</button></div>}
+    <button ref={menuTriggerRef} className="tag-more" type="button" aria-label={`管理标签：${tag.name}`} aria-haspopup="menu" aria-expanded={menuOpen} onClick={onToggleMenu}><MoreHorizontal size={16} /></button>
+    {menuOpen && <FloatingMenu anchor={menuTriggerRef.current} treeId={`sidebar-tag:${tag.id}`} className="tag-menu" label={`标签菜单：${tag.name}`} onClose={onCloseMenu}><button type="button" role="menuitem" onClick={onEdit}>编辑</button><button type="button" role="menuitem" onClick={onTogglePin}>{tag.pinned ? '取消置顶' : '置顶'}</button><button type="button" role="menuitem" onClick={onCreateChild}>添加子标签</button><button type="button" role="menuitem" onClick={onManage}>合并标签到...</button><button type="button" role="menuitem" onClick={onManage}>打开新窗口</button><button type="button" role="menuitem" className="danger" onClick={onRemove}>删除</button></FloatingMenu>}
   </div>
 }

@@ -5,6 +5,22 @@ import { describe, expect, it } from 'vitest'
 const css = readFileSync(resolve(process.cwd(), 'src/renderer/styles.css'), 'utf8')
 
 describe('desktop layer and semantic color contracts', () => {
+  it('uses the measured 50px activity rail and 276px TickTick collection sidebar', () => {
+    const rootPaletteRules = [...css.matchAll(/:root\s*\{([^}]*)\}/gs)]
+    const rootPalette = [...rootPaletteRules].reverse().find((rule) => /--activity-width:/.test(rule[1]))?.[1] ?? ''
+
+    expect(rootPalette).toMatch(/--activity-width:\s*50px/)
+    expect(rootPalette).toMatch(/--sidebar-width:\s*276px/)
+  })
+
+  it('makes calendar navigation inherit the global TickTick collection-sidebar width', () => {
+    const calendarPanels = [...css.matchAll(/\.calendar-side-panel\s*\{([^}]*)\}/gs)]
+    const calendarPanel = [...calendarPanels].reverse().find((rule) => /min-width:/.test(rule[1]))?.[1] ?? ''
+
+    expect(calendarPanel).toMatch(/width:\s*var\(--sidebar-width\)/)
+    expect(calendarPanel).toMatch(/min-width:\s*var\(--sidebar-width\)/)
+  })
+
   it('keeps the immersive title bar controls above the detail drawer', () => {
     const immersiveTitlebars = [...css.matchAll(/\.quadrant-mode \.titlebar-immersive\s*\{([^}]*)\}/gs)]
     expect(immersiveTitlebars.at(-1)?.[1]).toMatch(/z-index:\s*var\(--z-window-controls\)/)
