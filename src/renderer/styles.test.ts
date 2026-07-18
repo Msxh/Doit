@@ -5,12 +5,12 @@ import { describe, expect, it } from 'vitest'
 const css = readFileSync(resolve(process.cwd(), 'src/renderer/styles.css'), 'utf8')
 
 describe('desktop layer and semantic color contracts', () => {
-  it('uses the measured 50px activity rail and 276px TickTick collection sidebar', () => {
+  it('uses the measured 50px activity rail and 244px TickTick collection sidebar', () => {
     const rootPaletteRules = [...css.matchAll(/:root\s*\{([^}]*)\}/gs)]
     const rootPalette = [...rootPaletteRules].reverse().find((rule) => /--activity-width:/.test(rule[1]))?.[1] ?? ''
 
     expect(rootPalette).toMatch(/--activity-width:\s*50px/)
-    expect(rootPalette).toMatch(/--sidebar-width:\s*276px/)
+    expect(rootPalette).toMatch(/--sidebar-width:\s*244px/)
   })
 
   it('makes calendar navigation inherit the global TickTick collection-sidebar width', () => {
@@ -45,7 +45,7 @@ describe('desktop layer and semantic color contracts', () => {
   it('keeps the window controls fixed and visible in default and immersive workspaces', () => {
     const defaultControls = [...css.matchAll(/\.titlebar:not\(\.titlebar-immersive\) \.window-controls\s*\{([^}]*)\}/gs)]
     const immersiveControls = [...css.matchAll(/\.quadrant-mode \.titlebar-immersive \.window-controls\s*\{([^}]*)\}/gs)]
-    expect(defaultControls.find((rule) => /grid-column:\s*1/.test(rule[1]))?.[1]).toMatch(/opacity:\s*1/)
+    expect(defaultControls.find((rule) => /grid-column:\s*2/.test(rule[1]))?.[1]).toMatch(/opacity:\s*1/)
     expect(immersiveControls.find((rule) => /grid-column:\s*2/.test(rule[1]))?.[1]).toMatch(/opacity:\s*1/)
     expect(css).toMatch(/--z-window-controls:\s*calc\(var\(--z-toast\) \+ 1\)/)
     const defaultTitlebars = [...css.matchAll(/\.titlebar:not\(\.titlebar-immersive\)\s*\{([^}]*)\}/gs)]
@@ -235,8 +235,8 @@ describe('desktop layer and semantic color contracts', () => {
     const rootPaletteRules = [...css.matchAll(/:root\s*\{([^}]*)\}/gs)]
     const rootPalette = rootPaletteRules.at(-1)?.[1] ?? ''
     expect(rootPalette).toMatch(/--activity-rail-background:\s*var\(--primary\)/)
-    expect(rootPalette).toMatch(/--sidebar-background:\s*color-mix\(in srgb, var\(--primary\) 24%, var\(--surface\)\)/)
-    expect(rootPalette).toMatch(/--sidebar-active-background:\s*color-mix\(in srgb, var\(--primary\) 43%, var\(--surface\)\)/)
+    expect(rootPalette).toMatch(/--sidebar-background:\s*color-mix\(in srgb, var\(--primary\) 14%, var\(--surface\)\)/)
+    expect(rootPalette).toMatch(/--sidebar-active-background:\s*color-mix\(in srgb, var\(--primary\) 27%, var\(--surface\)\)/)
     const finalRailRules = [...css.matchAll(/\.activity-rail,\s*\.quadrant-mode \.activity-rail\s*\{([^}]*)\}/gs)]
     expect(finalRailRules.at(-1)?.[1]).toMatch(/background:\s*var\(--activity-rail-background\)/)
     const sidebarRules = [...css.matchAll(/\.sidebar\s*\{([^}]*)\}/gs)]

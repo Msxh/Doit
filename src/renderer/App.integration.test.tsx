@@ -191,8 +191,8 @@ describe('App overlay coordination', () => {
     expect(document.documentElement.style.getPropertyValue('--primary-hover')).toBe('color-mix(in srgb, #E88491 86%, #000)')
     expect(document.documentElement.style.getPropertyValue('--primary-ink')).toBe('color-mix(in srgb, #E88491 78%, var(--text))')
     expect(document.documentElement.style.getPropertyValue('--activity-rail-background')).toBe('#E88491')
-    expect(document.documentElement.style.getPropertyValue('--sidebar-background')).toBe('color-mix(in srgb, #E88491 24%, var(--surface))')
-    expect(document.documentElement.style.getPropertyValue('--sidebar-active-background')).toBe('color-mix(in srgb, #E88491 43%, var(--surface))')
+    expect(document.documentElement.style.getPropertyValue('--sidebar-background')).toBe('color-mix(in srgb, #E88491 14%, var(--surface))')
+    expect(document.documentElement.style.getPropertyValue('--sidebar-active-background')).toBe('color-mix(in srgb, #E88491 27%, var(--surface))')
   })
 
   it('wires Ctrl+K commands to application navigation and settings', () => {
