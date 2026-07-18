@@ -15,6 +15,26 @@ describe('ActivityRail', () => {
     expect(actions.onQuadrant).toHaveBeenCalledOnce()
   })
 
+  it('uses the filled TickTick glyph set for the five module buttons', () => {
+    const actions = { onTasks: vi.fn(), onQuadrant: vi.fn(), onCalendar: vi.fn(), onSearch: vi.fn(), onSettings: vi.fn() }
+    render(<ActivityRail active="tasks" {...actions} />)
+
+    expect(screen.getByLabelText('任务').querySelector('[data-ticktick-glyph="task"]')).toBeInTheDocument()
+    const quadrantGlyph = screen.getByLabelText('四象限').querySelector('[data-ticktick-glyph="quadrant"]')
+    expect(quadrantGlyph).toBeInTheDocument()
+    expect(quadrantGlyph?.querySelectorAll('circle')).toHaveLength(4)
+    expect(screen.getByLabelText('专注').querySelector('[data-ticktick-glyph="focus"]')).toBeInTheDocument()
+    expect(screen.getByLabelText('习惯').querySelector('[data-ticktick-glyph="habit"]')).toBeInTheDocument()
+    expect(screen.getByLabelText('日历').querySelector('[data-ticktick-glyph="calendar"]')).toBeInTheDocument()
+  })
+
+  it('uses an avatar tile instead of a generic account outline', () => {
+    const actions = { onTasks: vi.fn(), onQuadrant: vi.fn(), onCalendar: vi.fn(), onSearch: vi.fn(), onSettings: vi.fn() }
+    render(<ActivityRail active="tasks" {...actions} />)
+
+    expect(screen.getByLabelText('账户与设置').querySelector('[data-ticktick-glyph="account-avatar"]')).toBeInTheDocument()
+  })
+
   it('keeps the same module order in quadrant mode and returns the rule trigger element', () => {
     const actions = {
       onTasks: vi.fn(), onQuadrant: vi.fn(), onCalendar: vi.fn(), onToday: vi.fn(), onNext7: vi.fn(),
