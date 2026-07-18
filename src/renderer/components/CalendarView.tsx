@@ -61,7 +61,7 @@ const CALENDAR_UPDATE_ERROR = '日历更新失败，请重试'
 
 export default function CalendarView({ onSelectTask, onCreateTask, onError, weekStartsOn, lists, timeFormat = 'system', initialShowLunar = true, initialShowHolidays = true, showWeekNumbers = false, onShowLunarChange, onShowHolidaysChange, onModalOpenChange }: CalendarViewProps) {
   const queryClient = useQueryClient()
-  const [activeView, setActiveView] = useState<CalendarViewId>('week')
+  const [activeView, setActiveView] = useState<CalendarViewId>('month')
   const [anchorDate, setAnchorDate] = useState(() => new Date())
   const [range, setRange] = useState(() => calendarRange('month', new Date(), weekStartsOn))
   const [showLunar, setShowLunar] = useState(initialShowLunar)
