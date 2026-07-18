@@ -20,11 +20,10 @@ describe('desktop layer and semantic color contracts', () => {
     expect(css).toMatch(/\.quadrant-task-check\.priority-low\s*\{[^}]*var\(--priority-low\)/s)
   })
 
-  it('keeps the calendar view dock visible and centered above the bottom edge', () => {
+  it('uses the native calendar toolbar selector instead of the retired floating view dock', () => {
     const dockRules = [...css.matchAll(/\.calendar-dock-zone\s*\{([^}]*)\}/gs)]
-    expect(dockRules.at(-1)?.[1]).toMatch(/position:\s*absolute/)
-    expect(dockRules.at(-1)?.[1]).toMatch(/display:\s*flex/)
-    expect(dockRules.at(-1)?.[1]).toMatch(/bottom:\s*18px/)
+    expect(dockRules.at(-1)?.[1]).toMatch(/display:\s*none/)
+    expect(css).toMatch(/\.calendar-toolbar-actions\s*\{[^}]*display:\s*flex/s)
   })
 
   it('keeps the window controls fixed and visible in default and immersive workspaces', () => {
