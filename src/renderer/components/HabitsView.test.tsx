@@ -38,6 +38,18 @@ beforeEach(() => {
 })
 
 describe('HabitsView', () => {
+  it('uses the TickTick week strip and empty workspace when no habits exist', async () => {
+    vi.mocked(window.doit.habits.list).mockResolvedValue({ ok: true, data: [] })
+    renderView()
+
+    expect(await screen.findByTestId('ticktick-habit-empty')).toBeInTheDocument()
+    expect(screen.getByText('来一起养成习惯吧')).toBeInTheDocument()
+    expect(screen.getByLabelText('习惯周视图')).toHaveTextContent('周日')
+    expect(screen.queryByText('今日习惯')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '新习惯' }))
+    expect(screen.getByRole('dialog', { name: '添加习惯' })).toBeInTheDocument()
+  })
+
   it('does not mistake a failed habits query for an empty workspace', async () => {
     vi.mocked(window.doit.habits.list)
       .mockResolvedValueOnce({ ok: false, error: { code: 'DATABASE_ERROR', message: '数据库暂不可用' } })
