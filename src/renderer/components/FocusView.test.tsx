@@ -79,6 +79,18 @@ describe('FocusView', () => {
     expect(document.querySelector('.focus-clock strong')).toHaveTextContent('00:00')
   })
 
+  it('matches TickTick’s add and more controls with a white-noise settings entry', async () => {
+    const onOpenSettings = vi.fn()
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(<QueryClientProvider client={client}><FocusView tasks={[]} habits={[]} onError={vi.fn()} onOpenSettings={onOpenSettings} /></QueryClientProvider>)
+
+    expect(screen.getByRole('button', { name: '补录专注' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '更多专注操作' }))
+    expect(await screen.findByRole('menu', { name: '专注更多操作' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('menuitem', { name: '白噪声设置' }))
+    expect(onOpenSettings).toHaveBeenCalledOnce()
+  })
+
   it('exposes real tabs and edits an existing focus record', async () => {
     renderView()
     expect(screen.getByRole('tab', { name: '番茄计时' })).toHaveAttribute('aria-selected', 'true')

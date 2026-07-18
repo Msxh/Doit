@@ -86,6 +86,7 @@ export default function TaskActionsMenu(props: Props) {
     setMoveSectionsLoading(false)
   }
   const openMovePicker = () => {
+    if (submenu === 'move' || submenu === 'move-section') return
     setMoveSearch('')
     setMoveSectionListId(null)
     setMoveSectionsFailed(new Set())
@@ -93,11 +94,15 @@ export default function TaskActionsMenu(props: Props) {
     void loadMoveSections()
   }
   const openTagPicker = () => {
+    if (submenu === 'tags') return
     setTagDraft(props.task.tags.map((tag) => tag.id))
     setTagSearch('')
     setSubmenu('tags')
   }
-  const openFocusPicker = () => setSubmenu('focus')
+  const openFocusPicker = () => {
+    if (submenu === 'focus' || submenu === 'estimate') return
+    setSubmenu('focus')
+  }
   const focusMinutes = Math.max(1, Math.round(props.focusMinutes ?? 25))
   const openEstimateEditor = () => {
     const minutes = props.task.estimatedFocusMinutes ?? 0
@@ -169,11 +174,11 @@ export default function TaskActionsMenu(props: Props) {
         </div>
 
         {props.task.status !== 'deleted' && <div className="task-menu-section task-menu-actions">
-          <button ref={moveTrigger} role="menuitem" data-submenu-trigger="true" aria-haspopup="menu" aria-expanded={submenu === 'move' || submenu === 'move-section'} onClick={openMovePicker}><FolderInput size={16} />移动到<ChevronRight size={15} /></button>
-          <button ref={tagTrigger} role="menuitem" data-submenu-trigger="true" aria-haspopup="dialog" aria-expanded={submenu === 'tags'} onClick={openTagPicker}><Tags size={16} />标签<ChevronRight size={15} /></button>
+          <button ref={moveTrigger} role="menuitem" data-submenu-trigger="true" aria-haspopup="menu" aria-expanded={submenu === 'move' || submenu === 'move-section'} onPointerEnter={openMovePicker} onClick={openMovePicker}><FolderInput size={16} />移动到<ChevronRight size={15} /></button>
+          <button ref={tagTrigger} role="menuitem" data-submenu-trigger="true" aria-haspopup="dialog" aria-expanded={submenu === 'tags'} onPointerEnter={openTagPicker} onClick={openTagPicker}><Tags size={16} />标签<ChevronRight size={15} /></button>
         </div>}
 
-        {props.task.status === 'active' && props.onStartFocus && <div className="task-menu-section task-menu-actions"><button ref={focusTrigger} role="menuitem" data-submenu-trigger="true" aria-haspopup="menu" aria-expanded={submenu === 'focus' || submenu === 'estimate'} onClick={openFocusPicker}><Timer size={16} />开始专注<ChevronRight size={15} /></button></div>}
+        {props.task.status === 'active' && props.onStartFocus && <div className="task-menu-section task-menu-actions"><button ref={focusTrigger} role="menuitem" data-submenu-trigger="true" aria-haspopup="menu" aria-expanded={submenu === 'focus' || submenu === 'estimate'} onPointerEnter={openFocusPicker} onClick={openFocusPicker}><Timer size={16} />开始专注<ChevronRight size={15} /></button></div>}
 
         {props.task.status === 'active' && (props.onDuplicate || props.onCopyLink) && <div className="task-menu-section task-menu-actions">
           {props.onDuplicate && <button role="menuitem" onClick={() => void run(props.onDuplicate!)}><Copy size={16} />创建副本</button>}

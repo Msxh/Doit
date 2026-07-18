@@ -53,6 +53,15 @@ describe('SettingsDialog', () => {
     expect(close.parentElement).toHaveClass('settings-content')
   })
 
+  it('opens the requested settings section directly for cross-module entries', () => {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(<QueryClientProvider client={queryClient}><SettingsDialog open settings={settings} initialTab="focus" onClose={vi.fn()} onChanged={vi.fn()} /></QueryClientProvider>)
+
+    expect(screen.getByRole('heading', { name: '专注' })).toBeInTheDocument()
+    expect(screen.getByText('设置番茄轮次、休息和白噪声。')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '专注' })).toHaveClass('active')
+  })
+
   it('documents the supported in-app shortcuts in the shortcuts page', () => {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     render(<QueryClientProvider client={queryClient}><SettingsDialog open settings={settings} onClose={vi.fn()} onChanged={vi.fn()} /></QueryClientProvider>)

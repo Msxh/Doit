@@ -6,7 +6,8 @@ const css = readFileSync(resolve(process.cwd(), 'src/renderer/styles.css'), 'utf
 
 describe('desktop layer and semantic color contracts', () => {
   it('keeps the immersive title bar controls above the detail drawer', () => {
-    expect(css).toMatch(/\.quadrant-mode \.titlebar-immersive\s*\{[^}]*z-index:\s*calc\(var\(--z-drawer\) \+ 1\)/s)
+    const immersiveTitlebars = [...css.matchAll(/\.quadrant-mode \.titlebar-immersive\s*\{([^}]*)\}/gs)]
+    expect(immersiveTitlebars.at(-1)?.[1]).toMatch(/z-index:\s*var\(--z-window-controls\)/)
     expect(css).toMatch(/\.detail-panel\s*\{[^}]*z-index:\s*var\(--z-drawer\)/s)
   })
 
@@ -32,9 +33,15 @@ describe('desktop layer and semantic color contracts', () => {
     const immersiveControls = [...css.matchAll(/\.quadrant-mode \.titlebar-immersive \.window-controls\s*\{([^}]*)\}/gs)]
     expect(defaultControls.find((rule) => /grid-column:\s*1/.test(rule[1]))?.[1]).toMatch(/opacity:\s*1/)
     expect(immersiveControls.find((rule) => /grid-column:\s*2/.test(rule[1]))?.[1]).toMatch(/opacity:\s*1/)
-    expect(css).toMatch(/\.titlebar:not\(\.titlebar-immersive\)\s*\{[^}]*position:\s*fixed[^}]*top:\s*0[^}]*right:\s*0/s)
-    expect(css).toMatch(/\.titlebar:not\(\.titlebar-immersive\)\s*\{[^}]*z-index:\s*calc\(var\(--z-drawer\) \+ 1\)/s)
-    expect(css).toMatch(/\.quadrant-mode \.titlebar-immersive\s*\{[^}]*z-index:\s*calc\(var\(--z-drawer\) \+ 1\)/s)
+    expect(css).toMatch(/--z-window-controls:\s*calc\(var\(--z-toast\) \+ 1\)/)
+    const defaultTitlebars = [...css.matchAll(/\.titlebar:not\(\.titlebar-immersive\)\s*\{([^}]*)\}/gs)]
+    const defaultTitlebar = defaultTitlebars.at(-1)?.[1] ?? ''
+    const immersiveTitlebars = [...css.matchAll(/\.quadrant-mode \.titlebar-immersive\s*\{([^}]*)\}/gs)]
+    expect(defaultTitlebar).toMatch(/position:\s*fixed/)
+    expect(defaultTitlebar).toMatch(/top:\s*0/)
+    expect(defaultTitlebar).toMatch(/right:\s*0/)
+    expect(defaultTitlebar).toMatch(/z-index:\s*var\(--z-window-controls\)/)
+    expect(immersiveTitlebars.at(-1)?.[1]).toMatch(/z-index:\s*var\(--z-window-controls\)/)
   })
 
   it('reserves the detail scrollbar gutter so property rows never shift as content grows', () => {

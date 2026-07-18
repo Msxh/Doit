@@ -89,6 +89,20 @@ describe('TaskActionsMenu', () => {
     await waitFor(() => expect(value.onUpdate).toHaveBeenCalledWith({ tags: ['tag-1', 'tag-2'] }))
   })
 
+  it('opens TickTick-style cascading pickers when their parent rows are hovered or clicked', () => {
+    const value = props()
+    render(<TaskActionsMenu {...value} />)
+
+    fireEvent.pointerEnter(screen.getByRole('menuitem', { name: /移动到/ }))
+    expect(screen.getByRole('menu', { name: '移动任务到清单' })).toBeInTheDocument()
+
+    fireEvent.pointerEnter(screen.getByRole('menuitem', { name: /标签/ }))
+    expect(screen.getByRole('dialog', { name: '设置任务标签' })).toBeInTheDocument()
+
+    fireEvent.pointerEnter(screen.getByRole('menuitem', { name: /开始专注/ }))
+    expect(screen.getByRole('menu', { name: '选择专注模式' })).toBeInTheDocument()
+  })
+
   it('moves into a target list section without dropping the section choice', async () => {
     const value = props({ sectionId: 'section-current' })
     const onRelocate = vi.fn(async () => undefined)

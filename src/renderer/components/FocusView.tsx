@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { CirclePause, CirclePlay, Pencil, RotateCcw, Square, TimerReset, Trash2 } from 'lucide-react'
+import { CirclePause, CirclePlay, MoreHorizontal, Pencil, Plus, RotateCcw, Square, Trash2 } from 'lucide-react'
 import type { CreateFocusRecordInput, FocusPhase, FocusRecordDTO, FocusSettingsDTO, HabitDTO, TaskDTO, TimeFormat } from '../../shared/types'
 import { focusElapsedSeconds } from '../../shared/focusTime'
 import { unwrap } from '../api'
 import { trapModalKeyDown } from '../dialogFocus'
 import { timeFormatOptions } from '../timeFormat'
 import { localMonthWindow, useLocalDayKey } from '../useLocalDay'
+import FloatingMenu from './FloatingMenu'
 
 interface FocusViewProps {
   tasks: TaskDTO[]
@@ -14,9 +15,10 @@ interface FocusViewProps {
   settings?: FocusSettingsDTO
   timeFormat?: TimeFormat
   onError: (message: string) => void
+  onOpenSettings?: () => void
 }
 
-export default function FocusView({ tasks, habits, settings, timeFormat = 'system', onError }: FocusViewProps) {
+export default function FocusView({ tasks, habits, settings, timeFormat = 'system', onError, onOpenSettings }: FocusViewProps) {
   const queryClient = useQueryClient()
   const [now, setNow] = useState(Date.now())
   const [mode, setMode] = useState<'pomodoro' | 'stopwatch'>('pomodoro')
@@ -25,6 +27,7 @@ export default function FocusView({ tasks, habits, settings, timeFormat = 'syste
   const [note, setNote] = useState('')
   const [manualOpen, setManualOpen] = useState(false)
   const [editingRecord, setEditingRecord] = useState<FocusRecordDTO | null>(null)
+  const [moreAnchor, setMoreAnchor] = useState<HTMLButtonElement | null>(null)
   const todayKey = useLocalDayKey()
   const currentQuery = useQuery({ queryKey: ['focus', 'current'], queryFn: async () => unwrap(await window.doit.focus.current()) })
   const { start: monthStart, end: monthEnd } = useMemo(() => localMonthWindow(todayKey), [todayKey])
@@ -61,7 +64,8 @@ export default function FocusView({ tasks, habits, settings, timeFormat = 'syste
       <header className="module-header focus-header"><h1 id="focus-title">番茄专注</h1><div className="focus-mode-tabs" role="tablist" aria-label="专注模式">
         <button role="tab" aria-selected={mode === 'pomodoro'} tabIndex={mode === 'pomodoro' ? 0 : -1} className={mode === 'pomodoro' ? 'active' : ''} disabled={Boolean(session)} onClick={() => setMode('pomodoro')}>番茄计时</button>
         <button role="tab" aria-selected={mode === 'stopwatch'} tabIndex={mode === 'stopwatch' ? 0 : -1} className={mode === 'stopwatch' ? 'active' : ''} disabled={Boolean(session)} onClick={() => setMode('stopwatch')}>正计时</button>
-      </div><button className="focus-header-action" type="button" onClick={() => { setEditingRecord(null); setManualOpen(true) }} aria-label="补录专注"><TimerReset size={20} /><span>补录</span></button></header>
+      </div><div className="focus-header-actions"><button className="focus-header-action" type="button" onClick={() => { setEditingRecord(null); setManualOpen(true) }} aria-label="补录专注"><Plus size={20} /></button><button className="focus-header-action focus-more" type="button" onClick={(event) => setMoreAnchor(moreAnchor ? null : event.currentTarget)} aria-label="更多专注操作" aria-haspopup="menu" aria-expanded={Boolean(moreAnchor)}><MoreHorizontal size={20} /></button></div></header>
+      {moreAnchor && <FloatingMenu anchor={moreAnchor} treeId="focus-more" className="focus-more-menu" label="专注更多操作" onClose={() => setMoreAnchor(null)}><button type="button" role="menuitem" onClick={() => { setMoreAnchor(null); onOpenSettings?.() }}>白噪声设置</button><button type="button" role="menuitem" onClick={() => { setMoreAnchor(null); onOpenSettings?.() }}>专注设置</button></FloatingMenu>}
       <div className="focus-layout">
         <div className="focus-timer-card">
           {!session && <details className="focus-setup-disclosure"><summary>{link ? linkedName(link, tasks, habits) : mode === 'pomodoro' ? phaseLabel(phase) : '专注'} <span>›</span></summary><div className="focus-setup-panel">

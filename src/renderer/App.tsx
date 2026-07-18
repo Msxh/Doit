@@ -18,7 +18,7 @@ import CalendarView from './components/CalendarView'
 import SearchDialog, { type SearchCommand } from './components/SearchDialog'
 import SearchResultsView from './components/SearchResultsView'
 import { hasSearchCriteria } from './components/SearchControls'
-import SettingsDialog from './components/SettingsDialog'
+import SettingsDialog, { type SettingsTab } from './components/SettingsDialog'
 import Toast from './components/Toast'
 import RecoveryScreen from './components/RecoveryScreen'
 import ListSettingsDialog from './components/ListSettingsDialog'
@@ -48,6 +48,7 @@ export default function App() {
   const [detailIntent, setDetailIntent] = useState<'default' | 'subtask'>('default')
   const [quadrantRefreshing, setQuadrantRefreshing] = useState(false)
   const [rulesOpen, setRulesOpen] = useState(false)
+  const [settingsTab, setSettingsTab] = useState<SettingsTab>('appearance')
   const [calendarModalOpen, setCalendarModalOpen] = useState(false)
   const quadrantRefreshInFlight = useRef(false)
   const detailReturnFocus = useRef<HTMLElement | null>(null)
@@ -267,7 +268,7 @@ export default function App() {
     })
   }
   const openSearchModal = () => { if (calendarModalOpen) return; setListDialog(null); if (rulesOpen) setRulesOpen(false); if (detailOpen) closeDetail(); openSettings(false); openSearch(true) }
-  const openSettingsModal = () => { if (calendarModalOpen) return; setListDialog(null); if (rulesOpen) setRulesOpen(false); if (detailOpen) closeDetail(); openSearch(false); openSettings(true) }
+  const openSettingsModal = (tab: SettingsTab = 'appearance') => { if (calendarModalOpen) return; setListDialog(null); if (rulesOpen) setRulesOpen(false); if (detailOpen) closeDetail(); setSettingsTab(tab); openSearch(false); openSettings(true) }
 
   const defaultTaskListId = defaultTaskListIdForScope(scope, lists)
   const folderNeedsTaskList = scope.kind === 'folder' && !listsQuery.isLoading && !defaultTaskListId
@@ -865,7 +866,7 @@ export default function App() {
           ) : view === 'calendar' ? (
             <CalendarView lists={lists} onSelectTask={(id) => openDetail({ kind: 'task', id })} onCreateTask={createCalendarTask} onError={(message) => showToast({ message })} weekStartsOn={settingsQuery.data?.weekStartsOn ?? 1} timeFormat={settingsQuery.data?.timeFormat ?? 'system'} initialShowLunar={settingsQuery.data?.showLunar ?? true} initialShowHolidays={settingsQuery.data?.showHolidays ?? true} showWeekNumbers={settingsQuery.data?.showWeekNumbers ?? false} onShowLunarChange={async (visible) => { unwrap(await window.doit.settings.update({ showLunar: visible })); await queryClient.invalidateQueries({ queryKey: ['settings'] }) }} onShowHolidaysChange={async (visible) => { unwrap(await window.doit.settings.update({ showHolidays: visible })); await queryClient.invalidateQueries({ queryKey: ['settings'] }) }} onModalOpenChange={setCalendarModalOpen} />
           ) : view === 'focus' ? (
-            <FocusView tasks={focusTasksQuery.data ?? []} habits={moduleHabitsQuery.data ?? []} settings={settingsQuery.data?.focus} timeFormat={settingsQuery.data?.timeFormat ?? 'system'} onError={(message) => showToast({ message })} />
+            <FocusView tasks={focusTasksQuery.data ?? []} habits={moduleHabitsQuery.data ?? []} settings={settingsQuery.data?.focus} timeFormat={settingsQuery.data?.timeFormat ?? 'system'} onError={(message) => showToast({ message })} onOpenSettings={() => openSettingsModal('focus')} />
           ) : view === 'habits' ? (
             <HabitsView onError={(message) => showToast({ message })} />
           ) : !folderNeedsTaskList && activeListView === 'board' ? (
@@ -975,7 +976,7 @@ export default function App() {
         onOpenTag={(id) => { setScope({ kind: 'tag', tagId: id }); openSearch(false) }}
         commands={searchCommands}
       />
-      <SettingsDialog open={settingsOpen} settings={settingsQuery.data} onClose={() => openSettings(false)} onChanged={async () => { await queryClient.invalidateQueries({ queryKey: ['settings'] }) }} />
+      <SettingsDialog open={settingsOpen} settings={settingsQuery.data} initialTab={settingsTab} onClose={() => openSettings(false)} onChanged={async () => { await queryClient.invalidateQueries({ queryKey: ['settings'] }) }} />
       <ListSettingsDialog open={Boolean(listDialog)} mode={listDialog?.mode ?? 'create'} list={listDialog?.list ?? null} defaultFolderId={listDialog?.defaultFolderId ?? null} folders={listsQuery.data?.folders ?? []} saving={listSaving} error={listError} onClose={() => setListDialog(null)} onSubmit={saveList} />
       <QuadrantRulesDialog open={rulesOpen} rules={quadrantRules} lists={lists} tags={tagsQuery.data ?? []} tasks={quadrantTasksQuery.data ?? []} onClose={closeRules} onSave={saveQuadrantRules} />
       {confirmDialog}

@@ -6,16 +6,19 @@ import { unwrap } from '../api'
 import OrganizationSettings from './OrganizationSettings'
 import { useConfirmDialog } from './ConfirmDialog'
 
+export type SettingsTab = 'features' | 'smartLists' | 'reminders' | 'dateTime' | 'appearance' | 'more' | 'focus' | 'backup' | 'shortcuts'
+
 interface Props {
   open: boolean
   settings?: SettingsDTO
+  initialTab?: SettingsTab
   onClose: () => void
   onChanged: () => Promise<void>
 }
 
-export default function SettingsDialog({ open, settings, onClose, onChanged }: Props) {
+export default function SettingsDialog({ open, settings, initialTab = 'appearance', onClose, onChanged }: Props) {
   const { confirm: confirmAction, dialog: confirmDialog } = useConfirmDialog()
-  const [tab, setTab] = useState<'features' | 'smartLists' | 'reminders' | 'dateTime' | 'appearance' | 'more' | 'focus' | 'backup' | 'shortcuts'>('appearance')
+  const [tab, setTab] = useState<SettingsTab>(initialTab)
   const [shortcut, setShortcut] = useState(settings?.globalShortcut ?? 'CommandOrControl+Shift+A')
   const [error, setError] = useState<string | null>(null)
   const [backupBusy, setBackupBusy] = useState(false)
@@ -23,6 +26,7 @@ export default function SettingsDialog({ open, settings, onClose, onChanged }: P
   const closeRef = useRef<HTMLButtonElement>(null)
   const settingsReady = Boolean(settings)
   const backups = useQuery({ queryKey: ['backups'], queryFn: async () => unwrap(await window.doit.backup.list()), enabled: open && tab === 'backup' })
+  useEffect(() => { if (open) setTab(initialTab) }, [initialTab, open])
   useEffect(() => { if (settings) setShortcut(settings.globalShortcut) }, [settings?.globalShortcut])
   useEffect(() => {
     if (!open || !settingsReady) return
