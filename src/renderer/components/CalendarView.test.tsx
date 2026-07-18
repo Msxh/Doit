@@ -74,7 +74,7 @@ describe('CalendarView', () => {
   it('renders the seven-view controls and keeps toolbar and dock selection synchronized', async () => {
     renderCalendar()
     expect(screen.getByRole('button', { name: '新建日历任务' })).toBeInTheDocument()
-    expect(screen.getByRole('combobox', { name: '选择日历视图' })).toHaveValue('month')
+    expect(screen.getByRole('combobox', { name: '选择日历视图' })).toHaveValue('week')
     expect(screen.getAllByRole('tab')).toHaveLength(7)
 
     fireEvent.click(screen.getByRole('tab', { name: '年视图' }))
