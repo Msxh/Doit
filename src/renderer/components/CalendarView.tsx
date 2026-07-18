@@ -482,7 +482,6 @@ export default function CalendarView({ onSelectTask, onCreateTask, onError, week
           if (next && !FULL_CALENDAR_VIEW[activeView]) setActiveView('month')
           setArranging(next)
         }}
-        onRefresh={() => { void calendarQuery.refetch() }}
       />
       {selectedEvents.size > 0 && <div className="calendar-batch-bar" role="toolbar" aria-label="日历多选操作"><strong>已选择 {selectedEvents.size} 项</strong><button type="button" onClick={() => void completeSelections([...selectedEvents.values()])}>完成</button><button type="button" onClick={() => void duplicateSelections([...selectedEvents.values()])}>复制</button><button type="button" onClick={() => setSelectedEvents(new Map())}>取消选择</button></div>}
       <div className={`calendar-workspace${arranging ? ' arranging' : ''}`}>

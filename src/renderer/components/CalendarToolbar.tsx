@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Check, ChevronDown, ChevronLeft, ChevronRight, MoreHorizontal, NotebookTabs, PanelRightOpen, Plus, RefreshCw } from 'lucide-react'
+import { CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, MoreHorizontal, NotebookTabs, PanelRightOpen, Plus, Printer, Settings2, X } from 'lucide-react'
 import { CALENDAR_VIEWS, type CalendarViewId } from '../calendarDates'
 import type { ListDTO } from '../../shared/types'
 
@@ -23,11 +23,11 @@ interface CalendarToolbarProps {
   onShowAllLists: () => void
   onToggleEntry?: (kind: 'tasks' | 'habits' | 'focus') => void
   onToggleArrange: () => void
-  onRefresh: () => void
 }
 
-export default function CalendarToolbar({ title, activeView, showLunar, showHolidays, lists, hiddenListIds, arranging, entryVisibility = { tasks: true, habits: true, focus: true }, onAdd, onChangeView, onPrevious, onToday, onNext, onToggleLunar, onToggleHolidays, onToggleList, onShowAllLists, onToggleEntry = () => undefined, onToggleArrange, onRefresh }: CalendarToolbarProps) {
+export default function CalendarToolbar({ title, activeView, showLunar, showHolidays, lists, hiddenListIds, arranging, entryVisibility = { tasks: true, habits: true, focus: true }, onAdd, onChangeView, onPrevious, onToday, onNext, onToggleLunar, onToggleHolidays, onToggleList, onShowAllLists, onToggleEntry = () => undefined, onToggleArrange }: CalendarToolbarProps) {
   const [menuOpen, setMenuOpen] = useState(false)
+  const [displaySettingsOpen, setDisplaySettingsOpen] = useState(false)
   const [filterOpen, setFilterOpen] = useState(false)
   const menuRef = useRef<HTMLDivElement>(null)
   const filterRef = useRef<HTMLDivElement>(null)
@@ -35,7 +35,7 @@ export default function CalendarToolbar({ title, activeView, showLunar, showHoli
   const filterTriggerRef = useRef<HTMLButtonElement>(null)
 
   useEffect(() => {
-    if (!menuOpen && !filterOpen) return
+    if (!menuOpen && !filterOpen && !displaySettingsOpen) return
     const close = (event: PointerEvent) => {
       const target = event.target as Node
       if (!menuRef.current?.contains(target)) setMenuOpen(false)
@@ -43,7 +43,8 @@ export default function CalendarToolbar({ title, activeView, showLunar, showHoli
     }
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
-        if (filterOpen) { setFilterOpen(false); filterTriggerRef.current?.focus() }
+        if (displaySettingsOpen) { setDisplaySettingsOpen(false); triggerRef.current?.focus() }
+        else if (filterOpen) { setFilterOpen(false); filterTriggerRef.current?.focus() }
         else { setMenuOpen(false); triggerRef.current?.focus() }
       }
     }
@@ -53,7 +54,7 @@ export default function CalendarToolbar({ title, activeView, showLunar, showHoli
       document.removeEventListener('pointerdown', close)
       window.removeEventListener('keydown', onKeyDown)
     }
-  }, [menuOpen, filterOpen])
+  }, [menuOpen, filterOpen, displaySettingsOpen])
 
   const runMenuAction = (action: () => void) => {
     action()
@@ -103,14 +104,27 @@ export default function CalendarToolbar({ title, activeView, showLunar, showHoli
           <button ref={triggerRef} className="calendar-icon-button" type="button" aria-label="更多日历操作" aria-haspopup="menu" aria-expanded={menuOpen} onClick={() => setMenuOpen((open) => !open)}><MoreHorizontal size={18} /></button>
           {menuOpen && (
             <div className="calendar-more-menu" role="menu">
-              <button type="button" role="menuitemcheckbox" aria-checked={arranging} onClick={() => runMenuAction(onToggleArrange)}><PanelRightOpen size={14} />{arranging ? '关闭安排任务' : '安排任务'}</button>
-              <button type="button" role="menuitemcheckbox" aria-checked={showLunar} onClick={() => runMenuAction(onToggleLunar)}>{showLunar ? '隐藏农历' : '显示农历'}</button>
-              <button type="button" role="menuitemcheckbox" aria-checked={showHolidays} onClick={() => runMenuAction(onToggleHolidays)}>{showHolidays ? '隐藏节假日调休' : '显示节假日调休'}</button>
-              <button type="button" role="menuitem" onClick={() => runMenuAction(onRefresh)}><RefreshCw size={14} />刷新日历</button>
+              <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); setDisplaySettingsOpen(true) }}><Settings2 size={14} />显示设置</button>
+              <button type="button" role="menuitem" onClick={() => runMenuAction(onToggleArrange)}><PanelRightOpen size={14} />{arranging ? '关闭安排任务' : '安排任务'}</button>
+              <button type="button" role="menuitem" aria-disabled="true"><CalendarDays size={14} />日历订阅</button>
+              <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); window.print() }}><Printer size={14} />打印<ChevronRight className="calendar-menu-chevron" size={14} /></button>
             </div>
           )}
         </div>
       </div>
+      {displaySettingsOpen && (
+        <section className="calendar-display-settings" role="dialog" aria-modal="true" aria-label="日历显示设置">
+          <header><h2>显示设置</h2><button type="button" aria-label="关闭日历显示设置" onClick={() => { setDisplaySettingsOpen(false); triggerRef.current?.focus() }}><X size={17} /></button></header>
+          <div className="calendar-display-settings-group">
+            <div className="calendar-display-setting-static"><span>颜色</span><ChevronRight size={14} /></div>
+            <div className="calendar-display-setting-static"><span>样式</span><ChevronRight size={14} /></div>
+          </div>
+          <div className="calendar-display-settings-group">
+            <button type="button" role="menuitemcheckbox" aria-checked={showLunar} onClick={onToggleLunar}><span>显示农历</span><i aria-hidden="true" /></button>
+            <button type="button" role="menuitemcheckbox" aria-checked={showHolidays} onClick={onToggleHolidays}><span>显示节假日调休</span><i aria-hidden="true" /></button>
+          </div>
+        </section>
+      )}
     </header>
   )
 }

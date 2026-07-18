@@ -115,9 +115,13 @@ describe('CalendarView', () => {
     expect(calendarMock.props.slotLabelFormat).toMatchObject({ hour12: true })
 
     fireEvent.click(screen.getByRole('button', { name: '更多日历操作' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: '显示设置' }))
+    expect(screen.getByRole('dialog', { name: '日历显示设置' })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('menuitemcheckbox', { name: '显示农历' }))
     await waitFor(() => expect(onShowLunarChange).toHaveBeenCalledWith(true))
+    fireEvent.click(screen.getByRole('button', { name: '关闭日历显示设置' }))
     fireEvent.click(screen.getByRole('button', { name: '更多日历操作' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: '显示设置' }))
     fireEvent.click(screen.getByRole('menuitemcheckbox', { name: '显示节假日调休' }))
     await waitFor(() => expect(onShowHolidaysChange).toHaveBeenCalledWith(true))
     render(calendarMock.props.dayCellContent({ date: new Date(2026, 5, 20, 12) }))
@@ -214,7 +218,7 @@ describe('CalendarView', () => {
   it('opens the arrange panel and schedules an undated task through external drop', async () => {
     renderCalendar()
     fireEvent.click(screen.getByRole('button', { name: '更多日历操作' }))
-    fireEvent.click(screen.getByRole('menuitemcheckbox', { name: '安排任务' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: '安排任务' }))
     expect(await screen.findByText('等待安排')).toBeInTheDocument()
     expect(calendarMock.props.droppable).toBe(true)
     await calendarMock.props.eventReceive({
