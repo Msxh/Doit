@@ -204,13 +204,18 @@ describe('desktop layer and semantic color contracts', () => {
     expect(sidebarRules.some((rule) => /background:\s*var\(--sidebar-background\)/.test(rule[1]))).toBe(true)
   })
 
-  it('keeps rose module-rail glyphs in the rose palette instead of falling back to blue', () => {
+  it('keeps TickTick’s blue task mark and muted companion glyphs on the rose module rail', () => {
     const roseActiveRules = [...css.matchAll(/:root\[data-color-theme="rose"\]\s+\.activity-button\.active\s*\{([^}]*)\}/gs)]
-    const roseActiveIconRules = [...css.matchAll(/:root\[data-color-theme="rose"\]\s+\.activity-button\.active:not\(\.activity-quadrant\)\s+\.activity-button-icon\s*\{([^}]*)\}/gs)]
+    const roseTaskIconRules = [...css.matchAll(/:root\[data-color-theme="rose"\]\s+\.activity-button\.activity-tasks\.active\s+\.activity-button-icon\s*\{([^}]*)\}/gs)]
+    const roseGlyphRules = [...css.matchAll(/:root\[data-color-theme="rose"\]\s+\.activity-button,\s*:root\[data-color-theme="rose"\]\s+\.quadrant-mode\s+\.activity-button\s*\{([^}]*)\}/gs)]
+    const rosePaletteRules = [...css.matchAll(/:root\[data-color-theme="rose"\]\s*\{([^}]*)\}/gs)]
     const roseHoverRules = [...css.matchAll(/:root\[data-color-theme="rose"\]\s+\.activity-button:hover\s*\{([^}]*)\}/gs)]
 
-    expect(roseActiveRules.at(-1)?.[1]).toMatch(/color:\s*#fff/)
-    expect(roseActiveIconRules.at(-1)?.[1]).toMatch(/background:\s*transparent/)
+    expect(rosePaletteRules.at(-1)?.[1]).toMatch(/--activity-task-check:\s*#fff/)
+    expect(roseGlyphRules.at(-1)?.[1]).toMatch(/color:\s*#737b85/i)
+    expect(roseActiveRules.at(-1)?.[1]).toMatch(/color:\s*#737b85/i)
+    expect(roseTaskIconRules.at(-1)?.[1]).toMatch(/background:\s*#4b78f5/i)
+    expect(roseTaskIconRules.at(-1)?.[1]).toMatch(/color:\s*#fff/i)
     expect(roseHoverRules.at(-1)?.[1]).toMatch(/background:\s*rgb\(255\s+255\s+255\s*\/\s*15%\)/)
   })
 

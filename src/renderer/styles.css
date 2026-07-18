@@ -3021,6 +3021,7 @@ select:focus-visible,
 :root[data-color-theme="rose"] {
   --activity-rail-background: #E88491;
   --activity-rail-border: #E88491;
+  --activity-task-check: #fff;
   --sidebar-background: color-mix(in srgb, #E88491 24%, #fff);
   --sidebar-border: color-mix(in srgb, #E88491 18%, #fff);
   --sidebar-footer-background: color-mix(in srgb, #E88491 24%, #fff);
@@ -3564,6 +3565,17 @@ body { font-size: var(--app-font-size); }
 :root[data-color-theme="rose"] .activity-button.active { color: #fff; }
 :root[data-color-theme="rose"] .activity-button.active:not(.activity-quadrant) .activity-button-icon { background: transparent; }
 :root[data-color-theme="rose"] .activity-button.active:hover { background: transparent; }
+
+/* TickTick keeps the task module's blue identity even with a coloured rail. */
+:root[data-color-theme="rose"] .activity-button,
+:root[data-color-theme="rose"] .quadrant-mode .activity-button { color: #737b85; }
+:root[data-color-theme="rose"] .activity-button:hover { background: rgb(255 255 255 / 15%); color: #5f6670; }
+:root[data-color-theme="rose"] .activity-button.active { color: #737b85; }
+:root[data-color-theme="rose"] .activity-button.activity-tasks .activity-button-icon,
+:root[data-color-theme="rose"] .activity-button.activity-tasks.active .activity-button-icon {
+  background: #4b78f5;
+  color: #fff;
+}
 :root[data-background="custom"] .workspace,
 :root[data-background="custom"] .main-content,
 :root[data-background="custom"] .main-content.calendar-active,
