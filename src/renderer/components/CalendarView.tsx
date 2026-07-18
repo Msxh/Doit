@@ -7,7 +7,7 @@ import interactionPlugin, { Draggable } from '@fullcalendar/interaction'
 import zhCnLocale from '@fullcalendar/core/locales/zh-cn'
 import { X } from 'lucide-react'
 import { PRIORITY_META } from '../../shared/priority'
-import type { CalendarEntryDTO, CalendarItemDTO, CreateTaskInput, ListDTO, Priority, TaskDTO, TimeFormat, UpdateTaskOccurrenceInput } from '../../shared/types'
+import type { CalendarEntryDTO, CalendarItemDTO, CreateTaskInput, ListDTO, Priority, TagDTO, TaskDTO, TimeFormat, UpdateTaskOccurrenceInput } from '../../shared/types'
 import { unwrap } from '../api'
 import { listAllTasks } from '../taskPages'
 import { buildAllDayPatch } from '../taskDates'
@@ -17,6 +17,8 @@ import { calendarSecondaryLabel, chinaHolidayStatus } from '../calendarLunar'
 import CalendarAgendaView from './CalendarAgendaView'
 import CalendarArrangePanel from './CalendarArrangePanel'
 import CalendarQuickCreate from './CalendarQuickCreate'
+import CalendarMonthStream from './CalendarMonthStream'
+import CalendarSidePanel from './CalendarSidePanel'
 import CalendarToolbar from './CalendarToolbar'
 import CalendarViewDock from './CalendarViewDock'
 import CalendarYearView from './CalendarYearView'
@@ -48,6 +50,7 @@ interface CalendarViewProps {
   onError: (message: string) => void
   weekStartsOn: 0 | 1
   lists: ListDTO[]
+  tags?: TagDTO[]
   timeFormat?: TimeFormat
   initialShowLunar?: boolean
   initialShowHolidays?: boolean
@@ -59,9 +62,17 @@ interface CalendarViewProps {
 
 const CALENDAR_UPDATE_ERROR = '日历更新失败，请重试'
 
-export default function CalendarView({ onSelectTask, onCreateTask, onError, weekStartsOn, lists, timeFormat = 'system', initialShowLunar = true, initialShowHolidays = true, showWeekNumbers = false, onShowLunarChange, onShowHolidaysChange, onModalOpenChange }: CalendarViewProps) {
+function continuousMonthRange(anchorDate: Date) {
+  return {
+    start: new Date(anchorDate.getFullYear() - 1, 0, 1),
+    end: new Date(anchorDate.getFullYear() + 2, 0, 1)
+  }
+}
+
+export default function CalendarView({ onSelectTask, onCreateTask, onError, weekStartsOn, lists, tags, timeFormat = 'system', initialShowLunar = true, initialShowHolidays = true, showWeekNumbers = false, onShowLunarChange, onShowHolidaysChange, onModalOpenChange }: CalendarViewProps) {
   const queryClient = useQueryClient()
   const [activeView, setActiveView] = useState<CalendarViewId>('month')
+  const [calendarNavigationOpen, setCalendarNavigationOpen] = useState(true)
   const [anchorDate, setAnchorDate] = useState(() => new Date())
   const [range, setRange] = useState(() => calendarRange('month', new Date(), weekStartsOn))
   const [showLunar, setShowLunar] = useState(initialShowLunar)
@@ -111,8 +122,9 @@ export default function CalendarView({ onSelectTask, onCreateTask, onError, week
     return () => { cancelAnimationFrame(frame); window.removeEventListener('pointerdown', close); window.removeEventListener('keydown', onKeyDown) }
   }, [eventMenu])
 
-  const rangeStart = range.start.toISOString()
-  const rangeEnd = range.end.toISOString()
+  const queryRange = activeView === 'month' ? continuousMonthRange(anchorDate) : range
+  const rangeStart = queryRange.start.toISOString()
+  const rangeEnd = queryRange.end.toISOString()
   const calendarQuery = useQuery({
     queryKey: ['calendar', rangeStart, rangeEnd, entryVisibility],
     queryFn: async () => unwrap(await (typeof window.doit.calendar.entries === 'function'
@@ -377,6 +389,7 @@ export default function CalendarView({ onSelectTask, onCreateTask, onError, week
     if (calendarQuery.isError) return <div className="calendar-error"><strong>日历加载失败</strong><span>请检查数据后重试。</span><button className="secondary-button" type="button" onClick={() => calendarQuery.refetch()}>重试</button></div>
     if (activeView === 'year') return <CalendarYearView year={anchorDate.getFullYear()} items={items} showLunar={showLunar} showHolidays={showHolidays} weekStartsOn={weekStartsOn} onSelectMonth={selectMonth} onSelectDate={selectDate} />
     if (activeView === 'agenda') return <CalendarAgendaView items={items} showLunar={showLunar} showHolidays={showHolidays} timeFormat={timeFormat} onSelectTask={onSelectTask} />
+    if (activeView === 'month') return <CalendarMonthStream anchorDate={anchorDate} items={items} weekStartsOn={weekStartsOn} showLunar={showLunar} showHolidays={showHolidays} onAnchorDateChange={setAnchorDate} onSelectTask={onSelectTask} onCreateDate={(date, source) => openDraft(createDraftFromSelection(date, null, true), source)} />
     if (!fullCalendarView) return null
 
     return (
@@ -395,7 +408,7 @@ export default function CalendarView({ onSelectTask, onCreateTask, onError, week
         firstDay={weekStartsOn}
         weekNumbers={showWeekNumbers}
         weekNumberContent={(info) => `W${info.num}`}
-        fixedWeekCount={activeView === 'month'}
+        fixedWeekCount={false}
         nowIndicator
         editable
         eventStartEditable
@@ -452,10 +465,18 @@ export default function CalendarView({ onSelectTask, onCreateTask, onError, week
   }
 
   return (
-    <section className="calendar-view" aria-labelledby="calendar-title">
-      <CalendarToolbar
+    <section className={`calendar-view${calendarNavigationOpen ? '' : ' calendar-navigation-collapsed'}`} aria-labelledby="calendar-title">
+      {calendarNavigationOpen && <CalendarSidePanel anchorDate={anchorDate} lists={lists} tags={tags} hiddenListIds={hiddenListIds} onAnchorDateChange={setAnchorDate} onToggleList={(targetListId) => setHiddenListIds((current) => {
+        const next = new Set(current)
+        if (next.has(targetListId)) next.delete(targetListId)
+        else next.add(targetListId)
+        return next
+      })} onShowAllLists={() => setHiddenListIds(new Set())} />}
+      <div className="calendar-main">
+        <CalendarToolbar
         title={calendarTitle(activeView, anchorDate)}
         activeView={activeView}
+        calendarNavigationOpen={calendarNavigationOpen}
         showLunar={showLunar}
         showHolidays={showHolidays}
         lists={lists}
@@ -482,11 +503,13 @@ export default function CalendarView({ onSelectTask, onCreateTask, onError, week
           if (next && !FULL_CALENDAR_VIEW[activeView]) setActiveView('month')
           setArranging(next)
         }}
-      />
-      {selectedEvents.size > 0 && <div className="calendar-batch-bar" role="toolbar" aria-label="日历多选操作"><strong>已选择 {selectedEvents.size} 项</strong><button type="button" onClick={() => void completeSelections([...selectedEvents.values()])}>完成</button><button type="button" onClick={() => void duplicateSelections([...selectedEvents.values()])}>复制</button><button type="button" onClick={() => setSelectedEvents(new Map())}>取消选择</button></div>}
-      <div className={`calendar-workspace${arranging ? ' arranging' : ''}`}>
-        <div className={`calendar-content calendar-content-${activeView}`}>{content()}</div>
-        {arranging && <CalendarArrangePanel tasks={unscheduledTasks} lists={lists} loading={unscheduledQuery.isLoading} error={unscheduledQuery.isError} panelRef={arrangePanelRef} onClose={() => setArranging(false)} onRetry={() => { void unscheduledQuery.refetch() }} onSelectTask={onSelectTask} />}
+        onToggleCalendarNavigation={() => setCalendarNavigationOpen((open) => !open)}
+        />
+        {selectedEvents.size > 0 && <div className="calendar-batch-bar" role="toolbar" aria-label="日历多选操作"><strong>已选择 {selectedEvents.size} 项</strong><button type="button" onClick={() => void completeSelections([...selectedEvents.values()])}>完成</button><button type="button" onClick={() => void duplicateSelections([...selectedEvents.values()])}>复制</button><button type="button" onClick={() => setSelectedEvents(new Map())}>取消选择</button></div>}
+        <div className={`calendar-workspace${arranging ? ' arranging' : ''}`}>
+          <div className={`calendar-content calendar-content-${activeView}`}>{content()}</div>
+          {arranging && <CalendarArrangePanel tasks={unscheduledTasks} lists={lists} loading={unscheduledQuery.isLoading} error={unscheduledQuery.isError} panelRef={arrangePanelRef} onClose={() => setArranging(false)} onRetry={() => { void unscheduledQuery.refetch() }} onSelectTask={onSelectTask} />}
+        </div>
       </div>
       <CalendarViewDock activeView={activeView} onChange={selectView} />
       {draft && <CalendarQuickCreate draft={draft} timeFormat={timeFormat} onSubmit={createTask} onCancel={cancelDraft} />}

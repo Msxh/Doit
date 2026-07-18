@@ -1713,7 +1713,7 @@ export class DoitDatabase {
     const rows = this.db.prepare(`
       SELECT t.*, l.color AS list_color FROM tasks t
       JOIN lists l ON l.id = t.list_id
-      WHERE t.status = 'active' AND l.smart_visibility = 'all' AND (
+      WHERE t.status IN ('active', 'completed') AND l.smart_visibility = 'all' AND (
         t.repeat_rule IS NOT NULL
         OR (t.start_at IS NOT NULL AND t.due_at IS NOT NULL AND t.start_at < ? AND t.due_at > ?)
         OR (t.start_at IS NOT NULL AND t.due_at IS NULL AND t.start_at >= ? AND t.start_at < ?)
@@ -1734,7 +1734,7 @@ export class DoitDatabase {
         const item: CalendarItemDTO = {
           kind: 'task', id: task.id, taskId: task.id, listId: task.listId, occurrenceKey: null, title: task.title,
           start: task.localDate ?? baseStart!, end: task.allDay && task.localDate ? allDayExclusiveEndDate(task.localDate, task.dueAt, task.timezone) : task.dueAt,
-          allDay: task.allDay, priority: task.priority, completed: false, listColor, parentPath: task.parentPath
+          allDay: task.allDay, priority: task.priority, completed: task.status === 'completed', listColor, parentPath: task.parentPath
         }
         if (calendarItemOverlaps(item.start, item.end, item.allDay, task.timezone, rangeStart, rangeEnd)) items.push(item)
         continue

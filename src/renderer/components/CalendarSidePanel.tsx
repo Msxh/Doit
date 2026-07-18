@@ -1,0 +1,72 @@
+import { CalendarDays, Check, ChevronLeft, ChevronRight, Tag } from 'lucide-react'
+import type { ListDTO, TagDTO } from '../../shared/types'
+import ListIcon from './ListIcon'
+
+interface CalendarSidePanelProps {
+  anchorDate: Date
+  lists: ListDTO[]
+  tags?: TagDTO[]
+  hiddenListIds: Set<string>
+  onAnchorDateChange: (date: Date) => void
+  onToggleList: (listId: string) => void
+  onShowAllLists: () => void
+}
+
+const WEEKDAYS = ['日', '一', '二', '三', '四', '五', '六']
+
+function moveMonth(date: Date, amount: number) {
+  const targetMonth = date.getMonth() + amount
+  const target = new Date(date.getFullYear(), targetMonth, 1)
+  target.setDate(Math.min(date.getDate(), new Date(target.getFullYear(), target.getMonth() + 1, 0).getDate()))
+  return target
+}
+
+function monthCells(anchorDate: Date) {
+  const first = new Date(anchorDate.getFullYear(), anchorDate.getMonth(), 1)
+  const offset = first.getDay()
+  return Array.from({ length: 42 }, (_, index) => new Date(anchorDate.getFullYear(), anchorDate.getMonth(), 1 - offset + index))
+}
+
+export default function CalendarSidePanel({ anchorDate, lists, tags = [], hiddenListIds, onAnchorDateChange, onToggleList, onShowAllLists }: CalendarSidePanelProps) {
+  const calendarLists = lists.filter((list) => list.contentType !== 'note')
+  const cells = monthCells(anchorDate)
+  const isToday = (date: Date) => {
+    const today = new Date()
+    return date.getFullYear() === today.getFullYear() && date.getMonth() === today.getMonth() && date.getDate() === today.getDate()
+  }
+
+  return (
+    <aside className="calendar-side-panel" aria-label="日历导航">
+      <header className="calendar-side-month-header">
+        <h2>{anchorDate.getFullYear()}年{anchorDate.getMonth() + 1}月</h2>
+        <div>
+          <button type="button" aria-label="上个月" onClick={() => onAnchorDateChange(moveMonth(anchorDate, -1))}><ChevronLeft size={14} /></button>
+          <button type="button" aria-label="下个月" onClick={() => onAnchorDateChange(moveMonth(anchorDate, 1))}><ChevronRight size={14} /></button>
+        </div>
+      </header>
+      <div className="calendar-mini-grid" role="grid" aria-label={`${anchorDate.getFullYear()}年${anchorDate.getMonth() + 1}月迷你日历`}>
+        {WEEKDAYS.map((weekday) => <span key={weekday} role="columnheader">{weekday}</span>)}
+        {cells.map((date) => {
+          const inMonth = date.getMonth() === anchorDate.getMonth()
+          const active = date.getFullYear() === anchorDate.getFullYear() && date.getMonth() === anchorDate.getMonth() && date.getDate() === anchorDate.getDate()
+          return <button key={date.toISOString()} type="button" role="gridcell" aria-label={`${date.getFullYear()}年${date.getMonth() + 1}月${date.getDate()}日`} aria-selected={active} className={`${inMonth ? '' : 'outside'}${isToday(date) ? ' today' : ''}`} onClick={() => onAnchorDateChange(date)}>{date.getDate()}</button>
+        })}
+      </div>
+      <div className="calendar-side-scroll">
+        <button type="button" className="calendar-side-all" aria-label="显示全部日历" onClick={onShowAllLists}><span>所有</span><i aria-hidden="true"><Check size={12} /></i></button>
+        <section aria-labelledby="calendar-side-lists">
+          <h3 id="calendar-side-lists">清单</h3>
+          {calendarLists.map((list) => {
+            const visible = !hiddenListIds.has(list.id)
+            return <button key={list.id} type="button" role="checkbox" aria-checked={visible} className="calendar-side-list" onClick={() => onToggleList(list.id)}><ListIcon icon={list.icon} color={list.color} decorative /><span>{list.name}</span><i aria-hidden="true">{visible && <Check size={13} />}</i></button>
+          })}
+        </section>
+        {tags.length > 0 && <section aria-labelledby="calendar-side-tags">
+          <h3 id="calendar-side-tags">标签</h3>
+          {tags.filter((tag) => !tag.parentTagId).map((tag) => <div key={tag.id} className="calendar-side-tag"><Tag size={15} /><span>{tag.name}</span><i style={{ background: tag.color }} /></div>)}
+        </section>}
+        <section className="calendar-side-tip" aria-label="日历说明"><CalendarDays size={15} /><span>选择清单即可筛选日程</span></section>
+      </div>
+    </aside>
+  )
+}

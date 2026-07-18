@@ -560,11 +560,14 @@ describe('DoitDatabase', () => {
       dueAt: '2026-09-06T09:00:00.000Z',
       repeatRule: { rrule: 'FREQ=DAILY;COUNT=3', mode: 'scheduled' }
     })
+    const completed = database.createTask({ title: '认识2', listId: list.id, localDate: '2026-09-06', allDay: true })
     database.completeTask(recurring.id)
+    database.completeTask(completed.id)
 
     const items = database.calendarRange('2026-09-06T00:00:00.000Z', '2026-09-07T00:00:00.000Z')
     expect(items.find((item) => item.title === '全天任务')?.listColor).toBe('#12AB34')
     expect(items.find((item) => item.title === '全天任务')?.listId).toBe(list.id)
+    expect(items.find((item) => item.taskId === completed.id)).toMatchObject({ title: '认识2', completed: true })
     expect(items.find((item) => item.taskId === spanning.id)).toMatchObject({
       start: '2026-09-06', end: '2026-09-09', allDay: true
     })

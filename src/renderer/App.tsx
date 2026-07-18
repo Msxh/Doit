@@ -120,7 +120,7 @@ export default function App() {
   const moduleView = view === 'search' ? searchReturnView : view
   const activeModule: ActivityModule = moduleView === 'quadrant' ? 'quadrant' : moduleView === 'calendar' ? 'calendar' : moduleView === 'focus' ? 'focus' : moduleView === 'habits' ? 'habits' : 'tasks'
   const showTaskNavigation = activeModule === 'tasks' && view !== 'search'
-  const showWorkspaceNavigation = showTaskNavigation || activeModule === 'calendar'
+  const showWorkspaceNavigation = showTaskNavigation
   const showCompletedSection = view === 'quadrant' || shouldShowCompletedSection(view, activeListView, activeContentType) || Boolean(preferenceQuery.data?.showCompleted)
   const completedScopeKey = listId ?? view
   const currentTaskQueryKey = scope.kind === 'smart' || scope.kind === 'list'
@@ -200,7 +200,7 @@ export default function App() {
       queryClient.invalidateQueries({ queryKey: ['view-preference'] }),
       queryClient.invalidateQueries({ queryKey: ['samples'] }),
       queryClient.invalidateQueries({ queryKey: ['settings'] }),
-      queryClient.invalidateQueries({ queryKey: ['calendar'] }),
+      queryClient.invalidateQueries({ queryKey: ['calendar'], refetchType: 'all' }),
       queryClient.invalidateQueries({ queryKey: ['focus'] }),
       queryClient.invalidateQueries({ queryKey: ['habits'] }),
       queryClient.invalidateQueries({ queryKey: ['habit-checkins'] }),
@@ -888,7 +888,7 @@ export default function App() {
               onShowRules={openRules}
             />
           ) : view === 'calendar' ? (
-            <CalendarView lists={lists} onSelectTask={(id) => openDetail({ kind: 'task', id })} onCreateTask={createCalendarTask} onError={(message) => showToast({ message })} weekStartsOn={settingsQuery.data?.weekStartsOn ?? 0} timeFormat={settingsQuery.data?.timeFormat ?? 'system'} initialShowLunar={settingsQuery.data?.showLunar ?? true} initialShowHolidays={settingsQuery.data?.showHolidays ?? true} showWeekNumbers={settingsQuery.data?.showWeekNumbers ?? false} onShowLunarChange={async (visible) => { unwrap(await window.doit.settings.update({ showLunar: visible })); await queryClient.invalidateQueries({ queryKey: ['settings'] }) }} onShowHolidaysChange={async (visible) => { unwrap(await window.doit.settings.update({ showHolidays: visible })); await queryClient.invalidateQueries({ queryKey: ['settings'] }) }} onModalOpenChange={setCalendarModalOpen} />
+            <CalendarView lists={lists} tags={tagsQuery.data ?? []} onSelectTask={(id) => openDetail({ kind: 'task', id })} onCreateTask={createCalendarTask} onError={(message) => showToast({ message })} weekStartsOn={settingsQuery.data?.weekStartsOn ?? 0} timeFormat={settingsQuery.data?.timeFormat ?? 'system'} initialShowLunar={settingsQuery.data?.showLunar ?? true} initialShowHolidays={settingsQuery.data?.showHolidays ?? true} showWeekNumbers={settingsQuery.data?.showWeekNumbers ?? false} onShowLunarChange={async (visible) => { unwrap(await window.doit.settings.update({ showLunar: visible })); await queryClient.invalidateQueries({ queryKey: ['settings'] }) }} onShowHolidaysChange={async (visible) => { unwrap(await window.doit.settings.update({ showHolidays: visible })); await queryClient.invalidateQueries({ queryKey: ['settings'] }) }} onModalOpenChange={setCalendarModalOpen} />
           ) : view === 'focus' ? (
             <FocusView tasks={focusTasksQuery.data ?? []} habits={moduleHabitsQuery.data ?? []} settings={settingsQuery.data?.focus} timeFormat={settingsQuery.data?.timeFormat ?? 'system'} onError={(message) => showToast({ message })} onOpenSettings={() => openSettingsModal('focus')} />
           ) : view === 'habits' ? (

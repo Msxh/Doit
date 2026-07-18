@@ -21,6 +21,7 @@ const appTestState = vi.hoisted(() => ({
   openSettingsListener: null as null | (() => void),
   preference: { scope: { kind: 'smart' as const, view: 'today' as const }, layout: 'list' as 'list' | 'board' | 'timeline', groupMode: 'none' as const, sortMode: 'manual' as const, sortDirection: 'asc' as const, showCompleted: false },
   updateViewPreference: vi.fn(async (_scope: unknown, patch: { layout?: 'list' | 'board' | 'timeline' }) => ({ ok: true as const, data: { ...appTestState.preference, ...patch } })),
+  invalidateQueries: vi.fn(async () => undefined),
   setQueryData: vi.fn((key: any[], value: any) => {
     if (key[0] === 'view-preference' && typeof value === 'object' && value !== null) appTestState.preference = value as typeof appTestState.preference
   })
@@ -45,7 +46,7 @@ vi.mock('@tanstack/react-query', () => ({
   },
   useMutation: () => ({ mutate: vi.fn(), mutateAsync: vi.fn() }),
   useQueryClient: () => ({
-    invalidateQueries: vi.fn(async () => undefined),
+    invalidateQueries: appTestState.invalidateQueries,
     fetchQuery: vi.fn(),
     getQueryData: vi.fn((key: unknown[]) => key[0] === 'view-preference' ? appTestState.preference : undefined),
     setQueryData: appTestState.setQueryData
@@ -57,7 +58,7 @@ vi.mock('./components/ActivityRail', () => ({ default: ({ onTasks, onQuadrant, o
 vi.mock('./components/Sidebar', () => ({ default: ({ onAddList, onNavigate, smartCounts }: any) => <aside className="sidebar"><button aria-current="page" onClick={() => onNavigate('today')}>今天导航</button><span>今天计数：{smartCounts?.today ?? 0}</span><button onClick={onAddList}>添加清单</button></aside> }))
 vi.mock('./components/ListPane', () => ({ default: ({ tasks, habitEntries = [], onSelect, onToggleCompletion }: any) => <div>列表视图{tasks.map((task: any) => <span key={task.id}><button onClick={() => onSelect({ kind: 'task', id: task.id })}>{task.title}</button><button aria-label={`切换完成：${task.title}`} onClick={() => onToggleCompletion(task)}>切换</button></span>)}{habitEntries.map((entry: any) => <span key={entry.id}>智能习惯：{entry.habit.name}</span>)}</div> }))
 vi.mock('./components/DetailPanel', () => ({ default: ({ open }: { open: boolean }) => open ? <div role="dialog" aria-label="任务详情">详情</div> : null }))
-vi.mock('./components/CalendarView', () => ({ default: ({ onModalOpenChange }: { onModalOpenChange: (open: boolean) => void }) => <button onClick={() => onModalOpenChange(true)}>打开日历模态</button> }))
+vi.mock('./components/CalendarView', () => ({ default: ({ onModalOpenChange }: { onModalOpenChange: (open: boolean) => void }) => <><aside aria-label="日历导航">日历筛选</aside><button onClick={() => onModalOpenChange(true)}>打开日历模态</button></> }))
 vi.mock('./components/SearchDialog', () => ({ default: ({ open, commands = [] }: { open: boolean; commands?: Array<{ id: string; label: string; run: () => void }> }) => open ? <div role="dialog" aria-label="搜索">搜索{commands.map((command) => <button key={command.id} onClick={command.run}>{command.label}</button>)}</div> : null }))
 vi.mock('./components/SettingsDialog', () => ({ default: ({ open }: { open: boolean }) => open ? <div role="dialog" aria-label="设置">设置</div> : null }))
 vi.mock('./components/ListSettingsDialog', () => ({ default: ({ open }: { open: boolean }) => open ? <div role="dialog" aria-label="清单设置">清单设置</div> : null }))
@@ -86,6 +87,7 @@ beforeEach(() => {
   appTestState.databaseHealthy = true
   appTestState.databaseHealthError = false
   appTestState.preference = { scope: { kind: 'smart', view: 'today' }, layout: 'list', groupMode: 'none', sortMode: 'manual', sortDirection: 'asc', showCompleted: false }
+  appTestState.invalidateQueries.mockClear()
   appTestState.updateViewPreference.mockReset()
   appTestState.updateViewPreference.mockResolvedValue({ ok: true, data: appTestState.preference })
   appTestState.setQueryData.mockReset()
@@ -165,6 +167,14 @@ describe('App overlay coordination', () => {
     expect(useAppStore.getState().settingsOpen).toBe(true)
   })
 
+  it('eagerly refetches calendar data after a task entity change', () => {
+    render(<App />)
+
+    act(() => appTestState.entityChangedListener?.({ entity: 'task', id: 'task' }))
+
+    expect(appTestState.invalidateQueries).toHaveBeenCalledWith({ queryKey: ['calendar'], refetchType: 'all' })
+  })
+
   it('keeps the fixed title bar outside the inert application shell while settings are open', () => {
     const { container } = render(<App />)
     fireEvent.keyDown(window, { key: ',', ctrlKey: true })
@@ -235,12 +245,13 @@ describe('App overlay coordination', () => {
     expect(screen.queryByRole('dialog', { name: '搜索' })).not.toBeInTheDocument()
   })
 
-  it('keeps TickTick workspace navigation visible beside the calendar', () => {
+  it('replaces task navigation with TickTick calendar navigation', () => {
     render(<App />)
 
     fireEvent.click(screen.getByRole('button', { name: '日历模块' }))
 
-    expect(screen.getByRole('button', { name: '今天导航' })).toBeInTheDocument()
+    expect(screen.getByRole('complementary', { name: '日历导航' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '今天导航' })).not.toBeInTheDocument()
   })
 
   it('closes the drawer when its selected entity disappears', async () => {

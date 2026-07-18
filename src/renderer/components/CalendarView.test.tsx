@@ -50,6 +50,11 @@ function renderCalendar(overrides: Partial<{ onSelectTask: (id: string) => void;
   return props
 }
 
+async function showInteractiveCalendar() {
+  fireEvent.change(screen.getByRole('combobox', { name: '选择日历视图' }), { target: { value: 'week' } })
+  await screen.findByRole('button', { name: '模拟日历事件' })
+}
+
 beforeEach(() => {
   calendarMock.props = null
   Object.defineProperty(window, 'doit', {
@@ -82,10 +87,21 @@ describe('CalendarView', () => {
     expect(await screen.findByLabelText(/年日历$/)).toBeInTheDocument()
   })
 
+  it('collapses and restores the calendar selector from the book button', async () => {
+    renderCalendar()
+
+    expect(screen.getByRole('complementary', { name: '日历导航' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '收起日历导航' }))
+    expect(screen.queryByRole('complementary', { name: '日历导航' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '展开日历导航' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '展开日历导航' }))
+    expect(screen.getByRole('complementary', { name: '日历导航' })).toBeInTheDocument()
+  })
+
   it('adapts list color and opens the selected task without routing', async () => {
     const onSelectTask = vi.fn()
     renderCalendar({ onSelectTask })
-    await screen.findByRole('button', { name: '模拟日历事件' })
+    await showInteractiveCalendar()
     await waitFor(() => expect(calendarMock.props.events[0].extendedProps.listColor).toBe('#12AB34'))
     expect(calendarMock.props.firstDay).toBe(1)
     expect(calendarMock.props.editable).toBe(true)
@@ -109,7 +125,7 @@ describe('CalendarView', () => {
     const onShowLunarChange = vi.fn().mockResolvedValue(undefined)
     const onShowHolidaysChange = vi.fn().mockResolvedValue(undefined)
     renderCalendar({ timeFormat: '12h', initialShowLunar: false, initialShowHolidays: false, showWeekNumbers: true, onShowLunarChange, onShowHolidaysChange })
-    await screen.findByRole('button', { name: '模拟日历事件' })
+    await showInteractiveCalendar()
     expect(calendarMock.props.weekNumbers).toBe(true)
     expect(calendarMock.props.eventTimeFormat).toMatchObject({ hour12: true })
     expect(calendarMock.props.slotLabelFormat).toMatchObject({ hour12: true })
@@ -130,7 +146,7 @@ describe('CalendarView', () => {
 
   it('persists freely dragged and resized timed ranges', async () => {
     renderCalendar()
-    await screen.findByRole('button', { name: '模拟日历事件' })
+    await showInteractiveCalendar()
     const updateOccurrence = window.doit.calendar.updateOccurrence as ReturnType<typeof vi.fn>
     const event = {
       extendedProps: { taskId: 'task-1', occurrenceKey: null },
@@ -152,7 +168,7 @@ describe('CalendarView', () => {
 
   it('requires an explicit scope when moving a repeating occurrence', async () => {
     renderCalendar()
-    await screen.findByRole('button', { name: '模拟日历事件' })
+    await showInteractiveCalendar()
     const updateOccurrence = window.doit.calendar.updateOccurrence as ReturnType<typeof vi.fn>
     const event = {
       extendedProps: { taskId: 'task-1', occurrenceKey: '2026-09-06T09:00:00.000Z' },
@@ -180,7 +196,7 @@ describe('CalendarView', () => {
 
   it('duplicates selected calendar tasks through the lossless task duplicate API', async () => {
     renderCalendar()
-    await screen.findByRole('button', { name: '模拟多选日历事件' })
+    await showInteractiveCalendar()
     fireEvent.click(screen.getByRole('button', { name: '模拟多选日历事件' }))
     fireEvent.click(screen.getByRole('button', { name: '复制' }))
     await waitFor(() => expect(window.doit.tasks.duplicate).toHaveBeenCalledWith('task-1'))
@@ -209,6 +225,7 @@ describe('CalendarView', () => {
 
   it('filters calendar events by list from the title menu', async () => {
     renderCalendar()
+    await showInteractiveCalendar()
     await waitFor(() => expect(calendarMock.props.events).toHaveLength(1))
     fireEvent.click(screen.getByRole('button', { name: '筛选日历清单' }))
     fireEvent.click(screen.getByRole('menuitemcheckbox', { name: '工作' }))
@@ -217,6 +234,7 @@ describe('CalendarView', () => {
 
   it('opens the arrange panel and schedules an undated task through external drop', async () => {
     renderCalendar()
+    await showInteractiveCalendar()
     fireEvent.click(screen.getByRole('button', { name: '更多日历操作' }))
     fireEvent.click(screen.getByRole('menuitem', { name: '安排任务' }))
     expect(await screen.findByText('等待安排')).toBeInTheDocument()

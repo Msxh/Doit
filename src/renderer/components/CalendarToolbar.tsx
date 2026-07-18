@@ -6,6 +6,7 @@ import type { ListDTO } from '../../shared/types'
 interface CalendarToolbarProps {
   title: string
   activeView: CalendarViewId
+  calendarNavigationOpen: boolean
   showLunar: boolean
   showHolidays: boolean
   lists: ListDTO[]
@@ -23,9 +24,10 @@ interface CalendarToolbarProps {
   onShowAllLists: () => void
   onToggleEntry?: (kind: 'tasks' | 'habits' | 'focus') => void
   onToggleArrange: () => void
+  onToggleCalendarNavigation: () => void
 }
 
-export default function CalendarToolbar({ title, activeView, showLunar, showHolidays, lists, hiddenListIds, arranging, entryVisibility = { tasks: true, habits: true, focus: true }, onAdd, onChangeView, onPrevious, onToday, onNext, onToggleLunar, onToggleHolidays, onToggleList, onShowAllLists, onToggleEntry = () => undefined, onToggleArrange }: CalendarToolbarProps) {
+export default function CalendarToolbar({ title, activeView, calendarNavigationOpen, showLunar, showHolidays, lists, hiddenListIds, arranging, entryVisibility = { tasks: true, habits: true, focus: true }, onAdd, onChangeView, onPrevious, onToday, onNext, onToggleLunar, onToggleHolidays, onToggleList, onShowAllLists, onToggleEntry = () => undefined, onToggleArrange, onToggleCalendarNavigation }: CalendarToolbarProps) {
   const [menuOpen, setMenuOpen] = useState(false)
   const [displaySettingsOpen, setDisplaySettingsOpen] = useState(false)
   const [filterOpen, setFilterOpen] = useState(false)
@@ -66,7 +68,9 @@ export default function CalendarToolbar({ title, activeView, showLunar, showHoli
   return (
     <header className="calendar-toolbar">
       <div className="calendar-heading" ref={filterRef}>
-        <NotebookTabs size={19} strokeWidth={1.7} aria-hidden="true" />
+        <button className="calendar-sidebar-toggle" type="button" aria-label={calendarNavigationOpen ? '收起日历导航' : '展开日历导航'} aria-expanded={calendarNavigationOpen} onClick={onToggleCalendarNavigation}>
+          <NotebookTabs size={19} strokeWidth={1.7} aria-hidden="true" />
+        </button>
         <h1 id="calendar-title" data-detail-focus-fallback tabIndex={-1}>{title}</h1>
         <button ref={filterTriggerRef} className={`calendar-filter-button${hiddenListIds.size ? ' filtered' : ''}`} type="button" aria-label="筛选日历清单" aria-haspopup="menu" aria-expanded={filterOpen} onClick={() => setFilterOpen((open) => !open)}>
           <ChevronDown size={13} />{hiddenListIds.size > 0 && <span>{taskLists.length - hiddenListIds.size}/{taskLists.length}</span>}
