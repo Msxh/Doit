@@ -24,7 +24,7 @@ export default function ActivityRail({ active, onTasks, onQuadrant, onCalendar, 
   const quadrantMode = active === 'quadrant'
   return (
     <aside className="activity-rail" aria-label="功能导航">
-      <button className="activity-brand" onClick={onSettings} aria-label="账户与设置" title="账户与设置">
+      <button className="activity-brand" onClick={() => onSettings()} aria-label="账户与设置" title="账户与设置">
         <UserRound size={22} strokeWidth={1.7} />
         <span className="activity-premium" aria-hidden="true"><Crown size={8} strokeWidth={2.2} /></span>
       </button>

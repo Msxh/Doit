@@ -59,4 +59,12 @@ describe('desktop layer and semantic color contracts', () => {
     expect(settingsDialogs.at(-1)?.[1]).toMatch(/height:\s*100%/)
     expect(settingsDialogs.at(-1)?.[1]).toMatch(/grid-template-columns:\s*minmax\(244px,\s*25%\)\s+minmax\(0,\s*1fr\)/)
   })
+
+  it('keeps the entire TickTick-style settings surface on the active dark palette', () => {
+    const darkNavRules = [...css.matchAll(/:root\[data-theme="dark"\]\s+\.settings-nav\s*\{([^}]*)\}/gs)]
+    expect(darkNavRules.at(-1)?.[1]).toMatch(/background:\s*var\(--surface-muted\)/)
+    expect(css).toMatch(/:root\[data-theme="dark"\]\s+\.task-title-recognition,\s*:root\[data-theme="dark"\]\s+\.task-defaults-surface\s+\.settings-card\s*\{[^}]*background:\s*var\(--surface-muted\)/s)
+    const darkQuickAddRules = [...css.matchAll(/:root\[data-theme="dark"\]\s+\.quick-add\s*\{([^}]*)\}/gs)]
+    expect(darkQuickAddRules.at(-1)?.[1]).toMatch(/background:\s*var\(--surface-muted\)/)
+  })
 })

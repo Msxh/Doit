@@ -3130,6 +3130,21 @@ select:focus-visible,
 .task-defaults-surface .setting-copy p { display: none; }
 .task-defaults-surface .settings-card > input, .task-defaults-surface .settings-card > select { width: 180px; border: 0; background: transparent; color: var(--text-muted); text-align: right; }
 
+:root[data-theme="dark"] .settings-nav { background: var(--surface-muted); }
+:root[data-theme="dark"] .settings-nav h2 { color: var(--text); }
+:root[data-theme="dark"] .settings-nav button { color: var(--text-secondary); }
+:root[data-theme="dark"] .settings-nav button.active { background: var(--surface-hover); color: var(--text); }
+:root[data-theme="dark"] .task-title-recognition,
+:root[data-theme="dark"] .task-defaults-surface .settings-card { background: var(--surface-muted); }
+:root[data-theme="dark"] .task-title-recognition .setting-copy p { color: var(--text-muted); }
+:root[data-theme="dark"] .task-defaults-surface .settings-card { border-bottom-color: var(--border); }
+:root[data-theme="dark"] .quick-add { background: var(--surface-muted); }
+:root[data-theme="dark"] .quick-add:hover { background: var(--surface-hover); }
+:root[data-theme="dark"] .quick-add:focus-within,
+:root[data-theme="dark"] .quick-add.is-editing { background: var(--surface); }
+:root[data-theme="dark"] .quick-add > .quick-add-icon,
+:root[data-theme="dark"] .quick-add .schedule-trigger-quick { color: var(--text-muted); }
+
 .floating-menu.schedule-popover {
   width: 264px;
   max-height: calc(100vh - 12px) !important;

@@ -9,6 +9,8 @@ describe('ActivityRail', () => {
     const labels = screen.getAllByRole('button').map((button) => button.getAttribute('aria-label'))
     expect(labels).toEqual(['账户与设置', '任务', '四象限', '专注', '习惯', '日历', '搜索'])
     expect(screen.getByRole('button', { name: '任务' })).toHaveAttribute('aria-current', 'page')
+    fireEvent.click(screen.getByRole('button', { name: '账户与设置' }))
+    expect(actions.onSettings).toHaveBeenCalledWith()
     fireEvent.click(screen.getByRole('button', { name: '四象限' }))
     expect(actions.onQuadrant).toHaveBeenCalledOnce()
   })
