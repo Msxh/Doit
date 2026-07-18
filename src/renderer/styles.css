@@ -3554,7 +3554,7 @@ body { font-size: var(--app-font-size); }
 .focus-more-menu { width: 144px; padding: 5px; }
 .focus-more-menu > button { width: 100%; min-height: 32px; padding: 0 8px; border: 0; border-radius: 6px; background: transparent; color: var(--text-secondary); text-align: left; font-size: 12px; }
 .focus-more-menu > button:hover, .focus-more-menu > button:focus-visible { background: var(--surface-hover); color: var(--text); }
-.focus-view .focus-layout { grid-template-columns: minmax(0, 3fr) minmax(360px, 2fr); gap: 0; padding: 0; border-top: 1px solid var(--border); }
+.focus-view .focus-layout { grid-template-columns: minmax(0, 1.14fr) minmax(480px, 1fr); gap: 0; padding: 0; border-top: 1px solid var(--border); }
 .focus-view .focus-timer-card,
 .focus-view .focus-stats-card { border: 0; border-radius: 0; background: var(--surface); box-shadow: none; }
 .focus-view .focus-timer-card { position: relative; overflow: visible; padding: 0 30px 28px; }
@@ -3565,7 +3565,7 @@ body { font-size: var(--app-font-size); }
 .focus-setup-disclosure summary span { margin-left: 5px; color: var(--text-muted); }
 .focus-setup-panel { position: absolute; z-index: 4; top: 27px; left: 50%; width: min(430px, 92vw); transform: translateX(-50%); display: grid; gap: 10px; padding: 12px; border: 1px solid var(--border); border-radius: 11px; background: var(--surface); box-shadow: 0 12px 32px rgb(15 23 42 / 16%); }
 .focus-view .focus-phase-picker { justify-content: center; margin: 0; }
-.focus-view .focus-clock { width: 312px; margin: 38px auto 26px; background: conic-gradient(var(--primary) var(--focus-progress), #e5e5e5 0); box-shadow: none; }
+.focus-view .focus-clock { width: 312px; margin: 38px auto 26px; transform: translateX(14px); background: conic-gradient(var(--primary) var(--focus-progress), #e5e5e5 0); box-shadow: none; }
 .focus-view .focus-clock::before { width: calc(100% - 7px); background: var(--surface); }
 .focus-view .focus-clock strong { font-size: 56px; font-weight: 350; }
 .focus-view .focus-clock span { display: none; }

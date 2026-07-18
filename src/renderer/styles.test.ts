@@ -53,6 +53,13 @@ describe('desktop layer and semantic color contracts', () => {
     expect(habitsActionRules.at(-1)?.[1]).toMatch(/margin-right:\s*calc\(var\(--window-controls-width\) \+ 2px\)/)
   })
 
+  it('matches TickTick’s near-balanced focus split pane', () => {
+    const focusLayouts = [...css.matchAll(/\.focus-view \.focus-layout\s*\{([^}]*)\}/gs)]
+    const focusClocks = [...css.matchAll(/\.focus-view \.focus-clock\s*\{([^}]*)\}/gs)]
+    expect(focusLayouts.at(-1)?.[1]).toMatch(/grid-template-columns:\s*minmax\(0,\s*1\.14fr\)\s+minmax\(480px,\s*1fr\)/)
+    expect(focusClocks.at(-1)?.[1]).toMatch(/transform:\s*translateX\(14px\)/)
+  })
+
   it('reserves the detail scrollbar gutter so property rows never shift as content grows', () => {
     const detailScrollRules = [...css.matchAll(/\.detail-scroll\s*\{([^}]*)\}/gs)]
     const detailScroll = detailScrollRules.at(-1)?.[1] ?? ''
