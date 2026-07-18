@@ -35,6 +35,13 @@ describe('ActivityRail', () => {
     expect(screen.getByLabelText('账户与设置').querySelector('[data-ticktick-glyph="account-avatar"]')).toBeInTheDocument()
   })
 
+  it('reflects the selected appearance icon in the settings entry immediately', () => {
+    const actions = { onTasks: vi.fn(), onQuadrant: vi.fn(), onCalendar: vi.fn(), onSearch: vi.fn(), onSettings: vi.fn() }
+    render(<ActivityRail active="tasks" appIcon="rose" {...actions} />)
+
+    expect(screen.getByLabelText('账户与设置')).toHaveAttribute('data-ticktick-app-icon', 'rose')
+  })
+
   it('keeps the same module order in quadrant mode and returns the rule trigger element', () => {
     const actions = {
       onTasks: vi.fn(), onQuadrant: vi.fn(), onCalendar: vi.fn(), onToday: vi.fn(), onNext7: vi.fn(),

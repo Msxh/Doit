@@ -1,5 +1,5 @@
 import { CircleHelp, Crown, RefreshCw } from 'lucide-react'
-import type { FeatureSettingsDTO } from '../../shared/types'
+import type { AppearanceAppIcon, FeatureSettingsDTO } from '../../shared/types'
 
 export type ActivityModule = 'tasks' | 'quadrant' | 'focus' | 'habits' | 'calendar'
 
@@ -18,14 +18,15 @@ interface Props {
   onSettings: () => void
   onShowRules?: (trigger: HTMLElement) => void
   features?: FeatureSettingsDTO
+  appIcon?: AppearanceAppIcon
 }
 
-export default function ActivityRail({ active, onTasks, onQuadrant, onCalendar, onFocus = () => undefined, onHabits = () => undefined, onToday, onNext7, onSearch, onRefresh, refreshing = false, onSettings, onShowRules, features = { quadrant: true, calendar: true, focus: true, habits: true, search: true } }: Props) {
+export default function ActivityRail({ active, onTasks, onQuadrant, onCalendar, onFocus = () => undefined, onHabits = () => undefined, onToday, onNext7, onSearch, onRefresh, refreshing = false, onSettings, onShowRules, features = { quadrant: true, calendar: true, focus: true, habits: true, search: true }, appIcon = 'default' }: Props) {
   const quadrantMode = active === 'quadrant'
   return (
     <aside className="activity-rail" aria-label="功能导航">
-      <button className="activity-brand" onClick={() => onSettings()} aria-label="账户与设置" title="账户与设置">
-        <TickTickProfileGlyph />
+      <button className="activity-brand" data-ticktick-app-icon={appIcon} onClick={() => onSettings()} aria-label="账户与设置" title="账户与设置">
+        <TickTickProfileGlyph appIcon={appIcon} />
         <span className="activity-premium" aria-hidden="true"><Crown size={8} strokeWidth={2.2} /></span>
       </button>
       <nav className="activity-primary">
@@ -62,7 +63,11 @@ function TickTickRailGlyph({ name }: { name: 'task' | 'quadrant' | 'focus' | 'ha
   return <svg {...glyph} stroke="currentColor" strokeWidth="2.35" strokeLinecap="round"><circle cx="10.5" cy="10.5" r="6.8" /><path d="m15.5 15.5 5 5" /></svg>
 }
 
-function TickTickProfileGlyph() {
+function TickTickProfileGlyph({ appIcon }: { appIcon: AppearanceAppIcon }) {
+  if (appIcon !== 'default') {
+    const fills: Record<Exclude<AppearanceAppIcon, 'default'>, string> = { rose: '#d85f73', sky: '#557af4', mint: '#36c5aa', amber: '#edaa50', purple: '#9476d3', navy: '#354a78', night: '#273142' }
+    return <svg data-ticktick-glyph="account-avatar" viewBox="0 0 34 34" aria-hidden="true"><rect width="34" height="34" rx="8" fill={fills[appIcon]} /><path d="M8.4 17.2 13.5 22l12-12" fill="none" stroke="#fff" strokeWidth="3.3" strokeLinecap="round" strokeLinejoin="round" /><circle cx="25.7" cy="8.3" r="3" fill="rgb(255 255 255 / 42%)" /></svg>
+  }
   return (
     <svg data-ticktick-glyph="account-avatar" viewBox="0 0 34 34" aria-hidden="true">
       <rect width="34" height="34" rx="8" fill="#d85f73" />

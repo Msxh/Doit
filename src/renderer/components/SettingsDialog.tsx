@@ -144,10 +144,10 @@ export default function SettingsDialog({ open, settings, initialTab = 'appearanc
 }
 
 function Appearance({ settings, update, onError }: { settings: SettingsDTO; update: (patch: SettingsPatchDTO) => Promise<boolean>; onError: (message: string | null) => void }) {
-  const [section, setSection] = useState<'theme' | 'display'>('theme')
+  const [section, setSection] = useState<'theme' | 'icon' | 'display'>('theme')
   const [resourceBusy, setResourceBusy] = useState(false)
   const resourceBusyRef = useRef(false)
-  const appearance: AppearanceSettingsDTO = settings.appearance ?? { interfaceStyle: 'classic', colorTheme: 'blue', accentColor: '#3974F6', backgroundAssetId: null, backgroundBrightness: 100, backgroundBlur: 0, surfaceOpacity: 100, density: 'comfortable', fontFamily: 'Segoe UI Variable, Microsoft YaHei UI, sans-serif', fontAssetId: null, fontSize: 13, showListColors: true, showSidebarCounts: true, sidebarCountMode: 'all', completedTaskStyle: 'line-through' }
+  const appearance: AppearanceSettingsDTO = settings.appearance ?? { interfaceStyle: 'classic', colorTheme: 'blue', accentColor: '#3974F6', appIcon: 'default', backgroundAssetId: null, backgroundBrightness: 100, backgroundBlur: 0, surfaceOpacity: 100, density: 'comfortable', fontFamily: 'Segoe UI Variable, Microsoft YaHei UI, sans-serif', fontAssetId: null, fontSize: 13, showListColors: true, showSidebarCounts: true, sidebarCountMode: 'all', completedTaskStyle: 'line-through' }
   // Older renderer test harnesses and a v3 preload can briefly coexist during an
   // in-place update. Keep appearance usable until the new font namespace arrives.
   const fontApi = window.doit?.fonts
@@ -177,6 +177,10 @@ function Appearance({ settings, update, onError }: { settings: SettingsDTO; upda
     ['navy', '藏蓝', '#344A79'],
     ['gray', '灰色', '#505662']
   ] as const
+  const appIcons = [
+    ['default', '默认'], ['rose', '玫瑰'], ['sky', '晴蓝'], ['mint', '松石'],
+    ['amber', '杏黄'], ['purple', '暮山紫'], ['navy', '藏蓝'], ['night', '暗夜']
+  ] as const
   const sidebarCountMode = appearance.sidebarCountMode ?? (appearance.showSidebarCounts ? 'all' : 'hidden')
   const selectSidebarCountMode = (mode: NonNullable<AppearanceSettingsDTO['sidebarCountMode']>) => {
     void updateAppearance({ sidebarCountMode: mode, showSidebarCounts: mode !== 'hidden' })
@@ -185,6 +189,7 @@ function Appearance({ settings, update, onError }: { settings: SettingsDTO; upda
   return <div className="settings-page appearance-settings-page">
     <div className="appearance-tabs" role="tablist" aria-label="外观设置">
       <button type="button" role="tab" aria-selected={section === 'theme'} className={section === 'theme' ? 'active' : ''} onClick={() => setSection('theme')}>主题</button>
+      <button type="button" role="tab" aria-selected={section === 'icon'} className={section === 'icon' ? 'active' : ''} onClick={() => setSection('icon')}>应用图标</button>
       <button type="button" role="tab" aria-selected={section === 'display'} className={section === 'display' ? 'active' : ''} onClick={() => setSection('display')}>显示</button>
     </div>
 
@@ -199,6 +204,8 @@ function Appearance({ settings, update, onError }: { settings: SettingsDTO; upda
       {appearance.backgroundAssetId && <><SettingRow icon={<Sun size={18} />} title="背景亮度" description={`${appearance.backgroundBrightness}%`}><input aria-label="背景亮度" type="range" min="0" max="100" value={appearance.backgroundBrightness} onChange={(event) => updateAppearance({ backgroundBrightness: Number(event.target.value) })} /></SettingRow><SettingRow icon={<Image size={18} />} title="背景模糊" description={`${appearance.backgroundBlur}px`}><input aria-label="背景模糊" type="range" min="0" max="40" value={appearance.backgroundBlur} onChange={(event) => updateAppearance({ backgroundBlur: Number(event.target.value) })} /></SettingRow></>}
       <SettingRow icon={<Palette size={18} />} title="界面透明度" description={`${appearance.surfaceOpacity}%`}><input aria-label="界面透明度" type="range" min="20" max="100" value={appearance.surfaceOpacity} onChange={(event) => updateAppearance({ surfaceOpacity: Number(event.target.value) })} /></SettingRow>
       <SettingRow icon={<Palette size={18} />} title="界面密度" description="调整列表和导航间距"><select aria-label="界面密度" value={appearance.density} onChange={(event) => updateAppearance({ density: event.target.value as typeof appearance.density })}><option value="compact">紧凑</option><option value="comfortable">舒适</option><option value="spacious">宽松</option></select></SettingRow>
+    </div> : section === 'icon' ? <div className="appearance-pane" role="tabpanel" aria-label="应用图标">
+      <fieldset className="app-icon-grid"><legend>应用图标</legend>{appIcons.map(([name, label]) => <button type="button" key={name} aria-label={`${label}应用图标`} aria-pressed={appearance.appIcon === name} className={appearance.appIcon === name ? 'active' : ''} onClick={() => updateAppearance({ appIcon: name })}><span className={`app-icon-preview ${name}`}><i /></span><small>{label}</small></button>)}</fieldset>
     </div> : <div className="appearance-pane" role="tabpanel" aria-label="显示">
       <SettingRow icon={<Type size={18} />} title="字体" description="系统字体或仅在 Doit 中使用的导入字体"><select aria-label="字体" value={appearance.fontAssetId ? `asset:${appearance.fontAssetId}` : `system:${appearance.fontFamily}`} onChange={(event) => { const separator = event.target.value.indexOf(':'); const kind = event.target.value.slice(0, separator); const value = event.target.value.slice(separator + 1); const font = importedFonts.data?.find((item) => item.id === value); void updateAppearance(kind === 'asset' && font ? { fontFamily: font.family, fontAssetId: font.id } : { fontFamily: value, fontAssetId: null }) }}><optgroup label="推荐"><option value="system:Segoe UI Variable, Microsoft YaHei UI, sans-serif">Segoe UI Variable / 微软雅黑</option></optgroup><optgroup label="系统字体">{systemFonts.data?.map((font) => <option key={font} value={`system:${font}`}>{font}</option>)}</optgroup>{importedFonts.data?.length ? <optgroup label="已导入">{importedFonts.data.map((font) => <option key={font.id} value={`asset:${font.id}`}>{font.family}</option>)}</optgroup> : null}</select></SettingRow>
       <div className="settings-inline-actions font-resource-actions"><button type="button" className="secondary-button" disabled={!fontApi || resourceBusy} onClick={() => void runResourceAction('导入字体', async () => { if (!fontApi) return; const font = unwrap(await fontApi.import()); if (!font) return; const applied = await updateAppearance({ fontFamily: font.family, fontAssetId: font.id }); if (!applied) await removeAssetQuietly(font.id); await importedFonts.refetch() })}><Upload size={15} />导入 TTF/OTF</button>{appearance.fontAssetId && <button type="button" className="secondary-button danger" disabled={!fontApi || resourceBusy} onClick={() => void runResourceAction('删除字体', async () => { if (!fontApi) return; const id = appearance.fontAssetId!; if (await updateAppearance({ fontFamily: 'Segoe UI Variable, Microsoft YaHei UI, sans-serif', fontAssetId: null })) { await removeAssetQuietly(id); await importedFonts.refetch() } })}>删除当前字体</button>}</div>

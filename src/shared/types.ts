@@ -31,6 +31,7 @@ export type InterfaceStyle = 'classic' | 'card'
 export type InterfaceDensity = 'compact' | 'comfortable' | 'spacious'
 export type CompletedTaskStyle = 'line-through' | 'fade' | 'plain'
 export type ColorTheme = 'blue' | 'sky' | 'mint' | 'teal' | 'reed' | 'amber' | 'rose' | 'purple' | 'brown' | 'navy' | 'gray' | 'custom'
+export type AppearanceAppIcon = 'default' | 'rose' | 'sky' | 'mint' | 'amber' | 'purple' | 'navy' | 'night'
 export type SortMode = 'manual' | 'due' | 'priority' | 'title' | 'created'
 export type SortDirection = 'asc' | 'desc'
 export type GroupMode = 'none' | 'custom' | 'list' | 'time' | 'priority' | 'tag'
@@ -451,6 +452,7 @@ export interface AppearanceSettingsDTO {
   interfaceStyle: InterfaceStyle
   colorTheme: ColorTheme
   accentColor: string
+  appIcon: AppearanceAppIcon
   backgroundAssetId: ID | null
   backgroundBrightness: number
   backgroundBlur: number

@@ -100,6 +100,15 @@ describe('desktop layer and semantic color contracts', () => {
     expect(swatchRules.at(-1)?.[1]).toMatch(/height:\s*53px/)
   })
 
+  it('keeps TickTick display choices compact with restrained borders', () => {
+    const displayCards = [...css.matchAll(/\.appearance-settings-page \.display-option-grid > button\s*\{([^}]*)\}/gs)]
+    const displayLabels = [...css.matchAll(/\.appearance-settings-page \.display-option-grid > button strong\s*\{([^}]*)\}/gs)]
+
+    expect(displayCards.at(-1)?.[1]).toMatch(/min-height:\s*49px/)
+    expect(displayCards.at(-1)?.[1]).toMatch(/border:\s*1px\s+solid\s+#eef0f3/)
+    expect(displayLabels.at(-1)?.[1]).toMatch(/font-size:\s*11px/)
+  })
+
   it('keeps the entire TickTick-style settings surface on the active dark palette', () => {
     const darkNavRules = [...css.matchAll(/:root\[data-theme="dark"\]\s+\.settings-nav\s*\{([^}]*)\}/gs)]
     expect(darkNavRules.at(-1)?.[1]).toMatch(/background:\s*var\(--surface-muted\)/)

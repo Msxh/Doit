@@ -139,6 +139,7 @@ export const settingsPatchSchema = z.object({
   features: z.object({ quadrant: z.boolean(), calendar: z.boolean(), focus: z.boolean(), habits: z.boolean(), search: z.boolean() }).partial().optional(),
   appearance: z.object({
     interfaceStyle: z.enum(['classic', 'card']), colorTheme: z.enum(['blue', 'sky', 'mint', 'teal', 'reed', 'amber', 'rose', 'purple', 'brown', 'navy', 'gray', 'custom']), accentColor: colorSchema,
+    appIcon: z.enum(['default', 'rose', 'sky', 'mint', 'amber', 'purple', 'navy', 'night']),
     backgroundAssetId: idSchema.nullable(), backgroundBrightness: z.number().min(0).max(100), backgroundBlur: z.number().min(0).max(40), surfaceOpacity: z.number().min(20).max(100),
     density: z.enum(['compact', 'comfortable', 'spacious']), fontFamily: z.string().min(1).max(300).regex(/^[^\x00-\x1f;{}<>]+$/, '字体名称无效'), fontAssetId: idSchema.nullable(), fontSize: z.number().int().min(11).max(20), showListColors: z.boolean(),
     showSidebarCounts: z.boolean(), sidebarCountMode: z.enum(['all', 'tasks', 'hidden']), completedTaskStyle: z.enum(['line-through', 'fade', 'plain'])

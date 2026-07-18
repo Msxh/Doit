@@ -3159,7 +3159,7 @@ select:focus-visible,
 .settings-card.organization-card { border: 0; background: var(--surface-muted); }
 .settings-page > header h3 { font-size: 20px; font-weight: 650; }
 .appearance-settings-page > header { display: none; }
-.appearance-tabs { width: 235px; height: 34px; margin: 0 auto 22px; padding: 3px; border-radius: 17px; }
+.appearance-tabs { width: 235px; height: 34px; margin: 0 auto 22px; padding: 3px; border-radius: 17px; grid-template-columns: repeat(3, 1fr); }
 .appearance-tabs button { border-radius: 14px; font-size: 13px; }
 .appearance-summary { overflow: hidden; margin: 0 0 24px; border-radius: 12px; background: #fafafa; }
 .appearance-summary > button { width: 100%; height: 52px; padding: 0 18px; border: 0; display: flex; align-items: center; justify-content: space-between; background: transparent; color: var(--text); font-size: 14px; text-align: left; }
@@ -3171,6 +3171,28 @@ select:focus-visible,
 .color-theme-palette button.active > span::after, .color-theme-palette label.active > span::after { right: -5px; bottom: -5px; width: 17px; height: 17px; border-width: 2px; font-size: 10px; }
 .color-theme-palette small { font-size: 11px; line-height: 14px; }
 .dark-night-preview { background: linear-gradient(145deg, #404a5c, #202731); }
+.app-icon-grid { margin: 0; padding: 0; border: 0; display: grid; grid-template-columns: repeat(8, 53px); gap: 14px; }
+.app-icon-grid legend { width: 100%; grid-column: 1 / -1; margin-bottom: 10px; color: var(--text); font-size: 16px; }
+.app-icon-grid > button { padding: 0; border: 0; display: grid; justify-items: center; gap: 5px; background: transparent; color: #90939a; font-size: 11px; }
+.app-icon-preview { width: 53px; height: 53px; border-radius: 12px; display: grid; place-items: center; box-shadow: inset 0 0 0 1px rgb(20 26 38 / 8%); }
+.app-icon-preview::before { width: 21px; height: 12px; border: 3px solid #fff; border-top: 0; border-right: 0; content: ''; transform: rotate(-45deg) translate(1px, -1px); }
+.app-icon-preview.default { background: #66707c; }
+.app-icon-preview.rose { background: #d85f73; }
+.app-icon-preview.sky { background: #557af4; }
+.app-icon-preview.mint { background: #36c5aa; }
+.app-icon-preview.amber { background: #edaa50; }
+.app-icon-preview.purple { background: #9476d3; }
+.app-icon-preview.navy { background: #354a78; }
+.app-icon-preview.night { background: #273142; }
+.app-icon-grid > button.active .app-icon-preview { box-shadow: inset 0 0 0 2px #fff, 0 0 0 2px var(--primary); }
+.app-icon-grid > button.active small { color: var(--primary); }
+.appearance-settings-page .display-option-grid { margin: 18px 0 12px; gap: 10px; }
+.appearance-settings-page .display-option-grid > button { min-height: 49px; padding: 5px; border: 1px solid #eef0f3; border-radius: 9px; position: relative; gap: 3px; background: #fff; }
+.appearance-settings-page .display-option-grid > button strong { font-size: 11px; font-weight: 400; }
+.appearance-settings-page .display-option-grid > button.active { border-color: #eef0f3; background: #fafafa; box-shadow: none; }
+.appearance-settings-page .display-option-grid > button.active::after { width: 14px; height: 14px; border: 2px solid #fff; border-radius: 50%; position: absolute; right: -4px; bottom: -4px; display: grid; place-items: center; background: var(--primary); color: #fff; content: '✓'; font-size: 8px; line-height: 1; }
+.appearance-settings-page .font-size-preview { height: 17px; }
+.appearance-settings-page .sidebar-count-preview { width: 54px; height: 18px; padding: 3px 5px; }
 .task-title-recognition { gap: 0; margin: 0 0 34px; padding: 7px 28px; border-radius: 18px; background: #fafafa; }
 .task-title-recognition .settings-card { min-height: 76px; padding: 10px 0; border-bottom: 0; }
 .task-title-recognition .setting-icon, .task-defaults-surface .setting-icon { display: none; }

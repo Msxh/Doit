@@ -794,6 +794,7 @@ export default function App() {
             onSettings={openSettingsModal}
             onShowRules={openRules}
             features={settingsQuery.data?.features}
+            appIcon={settingsQuery.data?.appearance?.appIcon}
           />
           {showTaskNavigation && (!narrowNavigation || navigationOpen) && (
             <Sidebar

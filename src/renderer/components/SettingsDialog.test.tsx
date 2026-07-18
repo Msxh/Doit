@@ -178,6 +178,19 @@ describe('SettingsDialog', () => {
     await waitFor(() => expect(update).toHaveBeenCalledWith({ appearance: { colorTheme: 'custom', accentColor: '#25304C' } }))
   })
 
+  it('persists a selected TickTick application icon from its dedicated appearance tab', async () => {
+    const update = vi.fn(async () => ({ ok: true as const, data: settings }))
+    Object.defineProperty(window, 'doit', { configurable: true, value: { settings: { update } } })
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(<QueryClientProvider client={queryClient}><SettingsDialog open settings={settings} onClose={vi.fn()} onChanged={vi.fn()} /></QueryClientProvider>)
+
+    expect(screen.getAllByRole('tab', { name: /主题|应用图标|显示/ })).toHaveLength(3)
+    fireEvent.click(screen.getByRole('tab', { name: '应用图标' }))
+    fireEvent.click(screen.getByRole('button', { name: '玫瑰应用图标' }))
+
+    await waitFor(() => expect(update).toHaveBeenCalledWith({ appearance: { appIcon: 'rose' } }))
+  })
+
   it('saves notification privacy, persistence, completion sound, and volume', async () => {
     const update = vi.fn(async () => ({ ok: true as const, data: settings }))
     Object.defineProperty(window, 'doit', { configurable: true, value: { settings: { update } } })
