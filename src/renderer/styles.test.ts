@@ -282,4 +282,14 @@ describe('desktop layer and semantic color contracts', () => {
     expect(dialog).toMatch(/border-radius:\s*18px/)
     expect(nameFields.at(-1)?.[1]).toMatch(/height:\s*40px/)
   })
+
+  it('starts the Eisenhower matrix at the TickTick workspace baseline', () => {
+    const quadrantHeaders = [...css.matchAll(/\.quadrant-header\s*\{([^}]*)\}/gs)]
+    const quadrantGrids = [...css.matchAll(/\.quadrant-grid\s*\{([^}]*)\}/gs)]
+    const header = quadrantHeaders.at(-1)?.[1] ?? ''
+    const grid = quadrantGrids.at(-1)?.[1] ?? ''
+
+    expect(header).toMatch(/height:\s*0/)
+    expect(grid).toMatch(/height:\s*100%/)
+  })
 })

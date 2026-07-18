@@ -3890,3 +3890,12 @@ body { font-size: var(--app-font-size); }
 .tag-create-cancel { border: 1px solid var(--border-strong); background: transparent; color: var(--text-secondary); }
 .tag-create-cancel:hover { background: var(--surface-hover); color: var(--text); }
 @media (max-width: 520px) { .tag-create-dialog { padding: 22px 20px 20px; } .tag-create-setting { gap: 12px; } .tag-create-setting > span:first-child { min-width: 70px; } .tag-create-colors { gap: 5px; flex-wrap: wrap; } .tag-create-color { width: 20px; height: 20px; } .tag-create-dialog footer button { min-width: 84px; } }
+
+/* The native matrix starts directly beneath the frameless window controls. */
+.quadrant-mode .main-content { padding: 12px; }
+.quadrant-header { height: 0; padding: 0; overflow: visible; }
+.quadrant-header h1 { width: 1px; height: 1px; position: absolute; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.quadrant-more { top: 6px; right: 6px; opacity: 0; }
+.quadrant-more:focus-visible, .quadrant-more[aria-expanded="true"] { opacity: 1; }
+.quadrant-menu { top: 34px; right: 6px; }
+.quadrant-grid { height: 100%; }
