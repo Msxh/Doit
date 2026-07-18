@@ -805,6 +805,11 @@ button.search-result-check:hover { color: var(--primary); }
 .empty-state .empty-illustration { display: none; }
 .empty-state h2 { margin-top: 0; font-size: 15px; }
 .empty-state p { max-width: 380px; font-size: 12px; }
+.empty-state.ticktick-today-empty-state { color: #26282d; }
+.empty-state .empty-illustration.ticktick-today-empty-art { width: 180px; height: 132px; display: block; border-radius: 0; background: transparent; color: initial; }
+.ticktick-today-empty-art > svg { display: block; width: 100%; height: 100%; }
+.ticktick-today-empty-state h2 { margin: 16px 0 4px; color: #282a30; font-size: 16px; font-weight: 500; }
+.ticktick-today-empty-state p { margin: 0; color: #8f939b; font-size: 13px; }
 
 .detail-scrim { position: fixed; z-index: calc(var(--z-drawer) - 1); inset: var(--titlebar-height) 0 0; display: block; border: 0; background: rgb(15 23 42 / 13%); animation: fade-in 160ms var(--ease); }
 .detail-panel { position: fixed; z-index: var(--z-drawer); top: var(--titlebar-height); right: 0; bottom: 0; width: var(--detail-width); border: 0; border-left: 1px solid var(--border); background: var(--surface); box-shadow: -12px 0 32px rgb(15 23 42 / 13%); transform: translateX(101%); animation: detail-in 200ms var(--ease) forwards; }

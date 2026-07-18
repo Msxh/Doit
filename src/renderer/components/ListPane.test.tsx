@@ -33,6 +33,15 @@ describe('ListPane task rows', () => {
     expect(container.querySelector('.date-meta')).toHaveClass('overdue')
   })
 
+  it('matches TickTick’s Today empty state without a generic add-task CTA', () => {
+    renderCompletedList({ view: 'today', title: '今天', tasks: [], showCompletedSection: false })
+
+    expect(screen.getByRole('heading', { name: '今天没有任务' })).toBeInTheDocument()
+    expect(screen.getByText('夜深了，早点休息')).toBeInTheDocument()
+    expect(document.querySelector('[data-ticktick-empty-art="today"]')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /添加第一项/ })).not.toBeInTheDocument()
+  })
+
   it('uses the configured timezone when marking a local date overdue', () => {
     vi.useFakeTimers()
     vi.setSystemTime(new Date('2026-07-16T16:30:00.000Z'))

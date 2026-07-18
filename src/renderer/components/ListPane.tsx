@@ -3,7 +3,7 @@ import { DndContext, KeyboardSensor, PointerSensor, closestCenter, useSensor, us
 import { SortableContext, useSortable, sortableKeyboardCoordinates, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { useVirtualizer } from '@tanstack/react-virtual'
-import { Ban, CalendarDays, Check, CheckCircle2, ChevronDown, ChevronRight, FileText, Flag, FolderInput, GripVertical, MoreHorizontal, Plus, SearchX, Tags, Trash2, X } from 'lucide-react'
+import { Ban, CalendarDays, Check, CheckCircle2, ChevronDown, ChevronRight, FileText, Flag, FolderInput, GripVertical, MoreHorizontal, Plus, Tags, Trash2, X } from 'lucide-react'
 import type { CreateTaskInput, EntityKind, GroupMode, HabitCheckInDTO, ListContentType, ListDTO, NoteDTO, RelocateTaskInput, SectionDTO, SettingsDTO, SortDirection, SortMode, TagDTO, TaskDTO, TaskPatchInput, ViewId } from '../../shared/types'
 import { priorityClass } from '../../shared/priority'
 import { dateKeyInTimeZone } from '../../shared/zonedDate'
@@ -361,13 +361,28 @@ function NoteRow({ note, showTags, selected, onSelect }: { note: NoteDTO; showTa
 
 function EmptyState({ view, onAdd, actionLabel = '添加第一项', blockedReason }: { view: ViewId; onAdd: () => void; actionLabel?: string; blockedReason?: string | null }) {
   const readOnly = view === 'completed' || view === 'abandoned' || view === 'trash'
+  const isToday = view === 'today'
+  const heading = isToday ? '今天没有任务' : readOnly ? '这里还没有内容' : blockedReason ? '先创建一个任务清单' : '从一件小事开始'
+  const description = isToday ? '夜深了，早点休息' : readOnly ? '完成或删除的任务会出现在这里。' : blockedReason ?? '把脑海中的事项先记录下来，再慢慢安排。'
   return (
-    <div className="empty-state">
-      <span className="empty-illustration"><SearchX size={28} /></span>
-      <h2>{readOnly ? '这里还没有内容' : blockedReason ? '先创建一个任务清单' : '从一件小事开始'}</h2>
-      <p>{readOnly ? '完成或删除的任务会出现在这里。' : blockedReason ?? '把脑海中的事项先记录下来，再慢慢安排。'}</p>
-      {!readOnly && <button className="primary-button" type="button" onClick={onAdd}><Plus size={16} />{actionLabel}</button>}
+    <div className={`empty-state${isToday ? ' ticktick-today-empty-state' : ''}`}>
+      <span className={`empty-illustration${isToday ? ' ticktick-today-empty-art' : ''}`}>{isToday ? <TickTickTodayEmptyArt /> : null}</span>
+      <h2>{heading}</h2>
+      <p>{description}</p>
+      {!readOnly && !isToday && <button className="primary-button" type="button" onClick={onAdd}><Plus size={16} />{actionLabel}</button>}
     </div>
+  )
+}
+
+function TickTickTodayEmptyArt() {
+  return (
+    <svg data-ticktick-empty-art="today" viewBox="0 0 180 132" aria-hidden="true">
+      <path d="M19 65c0-21 20-41 49-46 17-3 33 0 43 6 20-6 41 4 41 20 0 7-5 14-13 18 9 8 11 19 4 29-9 13-25 17-42 14-18 14-44 14-58 2-17 3-29-6-29-17 0-9 5-18 14-23-6-1-9-2-9-3Z" fill="#f6f6f7" />
+      <path d="M87 37c-15 8-24 25-19 41 6 20 29 31 48 23-6 6-15 10-24 10-22 0-40-18-40-40 0-18 12-33 29-38 2-1 4-1 6-1Z" fill="#4d73f6" />
+      <path d="M102 92c5-8 17-9 24-2 4 3 6 7 7 12H92c2-4 5-8 10-10Z" fill="#fff" />
+      <path d="M27 66c5-9 18-11 25-4 4 3 6 7 7 12H20c1-3 3-6 7-8ZM107 29c5-7 16-8 22-2 3 2 5 6 6 10h-37c1-3 4-6 9-8Z" fill="#fff" />
+      <path d="m40 47 2.1 5.3 5.4 2-5.4 2.1-2.1 5.3-2-5.3-5.4-2.1 5.4-2 2-5.3ZM133 47l2.1 5.3 5.4 2-5.4 2.1-2.1 5.3-2-5.3-5.4-2.1 5.4-2 2-5.3ZM60 100l1.8 4.5 4.6 1.8-4.6 1.8-1.8 4.6-1.8-4.6-4.6-1.8 4.6-1.8 1.8-4.5Z" fill="#233661" />
+    </svg>
   )
 }
 
