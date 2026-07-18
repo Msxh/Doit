@@ -543,6 +543,7 @@ button.search-result-check:hover { color: var(--primary); }
 .list-menu { position: absolute; z-index: var(--z-dropdown); top: 33px; right: 2px; width: 132px; padding: 5px; border: 1px solid color-mix(in srgb, var(--border) 72%, transparent); border-radius: 9px; background: var(--surface-raised); box-shadow: 0 10px 28px rgb(15 23 42 / 16%); }
 .list-menu button { width: 100%; min-height: 34px; padding: 0 10px; border: 0; border-radius: 6px; background: transparent; color: var(--text-secondary); text-align: left; }
 .list-menu button:hover, .list-menu button:focus-visible { background: var(--surface-hover); color: var(--text); }
+.floating-menu.sidebar-list-menu { top: auto; right: auto; }
 .tag-nav-row { position: relative; min-width: 0; height: 40px; margin: 2px 0; border-radius: 8px; display: flex; align-items: center; color: var(--text-secondary); transition: background 150ms var(--ease), color 150ms var(--ease); }
 .tag-nav-row:hover, .tag-nav-row[data-hovered="true"] { background: var(--surface-hover); color: var(--text); }
 .tag-nav-row.active { background: color-mix(in srgb, var(--primary-soft) 72%, var(--surface)); color: var(--primary-ink); }

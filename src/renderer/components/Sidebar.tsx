@@ -72,6 +72,8 @@ export default function Sidebar(props: Props) {
   const [pairFolderError, setPairFolderError] = useState<string | null>(null)
   const [menuId, setMenuId] = useState<string | null>(null)
   const menuTriggers = useRef<Record<string, HTMLButtonElement | null>>({})
+  const listHeadingMoreTrigger = useRef<HTMLButtonElement>(null)
+  const listHeadingAddTrigger = useRef<HTMLButtonElement>(null)
   const folderRenameSubmitting = useRef(false)
   const folderRenameCancelled = useRef(false)
   const pairFolderSubmitting = useRef(false)
@@ -94,7 +96,7 @@ export default function Sidebar(props: Props) {
     if (!menuId) return
     const closeOutside = (event: PointerEvent) => {
       const target = event.target as HTMLElement
-      if (!target.closest('[data-sidebar-menu]') && !target.closest('[data-floating-tree^="sidebar-tag:"]')) setMenuId(null)
+      if (!target.closest('[data-sidebar-menu]') && !target.closest('[data-floating-tree^="sidebar-"]')) setMenuId(null)
     }
     document.addEventListener('pointerdown', closeOutside)
     return () => document.removeEventListener('pointerdown', closeOutside)
@@ -180,9 +182,9 @@ export default function Sidebar(props: Props) {
 
         <div className="sidebar-heading sidebar-section-heading" role="group" aria-label="清单" data-sidebar-menu data-hovered={hoveredHeading === 'lists' || menuId?.startsWith('heading:lists:') ? 'true' : undefined} onPointerEnter={() => setHoveredHeading('lists')} onPointerLeave={() => setHoveredHeading((value) => value === 'lists' ? null : value)} onDragOver={(event) => event.preventDefault()} onDrop={(event) => dropInto(event, null)}>
           <div className="sidebar-heading-label"><button type="button" className="sidebar-heading-toggle" aria-label={`${sectionCollapsed.lists ? '展开' : '折叠'}清单`} aria-expanded={!sectionCollapsed.lists} onClick={() => setSectionCollapsed((state) => ({ ...state, lists: !state.lists }))}>{sectionCollapsed.lists ? <ChevronRight size={14} /> : <ChevronDown size={14} />}</button><span>清单</span></div>
-          <div className="sidebar-heading-actions"><button type="button" onClick={() => setMenuId((value) => value === 'heading:lists:more' ? null : 'heading:lists:more')} aria-label="管理清单" aria-expanded={menuId === 'heading:lists:more'}><MoreHorizontal size={16} /></button><button type="button" onClick={() => setMenuId((value) => value === 'heading:lists:add' ? null : 'heading:lists:add')} aria-label="添加清单" aria-expanded={menuId === 'heading:lists:add'}><Plus size={18} /></button></div>
-          {menuId === 'heading:lists:more' && <div className="sidebar-heading-menu list-menu" role="menu" aria-label="管理清单菜单"><button role="menuitem" onClick={() => { setSectionCollapsed((state) => ({ ...state, lists: true })); setMenuId(null) }}>折叠全部</button><button role="menuitem" onClick={() => { setSectionCollapsed((state) => ({ ...state, lists: false })); setMenuId(null) }}>展开全部</button></div>}
-          {menuId === 'heading:lists:add' && <div className="sidebar-heading-menu list-menu" role="menu" aria-label="添加到清单"><button role="menuitem" onClick={() => { setMenuId(null); props.onAddList() }}>新建清单</button><button role="menuitem" onClick={() => { setMenuId(null); setSectionCollapsed((state) => ({ ...state, lists: false })); setCreatingFolder(true) }}>新建文件夹</button></div>}
+          <div className="sidebar-heading-actions"><button ref={listHeadingMoreTrigger} type="button" onClick={() => setMenuId((value) => value === 'heading:lists:more' ? null : 'heading:lists:more')} aria-label="管理清单" aria-expanded={menuId === 'heading:lists:more'}><MoreHorizontal size={16} /></button><button ref={listHeadingAddTrigger} type="button" onClick={() => setMenuId((value) => value === 'heading:lists:add' ? null : 'heading:lists:add')} aria-label="添加清单" aria-expanded={menuId === 'heading:lists:add'}><Plus size={18} /></button></div>
+          {menuId === 'heading:lists:more' && <FloatingMenu anchor={listHeadingMoreTrigger.current} treeId="sidebar-heading-lists-more" className="list-menu sidebar-list-menu" label="管理清单菜单" onClose={() => setMenuId(null)}><button role="menuitem" onClick={() => { setSectionCollapsed((state) => ({ ...state, lists: true })); setMenuId(null) }}>折叠全部</button><button role="menuitem" onClick={() => { setSectionCollapsed((state) => ({ ...state, lists: false })); setMenuId(null) }}>展开全部</button></FloatingMenu>}
+          {menuId === 'heading:lists:add' && <FloatingMenu anchor={listHeadingAddTrigger.current} treeId="sidebar-heading-lists-add" className="list-menu sidebar-list-menu" label="添加到清单" onClose={() => setMenuId(null)}><button role="menuitem" onClick={() => { setMenuId(null); props.onAddList() }}>新建清单</button><button role="menuitem" onClick={() => { setMenuId(null); setSectionCollapsed((state) => ({ ...state, lists: false })); setCreatingFolder(true) }}>新建文件夹</button></FloatingMenu>}
         </div>
         {creatingFolder && <div className="inline-creator"><input autoFocus value={name} onChange={(event) => setName(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') void submitFolder(); if (event.key === 'Escape') setCreatingFolder(false) }} placeholder="文件夹名称" aria-label="文件夹名称" /><button onClick={() => setCreatingFolder(false)} aria-label="取消"><X size={15} /></button></div>}
         {pendingFolderPair && <>
@@ -212,7 +214,7 @@ export default function Sidebar(props: Props) {
                 ? <input className="folder-name-input" autoFocus value={folderRename} onChange={(event) => { setFolderRename(event.target.value); setFolderRenameError(null) }} onBlur={() => void submitFolderRename(folder)} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); void submitFolderRename(folder) } else if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); cancelFolderRename() } }} aria-label={`文件夹名称：${folder.name}`} aria-invalid={Boolean(folderRenameError)} />
                 : <button className="folder-name" onClick={() => navigateScope({ kind: 'folder', folderId: folder.id })}>{folder.name}</button>}
               <button ref={(node) => { menuTriggers.current[`folder:${folder.id}`] = node }} className="list-more" onClick={() => setMenuId((value) => value === `folder:${folder.id}` ? null : `folder:${folder.id}`)} aria-label={`管理文件夹：${folder.name}`}><MoreHorizontal size={15} /></button>
-              {menuId === `folder:${folder.id}` && <div className="list-menu" role="menu" data-sidebar-menu><button role="menuitem" onClick={() => startFolderRename(folder)}>重命名</button><button role="menuitem" onClick={() => { setMenuId(null); props.onAddList(folder.id) }}>添加清单</button><button role="menuitem" className="danger" onClick={() => { setMenuId(null); void (async () => { if (await confirmAction({ title: '解散文件夹', message: `解散“${folder.name}”后，其中的清单会保留并移到清单根目录。`, confirmLabel: '解散', tone: 'danger' })) await props.onDissolveFolder?.(folder) })() }}>解散文件夹</button></div>}
+              {menuId === `folder:${folder.id}` && <FloatingMenu anchor={menuTriggers.current[`folder:${folder.id}`]} treeId={`sidebar-folder:${folder.id}`} className="list-menu sidebar-list-menu" label={`文件夹菜单：${folder.name}`} onClose={() => { setMenuId(null); requestAnimationFrame(() => menuTriggers.current[`folder:${folder.id}`]?.focus()) }}><button role="menuitem" onClick={() => startFolderRename(folder)}>重命名</button><button role="menuitem" onClick={() => { setMenuId(null); props.onAddList(folder.id) }}>添加清单</button><button role="menuitem" className="danger" onClick={() => { setMenuId(null); void (async () => { if (await confirmAction({ title: '解散文件夹', message: `解散“${folder.name}”后，其中的清单会保留并移到清单根目录。`, confirmLabel: '解散', tone: 'danger' })) await props.onDissolveFolder?.(folder) })() }}>解散文件夹</button></FloatingMenu>}
             </div>
             {renamingFolderId === folder.id && folderRenameError && <p className="sidebar-inline-error" role="alert">{folderRenameError}</p>}
             {!collapsed[folder.id] && folder.lists.map((list) => <ListNavRow key={list.id} {...listRowProps(list, true)} />)}
@@ -288,10 +290,11 @@ function TickTickSmartListGlyph({ name }: { name: 'today' | 'tomorrow' | 'next7'
 function ListNavRow({ list, active, inset, menuOpen, showListColors, triggerRef, onNavigate, onToggleMenu, onCloseMenu, onEdit, onRemove, onDragStart, onDrop }: {
   list: ListDTO; active: boolean; inset: boolean; menuOpen: boolean; showListColors: boolean; triggerRef: (node: HTMLButtonElement | null) => void; onNavigate: () => void; onToggleMenu: () => void; onCloseMenu: () => void; onEdit: () => void; onRemove: () => void; onDragStart: (event: React.DragEvent) => void; onDrop: (event: React.DragEvent) => void
 }) {
+  const menuTriggerRef = useRef<HTMLButtonElement>(null)
   return <div className={`list-nav-row${active ? ' active' : ''}${inset ? ' inset' : ''}`} draggable onDragStart={onDragStart} onDragOver={(event) => event.preventDefault()} onDrop={onDrop} data-sidebar-menu>
     <button className="list-nav-main" onClick={onNavigate} aria-current={active ? 'page' : undefined}><ListIcon icon={list.icon} color={showListColors ? list.color : undefined} className={showListColors ? '' : 'list-color-hidden'} decorative /><span className="nav-label">{list.name}</span>{list.itemCount > 0 && <span className="nav-count">{list.itemCount}</span>}</button>
-    <button ref={triggerRef} className="list-more" onClick={onToggleMenu} aria-label={`管理清单：${list.name}`} aria-haspopup="menu" aria-expanded={menuOpen}><MoreHorizontal size={16} /></button>
-    {menuOpen && <div className="list-menu" role="menu" onKeyDown={(event) => { if (event.key === 'Escape') { event.preventDefault(); onCloseMenu() } }}><button role="menuitem" autoFocus onClick={onEdit}>编辑清单</button><button role="menuitem" className="danger" onClick={onRemove}>删除清单</button></div>}
+    <button ref={(node) => { menuTriggerRef.current = node; triggerRef(node) }} className="list-more" onClick={onToggleMenu} aria-label={`管理清单：${list.name}`} aria-haspopup="menu" aria-expanded={menuOpen}><MoreHorizontal size={16} /></button>
+    {menuOpen && <FloatingMenu anchor={menuTriggerRef.current} treeId={`sidebar-list:${list.id}`} className="list-menu sidebar-list-menu" label={`清单菜单：${list.name}`} onClose={onCloseMenu}><button role="menuitem" onClick={onEdit}>编辑清单</button><button role="menuitem" className="danger" onClick={onRemove}>删除清单</button></FloatingMenu>}
   </div>
 }
 

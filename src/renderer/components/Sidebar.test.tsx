@@ -43,7 +43,9 @@ describe('Sidebar', () => {
 
     expect(screen.queryByRole('button', { name: '新建文件夹' })).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: '添加清单' }))
-    expect(screen.getByRole('menu', { name: '添加到清单' })).toBeInTheDocument()
+    const addMenu = screen.getByRole('menu', { name: '添加到清单' })
+    expect(addMenu).toHaveClass('floating-menu', 'sidebar-list-menu')
+    expect(addMenu.closest('.sidebar')).toBeNull()
     fireEvent.click(screen.getByRole('menuitem', { name: '新建清单' }))
     expect(onAddList).toHaveBeenCalledTimes(1)
 
@@ -168,7 +170,10 @@ describe('Sidebar', () => {
     const trigger = screen.getByRole('button', { name: '管理清单：工作任务' })
     fireEvent.click(trigger)
     expect(trigger).toHaveAttribute('aria-expanded', 'true')
-    expect(screen.getByRole('menuitem', { name: '编辑清单' })).toHaveFocus()
+    const menu = screen.getByRole('menu', { name: '清单菜单：工作任务' })
+    expect(menu).toHaveClass('floating-menu', 'sidebar-list-menu')
+    expect(menu.closest('.sidebar')).toBeNull()
+    await waitFor(() => expect(screen.getByRole('menuitem', { name: '编辑清单' })).toHaveFocus())
     fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' })
     await waitFor(() => expect(trigger).toHaveFocus())
   })
