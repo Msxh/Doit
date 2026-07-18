@@ -139,6 +139,16 @@ describe('desktop layer and semantic color contracts', () => {
     expect(sidebarRules.some((rule) => /background:\s*var\(--sidebar-background\)/.test(rule[1]))).toBe(true)
   })
 
+  it('keeps rose module-rail glyphs in the rose palette instead of falling back to blue', () => {
+    const roseActiveRules = [...css.matchAll(/:root\[data-color-theme="rose"\]\s+\.activity-button\.active\s*\{([^}]*)\}/gs)]
+    const roseActiveIconRules = [...css.matchAll(/:root\[data-color-theme="rose"\]\s+\.activity-button\.active:not\(\.activity-quadrant\)\s+\.activity-button-icon\s*\{([^}]*)\}/gs)]
+    const roseHoverRules = [...css.matchAll(/:root\[data-color-theme="rose"\]\s+\.activity-button:hover\s*\{([^}]*)\}/gs)]
+
+    expect(roseActiveRules.at(-1)?.[1]).toMatch(/color:\s*#fff/)
+    expect(roseActiveIconRules.at(-1)?.[1]).toMatch(/background:\s*transparent/)
+    expect(roseHoverRules.at(-1)?.[1]).toMatch(/background:\s*rgb\(255\s+255\s+255\s*\/\s*15%\)/)
+  })
+
   it('applies the rose appearance palette to calendar task cards', () => {
     const roseCalendarRules = [...css.matchAll(/:root\[data-color-theme="rose"\]\s+\.calendar-content \.fc \.fc-event\.calendar-task\s*\{([^}]*)\}/gs)]
     const roseCalendar = roseCalendarRules.at(-1)?.[1] ?? ''

@@ -3560,10 +3560,12 @@ body { font-size: var(--app-font-size); }
 :root .activity-button.active:not(.activity-quadrant) .activity-button-icon { background: var(--primary); }
 :root[data-color-theme="rose"] .activity-button,
 :root[data-color-theme="rose"] .quadrant-mode .activity-button { color: rgb(255 255 255 / 60%); }
-:root[data-color-theme="rose"] .activity-button:hover { background: rgb(255 255 255 / 16%); color: #fff; }
 :root[data-color-theme="rose"] .activity-button:disabled,
 :root[data-color-theme="rose"] .activity-button:disabled:hover { color: rgb(255 255 255 / 42%); }
-:root[data-color-theme="rose"] .activity-button.active { color: var(--primary); }
+:root[data-color-theme="rose"] .activity-button:hover { background: rgb(255 255 255 / 15%); color: #fff; }
+:root[data-color-theme="rose"] .activity-button.active { color: #fff; }
+:root[data-color-theme="rose"] .activity-button.active:not(.activity-quadrant) .activity-button-icon { background: transparent; }
+:root[data-color-theme="rose"] .activity-button.active:hover { background: transparent; }
 :root[data-background="custom"] .workspace,
 :root[data-background="custom"] .main-content,
 :root[data-background="custom"] .main-content.calendar-active,
