@@ -33,6 +33,7 @@ interface Props {
   onCopyTaskLink?: (task: TaskDTO) => Promise<unknown>
   onOpenTaskStickyNote?: (task: TaskDTO) => Promise<unknown>
   onConvertTaskToNote?: (task: TaskDTO) => Promise<unknown>
+  onCreateTag?: (name: string) => Promise<TagDTO>
 }
 
 export default function TaskViewActionsMenu(props: Props) {
@@ -67,6 +68,7 @@ export default function TaskViewActionsMenu(props: Props) {
     onCopyLink={props.onCopyTaskLink ? () => props.onCopyTaskLink!(task) : undefined}
     onOpenStickyNote={() => props.onOpenTaskStickyNote ? props.onOpenTaskStickyNote(task) : Promise.resolve(props.onSelect(task.id))}
     onConvertToNote={props.onConvertTaskToNote ? () => props.onConvertTaskToNote!(task) : undefined}
+    onCreateTag={props.onCreateTag}
   />
 }
 
