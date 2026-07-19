@@ -48,7 +48,7 @@ export default function FloatingMenu({ anchor, anchorPoint = null, anchorPointPl
       if (placement === 'right-start' && left + bounds.width > window.innerWidth - SAFE_AREA) left = trigger.left - bounds.width - 5
       top = Math.min(Math.max(SAFE_AREA, top), Math.max(SAFE_AREA, window.innerHeight - Math.min(bounds.height, maxHeight) - SAFE_AREA))
       left = Math.min(Math.max(SAFE_AREA, left), Math.max(SAFE_AREA, window.innerWidth - bounds.width - SAFE_AREA))
-      setPosition({ top, left, maxHeight, minWidth: matchAnchorWidth && !anchorPoint ? trigger.width : 0, ready: true })
+      setPosition({ top, left, maxHeight, minWidth: matchAnchorWidth && !anchorPoint ? trigger.right - trigger.left : 0, ready: true })
     }
     update()
     const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(update)

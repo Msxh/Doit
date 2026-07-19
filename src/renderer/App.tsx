@@ -41,11 +41,22 @@ import { CUSTOM_IMAGE_THEME, resolveAppearanceImageTheme } from './appearanceThe
 const VIEW_TITLES: Record<ViewId, string> = {
   inbox: '收集箱', today: '今天', tomorrow: '明天', next7: '最近7天', all: '任务', completed: '已完成', abandoned: '不会做', trash: '回收站', quadrant: '四象限', calendar: '日历', focus: '专注', habits: '习惯', search: '搜索'
 }
+
+function taskScopeKey(scope: TaskScope) {
+  switch (scope.kind) {
+    case 'smart': return `smart:${scope.view}`
+    case 'list': return `list:${scope.listId}`
+    case 'folder': return `folder:${scope.folderId}`
+    case 'tag': return `tag:${scope.tagId}`
+    case 'filter': return `filter:${scope.filterId}`
+  }
+}
+
 export default function App({ initialScope }: { initialScope?: TaskScope }) {
   const queryClient = useQueryClient()
   const { confirm: confirmAction, dialog: confirmDialog } = useConfirmDialog()
   const { view, listId, scope, searchReturnView, selection, detailOpen, searchOpen, settingsOpen, searchQuery, setView, setScope, openTaskModule, closeSearchResults, select, openSearch, showSearchResults, setSearchQuery, openSettings, focusQuickAdd, showToast } = useAppStore()
-  const initialScopeKey = initialScope ? `${initialScope.kind}:${initialScope.kind === 'list' ? initialScope.listId : initialScope.tagId}` : null
+  const initialScopeKey = initialScope ? taskScopeKey(initialScope) : null
   const appliedInitialScope = useRef<string | null>(null)
   const [narrowNavigation, setNarrowNavigation] = useState(() => window.matchMedia('(max-width: 959px)').matches)
   const [navigationOpen, setNavigationOpen] = useState(false)

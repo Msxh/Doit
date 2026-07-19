@@ -3,7 +3,7 @@ import type { DoitAPI, EntityChangedEvent, ID } from '../src/shared/types'
 
 const scopeKind = process.argv.find((argument) => argument.startsWith('--doit-scope-kind='))?.slice('--doit-scope-kind='.length)
 const scopeId = process.argv.find((argument) => argument.startsWith('--doit-scope-id='))?.slice('--doit-scope-id='.length)
-const scopeContext = (scopeKind === 'list' || scopeKind === 'tag') && scopeId && scopeId.length <= 128
+const scopeContext: { kind: 'list' | 'tag'; id: ID } | null = (scopeKind === 'list' || scopeKind === 'tag') && scopeId && scopeId.length <= 128
   ? { kind: scopeKind, id: scopeId }
   : null
 
