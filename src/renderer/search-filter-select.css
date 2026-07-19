@@ -1,0 +1,36 @@
+/* Search filters stay chip-sized while avoiding platform-native menus. */
+.task-search-filters .settings-select.search-filter-select {
+  width: auto;
+  min-width: 0;
+  height: 25px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text-secondary);
+}
+
+.task-search-filters .settings-select.search-filter-select.active {
+  border-color: color-mix(in srgb, var(--primary) 42%, var(--border));
+  background: var(--primary-soft);
+  color: var(--primary-ink);
+}
+
+.task-search-filters .settings-select.search-filter-select > button {
+  width: auto;
+  min-height: 23px;
+  padding: 0 7px 0 9px;
+  justify-content: space-between;
+  gap: 5px;
+  background: transparent;
+  color: inherit;
+  font-size: 12px;
+  text-align: left;
+}
+
+.task-search-filters .settings-select.search-filter-select > button:hover,
+.task-search-filters .settings-select.search-filter-select.open > button,
+.task-search-filters .settings-select.search-filter-select > button:focus-visible {
+  background: transparent;
+  color: inherit;
+  outline: 0;
+}

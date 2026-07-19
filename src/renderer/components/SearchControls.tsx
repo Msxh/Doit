@@ -1,8 +1,9 @@
-import { Ban, BriefcaseBusiness, CalendarClock, Check, ChevronDown, ListTodo, Square } from 'lucide-react'
+import { Ban, BriefcaseBusiness, CalendarClock, Check, ListTodo, Square } from 'lucide-react'
 import type { ListDTO, SearchQuery, TagDTO, TaskDTO, TaskSearchQuery } from '../../shared/types'
 import { PRIORITY_META, PRIORITY_ORDER, priorityClass } from '../../shared/priority'
 import { formatDate } from '../api'
 import ListIcon from './ListIcon'
+import SettingsSelect from './SettingsSelect'
 
 interface TaskSearchFiltersProps {
   query: TaskSearchQuery
@@ -66,13 +67,7 @@ function SelectFilter({ label, value, options, onChange }: {
   onChange: (value: string) => void
 }) {
   return (
-    <label className={`search-filter-select${value ? ' active' : ''}`}>
-      <select value={value} onChange={(event) => onChange(event.target.value)} aria-label={label}>
-        <option value="">{label}</option>
-        {options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-      </select>
-      <ChevronDown size={12} aria-hidden="true" />
-    </label>
+    <SettingsSelect className={`search-filter-select${value ? ' active' : ''}`} ariaLabel={label} value={value} onChange={onChange} options={[{ value: '', label }, ...options]} />
   )
 }
 

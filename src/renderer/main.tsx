@@ -12,6 +12,7 @@ import './task-schedule-select.css'
 import './task-estimate-select.css'
 import './batch-task-select.css'
 import './quick-template-select.css'
+import './search-filter-select.css'
 
 const queryClient = new QueryClient({
   defaultOptions: {
