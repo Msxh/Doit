@@ -1,0 +1,20 @@
+/* TickTick task rows use a single circular completion geometry in both states. */
+.list-pane .task-check-mark {
+  width: 15px;
+  height: 15px;
+  border-width: 1.35px;
+  border-radius: 50%;
+}
+
+.list-pane .task-check.status-completed svg {
+  width: 14px;
+  height: 14px;
+  padding: 1px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--text-muted) 34%, var(--surface));
+}
+
+.list-pane .task-check.status-completed:hover svg,
+.list-pane .task-check.status-completed:focus-visible svg {
+  background: var(--text-muted);
+}

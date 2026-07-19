@@ -19,6 +19,7 @@ import './calendar-parity.css'
 import './batch-schedule.css'
 import './focus-common-presets.css'
 import './focus-record-date-picker.css'
+import './task-check-parity.css'
 
 const queryClient = new QueryClient({
   defaultOptions: {
