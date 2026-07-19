@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArrowLeft, CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, MoreHorizontal, NotebookTabs, PanelRightOpen, Plus, Printer, Settings2, X } from 'lucide-react'
+import { ArrowLeft, Check, ChevronDown, ChevronLeft, ChevronRight, MoreHorizontal, NotebookTabs, PanelRightOpen, Plus, Printer, Settings2, X } from 'lucide-react'
 import { CALENDAR_VIEWS, type CalendarViewId } from '../calendarDates'
 import type { CalendarColorMode, CalendarContentStyle, CalendarHabitColorMode, ListDTO } from '../../shared/types'
 import ColorPalettePicker from './ColorPalettePicker'
@@ -141,7 +141,6 @@ export default function CalendarToolbar({ title, activeView, calendarNavigationO
             <div className="calendar-more-menu" role="menu">
               <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); setDisplaySettingsPage('main') }}><Settings2 size={14} />显示设置</button>
               <button type="button" role="menuitem" onClick={() => runMenuAction(onToggleArrange)}><PanelRightOpen size={14} />{arranging ? '关闭安排任务' : '安排任务'}</button>
-              <button type="button" role="menuitem" aria-disabled="true"><CalendarDays size={14} />日历订阅</button>
               <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); window.print() }}><Printer size={14} />打印<ChevronRight className="calendar-menu-chevron" size={14} /></button>
             </div>
           )}
