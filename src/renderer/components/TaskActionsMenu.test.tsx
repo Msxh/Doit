@@ -36,12 +36,15 @@ describe('TaskActionsMenu', () => {
     expect(screen.getByText('明天')).toBeInTheDocument()
   })
 
-  it('sends all-day date and colored priority patches', async () => {
+  it('sends an in-app scheduled date and colored priority patches', async () => {
     const value = props()
     render(<TaskActionsMenu {...value} />)
     expect(screen.getByRole('menuitem', { name: '下周' })).toHaveTextContent('7')
-    fireEvent.change(screen.getByLabelText('选择任务日期'), { target: { value: '2026-08-20' } })
-    await waitFor(() => expect(value.onUpdate).toHaveBeenCalledWith(expect.objectContaining({ allDay: true, localDate: '2026-08-20', startAt: null })))
+    fireEvent.click(screen.getByRole('menuitem', { name: '选择任务日期' }))
+    const schedule = screen.getByRole('dialog', { name: '日期与时间' })
+    fireEvent.click(within(schedule).getByRole('button', { name: '今天' }))
+    fireEvent.click(within(schedule).getByRole('button', { name: '确定' }))
+    await waitFor(() => expect(value.onUpdate).toHaveBeenCalledWith(expect.objectContaining({ allDay: true, localDate: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/), startAt: null })))
     fireEvent.click(screen.getByRole('menuitemradio', { name: '高优先级' }))
     await waitFor(() => expect(value.onUpdate).toHaveBeenCalledWith({ priority: 'high' }))
   })

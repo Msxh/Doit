@@ -1,0 +1,4 @@
+/* Schedule editors must layer over a menu that launched them. */
+.floating-menu.schedule-popover {
+  z-index: calc(var(--z-modal) + 2) !important;
+}

@@ -41,12 +41,13 @@ interface RepeatDraft {
 interface Props {
   value: TaskScheduleValue
   disabled?: boolean
-  variant?: 'quick' | 'detail' | 'batch'
+  variant?: 'quick' | 'detail' | 'batch' | 'menu'
   dateOnly?: boolean
   showQuickChevron?: boolean
   weekStartsOn?: 0 | 1
   timeFormat?: TimeFormat
   showTimeZone?: boolean
+  parentTreeId?: string
   onApply: (patch: SchedulePatch) => void
 }
 
@@ -56,7 +57,7 @@ const TIMES = Array.from({ length: 96 }, (_, index) => {
   return `${pad(Math.floor(minutes / 60))}:${pad(minutes % 60)}`
 })
 
-export default function TaskSchedulePicker({ value, disabled = false, variant = 'detail', dateOnly = false, showQuickChevron = true, weekStartsOn = 0, timeFormat = 'system', showTimeZone = false, onApply }: Props) {
+export default function TaskSchedulePicker({ value, disabled = false, variant = 'detail', dateOnly = false, showQuickChevron = true, weekStartsOn = 0, timeFormat = 'system', showTimeZone = false, parentTreeId, onApply }: Props) {
   const [anchor, setAnchor] = useState<HTMLButtonElement | null>(null)
   const treeId = `schedule-picker-${useId()}`
   const summary = scheduleSummary(value, timeFormat)
@@ -68,7 +69,8 @@ export default function TaskSchedulePicker({ value, disabled = false, variant = 
         disabled={disabled}
         aria-haspopup="dialog"
         aria-expanded={Boolean(anchor)}
-        aria-label={variant === 'batch' ? '批量设置日期' : `日期与时间：${summary.accessible}`}
+        role={variant === 'menu' ? 'menuitem' : undefined}
+        aria-label={variant === 'batch' ? '批量设置日期' : variant === 'menu' ? '选择任务日期' : `日期与时间：${summary.accessible}`}
         onClick={(event) => setAnchor(anchor ? null : event.currentTarget)}
       >
         {variant === 'quick' ? (
@@ -78,6 +80,8 @@ export default function TaskSchedulePicker({ value, disabled = false, variant = 
           </>
         ) : variant === 'batch' ? (
           <><CalendarDays size={15} /><span>日期</span></>
+        ) : variant === 'menu' ? (
+          <CalendarDays size={20} />
         ) : (
           <><span>{summary.accessible}</span><ChevronDown size={14} aria-hidden="true" /></>
         )}
@@ -90,6 +94,7 @@ export default function TaskSchedulePicker({ value, disabled = false, variant = 
         timeFormat={timeFormat}
         showTimeZone={showTimeZone}
         dateOnly={dateOnly}
+        parentTreeId={parentTreeId}
         onClose={() => setAnchor(null)}
         onApply={(patch) => { onApply(patch); setAnchor(null) }}
       />}
@@ -97,7 +102,7 @@ export default function TaskSchedulePicker({ value, disabled = false, variant = 
   )
 }
 
-function SchedulePopover({ anchor, treeId, value, weekStartsOn, timeFormat, showTimeZone, dateOnly, onClose, onApply }: {
+function SchedulePopover({ anchor, treeId, value, weekStartsOn, timeFormat, showTimeZone, dateOnly, parentTreeId, onClose, onApply }: {
   anchor: HTMLElement
   treeId: string
   value: TaskScheduleValue
@@ -105,6 +110,7 @@ function SchedulePopover({ anchor, treeId, value, weekStartsOn, timeFormat, show
   timeFormat: TimeFormat
   showTimeZone: boolean
   dateOnly: boolean
+  parentTreeId?: string
   onClose: () => void
   onApply: (patch: SchedulePatch) => void
 }) {
@@ -213,7 +219,7 @@ function SchedulePopover({ anchor, treeId, value, weekStartsOn, timeFormat, show
   const currentRepeatRule = buildRepeatRule(repeatDraft)
 
   return (
-    <FloatingMenu anchor={anchor} treeId={treeId} className="schedule-popover" label="日期与时间" role="dialog" autoFocus={false} onClose={onClose}>
+    <FloatingMenu anchor={anchor} treeId={treeId} parentTreeId={parentTreeId} className="schedule-popover" label="日期与时间" role="dialog" autoFocus={false} onClose={onClose}>
       {!dateOnly && <div className="schedule-tabs" role="tablist" aria-label="日期模式">
         <button type="button" role="tab" aria-selected={mode === 'date'} className={mode === 'date' ? 'active' : ''} onClick={() => { setMode('date'); setExpandedRow(null) }}>日期</button>
         <button type="button" role="tab" aria-selected={mode === 'duration'} className={mode === 'duration' ? 'active' : ''} onClick={() => { setMode('duration'); setDateEnabled(true); setEndpoint('start'); setExpandedRow(null) }}>时间段</button>

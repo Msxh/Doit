@@ -22,6 +22,7 @@ import './focus-record-date-picker.css'
 import './habit-list-parity.css'
 import './tag-editor-parity.css'
 import './calendar-view-menu-parity.css'
+import './task-menu-schedule-parity.css'
 
 const queryClient = new QueryClient({
   defaultOptions: {

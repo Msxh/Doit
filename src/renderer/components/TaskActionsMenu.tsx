@@ -6,10 +6,11 @@ import {
 import type { ListDTO, RelocateTaskInput, SectionDTO, TagDTO, TaskDTO, TaskPatchInput } from '../../shared/types'
 import { PRIORITY_META, PRIORITY_ORDER } from '../../shared/priority'
 import { addCalendarDays, dateKeyInTimeZone } from '../../shared/zonedDate'
-import { buildAllDayPatch, buildDateShortcutPatch, clearTaskDatePatch, currentTaskOccurrenceKey } from '../taskDates'
+import { buildDateShortcutPatch, clearTaskDatePatch, currentTaskOccurrenceKey } from '../taskDates'
 import FloatingMenu, { type FloatingMenuCloseReason } from './FloatingMenu'
 import ListIcon from './ListIcon'
 import SettingsSelect from './SettingsSelect'
+import TaskSchedulePicker from './TaskSchedulePicker'
 
 interface Props {
   task: TaskDTO
@@ -181,7 +182,13 @@ export default function TaskActionsMenu(props: Props) {
               <button role="menuitem" aria-label="今天" title="今天" onClick={() => void update(buildDateShortcutPatch('today', new Date(), props.weekStartsOn, props.timeZone))}><Sun size={20} /></button>
               <button role="menuitem" aria-label="明天" title="明天" onClick={() => void update(buildDateShortcutPatch('tomorrow', new Date(), props.weekStartsOn, props.timeZone))}><Sunrise size={20} /></button>
               <button role="menuitem" aria-label="下周" title="下周" onClick={() => void update(buildDateShortcutPatch('next-week', new Date(), props.weekStartsOn, props.timeZone))}><span className="task-menu-next-week-icon"><CalendarDays size={20} /><small>7</small></span></button>
-              <label className="task-menu-date-picker" title="选择日期"><CalendarDays size={20} /><span className="sr-only">选择日期</span><input type="date" aria-label="选择任务日期" onChange={(event) => { if (event.target.value) void update(buildAllDayPatch(event.target.value, props.timeZone)) }} /></label>
+              <TaskSchedulePicker
+                variant="menu"
+                parentTreeId={treeId}
+                value={{ startAt: props.task.startAt, dueAt: props.task.dueAt, allDay: props.task.allDay, localDate: props.task.localDate, timezone: props.task.timezone, repeatRule: props.task.repeatRule, reminders: props.task.reminders }}
+                weekStartsOn={props.weekStartsOn}
+                onApply={(patch) => void update(patch)}
+              />
               {(props.task.startAt || props.task.dueAt || props.task.localDate) && <button role="menuitem" aria-label="清除日期" title="清除日期" onClick={() => void update(clearTaskDatePatch())}><CalendarX size={20} /></button>}
             </div>
           </div>
