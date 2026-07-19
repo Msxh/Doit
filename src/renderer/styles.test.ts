@@ -416,6 +416,15 @@ describe('desktop layer and semantic color contracts', () => {
     expect(weekdaylessMonth).toMatch(/repeat\(5,/)
   })
 
+  it('derives calendar display-settings interaction accents from the active theme', () => {
+    const displaySettings = css.split('/* TickTick-inspired calendar display settings */')[1]?.split('.calendar-workspace')[0] ?? ''
+
+    expect(displaySettings).toMatch(/\.calendar-display-settings-group > button\[aria-checked="true"\] > i\s*\{[^}]*background:\s*var\(--primary\)/s)
+    expect(displaySettings).toMatch(/\.calendar-color-tabs button\[aria-selected="true"\]\s*\{[^}]*background:\s*var\(--primary-soft\)[^}]*color:\s*var\(--primary\)/s)
+    expect(displaySettings).toMatch(/\.calendar-style-options > button\[aria-checked="true"\] \.calendar-style-option-label\s*\{[^}]*color:\s*var\(--primary\)/s)
+    expect(displaySettings).not.toMatch(/#(?:e58910|d97903|df8107|fcf1e3)|rgb\(229\s+137\s+16/i)
+  })
+
   it('matches TickTick’s compact tag-creation dialog geometry', () => {
     const dialogs = [...css.matchAll(/\.tag-create-dialog\s*\{([^}]*)\}/gs)]
     const nameFields = [...css.matchAll(/\.tag-create-name\s*\{([^}]*)\}/gs)]
