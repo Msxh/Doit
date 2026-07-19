@@ -19,9 +19,10 @@ interface SettingsSelectProps {
   onChange: (value: string) => void
   disabled?: boolean
   className?: string
+  parentTreeId?: string
 }
 
-export default function SettingsSelect({ ariaLabel, value, options, onChange, disabled = false, className = '' }: SettingsSelectProps) {
+export default function SettingsSelect({ ariaLabel, value, options, onChange, disabled = false, className = '', parentTreeId }: SettingsSelectProps) {
   const [open, setOpen] = useState(false)
   const triggerRef = useRef<HTMLButtonElement>(null)
   const listboxId = useId()
@@ -57,7 +58,7 @@ export default function SettingsSelect({ ariaLabel, value, options, onChange, di
     <button ref={triggerRef} type="button" role="combobox" aria-label={ariaLabel} aria-controls={listboxId} aria-expanded={open} disabled={disabled} onClick={() => setOpen((current) => !current)} onKeyDown={handleKeyDown}>
       <span>{selected?.label ?? '未选择'}</span><ChevronDown size={15} aria-hidden="true" />
     </button>
-    {open && triggerRef.current && <FloatingMenu anchor={triggerRef.current} matchAnchorWidth treeId={`settings-select-${listboxId}`} id={listboxId} className="settings-select-menu" label={`${ariaLabel}选项`} role="listbox" onClose={() => setOpen(false)}>
+    {open && triggerRef.current && <FloatingMenu anchor={triggerRef.current} matchAnchorWidth treeId={`settings-select-${listboxId}`} parentTreeId={parentTreeId} id={listboxId} className="settings-select-menu" label={`${ariaLabel}选项`} role="listbox" onClose={() => setOpen(false)}>
       {options.map((option) => {
         const group = option.group && option.group !== lastGroup ? option.group : null
         lastGroup = option.group

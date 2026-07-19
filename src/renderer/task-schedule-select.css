@@ -1,0 +1,84 @@
+/* Keep task scheduling menus inside the same compact field language on every platform. */
+.schedule-time-select.settings-select {
+  width: 100%;
+  min-width: 0;
+  height: 32px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.schedule-time-select.settings-select > button {
+  min-height: 32px;
+  padding: 0 22px 0 9px;
+  border: 1px solid #dfe2e8;
+  border-radius: 6px;
+  justify-content: space-between;
+  background: #fff;
+  color: #40444c;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  text-align: left;
+}
+
+.schedule-time-select.settings-select > button > span {
+  flex: 1;
+  text-align: left;
+}
+
+.schedule-time-select.settings-select.open > button,
+.schedule-time-select.settings-select > button:hover,
+.schedule-time-select.settings-select > button:focus-visible {
+  border-color: var(--primary);
+  background: #fff;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--primary) 15%, transparent);
+}
+
+.schedule-time-options .schedule-time-select.settings-select,
+.schedule-time-options .schedule-time-select.settings-select > button {
+  height: 27px;
+  min-height: 27px;
+}
+
+.schedule-repeat-mode > .settings-select.schedule-repeat-select,
+.schedule-repeat-end > .settings-select.schedule-repeat-select,
+.schedule-repeat-interval > .settings-select.schedule-repeat-select {
+  width: 100%;
+  min-width: 0;
+}
+
+.schedule-repeat-select > button {
+  min-height: 27px;
+  padding: 0 7px;
+  border: 1px solid #dedfe3;
+  border-radius: 5px;
+  justify-content: space-between;
+  background: #fff;
+  color: #4d5159;
+  font-size: 10px;
+  text-align: left;
+}
+
+.schedule-repeat-select > button > span {
+  flex: 1;
+  text-align: left;
+}
+
+.schedule-repeat-select.open > button,
+.schedule-repeat-select > button:hover,
+.schedule-repeat-select > button:focus-visible {
+  border-color: var(--primary);
+  background: #fff;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--primary) 15%, transparent);
+}
+
+body:has(.schedule-popover) .floating-menu.settings-select-menu {
+  z-index: calc(var(--z-modal) + 1);
+}
+
+:root[data-theme="dark"] .schedule-time-select.settings-select > button,
+:root[data-theme="dark"] .schedule-repeat-select > button {
+  border-color: var(--border);
+  background: var(--surface);
+  color: var(--text-secondary);
+}

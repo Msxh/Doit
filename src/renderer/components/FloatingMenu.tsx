@@ -10,6 +10,7 @@ interface Props {
   treeId: string
   id?: string
   placement?: 'bottom-end' | 'bottom-start' | 'right-start'
+  parentTreeId?: string
   matchAnchorWidth?: boolean
   className?: string
   label: string
@@ -23,7 +24,7 @@ interface Props {
 
 const SAFE_AREA = 8
 
-export default function FloatingMenu({ anchor, anchorPoint = null, anchorPointPlacement = 'at-point', treeId, id, placement = 'bottom-end', matchAnchorWidth = false, className = '', label, role = 'menu', ariaMultiselectable, autoFocus = true, restoreFocus = true, onClose, children }: Props) {
+export default function FloatingMenu({ anchor, anchorPoint = null, anchorPointPlacement = 'at-point', treeId, id, placement = 'bottom-end', parentTreeId, matchAnchorWidth = false, className = '', label, role = 'menu', ariaMultiselectable, autoFocus = true, restoreFocus = true, onClose, children }: Props) {
   const menuRef = useRef<HTMLDivElement>(null)
   const onCloseRef = useRef(onClose)
   onCloseRef.current = onClose
@@ -69,7 +70,7 @@ export default function FloatingMenu({ anchor, anchorPoint = null, anchorPointPl
   useLayoutEffect(() => {
     const outside = (event: PointerEvent) => {
       const target = event.target as HTMLElement
-      if (target.closest(`[data-floating-tree="${treeId}"]`) || anchor?.contains(target)) return
+      if (target.closest(`[data-floating-tree="${treeId}"], [data-floating-parent-tree="${treeId}"]`) || anchor?.contains(target)) return
       onCloseRef.current('outside')
     }
     document.addEventListener('pointerdown', outside, true)
@@ -149,6 +150,7 @@ export default function FloatingMenu({ anchor, anchorPoint = null, anchorPointPl
       aria-label={label}
       aria-multiselectable={ariaMultiselectable || undefined}
       data-floating-tree={treeId}
+      data-floating-parent-tree={parentTreeId || undefined}
       className={`floating-menu ${className}`}
       style={{ position: 'fixed', top: position.top, left: position.left, minWidth: position.minWidth || undefined, maxHeight: position.maxHeight, visibility: position.ready ? 'visible' : 'hidden' }}
       onKeyDown={onKeyDown}

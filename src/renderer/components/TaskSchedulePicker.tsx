@@ -8,6 +8,7 @@ import { fromDateTimeLocal, toDateTimeLocal } from '../api'
 import { buildAllDayPatch, clearTaskDatePatch, localDateToEndIso, nextWeekStart, runtimeTimeZone, todayDateKey } from '../taskDates'
 import { formatTime, timeFormatOptions } from '../timeFormat'
 import FloatingMenu from './FloatingMenu'
+import SettingsSelect from './SettingsSelect'
 
 export interface TaskScheduleValue {
   startAt: string | null
@@ -218,8 +219,8 @@ function SchedulePopover({ anchor, treeId, value, weekStartsOn, timeFormat, show
         </div>
       ) : (
         <div className="duration-fields">
-          <ScheduleEndpoint label="开始" active={endpoint === 'start'} date={startDate} time={startTime} allDay={allDay} onActivate={() => { setDateEnabled(true); setEndpoint('start'); setMonth(firstOfMonth(startDate)) }} onTime={(next) => { setDateEnabled(true); setStartTime(next) }} />
-          <ScheduleEndpoint label="结束" active={endpoint === 'end'} date={endDate} time={endTime} allDay={allDay} onActivate={() => { setDateEnabled(true); setEndpoint('end'); setMonth(firstOfMonth(endDate)) }} onTime={(next) => { setDateEnabled(true); setEndTime(next) }} />
+          <ScheduleEndpoint label="开始" active={endpoint === 'start'} date={startDate} time={startTime} allDay={allDay} parentTreeId={treeId} onActivate={() => { setDateEnabled(true); setEndpoint('start'); setMonth(firstOfMonth(startDate)) }} onTime={(next) => { setDateEnabled(true); setStartTime(next) }} />
+          <ScheduleEndpoint label="结束" active={endpoint === 'end'} date={endDate} time={endTime} allDay={allDay} parentTreeId={treeId} onActivate={() => { setDateEnabled(true); setEndpoint('end'); setMonth(firstOfMonth(endDate)) }} onTime={(next) => { setDateEnabled(true); setEndTime(next) }} />
           <label className="schedule-all-day"><span><Sun size={16} />全天</span><input type="checkbox" checked={allDay} onChange={(event) => { setDateEnabled(true); setAllDay(event.target.checked) }} /><i aria-hidden="true" /></label>
         </div>
       )}
@@ -228,7 +229,7 @@ function SchedulePopover({ anchor, treeId, value, weekStartsOn, timeFormat, show
 
       <div className="schedule-property-list">
         {mode === 'date' && <SchedulePropertyRow icon={<Clock3 size={16} />} label="时间" value={withTime ? endTime : ''} expanded={expandedRow === 'time'} disabled={!dateEnabled} onClick={() => setExpandedRow(expandedRow === 'time' ? null : 'time')} />}
-        {mode === 'date' && expandedRow === 'time' && <div className="schedule-inline-options schedule-time-options"><button type="button" className={!withTime ? 'selected' : ''} onClick={() => { setWithTime(false); setExpandedRow(null) }}>无</button><TimeSelect label="截止时间" value={endTime} onChange={(next) => { setEndTime(next); setWithTime(true) }} /></div>}
+        {mode === 'date' && expandedRow === 'time' && <div className="schedule-inline-options schedule-time-options"><button type="button" className={!withTime ? 'selected' : ''} onClick={() => { setWithTime(false); setExpandedRow(null) }}>无</button><TimeSelect label="截止时间" value={endTime} parentTreeId={treeId} onChange={(next) => { setEndTime(next); setWithTime(true) }} /></div>}
         <SchedulePropertyRow icon={<AlarmClock size={16} />} label="提醒" value={reminderSummary(reminders, timeFormat)} expanded={expandedRow === 'reminder'} disabled={!dateEnabled} onClick={() => setExpandedRow(expandedRow === 'reminder' ? null : 'reminder')} />
         {expandedRow === 'reminder' && <div className="schedule-inline-options schedule-reminder-editor">
           {reminders.length > 0 && <div className="schedule-value-chips" aria-label="已添加提醒">{reminders.map((reminder, index) => <button type="button" key={reminderKey(reminder, index)} aria-label={`移除提醒：${reminderLabel(reminder, timeFormat)}`} onClick={() => setReminders(reminders.filter((_, itemIndex) => itemIndex !== index))}>{reminderLabel(reminder, timeFormat)} ×</button>)}</div>}
@@ -238,7 +239,7 @@ function SchedulePopover({ anchor, treeId, value, weekStartsOn, timeFormat, show
           {reminders.length > 0 && <button type="button" className="schedule-clear-values" onClick={() => setReminders([])}>清除全部提醒</button>}
         </div>}
         <SchedulePropertyRow icon={<Repeat2 size={16} />} label="重复" value={repeatSummary(currentRepeatRule)} expanded={expandedRow === 'repeat'} disabled={!dateEnabled} onClick={() => setExpandedRow(expandedRow === 'repeat' ? null : 'repeat')} />
-        {expandedRow === 'repeat' && <RepeatDraftEditor value={repeatDraft} startDate={startDate} onChange={setRepeatDraft} />}
+        {expandedRow === 'repeat' && <RepeatDraftEditor value={repeatDraft} startDate={startDate} parentTreeId={treeId} onChange={setRepeatDraft} />}
         {showTimeZone && <div className="schedule-timezone-row"><Clock3 size={16} /><span>时区</span><small>{value.timezone || runtimeTimeZone()}</small></div>}
       </div>
 
@@ -256,7 +257,7 @@ function SchedulePropertyRow({ icon, label, value, expanded, disabled = false, o
   return <button type="button" className="schedule-property-row" aria-expanded={expanded} disabled={disabled} onClick={onClick}>{icon}<span>{label}</span>{value && <small>{value}</small>}<ChevronRight size={14} /></button>
 }
 
-function RepeatDraftEditor({ value, startDate, onChange }: { value: RepeatDraft; startDate: string; onChange: (value: RepeatDraft) => void }) {
+function RepeatDraftEditor({ value, startDate, parentTreeId, onChange }: { value: RepeatDraft; startDate: string; parentTreeId: string; onChange: (value: RepeatDraft) => void }) {
   const change = (patch: Partial<RepeatDraft>) => onChange({ ...value, ...patch })
   const choosePreset = (frequency: RepeatFrequency | 'WORKDAYS') => {
     if (frequency === 'none') { onChange(emptyRepeatDraft()); return }
@@ -266,10 +267,10 @@ function RepeatDraftEditor({ value, startDate, onChange }: { value: RepeatDraft;
   return <div className="schedule-inline-options schedule-repeat-editor">
     <div className="schedule-option-grid">{REPEAT_OPTIONS.map((item) => <button type="button" className={item.value === 'WORKDAYS' ? value.frequency === 'WEEKLY' && value.byDay.join(',') === 'MO,TU,WE,TH,FR' ? 'selected' : '' : value.frequency === item.value ? 'selected' : ''} key={item.value} onClick={() => choosePreset(item.value)}>{item.label}</button>)}</div>
     {value.frequency !== 'none' && <>
-      <label className="schedule-repeat-mode"><span>重复方式</span><select value={value.mode} onChange={(event) => change({ mode: event.target.value as RepeatRuleDTO['mode'] })}><option value="scheduled">到期重复</option><option value="completion">完成重复</option></select></label>
-      <div className="schedule-repeat-interval"><span>每</span><input aria-label="重复间隔" type="number" min="1" max="999" value={value.interval} onChange={(event) => change({ interval: Math.min(999, Math.max(1, Number(event.target.value) || 1)) })} /><select aria-label="重复单位" value={value.frequency} onChange={(event) => change({ frequency: event.target.value as Exclude<RepeatFrequency, 'none'>, byDay: event.target.value === 'WEEKLY' ? value.byDay.length ? value.byDay : [weekdayToken(startDate)] : [] })}><option value="DAILY">天</option><option value="WEEKLY">周</option><option value="MONTHLY">月</option><option value="YEARLY">年</option></select></div>
+      <label className="schedule-repeat-mode"><span>重复方式</span><SettingsSelect className="schedule-repeat-select" ariaLabel="重复方式" value={value.mode} parentTreeId={parentTreeId} onChange={(nextMode) => change({ mode: nextMode as RepeatRuleDTO['mode'] })} options={[{ value: 'scheduled', label: '到期重复' }, { value: 'completion', label: '完成重复' }]} /></label>
+      <div className="schedule-repeat-interval"><span>每</span><input aria-label="重复间隔" type="number" min="1" max="999" value={value.interval} onChange={(event) => change({ interval: Math.min(999, Math.max(1, Number(event.target.value) || 1)) })} /><SettingsSelect className="schedule-repeat-select" ariaLabel="重复单位" value={value.frequency} parentTreeId={parentTreeId} onChange={(nextFrequency) => { const frequency = nextFrequency as Exclude<RepeatFrequency, 'none'>; change({ frequency, byDay: frequency === 'WEEKLY' ? value.byDay.length ? value.byDay : [weekdayToken(startDate)] : [] }) }} options={[{ value: 'DAILY', label: '天' }, { value: 'WEEKLY', label: '周' }, { value: 'MONTHLY', label: '月' }, { value: 'YEARLY', label: '年' }]} /></div>
       {value.frequency === 'WEEKLY' && <div className="schedule-repeat-weekdays" role="group" aria-label="重复星期">{RRULE_WEEKDAYS.map(([token, label]) => <button type="button" aria-pressed={value.byDay.includes(token)} className={value.byDay.includes(token) ? 'selected' : ''} key={token} onClick={() => { const next = value.byDay.includes(token) ? value.byDay.filter((day) => day !== token) : [...value.byDay, token]; if (next.length) change({ byDay: RRULE_WEEKDAYS.map(([day]) => day).filter((day) => next.includes(day)) }) }}>{label}</button>)}</div>}
-      <label className="schedule-repeat-end"><span>结束</span><select value={value.endMode} onChange={(event) => change({ endMode: event.target.value as RepeatEndMode })}><option value="never">永不结束</option><option value="date">按日期结束</option><option value="count">按次数结束</option></select></label>
+      <label className="schedule-repeat-end"><span>结束</span><SettingsSelect className="schedule-repeat-select" ariaLabel="结束" value={value.endMode} parentTreeId={parentTreeId} onChange={(nextEndMode) => change({ endMode: nextEndMode as RepeatEndMode })} options={[{ value: 'never', label: '永不结束' }, { value: 'date', label: '按日期结束' }, { value: 'count', label: '按次数结束' }]} /></label>
       {value.endMode === 'date' && <label className="schedule-custom-value"><span>结束日期</span><input type="date" min={startDate} value={value.until || startDate} onChange={(event) => change({ until: event.target.value })} /></label>}
       {value.endMode === 'count' && <label className="schedule-custom-value"><span>重复次数</span><input type="number" min="1" max="9999" value={value.count} onChange={(event) => change({ count: Math.min(9999, Math.max(1, Number(event.target.value) || 1)) })} /></label>}
       {value.extras.length > 0 && <p className="schedule-repeat-preserved">已保留高级规则：{value.extras.join(';')}</p>}
@@ -277,24 +278,25 @@ function RepeatDraftEditor({ value, startDate, onChange }: { value: RepeatDraft;
   </div>
 }
 
-function ScheduleEndpoint({ label, active, date, time, allDay, onActivate, onTime }: {
+function ScheduleEndpoint({ label, active, date, time, allDay, parentTreeId, onActivate, onTime }: {
   label: string
   active: boolean
   date: string
   time: string
   allDay: boolean
+  parentTreeId: string
   onActivate: () => void
   onTime: (value: string) => void
 }) {
   return <div className={`schedule-endpoint${active ? ' active' : ''}`} onClick={onActivate}>
     <span>{label}</span>
     <button type="button" onClick={onActivate}>{formatDateField(date)}</button>
-    {!allDay && <TimeSelect label={`${label}时间`} value={time} onChange={onTime} />}
+    {!allDay && <TimeSelect label={`${label}时间`} value={time} parentTreeId={parentTreeId} onChange={onTime} />}
   </div>
 }
 
-function TimeSelect({ label, value, onChange }: { label: string; value: string; onChange: (value: string) => void }) {
-  return <label className="schedule-time-select"><span className="sr-only">{label}</span><select value={nearestTime(value)} onChange={(event) => onChange(event.target.value)}>{TIMES.map((time) => <option key={time} value={time}>{time}</option>)}</select><ChevronDown size={13} aria-hidden="true" /></label>
+function TimeSelect({ label, value, parentTreeId, onChange }: { label: string; value: string; parentTreeId: string; onChange: (value: string) => void }) {
+  return <SettingsSelect className="schedule-time-select" ariaLabel={label} value={nearestTime(value)} parentTreeId={parentTreeId} onChange={onChange} options={TIMES.map((time) => ({ value: time, label: time }))} />
 }
 
 function CalendarGrid({ month, startDate, endDate, range, weekStartsOn, onMonth, onChoose }: {

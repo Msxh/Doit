@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import type { TaskScheduleValue } from './TaskSchedulePicker'
 import TaskSchedulePicker from './TaskSchedulePicker'
@@ -13,6 +13,12 @@ const scheduled = (patch: Partial<TaskScheduleValue> = {}): TaskScheduleValue =>
   reminders: [],
   ...patch
 })
+
+async function chooseScheduleOption(label: string, option: string) {
+  fireEvent.click(screen.getByRole('combobox', { name: label }))
+  fireEvent.click(await screen.findByRole('option', { name: option }))
+  await act(async () => { await new Promise<void>((resolve) => requestAnimationFrame(() => resolve())) })
+}
 
 describe('TaskSchedulePicker', () => {
   it('keeps clear inside the draft and confirms destructive metadata clearing', () => {
@@ -34,7 +40,7 @@ describe('TaskSchedulePicker', () => {
     })
   })
 
-  it('commits multiple reminders and a completion-based weekly count rule atomically', () => {
+  it('commits multiple reminders and a completion-based weekly count rule atomically', async () => {
     const onApply = vi.fn()
     render(<TaskSchedulePicker value={scheduled()} weekStartsOn={1} onApply={onApply} />)
 
@@ -47,8 +53,10 @@ describe('TaskSchedulePicker', () => {
     fireEvent.change(screen.getByLabelText('重复间隔'), { target: { value: '2' } })
     fireEvent.click(screen.getByRole('button', { name: '一' }))
     fireEvent.click(screen.getByRole('button', { name: '五' }))
-    fireEvent.change(screen.getByRole('combobox', { name: '重复方式' }), { target: { value: 'completion' } })
-    fireEvent.change(screen.getByRole('combobox', { name: '结束' }), { target: { value: 'count' } })
+    await chooseScheduleOption('重复方式', '完成重复')
+    expect(screen.getByRole('dialog', { name: '日期与时间' })).toBeInTheDocument()
+    await chooseScheduleOption('结束', '按次数结束')
+    expect(screen.getByRole('dialog', { name: '日期与时间' })).toBeInTheDocument()
     fireEvent.change(screen.getByRole('spinbutton', { name: '重复次数' }), { target: { value: '3' } })
     expect(onApply).not.toHaveBeenCalled()
     fireEvent.click(screen.getByRole('button', { name: '确定' }))
