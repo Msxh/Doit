@@ -28,6 +28,12 @@ const callbacks = {
 }
 
 describe('DetailPanel list compatibility', () => {
+  it('uses the TickTick-width detail drawer', () => {
+    render(<DetailPanel open task={task} note={null} lists={lists} tags={[]} {...callbacks} />)
+
+    expect(screen.getByRole('dialog', { name: '任务详情' })).toHaveStyle({ '--detail-width': '440px' })
+  })
+
   it('uses a dedicated close button for task details', () => {
     const onClose = vi.fn()
     render(<DetailPanel open task={task} note={null} lists={lists} tags={[]} {...callbacks} onClose={onClose} />)
