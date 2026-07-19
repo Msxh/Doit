@@ -20,6 +20,7 @@ import './batch-schedule.css'
 import './focus-common-presets.css'
 import './focus-record-date-picker.css'
 import './habit-list-parity.css'
+import './tag-editor-parity.css'
 
 const queryClient = new QueryClient({
   defaultOptions: {

@@ -1,0 +1,110 @@
+/* TickTick keeps tag editing deliberately compact: a name, colors, parent, and actions. */
+.tag-create-dialog {
+  border-radius: 12px;
+  box-shadow: 0 14px 34px rgb(20 26 38 / 16%);
+}
+
+.tag-create-close {
+  display: none;
+}
+
+.tag-create-dialog h2 {
+  margin-bottom: 13px;
+  font-size: 17px;
+  font-weight: 650;
+}
+
+.tag-create-name {
+  height: 38px;
+  padding: 0 10px;
+  border-color: var(--border-strong);
+  border-radius: 7px;
+  gap: 8px;
+}
+
+.tag-create-name:focus-within {
+  border-color: #fa7392;
+  box-shadow: 0 0 0 2px rgb(250 115 146 / 12%);
+}
+
+.tag-create-fixed-icon {
+  width: 25px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  border-right: 1px solid var(--border);
+  color: var(--text-muted);
+}
+
+.tag-create-name input {
+  font-size: 15px;
+}
+
+.tag-create-setting {
+  min-height: 22px;
+  margin-top: 14px;
+  gap: 14px;
+  font-size: 14px;
+}
+
+.tag-create-setting > span:first-child {
+  min-width: 52px;
+}
+
+.tag-create-colors {
+  gap: 7px;
+}
+
+.tag-create-color,
+.tag-create-color-picker {
+  width: 20px;
+  height: 20px;
+}
+
+.tag-create-color-picker > i {
+  width: 11px;
+  height: 11px;
+}
+
+.tag-create-color.neutral > i {
+  height: 16px;
+}
+
+.tag-create-parent {
+  margin-top: 12px;
+}
+
+.settings-select.tag-create-select > button {
+  min-height: 32px;
+  border-color: var(--border);
+  border-radius: 7px;
+  font-size: 14px;
+}
+
+.settings-select.tag-create-select.open > button,
+.settings-select.tag-create-select > button:hover,
+.settings-select.tag-create-select > button:focus-visible {
+  border-color: #fa7392;
+  box-shadow: 0 0 0 2px rgb(250 115 146 / 12%);
+}
+
+.tag-create-dialog footer {
+  margin-top: 17px;
+  gap: 8px;
+}
+
+.tag-create-dialog footer button {
+  min-width: 76px;
+  height: 32px;
+  border-radius: 6px;
+  font-size: 14px;
+}
+
+.tag-create-save {
+  background: #fa7392;
+}
+
+.tag-create-save:hover:not(:disabled) {
+  background: #e96383;
+}
