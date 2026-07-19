@@ -8,6 +8,7 @@ import { unwrap } from '../api'
 import { trapModalKeyDown } from '../dialogFocus'
 import { localDayKey as localDateKey, useLocalDayKey } from '../useLocalDay'
 import { useConfirmDialog } from './ConfirmDialog'
+import FloatingMenu from './FloatingMenu'
 
 interface HabitsViewProps { onError: (message: string) => void }
 type HabitFormTarget = { mode: 'create' } | { mode: 'edit'; habit: HabitDTO }
@@ -24,6 +25,9 @@ export default function HabitsView({ onError }: HabitsViewProps) {
   const [month, setMonth] = useState(() => new Date())
   const [emptySelectedDate, setEmptySelectedDate] = useState<string | null>(null)
   const [selectedCheckInDate, setSelectedCheckInDate] = useState<string | null>(null)
+  const [headerMenu, setHeaderMenu] = useState<'view' | 'more' | null>(null)
+  const viewMenuTrigger = useRef<HTMLButtonElement>(null)
+  const moreMenuTrigger = useRef<HTMLButtonElement>(null)
   const habitsQuery = useQuery({ queryKey: ['habits', showArchived], queryFn: async () => unwrap(await window.doit.habits.list(showArchived)) })
   const habits = habitsQuery.data ?? []
   const isTickTickEmpty = !habitsQuery.isLoading && !habitsQuery.isError && habits.length === 0
@@ -71,7 +75,9 @@ export default function HabitsView({ onError }: HabitsViewProps) {
   }
 
   return <section className={`habits-view${isTickTickEmpty ? ' habits-view-empty' : ''}`} aria-labelledby="habits-title">
-    <header className="module-header habit-workspace-header"><div><h1 id="habits-title">习惯<ChevronDown size={16} strokeWidth={1.7} aria-hidden="true" /></h1></div><div>{isTickTickEmpty ? <><button className="habit-header-icon" type="button" aria-label="习惯视图"><LayoutGrid size={17} /></button><button className="habit-header-icon" type="button" aria-label="新习惯" onClick={() => setFormTarget({ mode: 'create' })}><Plus size={20} /></button><button className={showArchived ? 'habit-header-icon active' : 'habit-header-icon'} type="button" aria-label={showArchived ? '隐藏已归档' : '显示已归档'} onClick={() => setShowArchived((value) => !value)}><MoreHorizontal size={20} /></button></> : <><button className={showArchived ? 'secondary-button active' : 'secondary-button'} type="button" disabled={habitsQuery.isLoading} onClick={() => setShowArchived((value) => !value)}><Archive size={15} />已归档</button><button className="primary-button" type="button" disabled={habitsQuery.isLoading || habitsQuery.isError} onClick={() => setFormTarget({ mode: 'create' })}><Plus size={16} />新习惯</button></>}</div></header>
+    <header className="module-header habit-workspace-header"><div><h1 id="habits-title">习惯<ChevronDown size={16} strokeWidth={1.7} aria-hidden="true" /></h1></div><div><button ref={viewMenuTrigger} className={`habit-header-icon${headerMenu === 'view' ? ' active' : ''}`} type="button" aria-label="习惯视图" aria-haspopup="menu" aria-expanded={headerMenu === 'view'} onClick={() => setHeaderMenu((menu) => menu === 'view' ? null : 'view')}><LayoutGrid size={17} /></button><button className="habit-header-icon" type="button" aria-label="新习惯" disabled={habitsQuery.isLoading || habitsQuery.isError} onClick={() => setFormTarget({ mode: 'create' })}><Plus size={20} /></button><button ref={moreMenuTrigger} className={`habit-header-icon${headerMenu === 'more' ? ' active' : ''}`} type="button" aria-label={showArchived ? '隐藏已归档' : '显示已归档'} aria-haspopup="menu" aria-expanded={headerMenu === 'more'} onClick={() => setHeaderMenu((menu) => menu === 'more' ? null : 'more')}><MoreHorizontal size={20} /></button></div></header>
+    {headerMenu === 'view' && viewMenuTrigger.current && <FloatingMenu anchor={viewMenuTrigger.current} treeId="habit-header-view" className="habit-header-menu" label="习惯视图" onClose={() => setHeaderMenu(null)}><div className="task-focus-options"><button type="button" role="menuitemradio" aria-checked={!showArchived} onClick={() => { setShowArchived(false); setHeaderMenu(null) }}><LayoutGrid size={16} />今日习惯</button><button type="button" role="menuitemradio" aria-checked={showArchived} onClick={() => { setShowArchived(true); setHeaderMenu(null) }}><Archive size={16} />已归档</button></div></FloatingMenu>}
+    {headerMenu === 'more' && moreMenuTrigger.current && <FloatingMenu anchor={moreMenuTrigger.current} treeId="habit-header-more" className="habit-header-menu" label="更多习惯操作" onClose={() => setHeaderMenu(null)}><div className="task-focus-options"><button type="button" role="menuitem" onClick={() => { setFormTarget({ mode: 'create' }); setHeaderMenu(null) }}><Plus size={16} />新习惯</button><button type="button" role="menuitem" onClick={() => { setShowArchived((value) => !value); setHeaderMenu(null) }}><Archive size={16} />{showArchived ? '返回今日习惯' : '查看已归档'}</button></div></FloatingMenu>}
     {isTickTickEmpty ? <TickTickHabitEmpty today={today} selectedDate={emptySelectedDate ?? today} onSelectDate={setEmptySelectedDate} /> : <div className="habits-layout">
       <div className="habit-list-card">
         {selected && <HabitWeekStrip habit={selected} checkIns={checkIns} today={today} onSelectDate={(date) => openCheckIn(selected, date)} />}
