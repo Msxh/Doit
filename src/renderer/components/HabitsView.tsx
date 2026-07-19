@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Archive, Check, ChevronDown, Flame, LayoutGrid, MoreHorizontal, Pencil, Plus, RotateCcw, Settings2, SmilePlus, Trash2, X, Zap } from 'lucide-react'
+import { Archive, Check, ChevronDown, Flame, LayoutGrid, MoreHorizontal, Pencil, Plus, RotateCcw, SmilePlus, Trash2, X, Zap } from 'lucide-react'
 import type { CreateHabitInput, HabitCheckInDTO, HabitDTO } from '../../shared/types'
 import { isHabitScheduledOn } from '../../shared/habitSchedule'
 import { addCalendarDays } from '../../shared/zonedDate'
@@ -36,7 +36,8 @@ export default function HabitsView({ onError }: HabitsViewProps) {
   const today = useLocalDayKey()
   const todayHabits = habits.filter((habit) => !habit.archivedAt && habit.showInToday && isHabitScheduledOn(habit.frequency, today))
   const visibleHabits = showArchived ? habits.filter((habit) => habit.archivedAt) : todayHabits
-  const selected = visibleHabits.find((habit) => habit.id === selectedId) ?? visibleHabits[0] ?? null
+  const selected = visibleHabits.find((habit) => habit.id === selectedId) ?? null
+  const weekHabit = selected ?? visibleHabits[0] ?? null
   const tomorrow = addCalendarDays(today, 1)
   const todayQuery = useQuery({ queryKey: ['habit-checkins', 'today', today, habits.map((habit) => habit.id)], queryFn: async () => (await Promise.all(habits.map(async (habit) => unwrap(await window.doit.habitCheckIns.list(habit.id, today, tomorrow))))).flat(), enabled: habits.length > 0 })
   const todayByHabit = new Map((todayQuery.data ?? []).map((item) => [item.habitId, item]))
@@ -44,7 +45,7 @@ export default function HabitsView({ onError }: HabitsViewProps) {
   const yearStart = `${statsYear}-01-01`
   const yearEnd = `${statsYear + 1}-01-01`
   const detailCheckInRange = habitDetailCheckInRange(yearStart, yearEnd, today)
-  const checkInsQuery = useQuery({ queryKey: ['habit-checkins', selected?.id, detailCheckInRange.start, detailCheckInRange.end], queryFn: async () => unwrap(await window.doit.habitCheckIns.list(selected!.id, detailCheckInRange.start, detailCheckInRange.end)), enabled: Boolean(selected) })
+  const checkInsQuery = useQuery({ queryKey: ['habit-checkins', weekHabit?.id, detailCheckInRange.start, detailCheckInRange.end], queryFn: async () => unwrap(await window.doit.habitCheckIns.list(weekHabit!.id, detailCheckInRange.start, detailCheckInRange.end)), enabled: Boolean(weekHabit) })
   const statsQuery = useQuery({ queryKey: ['habit-stats', selected?.id, yearStart, yearEnd], queryFn: async () => unwrap(await window.doit.habits.stats(selected!.id, yearStart, yearEnd)), enabled: Boolean(selected) })
   const checkIns = checkInsQuery.data ?? []
   const monthPrefix = `${month.getFullYear()}-${String(month.getMonth() + 1).padStart(2, '0')}`
@@ -83,7 +84,7 @@ export default function HabitsView({ onError }: HabitsViewProps) {
     {headerMenu === 'more' && moreMenuTrigger.current && <FloatingMenu anchor={moreMenuTrigger.current} treeId="habit-header-more" className="habit-header-menu" label="更多习惯操作" onClose={() => setHeaderMenu(null)}><div className="task-focus-options"><button type="button" role="menuitem" onClick={() => { setFormTarget({ mode: 'create' }); setHeaderMenu(null) }}><Plus size={16} />新习惯</button><button type="button" role="menuitem" onClick={() => { setShowArchived((value) => !value); setHeaderMenu(null) }}><Archive size={16} />{showArchived ? '返回今日习惯' : '查看已归档'}</button></div></FloatingMenu>}
     {isTickTickEmpty ? <TickTickHabitEmpty today={today} selectedDate={emptySelectedDate ?? today} onSelectDate={setEmptySelectedDate} /> : <div className="habits-layout">
       <div className="habit-list-card">
-        {selected && <HabitWeekStrip habit={selected} checkIns={checkIns} today={today} onSelectDate={(date) => openCheckIn(selected, date)} />}
+        {weekHabit && <HabitWeekStrip habit={weekHabit} checkIns={checkIns} today={today} onSelectDate={(date) => openCheckIn(weekHabit, date)} />}
         <div className="habit-section-title"><strong>{showArchived ? '已归档' : '今日习惯'}</strong><span>{habitsQuery.isError ? '—' : `${visibleHabits.length} 项`}</span></div>
         {habitsQuery.isLoading && <div className="habit-query-state"><span className="spinner" />正在读取习惯</div>}
         {habitsQuery.isError && <div className="habit-query-state error" role="alert"><span>习惯读取失败</span><button type="button" onClick={() => void habitsQuery.refetch()}>重试</button></div>}
@@ -106,16 +107,16 @@ export default function HabitsView({ onError }: HabitsViewProps) {
         {!habitsQuery.isLoading && !habitsQuery.isError && habits.length === 0 && <div className="habit-empty"><SmilePlus size={32} /><strong>从一个小习惯开始</strong><span>每天打卡，Doit 会为你保存连续记录。</span><button className="primary-button" onClick={() => setFormTarget({ mode: 'create' })}>创建习惯</button></div>}
       </div>
 
-      <div className="habit-detail-card">
-        {selected ? <>
+      {selected && <div className="habit-detail-card">
+        <>
           <header><div className="habit-detail-title" style={{ '--habit-color': selected.color } as React.CSSProperties}><span>{selected.icon}</span><div><h2>{selected.name}</h2><p>{selected.encouragement || '坚持今天这一小步'}</p></div></div><div><button type="button" title="编辑习惯" aria-label="编辑习惯" onClick={() => setFormTarget({ mode: 'edit', habit: selected })}><Pencil size={16} /></button>{selected.archivedAt ? <button type="button" title="恢复习惯" aria-label="恢复习惯" onClick={() => void run(async () => unwrap(await window.doit.habits.restore(selected.id)))}><RotateCcw size={16} /></button> : <button type="button" title="归档习惯" aria-label="归档习惯" onClick={() => void run(async () => unwrap(await window.doit.habits.archive(selected.id)))}><Archive size={16} /></button>}<button type="button" title="删除习惯" aria-label="删除习惯" onClick={() => void (async () => { if (await confirmAction({ title: '删除习惯', message: `删除“${selected.name}”会同时永久删除全部打卡记录。`, confirmLabel: '删除', tone: 'danger' })) await run(async () => { unwrap(await window.doit.habits.remove(selected.id)); setSelectedId(null) }) })()}><Trash2 size={16} /></button></div></header>
           <div className="habit-stats"><div><Check size={17} /><span>月打卡</span><strong>{monthCheckIns.length} 天</strong></div><div><Zap size={17} /><span>累计量</span><strong>{statsQuery.data?.totalAmount ?? 0} <small>{selected.unit}</small></strong></div><div><span>月完成率</span><strong>{monthCompletionRate} <small>%</small></strong></div><div><Flame size={17} /><span>当前连续</span><strong>{statsQuery.data?.currentStreak ?? 0} 天</strong></div></div>
           <div className="habit-goal-card"><div><strong>{monthCheckIns.length}/{scheduledMonthDays || '—'}</strong><span>本月目标进度</span></div><span>{scheduledMonthDays > monthCheckIns.length ? `距离达成还有 ${scheduledMonthDays - monthCheckIns.length} 天` : '本月目标已完成'}</span></div>
           <HabitMonth habit={selected} month={month} checkIns={checkIns} today={today} selectedDate={selectedCheckInDate ?? today} onMonthChange={setMonth} onSelectDate={(date) => openCheckIn(selected, date)} />
           <HabitHeatmap year={statsYear} checkIns={checkIns} color={selected.color} target={selected.targetAmount} />
           <div className="habit-log-list"><h3>最近日志</h3>{checkIns.filter((item) => item.note || item.mood).slice(-6).reverse().map((item) => <article key={item.id}><time>{item.localDate}</time><span>{item.mood ? `${moodEmoji(item.mood)} ` : ''}{item.note || '已打卡'}</span></article>)}{!checkIns.some((item) => item.note || item.mood) && <p>打卡时可以写下感受和进展。</p>}</div>
-        </> : <div className="habit-detail-placeholder"><Settings2 size={32} /><strong>选择一个习惯</strong><span>查看月历、连续天数和年度热力图。</span></div>}
-      </div>
+        </>
+      </div>}
     </div>}
     {formTarget && <HabitForm key={formTarget.mode === 'edit' ? formTarget.habit.id : 'create'} initial={formTarget.mode === 'edit' ? formTarget.habit : null} onClose={() => setFormTarget(null)} onSave={async (input) => {
       const result = await run(async () => formTarget.mode === 'edit' ? unwrap(await window.doit.habits.update(formTarget.habit.id, input)) : unwrap(await window.doit.habits.create(input)))

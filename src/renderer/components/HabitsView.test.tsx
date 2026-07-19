@@ -53,6 +53,7 @@ describe('HabitsView', () => {
     renderView()
 
     await screen.findByRole('button', { name: '打卡 阅读' }, { timeout: 5_000 })
+    fireEvent.click(screen.getByRole('button', { name: '选择阅读' }))
     await waitFor(() => expect(screen.getByText('累计量').parentElement).toHaveTextContent('126 分钟'))
     expect(screen.queryByText('总打卡')).not.toBeInTheDocument()
   })
@@ -152,6 +153,7 @@ describe('HabitsView', () => {
     vi.mocked(window.doit.habits.list).mockResolvedValue({ ok: true, data: [legacyHabit] })
     renderView()
     await screen.findByRole('button', { name: '打卡 阅读' }, { timeout: 5_000 })
+    fireEvent.click(screen.getByRole('button', { name: '选择阅读' }))
     fireEvent.click(screen.getByRole('button', { name: '编辑习惯' }))
     await chooseHabitOption('频率', '按时间间隔')
     const startDate = (screen.getByLabelText('开始日期') as HTMLInputElement).value
@@ -176,6 +178,7 @@ describe('HabitsView', () => {
   it('opens a check-in from the selected habit’s right-side calendar date', async () => {
     renderView()
     await screen.findByRole('button', { name: '打卡 阅读' }, { timeout: 5_000 })
+    fireEvent.click(screen.getByRole('button', { name: '选择阅读' }))
     const current = new Date()
     const localDate = `${current.getFullYear()}-${String(current.getMonth() + 1).padStart(2, '0')}-${String(current.getDate()).padStart(2, '0')}`
 
@@ -192,6 +195,7 @@ describe('HabitsView', () => {
     vi.mocked(window.doit.habits.list).mockResolvedValue({ ok: true, data: [habit, secondHabit] })
     renderView()
     await screen.findByRole('button', { name: '打卡 阅读' }, { timeout: 5_000 })
+    fireEvent.click(screen.getByRole('button', { name: '选择阅读' }))
 
     const current = new Date()
     const previous = new Date(current)
@@ -207,6 +211,15 @@ describe('HabitsView', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: `打卡日期 ${previousDate}` })).toHaveAttribute('aria-pressed', 'false'))
     expect(screen.getByRole('button', { name: `打卡日期 ${todayDate}` })).toHaveAttribute('aria-pressed', 'true')
   }, 10_000)
+
+  it('keeps the default habit workspace detail blank until a habit is selected', async () => {
+    renderView()
+    await screen.findByRole('button', { name: '打卡 阅读' }, { timeout: 5_000 })
+
+    expect(screen.queryByText('月打卡')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '选择阅读' }))
+    expect(await screen.findByText('月打卡')).toBeInTheDocument()
+  })
 
   it('blocks duplicate check-ins and closing while a save is pending', async () => {
     let resolveSave!: () => void
