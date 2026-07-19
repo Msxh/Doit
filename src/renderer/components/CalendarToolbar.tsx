@@ -88,7 +88,7 @@ export default function CalendarToolbar({ title, activeView, calendarNavigationO
           <div className="calendar-filter-menu" role="menu" aria-label="日历清单筛选">
             <header><strong>显示清单</strong><button type="button" onClick={onShowAllLists}>全部显示</button></header>
             <div>
-              {([['tasks', '任务'], ['focus', '专注']] as const).map(([kind, label]) => <button key={kind} type="button" role="menuitemcheckbox" aria-checked={entryVisibility[kind]} onClick={() => onToggleEntry(kind)}><i className={`calendar-kind-dot ${kind}`} /><span>{label}</span>{entryVisibility[kind] && <Check size={13} />}</button>)}
+              {([['tasks', '任务'], ['habits', '习惯'], ['focus', '专注']] as const).map(([kind, label]) => <button key={kind} type="button" role="menuitemcheckbox" aria-checked={entryVisibility[kind]} onClick={() => onToggleEntry(kind)}><i className={`calendar-kind-dot ${kind}`} /><span>{label}</span>{entryVisibility[kind] && <Check size={13} />}</button>)}
               <hr />
               {taskLists.map((list) => {
                 const visible = !hiddenListIds.has(list.id)

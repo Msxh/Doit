@@ -75,10 +75,7 @@ export default function CalendarView({ onSelectTask, onCreateTask, onError, week
   const [hiddenListIds, setHiddenListIds] = useState<Set<string>>(() => new Set())
   const [selectedListIds, setSelectedListIds] = useState<Set<string>>(() => new Set())
   const [selectedTagIds, setSelectedTagIds] = useState<Set<string>>(() => new Set())
-  // The task calendar deliberately remains a task calendar. Habits have their
-  // own check-in calendar in the Habits module, where a selected date can be
-  // recorded with the right amount, note, and mood.
-  const [entryVisibility, setEntryVisibility] = useState({ tasks: true, habits: false, focus: true })
+  const [entryVisibility, setEntryVisibility] = useState({ tasks: true, habits: true, focus: true })
   const [pending, setPending] = useState<PendingChange | null>(null)
   const [draft, setDraft] = useState<CalendarCreateDraft | null>(null)
   const [selectedEvents, setSelectedEvents] = useState<Map<string, CalendarTaskSelection>>(() => new Map())
@@ -146,7 +143,6 @@ export default function CalendarView({ onSelectTask, onCreateTask, onError, week
   })
   const hasSourceSelection = selectedListIds.size > 0 || selectedTagIds.size > 0
   const items = useMemo(() => (calendarQuery.data ?? [])
-    .filter((item) => item.kind !== 'habit')
     .filter((item) => !isTaskEntry(item) || (
       !hiddenListIds.has(item.listId)
       && (!hasSourceSelection || selectedListIds.has(item.listId) || (item.tagIds ?? []).some((tagId) => selectedTagIds.has(tagId)))

@@ -83,16 +83,25 @@ beforeEach(() => {
 })
 
 describe('CalendarView', () => {
-  it('keeps habits out of the task calendar', async () => {
+  it('shows habits in the calendar and lets the source filter hide them', async () => {
     const entries = window.doit.calendar.entries as ReturnType<typeof vi.fn>
-    entries.mockResolvedValue({ ok: true, data: [calendarItem, habitCalendarItem] })
-    renderCalendar()
+    entries.mockImplementation(async (_start, _end, options) => ({ ok: true, data: options?.habits === false ? [calendarItem] : [calendarItem, habitCalendarItem] }))
+    const { onSelectTask } = renderCalendar()
 
     await waitFor(() => expect(entries).toHaveBeenCalled())
-    expect(entries.mock.calls[0][2]).toMatchObject({ tasks: true, habits: false })
+    expect(entries.mock.calls[0][2]).toMatchObject({ tasks: true, habits: true, focus: true })
     await showInteractiveCalendar()
-    await waitFor(() => expect(calendarMock.props.events).toHaveLength(1))
+    await waitFor(() => expect(calendarMock.props.events).toHaveLength(2))
     expect(calendarMock.props.events[0]).toMatchObject({ id: 'event-1', title: '产品评审' })
+    expect(calendarMock.props.events[1]).toMatchObject({ id: habitCalendarItem.id, title: '喝水', extendedProps: { kind: 'habit', taskId: null } })
+
+    calendarMock.props.eventClick({ event: { extendedProps: calendarMock.props.events[1].extendedProps } })
+    expect(onSelectTask).not.toHaveBeenCalled()
+
+    fireEvent.click(screen.getByRole('button', { name: '筛选日历清单' }))
+    fireEvent.click(screen.getByRole('menuitemcheckbox', { name: '习惯' }))
+    await waitFor(() => expect(entries).toHaveBeenLastCalledWith(expect.any(String), expect.any(String), expect.objectContaining({ habits: false })))
+    await waitFor(() => expect(calendarMock.props.events).toHaveLength(1))
   })
 
   it('filters calendar tasks by an explicit tag source and can return to all sources', async () => {
