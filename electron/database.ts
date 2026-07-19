@@ -116,6 +116,7 @@ const DEFAULT_SETTINGS: SettingsDTO = {
   calendarShowHabits: true,
   calendarShowFocusRecords: true,
   calendarShowHeatmap: true,
+  calendarShowTypeIcons: true,
   quadrantRules: createDefaultQuadrantRules(),
   features: { quadrant: true, calendar: true, focus: true, habits: true, search: true },
   appearance: {

@@ -550,6 +550,7 @@ export interface SettingsDTO {
   calendarShowHabits?: boolean
   calendarShowFocusRecords?: boolean
   calendarShowHeatmap?: boolean
+  calendarShowTypeIcons?: boolean
   quadrantRules: QuadrantRulesDTO
   features?: FeatureSettingsDTO
   appearance?: AppearanceSettingsDTO

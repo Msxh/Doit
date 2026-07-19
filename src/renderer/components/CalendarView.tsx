@@ -16,6 +16,7 @@ import { calendarRange, calendarTitle, continuousMonthRanges, createDraftFromSel
 import { calendarSecondaryLabel, chinaHolidayStatus } from '../calendarLunar'
 import CalendarAgendaView from './CalendarAgendaView'
 import CalendarArrangePanel from './CalendarArrangePanel'
+import CalendarEntryTypeIcon from './CalendarEntryTypeIcon'
 import CalendarQuickCreate from './CalendarQuickCreate'
 import CalendarMonthStream from './CalendarMonthStream'
 import CalendarSidePanel from './CalendarSidePanel'
@@ -75,11 +76,12 @@ interface CalendarDisplaySettings {
   calendarShowHabits: boolean
   calendarShowFocusRecords: boolean
   calendarShowHeatmap: boolean
+  calendarShowTypeIcons: boolean
 }
 
 const DEFAULT_CALENDAR_DISPLAY_SETTINGS: CalendarDisplaySettings = {
   calendarColorMode: 'list', calendarContentStyle: 'modern', calendarHabitColorMode: 'theme', calendarHabitFixedColor: '#E58910', calendarShowWeekends: true,
-  calendarShowCompleted: true, calendarShowRepeating: true, calendarShowHabits: true, calendarShowFocusRecords: true, calendarShowHeatmap: true
+  calendarShowCompleted: true, calendarShowRepeating: true, calendarShowHabits: true, calendarShowFocusRecords: true, calendarShowHeatmap: true, calendarShowTypeIcons: true
 }
 
 export default function CalendarView({ onSelectTask, onCreateTask, onError, weekStartsOn, lists, tags = [], timeFormat = 'system', initialShowLunar = true, initialShowHolidays = true, showWeekNumbers = false, onShowLunarChange, onShowHolidaysChange, calendarSettings, onCalendarSettingsChange, onModalOpenChange }: CalendarViewProps) {
@@ -463,6 +465,7 @@ export default function CalendarView({ onSelectTask, onCreateTask, onError, week
     return (
       <span className="calendar-event-content">
         <span className={`calendar-event-check priority-${priority}`} aria-label={PRIORITY_META[priority].label}>{info.event.extendedProps.completed ? '✓' : ''}</span>
+        {displaySettings.calendarShowTypeIcons && <CalendarEntryTypeIcon kind={(info.event.extendedProps.kind ?? 'task') as 'task' | 'habit' | 'focus'} />}
         <span className="calendar-event-copy">
           <strong>{info.event.title}</strong>
           {parentPath.length > 0 && <em>{parentPath.map((parent) => parent.title).join(' › ')}</em>}
@@ -476,11 +479,11 @@ export default function CalendarView({ onSelectTask, onCreateTask, onError, week
     if (calendarQuery.isLoading) return <div className="calendar-loading" aria-label="正在加载日历"><span /><span /><span /></div>
     if (calendarQuery.isError) return <div className="calendar-error"><strong>日历加载失败</strong><span>请检查数据后重试。</span><button className="secondary-button" type="button" onClick={() => calendarQuery.refetch()}>重试</button></div>
     if (activeView === 'year') return <CalendarYearView year={anchorDate.getFullYear()} items={items} showLunar={showLunar} showHolidays={showHolidays} showWeekends={displaySettings.calendarShowWeekends} showHeatmap={displaySettings.calendarShowHeatmap} weekStartsOn={weekStartsOn} onSelectMonth={selectMonth} onSelectDate={selectDate} />
-    if (activeView === 'agenda') return <CalendarAgendaView items={items} showLunar={showLunar} showHolidays={showHolidays} timeFormat={timeFormat} colorMode={displaySettings.calendarColorMode} tagColors={tagColors} onSelectTask={onSelectTask} />
+    if (activeView === 'agenda') return <CalendarAgendaView items={items} showLunar={showLunar} showHolidays={showHolidays} timeFormat={timeFormat} colorMode={displaySettings.calendarColorMode} tagColors={tagColors} habitColorMode={displaySettings.calendarHabitColorMode} habitFixedColor={displaySettings.calendarHabitFixedColor} showTypeIcons={displaySettings.calendarShowTypeIcons} onSelectTask={onSelectTask} />
     // "今天" is an explicit reset, not a continuation of the old scrolling
     // gesture.  Recreate the finite month window for it so any queued native
     // scroll event from the month just left cannot overwrite today's anchor.
-    if (activeView === 'month') return <CalendarMonthStream key={`month-stream-${monthPositionRequest}`} anchorDate={anchorDate} positionRequestId={monthPositionRequest} items={items} weekStartsOn={weekStartsOn} showLunar={showLunar} showHolidays={showHolidays} showWeekends={displaySettings.calendarShowWeekends} colorMode={displaySettings.calendarColorMode} tagColors={tagColors} onAnchorDateChange={setAnchorDate} onSelectTask={onSelectTask} onCreateDate={(date, source) => openDraft(createDraftFromSelection(date, null, true), source)} onMoveTask={(item, date) => { void moveMonthStreamTask(item, date) }} />
+    if (activeView === 'month') return <CalendarMonthStream key={`month-stream-${monthPositionRequest}`} anchorDate={anchorDate} positionRequestId={monthPositionRequest} items={items} weekStartsOn={weekStartsOn} showLunar={showLunar} showHolidays={showHolidays} showWeekends={displaySettings.calendarShowWeekends} colorMode={displaySettings.calendarColorMode} tagColors={tagColors} habitColorMode={displaySettings.calendarHabitColorMode} habitFixedColor={displaySettings.calendarHabitFixedColor} showTypeIcons={displaySettings.calendarShowTypeIcons} onAnchorDateChange={setAnchorDate} onSelectTask={onSelectTask} onCreateDate={(date, source) => openDraft(createDraftFromSelection(date, null, true), source)} onMoveTask={(item, date) => { void moveMonthStreamTask(item, date) }} />
     if (!fullCalendarView) return null
 
     return (
@@ -576,6 +579,7 @@ export default function CalendarView({ onSelectTask, onCreateTask, onError, week
         showHabits={displaySettings.calendarShowHabits}
         showFocusRecords={displaySettings.calendarShowFocusRecords}
         showHeatmap={displaySettings.calendarShowHeatmap}
+        showTypeIcons={displaySettings.calendarShowTypeIcons}
         lists={lists}
         hiddenListIds={hiddenListIds}
         arranging={arranging}
@@ -598,6 +602,7 @@ export default function CalendarView({ onSelectTask, onCreateTask, onError, week
         onToggleHabits={() => updateCalendarSettings({ calendarShowHabits: !displaySettings.calendarShowHabits })}
         onToggleFocusRecords={() => updateCalendarSettings({ calendarShowFocusRecords: !displaySettings.calendarShowFocusRecords })}
         onToggleHeatmap={() => updateCalendarSettings({ calendarShowHeatmap: !displaySettings.calendarShowHeatmap })}
+        onToggleTypeIcons={() => updateCalendarSettings({ calendarShowTypeIcons: !displaySettings.calendarShowTypeIcons })}
         onToggleList={(targetListId) => setHiddenListIds((current) => {
           const next = new Set(current)
           if (next.has(targetListId)) next.delete(targetListId)

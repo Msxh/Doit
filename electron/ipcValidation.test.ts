@@ -79,12 +79,12 @@ describe('IPC validation boundaries', () => {
   it('preserves the TickTick-inspired calendar display preferences', () => {
     const result = settingsPatchSchema.safeParse({
       calendarColorMode: 'tag', calendarContentStyle: 'classic', calendarShowWeekends: false,
-      calendarShowCompleted: false, calendarShowRepeating: false, calendarShowHabits: false, calendarShowFocusRecords: true, calendarShowHeatmap: false
+      calendarShowCompleted: false, calendarShowRepeating: false, calendarShowHabits: false, calendarShowFocusRecords: true, calendarShowHeatmap: false, calendarShowTypeIcons: false
     })
     expect(result.success).toBe(true)
     if (result.success) expect(result.data).toMatchObject({
       calendarColorMode: 'tag', calendarContentStyle: 'classic', calendarShowWeekends: false,
-      calendarShowCompleted: false, calendarShowRepeating: false, calendarShowHabits: false, calendarShowFocusRecords: true, calendarShowHeatmap: false
+      calendarShowCompleted: false, calendarShowRepeating: false, calendarShowHabits: false, calendarShowFocusRecords: true, calendarShowHeatmap: false, calendarShowTypeIcons: false
     })
     expect(settingsPatchSchema.safeParse({ calendarColorMode: 'rainbow' }).success).toBe(false)
     expect(settingsPatchSchema.safeParse({ calendarContentStyle: 'skeuomorphic' }).success).toBe(false)

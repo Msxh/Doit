@@ -145,6 +145,7 @@ export const settingsPatchSchema = z.object({
   calendarShowHabits: z.boolean().optional(),
   calendarShowFocusRecords: z.boolean().optional(),
   calendarShowHeatmap: z.boolean().optional(),
+  calendarShowTypeIcons: z.boolean().optional(),
   quadrantRules: quadrantRulesSchema.optional(),
   features: z.object({ quadrant: z.boolean(), calendar: z.boolean(), focus: z.boolean(), habits: z.boolean(), search: z.boolean() }).partial().optional(),
   appearance: z.object({
