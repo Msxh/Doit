@@ -230,6 +230,8 @@ describe('App overlay coordination', () => {
     expect(document.documentElement.style.getPropertyValue('--activity-rail-background')).toBe('#E88491')
     expect(document.documentElement.style.getPropertyValue('--sidebar-background')).toBe('color-mix(in srgb, #E88491 14%, var(--surface))')
     expect(document.documentElement.style.getPropertyValue('--sidebar-active-background')).toBe('color-mix(in srgb, #E88491 27%, var(--surface))')
+    expect(document.documentElement.style.getPropertyValue('--color-content-surface')).toBe('color-mix(in srgb, color-mix(in srgb, #E88491 6%, var(--surface)) 90%, transparent)')
+    expect(document.documentElement.style.getPropertyValue('--color-detail-surface')).toBe('color-mix(in srgb, color-mix(in srgb, #E88491 6%, var(--surface)) 90%, transparent)')
   })
 
   it('uses image theme tokens instead of the saved colour palette', async () => {

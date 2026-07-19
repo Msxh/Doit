@@ -87,6 +87,7 @@ describe('IPC validation boundaries', () => {
       calendarShowCompleted: false, calendarShowRepeating: false, calendarShowHabits: false, calendarShowFocusRecords: true, calendarShowHeatmap: false, calendarShowTypeIcons: false
     })
     expect(settingsPatchSchema.safeParse({ calendarColorMode: 'rainbow' }).success).toBe(false)
+    expect(settingsPatchSchema.safeParse({ calendarColorMode: 'theme' }).success).toBe(true)
     expect(settingsPatchSchema.safeParse({ calendarContentStyle: 'skeuomorphic' }).success).toBe(false)
   })
 

@@ -52,7 +52,7 @@ function dateKeyForItem(item: CalendarEntryDTO) {
   return localDateKey(new Date(item.start))
 }
 
-export default function CalendarMonthStream({ anchorDate, positionRequestId = 0, items, weekStartsOn, showLunar, showHolidays, showWeekends = true, colorMode = 'list', tagColors = new Map(), habitColorMode = 'theme', habitFixedColor = '#E58910', showTypeIcons = true, onAnchorDateChange, onSelectTask, onCreateDate, onMoveTask }: CalendarMonthStreamProps) {
+export default function CalendarMonthStream({ anchorDate, positionRequestId = 0, items, weekStartsOn, showLunar, showHolidays, showWeekends = true, colorMode = 'theme', tagColors = new Map(), habitColorMode = 'theme', habitFixedColor = '#E58910', showTypeIcons = true, onAnchorDateChange, onSelectTask, onCreateDate, onMoveTask }: CalendarMonthStreamProps) {
   const streamRef = useRef<HTMLDivElement>(null)
   const sectionRefs = useRef(new Map<string, HTMLElement>())
   const scrollOriginKeyRef = useRef<string | null>(null)

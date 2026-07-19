@@ -24,6 +24,11 @@ describe('calendar events', () => {
     expect(calendarEventStyle('invalid')).toMatchObject({ '--calendar-event-color': '#3974F6' })
   })
 
+  it('derives task event colours from the active theme when requested', () => {
+    expect(calendarEntryColor(item({}), 'theme' as never)).toBe('var(--primary)')
+    expect(calendarEventStyle('var(--primary)')).toMatchObject({ '--calendar-event-color': 'var(--primary)' })
+  })
+
   it('formats timed entries with the selected clock convention', () => {
     const start = new Date(2026, 8, 6, 13, 5).toISOString()
     const timed = item({ start, end: null, allDay: false })

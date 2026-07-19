@@ -42,7 +42,8 @@ describe('CalendarToolbar', () => {
     fireEvent.click(screen.getByRole('menuitem', { name: '显示设置' }))
     fireEvent.click(screen.getByRole('button', { name: '颜色' }))
     expect(screen.getByRole('dialog', { name: '日历颜色设置' })).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('radio', { name: '按标签颜色' }))
+    fireEvent.click(screen.getByRole('combobox', { name: '选择任务显示方式' }))
+    fireEvent.click(screen.getByRole('option', { name: '按标签颜色' }))
     expect(onCalendarColorModeChange).toHaveBeenCalledWith('tag')
 
     fireEvent.click(screen.getByRole('button', { name: '返回显示设置' }))
@@ -77,5 +78,17 @@ describe('CalendarToolbar', () => {
     fireEvent.click(screen.getByRole('combobox', { name: '选择习惯显示方式' }))
     fireEvent.click(screen.getByRole('option', { name: '按固定颜色' }))
     expect(onCalendarHabitColorModeChange).toHaveBeenCalledWith('fixed')
+  })
+
+  it('offers theme colour as a task display mode', () => {
+    const onCalendarColorModeChange = vi.fn()
+    render(<CalendarToolbar title="2026年7月" activeView="month" calendarNavigationOpen showLunar showHolidays lists={[]} hiddenListIds={new Set()} arranging={false} calendarColorMode="list" onCalendarColorModeChange={onCalendarColorModeChange} {...callbacks} />)
+
+    fireEvent.click(screen.getByRole('button', { name: '更多日历操作' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: '显示设置' }))
+    fireEvent.click(screen.getByRole('button', { name: '颜色' }))
+    fireEvent.click(screen.getByRole('combobox', { name: '选择任务显示方式' }))
+    fireEvent.click(screen.getByRole('option', { name: '跟随主题色' }))
+    expect(onCalendarColorModeChange).toHaveBeenCalledWith('theme')
   })
 })

@@ -17,7 +17,7 @@ interface CalendarAgendaViewProps {
   onSelectTask: (taskId: string) => void
 }
 
-export default function CalendarAgendaView({ items, showLunar, showHolidays = true, timeFormat = 'system', colorMode = 'list', tagColors = new Map(), habitColorMode = 'theme', habitFixedColor = '#E58910', showTypeIcons = true, onSelectTask }: CalendarAgendaViewProps) {
+export default function CalendarAgendaView({ items, showLunar, showHolidays = true, timeFormat = 'system', colorMode = 'theme', tagColors = new Map(), habitColorMode = 'theme', habitFixedColor = '#E58910', showTypeIcons = true, onSelectTask }: CalendarAgendaViewProps) {
   const groups = groupCalendarItems(items)
   if (!groups.length) return <div className="calendar-agenda-empty"><strong>本月暂无日程</strong><span>点击右上角“+”创建任务</span></div>
 

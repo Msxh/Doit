@@ -80,7 +80,7 @@ interface CalendarDisplaySettings {
 }
 
 const DEFAULT_CALENDAR_DISPLAY_SETTINGS: CalendarDisplaySettings = {
-  calendarColorMode: 'list', calendarContentStyle: 'modern', calendarHabitColorMode: 'theme', calendarHabitFixedColor: '#E58910', calendarShowWeekends: true,
+  calendarColorMode: 'theme', calendarContentStyle: 'modern', calendarHabitColorMode: 'theme', calendarHabitFixedColor: '#E58910', calendarShowWeekends: true,
   calendarShowCompleted: true, calendarShowRepeating: true, calendarShowHabits: true, calendarShowFocusRecords: true, calendarShowHeatmap: true, calendarShowTypeIcons: true
 }
 

@@ -106,7 +106,7 @@ const DEFAULT_SETTINGS: SettingsDTO = {
   showWeekNumbers: false,
   showHolidays: true,
   showTimeZone: false,
-    calendarColorMode: 'list',
+    calendarColorMode: 'theme',
     calendarContentStyle: 'modern',
     calendarHabitColorMode: 'theme',
     calendarHabitFixedColor: '#E58910',

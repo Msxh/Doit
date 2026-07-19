@@ -4527,6 +4527,26 @@ body { font-size: var(--app-font-size); }
 :root[data-theme-source="color"][data-color-theme] .quadrant-mode .activity-button { color: rgb(255 255 255 / 60%); }
 :root[data-theme-source="color"][data-color-theme] .activity-button:hover { background: rgb(255 255 255 / 15%); color: #fff; }
 :root[data-theme-source="color"][data-color-theme] .activity-button.active { color: #fff; }
+:root[data-theme-source="color"] .main-content,
+:root[data-theme-source="color"] .main-content.calendar-active,
+:root[data-theme-source="color"] .calendar-toolbar,
+:root[data-theme-source="color"] .calendar-workspace,
+:root[data-theme-source="color"] .calendar-content {
+  background: var(--color-content-surface) !important;
+  backdrop-filter: saturate(102%);
+}
+:root[data-theme-source="color"] .main-content > .list-pane,
+:root[data-theme-source="color"] .main-content > .board-view,
+:root[data-theme-source="color"] .main-content > .timeline-view,
+:root[data-theme-source="color"] .main-content > .feature-view,
+:root[data-theme-source="color"] .main-content > .search-page,
+:root[data-theme-source="color"] .calendar-view {
+  background: transparent !important;
+}
+:root[data-theme-source="color"] .detail-panel {
+  background: var(--color-detail-surface) !important;
+  backdrop-filter: saturate(102%);
+}
 :root[data-theme-source="image"] .activity-rail,
 :root[data-theme-source="image"] .sidebar { border-color: transparent; background: var(--image-sidebar-scrim) !important; backdrop-filter: blur(var(--image-sidebar-blur)) saturate(112%); }
 :root[data-theme-source="image"] .sidebar { --text: var(--image-sidebar-text); --text-secondary: var(--image-sidebar-text); --text-muted: color-mix(in srgb, var(--image-sidebar-text) 70%, transparent); --surface-hover: var(--image-sidebar-active); --primary-soft: var(--image-sidebar-active); }

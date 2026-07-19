@@ -43,7 +43,7 @@ export function calendarEventDensity(items: CalendarEntryDTO[]): Map<string, num
 }
 
 export function calendarEventStyle(listColor: string): CSSProperties {
-  const color = /^#[0-9A-Fa-f]{6}$/.test(listColor) ? listColor : '#3974F6'
+  const color = /^#[0-9A-Fa-f]{6}$/.test(listColor) || listColor === 'var(--primary)' ? listColor : '#3974F6'
   return {
     '--calendar-event-color': color,
     '--calendar-event-bg': `color-mix(in srgb, ${color} 20%, var(--surface))`
@@ -57,12 +57,13 @@ const PRIORITY_COLORS = {
   none: '#8B92A5'
 } as const
 
-export function calendarEntryColor(item: CalendarEntryDTO, mode: CalendarColorMode = 'list', tagColors: ReadonlyMap<string, string> = new Map(), habitColorMode: CalendarHabitColorMode = 'theme', habitFixedColor = '#E58910'): string {
+export function calendarEntryColor(item: CalendarEntryDTO, mode: CalendarColorMode = 'theme', tagColors: ReadonlyMap<string, string> = new Map(), habitColorMode: CalendarHabitColorMode = 'theme', habitFixedColor = '#E58910'): string {
   if (item.kind !== 'task') {
     if (item.kind === 'habit' && habitColorMode === 'fixed') return habitFixedColor
     if (item.kind === 'habit' && habitColorMode === 'theme') return '#E58910'
     return item.color
   }
+  if (mode === 'theme') return 'var(--primary)'
   if (mode === 'tag') return item.tagIds?.map((id) => tagColors.get(id)).find((color): color is string => Boolean(color)) ?? item.listColor
   if (mode === 'priority') return PRIORITY_COLORS[item.priority]
   return item.listColor

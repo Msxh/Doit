@@ -508,7 +508,7 @@ export type SmartListSettingsDTO = Record<SmartListKey, SmartListVisibility | bo
 export type SmartListCountsDTO = Record<SmartListKey, number>
 export type SidebarCountMode = 'all' | 'tasks' | 'hidden'
 export type TimeFormat = 'system' | '12h' | '24h'
-export type CalendarColorMode = 'list' | 'tag' | 'priority'
+export type CalendarColorMode = 'theme' | 'list' | 'tag' | 'priority'
 export type CalendarContentStyle = 'modern' | 'classic'
 export type CalendarHabitColorMode = 'theme' | 'fixed' | 'habit'
 

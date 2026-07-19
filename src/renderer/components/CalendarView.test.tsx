@@ -221,7 +221,8 @@ describe('CalendarView', () => {
     fireEvent.click(screen.getByRole('button', { name: '更多日历操作' }))
     fireEvent.click(screen.getByRole('menuitem', { name: '显示设置' }))
     fireEvent.click(screen.getByRole('button', { name: '颜色' }))
-    fireEvent.click(screen.getByRole('radio', { name: '按优先级颜色' }))
+    fireEvent.click(screen.getByRole('combobox', { name: '选择任务显示方式' }))
+    fireEvent.click(screen.getByRole('option', { name: '按优先级颜色' }))
     await waitFor(() => expect(onCalendarSettingsChange).toHaveBeenCalledWith({ calendarColorMode: 'priority' }))
   })
 

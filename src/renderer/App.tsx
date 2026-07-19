@@ -668,6 +668,7 @@ export default function App({ initialScope }: { initialScope?: TaskScope }) {
     const imageContentTint = imageTokens?.contentTint ?? '#F7FBF9'
     const imageContentText = imageTokens?.contentText ?? '#25352F'
     const imageContentMuted = imageTokens?.contentMuted ?? '#64766E'
+    const colorSurfaceTint = `color-mix(in srgb, ${accentColor} 6%, var(--surface))`
     root.style.setProperty('--image-sidebar-scrim', `rgb(8 18 22 / ${sidebarScrimOpacity}%)`)
     root.style.setProperty('--image-sidebar-active', 'rgb(255 255 255 / 16%)')
     root.style.setProperty('--image-sidebar-text', '#F9FCFC')
@@ -675,6 +676,8 @@ export default function App({ initialScope }: { initialScope?: TaskScope }) {
     root.style.setProperty('--image-detail-surface', `color-mix(in srgb, ${imageContentTint} ${imageDetailOpacity}%, transparent)`)
     root.style.setProperty('--image-content-text', imageContentText)
     root.style.setProperty('--image-content-muted', imageContentMuted)
+    root.style.setProperty('--color-content-surface', `color-mix(in srgb, ${colorSurfaceTint} 90%, transparent)`)
+    root.style.setProperty('--color-detail-surface', `color-mix(in srgb, ${colorSurfaceTint} 90%, transparent)`)
     root.style.setProperty('--image-sidebar-blur', `${sidebarBlur}px`)
     root.style.setProperty('--image-content-blur', `${contentBlur}px`)
     root.style.setProperty('--image-detail-blur', `${detailBlur}px`)

@@ -135,7 +135,7 @@ export const settingsPatchSchema = z.object({
   showWeekNumbers: z.boolean().optional(),
   showHolidays: z.boolean().optional(),
   showTimeZone: z.boolean().optional(),
-    calendarColorMode: z.enum(['list', 'tag', 'priority']).optional(),
+    calendarColorMode: z.enum(['theme', 'list', 'tag', 'priority']).optional(),
     calendarContentStyle: z.enum(['modern', 'classic']).optional(),
     calendarHabitColorMode: z.enum(['theme', 'fixed', 'habit']).optional(),
     calendarHabitFixedColor: colorSchema.optional(),
