@@ -222,6 +222,7 @@ interface IpcOptions {
   assets: AssetManager
   getWindow: () => BrowserWindow | null
   openStickyTask: (taskId: string) => void
+  openScopeWindow: (kind: 'list' | 'tag', id: string) => void
   consumePendingTaskLink: () => string | null
   onDataChanged: (event: EntityChangedEvent) => void
   onSettingsChanged: (settings: SettingsDTO, patch: SettingsPatchDTO) => void
@@ -229,7 +230,7 @@ interface IpcOptions {
 }
 
 export function registerIpc(options: IpcOptions): void {
-  const { database, backups, assets, getWindow, openStickyTask, consumePendingTaskLink, onDataChanged, onSettingsChanged, isTrustedRenderer } = options
+  const { database, backups, assets, getWindow, openStickyTask, openScopeWindow, consumePendingTaskLink, onDataChanged, onSettingsChanged, isTrustedRenderer } = options
   const recoveryChannels = new Set([
     'doit:backup:health',
     'doit:backup:list',
@@ -466,6 +467,12 @@ export function registerIpc(options: IpcOptions): void {
     const parsedId = idSchema.parse(id)
     database.getTask(parsedId)
     openStickyTask(parsedId)
+  })
+  handle('doit:window:open-scope', (kind, id) => {
+    const parsedKind = z.enum(['list', 'tag']).parse(kind)
+    const parsedId = idSchema.parse(id)
+    database.getViewPreference(parsedKind === 'list' ? { kind: 'list', listId: parsedId } : { kind: 'tag', tagId: parsedId })
+    openScopeWindow(parsedKind, parsedId)
   })
   ipcMain.on('doit:window:minimize', (event) => { if (isTrustedIpcEvent(event, isTrustedRenderer)) BrowserWindow.fromWebContents(event.sender)?.minimize() })
   ipcMain.on('doit:window:maximize', (event) => { if (!isTrustedIpcEvent(event, isTrustedRenderer)) return; const window = BrowserWindow.fromWebContents(event.sender); if (window?.isMaximized()) window.unmaximize(); else window?.maximize() })

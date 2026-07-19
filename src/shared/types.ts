@@ -849,6 +849,8 @@ export interface DoitAPI {
     close(): void
     show(): void
     openStickyTask(id: ID): Promise<Result<void>>
+    openScope(kind: 'list' | 'tag', id: ID): Promise<Result<void>>
+    scopeContext(): Promise<Result<{ kind: 'list' | 'tag'; id: ID } | null>>
   }
   events: {
     rendererReady(): void

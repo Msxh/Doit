@@ -1,6 +1,12 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import type { DoitAPI, EntityChangedEvent, ID } from '../src/shared/types'
 
+const scopeKind = process.argv.find((argument) => argument.startsWith('--doit-scope-kind='))?.slice('--doit-scope-kind='.length)
+const scopeId = process.argv.find((argument) => argument.startsWith('--doit-scope-id='))?.slice('--doit-scope-id='.length)
+const scopeContext = (scopeKind === 'list' || scopeKind === 'tag') && scopeId && scopeId.length <= 128
+  ? { kind: scopeKind, id: scopeId }
+  : null
+
 const api: DoitAPI = {
   tasks: {
     list: (query) => ipcRenderer.invoke('doit:tasks:list', query),
@@ -148,7 +154,9 @@ const api: DoitAPI = {
     maximize: () => ipcRenderer.send('doit:window:maximize'),
     close: () => ipcRenderer.send('doit:window:close'),
     show: () => ipcRenderer.send('doit:window:show'),
-    openStickyTask: (id) => ipcRenderer.invoke('doit:window:open-sticky-task', id)
+    openStickyTask: (id) => ipcRenderer.invoke('doit:window:open-sticky-task', id),
+    openScope: (kind, id) => ipcRenderer.invoke('doit:window:open-scope', kind, id),
+    scopeContext: async () => ({ ok: true, data: scopeContext })
   },
   events: {
     rendererReady: () => ipcRenderer.send('doit:renderer-ready'),

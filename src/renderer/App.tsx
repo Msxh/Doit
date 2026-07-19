@@ -41,10 +41,12 @@ import { CUSTOM_IMAGE_THEME, resolveAppearanceImageTheme } from './appearanceThe
 const VIEW_TITLES: Record<ViewId, string> = {
   inbox: '收集箱', today: '今天', tomorrow: '明天', next7: '最近7天', all: '任务', completed: '已完成', abandoned: '不会做', trash: '回收站', quadrant: '四象限', calendar: '日历', focus: '专注', habits: '习惯', search: '搜索'
 }
-export default function App() {
+export default function App({ initialScope }: { initialScope?: TaskScope }) {
   const queryClient = useQueryClient()
   const { confirm: confirmAction, dialog: confirmDialog } = useConfirmDialog()
   const { view, listId, scope, searchReturnView, selection, detailOpen, searchOpen, settingsOpen, searchQuery, setView, setScope, openTaskModule, closeSearchResults, select, openSearch, showSearchResults, setSearchQuery, openSettings, focusQuickAdd, showToast } = useAppStore()
+  const initialScopeKey = initialScope ? `${initialScope.kind}:${initialScope.kind === 'list' ? initialScope.listId : initialScope.tagId}` : null
+  const appliedInitialScope = useRef<string | null>(null)
   const [narrowNavigation, setNarrowNavigation] = useState(() => window.matchMedia('(max-width: 959px)').matches)
   const [navigationOpen, setNavigationOpen] = useState(false)
   const [detailIntent, setDetailIntent] = useState<'default' | 'subtask'>('default')
@@ -58,6 +60,12 @@ export default function App() {
   const rulesReturnFocus = useRef<HTMLElement | null>(null)
   const navigationToggleRef = useRef<HTMLButtonElement>(null)
   const samplePromptHandled = useRef(false)
+
+  useEffect(() => {
+    if (!initialScope || appliedInitialScope.current === initialScopeKey) return
+    appliedInitialScope.current = initialScopeKey
+    setScope(initialScope)
+  }, [initialScope, initialScopeKey, setScope])
 
   const healthQuery = useQuery({ queryKey: ['database-health'], queryFn: async () => unwrap(await window.doit.backup.health()), retry: false })
   const databaseHealthy = healthQuery.data === true
@@ -707,10 +715,10 @@ export default function App() {
   }, [navigationOpen])
 
   useEffect(() => {
-    if (!listId || listsQuery.isLoading || lists.some((list) => list.id === listId)) return
+    if (!databaseHealthy || !listsQuery.data || !listId || listsQuery.isLoading || lists.some((list) => list.id === listId)) return
     setView('all')
     showToast({ message: '清单已不存在，已返回任务列表。' })
-  }, [listId, lists, listsQuery.isLoading])
+  }, [databaseHealthy, listId, lists, listsQuery.data, listsQuery.isLoading, showToast])
 
   useEffect(() => {
     if (scope.kind === 'folder' && listsQuery.data && !listsQuery.data.folders.some((folder) => folder.id === scope.folderId)) {
@@ -912,6 +920,8 @@ export default function App() {
               onRemoveList={(list) => { void removeList(list) }}
               onPinList={async (list, pinned) => { unwrap(await window.doit.lists.pin(list.id, pinned)); await invalidate() }}
               onDuplicateList={async (list) => { const duplicate = unwrap(await window.doit.lists.duplicate(list.id)); await invalidate(); setView('all', duplicate.id); showToast({ message: `已创建“${duplicate.name}”` }) }}
+              onOpenListWindow={async (list) => { unwrap(await window.doit.window.openScope('list', list.id)) }}
+              onOpenTagWindow={async (tag) => { unwrap(await window.doit.window.openScope('tag', tag.id)) }}
               onArchiveList={async (list) => { unwrap(await window.doit.lists.archive(list.id)); if (scope.kind === 'list' && scope.listId === list.id) setView('all'); await invalidate(); showToast({ message: `已归档“${list.name}”` }) }}
               onRestoreList={async (list) => { unwrap(await window.doit.lists.restore(list.id)); await invalidate(); showToast({ message: `已恢复“${list.name}”` }) }}
               onCreateFolder={async (name) => { unwrap(await window.doit.folders.create(name)); await invalidate() }}

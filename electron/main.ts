@@ -18,6 +18,7 @@ import type { AppearanceAppIcon, EntityChangedEvent, SettingsDTO, SettingsPatchD
 
 let mainWindow: BrowserWindow | null = null
 const stickyWindows = new Map<string, BrowserWindow>()
+const scopeWindows = new Map<string, BrowserWindow>()
 let tray: Tray | null = null
 let database: DoitDatabase
 let reminders: ReminderScheduler
@@ -105,6 +106,7 @@ app.whenReady().then(async () => {
     assets,
     getWindow: () => mainWindow,
     openStickyTask,
+    openScopeWindow,
     consumePendingTaskLink: () => {
       const taskId = pendingTaskLink
       pendingTaskLink = null
@@ -143,7 +145,7 @@ app.on('second-instance', (_event, commandLine) => {
   else pendingTaskLink = taskId
 })
 app.on('activate', () => showWindow())
-app.on('before-quit', () => { quitting = true; if (trayRefreshTimer) clearTimeout(trayRefreshTimer); trayRefreshTimer = null; reminders?.stop(); focusScheduler?.stop(); globalShortcut.unregisterAll(); stickyWindows.clear() })
+app.on('before-quit', () => { quitting = true; if (trayRefreshTimer) clearTimeout(trayRefreshTimer); trayRefreshTimer = null; reminders?.stop(); focusScheduler?.stop(); globalShortcut.unregisterAll(); stickyWindows.clear(); scopeWindows.clear() })
 app.on('window-all-closed', () => { /* Tray owns the lifecycle on Windows. */ })
 
 function resolveResourcePath(fileName: string): string {
@@ -163,6 +165,7 @@ function applyAppearanceAppIcon(appIcon: AppearanceAppIcon): void {
   mainWindow?.setIcon(icon)
   tray?.setImage(icon)
   for (const window of stickyWindows.values()) if (!window.isDestroyed()) window.setIcon(icon)
+  for (const window of scopeWindows.values()) if (!window.isDestroyed()) window.setIcon(icon)
 }
 
 function createWindow(): BrowserWindow {
@@ -245,6 +248,53 @@ function openStickyTask(taskId: string): void {
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
   guardRendererNavigation(window)
   loadRenderer(window, { stickyTask: taskId })
+}
+
+function openScopeWindow(kind: 'list' | 'tag', id: string): void {
+  const key = `${kind}:${id}`
+  const existing = scopeWindows.get(key)
+  if (existing && !existing.isDestroyed()) {
+    existing.show()
+    if (existing.isMinimized()) existing.restore()
+    existing.focus()
+    return
+  }
+
+  const label = kind === 'list'
+    ? database.getLists(true).lists.find((list) => list.id === id)?.name
+    : database.getTags().find((tag) => tag.id === id)?.name
+  if (!label) throw new Error(`${kind === 'list' ? '清单' : '标签'}不存在`)
+
+  const window = new BrowserWindow({
+    width: 1100,
+    height: 760,
+    minWidth: 820,
+    minHeight: 560,
+    show: false,
+    frame: false,
+    titleBarStyle: 'hidden',
+    title: `Doit · ${label}`,
+    icon: createAppearanceAppIcon(database.getSettings().appearance?.appIcon ?? 'default'),
+    backgroundColor: '#F7F8FA',
+    webPreferences: {
+      preload: join(__dirname, '../preload/index.cjs'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+      additionalArguments: [`--doit-scope-kind=${kind}`, `--doit-scope-id=${id}`]
+    }
+  })
+  scopeWindows.set(key, window)
+  window.once('ready-to-show', () => window.show())
+  window.on('closed', () => {
+    if (scopeWindows.get(key) === window) scopeWindows.delete(key)
+  })
+  window.webContents.setWindowOpenHandler(({ url }) => {
+    if (url.startsWith('https://')) shell.openExternal(url)
+    return { action: 'deny' }
+  })
+  guardRendererNavigation(window)
+  loadRenderer(window, { scopeKind: kind, scopeId: id })
 }
 
 function loadRenderer(window: BrowserWindow, query: Record<string, string> = {}): void {
