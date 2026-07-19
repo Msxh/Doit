@@ -43,8 +43,19 @@ export default function FocusView({ tasks, habits, settings, timeFormat = 'syste
   const statsQuery = useQuery({ queryKey: ['focus', 'stats', monthStart, monthEnd], queryFn: async () => unwrap(await window.doit.focus.stats(monthStart, monthEnd)) })
   const totalStatsQuery = useQuery({ queryKey: ['focus', 'stats', 'all'], queryFn: async () => unwrap(await window.doit.focus.stats('1970-01-01T00:00:00.000Z', monthEnd)) })
   const session = currentQuery.data ?? null
+  const previousSessionRef = useRef<typeof session>(null)
   useEffect(() => { const timer = window.setInterval(() => setNow(Date.now()), 1000); return () => window.clearInterval(timer) }, [])
-  useEffect(() => { if (session) { setMode(session.mode); setPhase(session.phase) } }, [session?.id, session?.mode, session?.phase])
+  useEffect(() => {
+    const previousSession = previousSessionRef.current
+    if (session) {
+      setMode(session.mode)
+      setPhase(session.phase)
+    } else if (previousSession?.mode === 'pomodoro' && previousSession.phase !== 'focus') {
+      setMode('pomodoro')
+      setPhase('focus')
+    }
+    previousSessionRef.current = session
+  }, [session?.id, session?.mode, session?.phase])
 
   const elapsed = session ? focusElapsedSeconds(session, now) : 0
   const idleTargetSeconds = mode === 'pomodoro'

@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { FocusRecordDTO, HabitDTO, TaskDTO } from '../../shared/types'
+import type { FocusRecordDTO, FocusSessionDTO, HabitDTO, TaskDTO } from '../../shared/types'
 import FocusView, { formatFocusSeconds } from './FocusView'
 
 const record: FocusRecordDTO = {
@@ -77,6 +77,31 @@ describe('FocusView', () => {
     expect(document.querySelector('.focus-clock strong')).toHaveTextContent('07:00')
     fireEvent.click(screen.getByRole('tab', { name: '正计时' }))
     expect(document.querySelector('.focus-clock strong')).toHaveTextContent('00:00')
+  })
+
+  it('returns to a focus phase after a break ends before starting the next session', async () => {
+    const completedBreak: FocusSessionDTO = {
+      id: 'break-1', mode: 'pomodoro', phase: 'short-break', status: 'running',
+      linkedKind: null, linkedId: null, linkedTitle: null, startedAt: '2026-07-16T01:00:00.000Z',
+      pausedAt: null, pausedSeconds: 0, targetSeconds: 300, note: ''
+    }
+    let current: FocusSessionDTO | null = completedBreak
+    window.doit.focus.current = vi.fn().mockImplementation(async () => ({ ok: true, data: current }))
+    window.doit.focus.finish = vi.fn().mockImplementation(async () => {
+      current = null
+      return { ok: true, data: null }
+    })
+    window.doit.focus.start = vi.fn().mockResolvedValue({ ok: true, data: completedBreak })
+    renderView()
+
+    expect(await screen.findByText('短休息', { selector: '.focus-clock span' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '完成本轮' }))
+    await waitFor(() => expect(screen.getByRole('button', { name: '开始' })).toBeInTheDocument())
+    expect(document.querySelector('.focus-clock strong')).toHaveTextContent('25:00')
+    expect(document.querySelector('.focus-clock span')).toHaveTextContent('专注')
+
+    fireEvent.click(screen.getByRole('button', { name: '开始' }))
+    await waitFor(() => expect(window.doit.focus.start).toHaveBeenCalledWith(expect.objectContaining({ mode: 'pomodoro', phase: 'focus' })))
   })
 
   it('edits the idle pomodoro duration from the clock itself', async () => {
