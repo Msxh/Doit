@@ -402,7 +402,7 @@ describe('App overlay coordination', () => {
   it('opens grouping and sorting choices in nested menus instead of browser selects', () => {
     render(<App />)
 
-    fireEvent.click(screen.getByLabelText('分组与排序'))
+    fireEvent.click(screen.getByLabelText('更多操作'))
 
     expect(screen.queryByRole('combobox', { name: '分组方式' })).not.toBeInTheDocument()
     expect(screen.queryByRole('combobox', { name: '排序方式' })).not.toBeInTheDocument()

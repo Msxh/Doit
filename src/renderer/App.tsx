@@ -1144,12 +1144,11 @@ function ViewPreferenceBar({ preference, scope, contentType, onChange }: {
   contentType: ListContentType
   onChange: (patch: Partial<Omit<ViewPreferenceDTO, 'scope'>>) => Promise<void>
 }) {
-  const [openPopover, setOpenPopover] = useState<'sort' | 'view' | null>(null)
+  const [openPopover, setOpenPopover] = useState<'view' | null>(null)
   const [sortSubmenu, setSortSubmenu] = useState<'group' | 'sort' | null>(null)
-  const sortPopoverRef = useRef<HTMLDivElement>(null)
   const viewPopoverRef = useRef<HTMLDivElement>(null)
   const pointerPressHandledRef = useRef(false)
-  const togglePopover = (target: 'sort' | 'view') => {
+  const togglePopover = (target: 'view') => {
     setOpenPopover((current) => current === target ? null : target)
     setSortSubmenu(null)
   }
@@ -1157,14 +1156,14 @@ function ViewPreferenceBar({ preference, scope, contentType, onChange }: {
     pointerPressHandledRef.current = true
     window.setTimeout(() => { pointerPressHandledRef.current = false }, 0)
   }
-  const openFromPointerDown = (target: 'sort' | 'view', event: ReactPointerEvent<HTMLButtonElement>) => {
+  const openFromPointerDown = (target: 'view', event: ReactPointerEvent<HTMLButtonElement>) => {
     consumePointerPress()
     event.preventDefault()
     event.stopPropagation()
     event.currentTarget.focus({ preventScroll: true })
     togglePopover(target)
   }
-  const openFromMouseDown = (target: 'sort' | 'view', event: ReactMouseEvent<HTMLButtonElement>) => {
+  const openFromMouseDown = (target: 'view', event: ReactMouseEvent<HTMLButtonElement>) => {
     if (pointerPressHandledRef.current) return
     consumePointerPress()
     event.preventDefault()
@@ -1172,13 +1171,13 @@ function ViewPreferenceBar({ preference, scope, contentType, onChange }: {
     event.currentTarget.focus({ preventScroll: true })
     togglePopover(target)
   }
-  const openFromKeyboardClick = (target: 'sort' | 'view', event: ReactMouseEvent<HTMLButtonElement>) => {
+  const openFromKeyboardClick = (target: 'view', event: ReactMouseEvent<HTMLButtonElement>) => {
     if (!pointerPressHandledRef.current && event.detail === 0) togglePopover(target)
   }
   useEffect(() => {
     const closeOutside = (event: PointerEvent) => {
       const target = event.target as Node
-      if (!sortPopoverRef.current?.contains(target) && !viewPopoverRef.current?.contains(target)) { setOpenPopover(null); setSortSubmenu(null) }
+      if (!viewPopoverRef.current?.contains(target)) { setOpenPopover(null); setSortSubmenu(null) }
     }
     const closeOnEscape = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return
@@ -1211,10 +1210,10 @@ function ViewPreferenceBar({ preference, scope, contentType, onChange }: {
   const sortLabel = sortOptions.find((option) => option.value === preference.sortMode)?.label ?? '自定义'
   const selectGroup = (value: GroupMode) => { setSortSubmenu(null); setOpenPopover(null); void onChange({ groupMode: value }) }
   const selectSort = (value: SortMode) => { setSortSubmenu(null); setOpenPopover(null); void onChange({ sortMode: value }) }
-  return <div className="view-preference-bar" aria-label="视图设置">
-    <div ref={sortPopoverRef} className={`sort-options${openPopover === 'sort' ? ' is-open' : ''}`}>
-      <button type="button" className="preference-icon-button" aria-label="分组与排序" aria-expanded={openPopover === 'sort'} aria-controls="sort-options-popover" title="分组与排序" onPointerDown={(event) => openFromPointerDown('sort', event)} onMouseDown={(event) => openFromMouseDown('sort', event)} onClick={(event) => openFromKeyboardClick('sort', event)}><ArrowDownUp size={18} /></button>
-      {openPopover === 'sort' && <div id="sort-options-popover" className="preference-popover sort-options-popover" role="menu" aria-label="分组与排序选项">
+  return <div className="view-preference-bar" aria-label="视图设置" style={{ left: 'min(426px, calc(100% - 42px))' }}>
+    <div ref={viewPopoverRef} className={`view-preference-options${openPopover === 'view' ? ' is-open' : ''}`}>
+      <button type="button" className="preference-icon-button" aria-label="更多操作" aria-expanded={openPopover === 'view'} aria-controls="view-options-popover" title="更多操作" onPointerDown={(event) => openFromPointerDown('view', event)} onMouseDown={(event) => openFromMouseDown('view', event)} onClick={(event) => openFromKeyboardClick('view', event)}><MoreHorizontal size={19} /></button>
+      {openPopover === 'view' && <div id="view-options-popover" className="preference-popover view-options-popover sort-options-popover" role="menu" aria-label="视图与排序选项" style={{ width: 238 }}>
         <button className="preference-choice-row" type="button" aria-label={`分组：${groupLabel}`} aria-haspopup="menu" aria-expanded={sortSubmenu === 'group'} aria-controls="group-options-popover" onClick={() => setSortSubmenu((current) => current === 'group' ? null : 'group')}>
           <span><AlignJustify size={18} />分组</span><span>{groupLabel}<ChevronRight size={17} /></span>
         </button>
@@ -1228,11 +1227,6 @@ function ViewPreferenceBar({ preference, scope, contentType, onChange }: {
           {sortOptions.map((option) => <button key={option.value} type="button" role="menuitemradio" aria-checked={preference.sortMode === option.value} onClick={() => selectSort(option.value)}><span>{option.label}</span>{preference.sortMode === option.value && <Check size={18} />}</button>)}
           <button className="preference-submenu-direction" type="button" onClick={() => void onChange({ sortDirection: (preference.sortDirection === 'asc' ? 'desc' : 'asc') as SortDirection })} aria-label="切换排序方向"><ArrowDownUp size={16} /><span>{preference.sortDirection === 'asc' ? '升序' : '降序'}</span></button>
         </div>}
-      </div>}
-    </div>
-    <div ref={viewPopoverRef} className={`view-preference-options${openPopover === 'view' ? ' is-open' : ''}`}>
-      <button type="button" className="preference-icon-button" aria-label="更多操作" aria-expanded={openPopover === 'view'} aria-controls="view-options-popover" title="更多操作" onPointerDown={(event) => openFromPointerDown('view', event)} onMouseDown={(event) => openFromMouseDown('view', event)} onClick={(event) => openFromKeyboardClick('view', event)}><MoreHorizontal size={19} /></button>
-      {openPopover === 'view' && <div id="view-options-popover" className="preference-popover view-options-popover">
         {contentType === 'task' && <div className="view-layout-picker" role="group" aria-label="视图布局">
           <span>视图</span>
           <div>

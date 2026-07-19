@@ -213,11 +213,12 @@ export default function ListPane(props: Props) {
 
   return (
     <section className="list-pane" aria-labelledby="list-title">
-      <header className="list-header">
+      <header className="list-header" style={{ position: 'relative' }}>
         <div className="list-header-copy">
           <span className="list-header-mark" aria-hidden="true"><ListHeaderIcon list={props.activeList} /></span>
           <h1 id="list-title" data-detail-focus-fallback tabIndex={-1}>{props.title}</h1>
           <span className="list-header-count">{primaryTasks.length + props.notes.length + habitEntries.length} 项</span>
+          <span aria-hidden="true" style={{ position: 'absolute', top: '50%', right: 55, transform: 'translateY(-50%)', color: 'var(--text-secondary)', fontSize: 15, fontWeight: 400, lineHeight: 1 }}>{primaryTasks.length + props.notes.length + habitEntries.length}</span>
         </div>
         <div className="list-actions">
           {props.view === 'trash' && items.length > 0 && <button className="danger-button" onClick={() => void (async () => { if (await confirmAction({ title: '清空回收站', message: '回收站中的全部内容将被永久删除，此操作无法撤销。', confirmLabel: '永久删除', tone: 'danger' })) await props.onEmptyTrash() })()}><Trash2 size={15} />清空</button>}
