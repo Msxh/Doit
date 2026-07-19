@@ -5,6 +5,7 @@ import App from './App'
 import StickyTaskWindow from './components/StickyTaskWindow'
 import './styles.css'
 import './focus-select.css'
+import './habit-scope.css'
 
 const queryClient = new QueryClient({
   defaultOptions: {

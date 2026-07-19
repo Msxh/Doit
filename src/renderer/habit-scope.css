@@ -1,0 +1,45 @@
+/* The TickTick habit title is a scope picker, not decorative text. */
+.habit-scope-trigger {
+  padding: 0;
+  border: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.habit-scope-trigger:hover,
+.habit-scope-trigger.active,
+.habit-scope-trigger:focus-visible {
+  color: var(--primary);
+  outline: 0;
+}
+
+.habit-scope-menu {
+  width: 162px;
+  padding: 6px;
+  transform: translateY(18px);
+}
+
+.habit-scope-menu .task-focus-options > button {
+  min-height: 35px;
+  padding: 0 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--text);
+}
+
+.habit-scope-menu .task-focus-options > button:last-child {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+  border-radius: 6px;
+}
+
+.habit-scope-menu .task-focus-options > button[aria-checked="true"] {
+  color: var(--primary);
+}

@@ -52,6 +52,19 @@ describe('HabitsView', () => {
     expect(screen.queryByText('总打卡')).not.toBeInTheDocument()
   })
 
+  it('matches TickTick’s habit title scope picker and switches to archived habits', async () => {
+    renderView()
+
+    await screen.findByRole('button', { name: '打卡 阅读' }, { timeout: 5_000 })
+    fireEvent.click(screen.getByRole('button', { name: '习惯范围' }))
+    expect(screen.getByRole('menu', { name: '习惯范围' })).toBeInTheDocument()
+    expect(screen.getByRole('menuitemradio', { name: '坚持中' })).toHaveAttribute('aria-checked', 'true')
+    fireEvent.click(screen.getByRole('menuitemradio', { name: '已归档' }))
+
+    await waitFor(() => expect(window.doit.habits.list).toHaveBeenLastCalledWith(true))
+    expect(screen.queryByRole('menu', { name: '习惯范围' })).not.toBeInTheDocument()
+  })
+
   it('uses the TickTick week strip and empty workspace when no habits exist', async () => {
     vi.mocked(window.doit.habits.list).mockResolvedValue({ ok: true, data: [] })
     renderView()
