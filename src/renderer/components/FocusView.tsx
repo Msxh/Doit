@@ -152,11 +152,11 @@ function FocusImmersive({ time, running, paused, disabled, onStart, onPause, onR
   const [minutes, seconds] = time.split(':').slice(-2)
   const actionLabel = !running && !paused ? '开始' : paused ? '继续' : '暂停'
   const action = !running && !paused ? onStart : paused ? onResume : onPause
-  return <div className="focus-immersive" role="dialog" aria-modal="true" aria-label="沉浸模式" tabIndex={-1} onKeyDown={(event) => { if (event.key === 'Escape') { event.preventDefault(); onExit() } }}>
+  return <div className="focus-immersive" role="dialog" aria-modal="true" aria-label="沉浸模式" tabIndex={-1} onKeyDown={(event) => trapModalKeyDown(event, onExit)}>
     <div className="focus-immersive-content">
       <div className="focus-flip-clock" aria-label={`剩余时间 ${time}`}><strong>{minutes}</strong><strong>{seconds}</strong></div>
       <p>{running ? '正在专注' : paused ? '已暂停专注' : '准备好开始专注吧'}</p>
-      <div className="focus-immersive-actions"><button className="primary-button" type="button" disabled={disabled} onClick={action}>{actionLabel}</button>{(running || paused) && <button className="focus-immersive-finish" type="button" onClick={onFinish}>完成本轮</button>}</div>
+      <div className="focus-immersive-actions"><button className="primary-button" type="button" autoFocus disabled={disabled} onClick={action}>{actionLabel}</button>{(running || paused) && <button className="focus-immersive-finish" type="button" onClick={onFinish}>完成本轮</button>}</div>
     </div>
     <span className="focus-immersive-pages" aria-hidden="true"><i /><i /></span>
     <button className="focus-immersive-exit" type="button" aria-label="退出沉浸模式" onClick={onExit}><Maximize2 size={20} /></button>
@@ -170,7 +170,7 @@ function FocusMini({ time, running, paused, disabled, onStart, onPause, onResume
 }
 
 function FocusStatisticsDialog({ totalSeconds, sessionCount, focusedDays, onClose }: { totalSeconds: number; sessionCount: number; focusedDays: number; onClose: () => void }) {
-  return <div className="module-dialog-backdrop focus-statistics-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose() }}><section className="module-dialog focus-statistics-dialog" role="dialog" aria-modal="true" aria-label="专注统计" onKeyDown={(event) => { if (event.key === 'Escape') { event.preventDefault(); onClose() } }}><header><h2>专注统计</h2><button type="button" aria-label="关闭专注统计" onClick={onClose}><X size={18} /></button></header><div><strong>{formatCompactDuration(totalSeconds)}</strong><span>累计专注时长</span></div><div><strong>{sessionCount}</strong><span>累计番茄</span></div><div><strong>{focusedDays}</strong><span>专注天数</span></div></section></div>
+  return <div className="module-dialog-backdrop focus-statistics-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose() }}><section className="module-dialog focus-statistics-dialog" role="dialog" aria-modal="true" aria-label="专注统计" onKeyDown={(event) => trapModalKeyDown(event, onClose)}><header><h2>专注统计</h2><button type="button" autoFocus aria-label="关闭专注统计" onClick={onClose}><X size={18} /></button></header><div><strong>{formatCompactDuration(totalSeconds)}</strong><span>累计专注时长</span></div><div><strong>{sessionCount}</strong><span>累计番茄</span></div><div><strong>{focusedDays}</strong><span>专注天数</span></div></section></div>
 }
 
 function ManualFocusForm({ initial, tasks, habits, onClose, onSave }: { initial: FocusRecordDTO | null; tasks: TaskDTO[]; habits: HabitDTO[]; onClose: () => void; onSave: (input: CreateFocusRecordInput) => Promise<void> }) {

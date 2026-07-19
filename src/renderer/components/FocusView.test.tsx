@@ -134,9 +134,11 @@ describe('FocusView', () => {
     expect(screen.getByRole('menuitem', { name: 'Mini 模式' })).toBeInTheDocument()
     expect(screen.getByRole('menuitem', { name: '统计' })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('menuitem', { name: '沉浸模式' }))
-    expect(await screen.findByRole('dialog', { name: '沉浸模式' })).toHaveTextContent('25')
-    expect(screen.getByRole('dialog', { name: '沉浸模式' })).toHaveTextContent('00')
-    fireEvent.keyDown(screen.getByRole('dialog', { name: '沉浸模式' }), { key: 'Escape' })
+    const immersive = await screen.findByRole('dialog', { name: '沉浸模式' })
+    expect(immersive).toHaveTextContent('25')
+    expect(immersive).toHaveTextContent('00')
+    expect(within(immersive).getByRole('button', { name: '开始' })).toHaveFocus()
+    fireEvent.keyDown(immersive, { key: 'Escape' })
     await waitFor(() => expect(screen.queryByRole('dialog', { name: '沉浸模式' })).not.toBeInTheDocument())
 
     fireEvent.click(screen.getByRole('button', { name: '更多专注操作' }))
@@ -147,7 +149,9 @@ describe('FocusView', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '更多专注操作' }))
     fireEvent.click(screen.getByRole('menuitem', { name: '统计' }))
-    expect(await screen.findByRole('dialog', { name: '专注统计' })).toHaveTextContent('累计专注时长')
+    const statistics = await screen.findByRole('dialog', { name: '专注统计' })
+    expect(statistics).toHaveTextContent('累计专注时长')
+    expect(within(statistics).getByRole('button', { name: '关闭专注统计' })).toHaveFocus()
     fireEvent.click(screen.getByRole('button', { name: '关闭专注统计' }))
 
     fireEvent.click(screen.getByRole('button', { name: '更多专注操作' }))
