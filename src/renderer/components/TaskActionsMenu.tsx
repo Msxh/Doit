@@ -261,7 +261,7 @@ export default function TaskActionsMenu(props: Props) {
         <div className="task-tag-options" role="group" aria-label="标签列表">
           {visibleTags.length ? visibleTags.map((tag) => {
             const selected = tagDraft.includes(tag.id)
-            return <button key={tag.id} type="button" role="checkbox" aria-checked={selected} onClick={() => toggleTag(tag.id)}><span className="tag-check">{selected && <Check size={13} />}</span><span className="tag-dot" style={{ background: tag.color }} /><span>{tag.name}</span></button>
+            return <button key={tag.id} type="button" role="checkbox" aria-checked={selected} style={tag.parentTagId ? { paddingLeft: 24 } : undefined} onClick={() => toggleTag(tag.id)}><span className="tag-check">{selected && <Check size={13} />}</span><span className="tag-dot" style={{ background: tag.color }} /><span>{tag.name}</span></button>
           }) : <div className="task-tag-empty"><Tags size={46} strokeWidth={1.35} /><span>{availableTags.length ? '没有匹配的标签' : '没有标签'}</span></div>}
           {props.onCreateTag && trimmedTagSearch && !exactTag && <button type="button" className="task-tag-create" disabled={creatingTag} onClick={() => void createTag()}>{creatingTag ? '新建中…' : `新建标签“${trimmedTagSearch}”`}</button>}
         </div>

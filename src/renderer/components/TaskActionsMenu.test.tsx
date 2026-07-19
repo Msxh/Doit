@@ -117,6 +117,20 @@ describe('TaskActionsMenu', () => {
     await waitFor(() => expect(value.onUpdate).toHaveBeenCalledWith({ tags: ['tag-1', 'tag-3'] }))
   })
 
+  it('keeps child tags visually nested beneath their parent in the picker', () => {
+    const value = props()
+    const tags = [
+      { id: 'parent', name: '工作', color: '#3974F6', parentTagId: null, position: 0, pinned: false },
+      { id: 'child', name: '紧急', color: '#F97316', parentTagId: 'parent', position: 0, pinned: false }
+    ]
+    render(<TaskActionsMenu {...value} tags={tags} />)
+
+    fireEvent.click(screen.getByRole('menuitem', { name: '标签' }))
+
+    expect(screen.getByRole('checkbox', { name: '工作' })).not.toHaveStyle({ paddingLeft: '24px' })
+    expect(screen.getByRole('checkbox', { name: '紧急' })).toHaveStyle({ paddingLeft: '24px' })
+  })
+
   it('opens TickTick-style cascading pickers when their parent rows are hovered or clicked', () => {
     const value = props()
     render(<TaskActionsMenu {...value} />)

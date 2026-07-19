@@ -564,7 +564,7 @@ function TagProperty({ selectedTagIds, tags, disabled, onToggle, onCreateTag }: 
         <div className="task-submenu-list">
           {availableTags.length ? availableTags.map((tag) => {
             const selected = selectedTagIds.includes(tag.id)
-            return <button type="button" role="menuitemcheckbox" aria-checked={selected} key={tag.id} onClick={() => onToggle(tag.id)}><span className="tag-dot" style={{ background: tag.color }} /><span className="menu-option-label">{tag.name}</span>{selected && <Check size={14} aria-hidden="true" />}</button>
+            return <button type="button" role="menuitemcheckbox" aria-checked={selected} key={tag.id} style={tag.parentTagId ? { paddingLeft: 24 } : undefined} onClick={() => onToggle(tag.id)}><span className="tag-dot" style={{ background: tag.color }} /><span className="menu-option-label">{tag.name}</span>{selected && <Check size={14} aria-hidden="true" />}</button>
           }) : <span className="task-menu-empty">还没有标签</span>}
         </div>
         {onCreateTag && !disabled && <form className="detail-tag-create" onSubmit={(event) => { event.preventDefault(); void create() }}><input value={draft} onChange={(event) => setDraft(event.target.value)} placeholder="新建标签" aria-label="新建标签名称" disabled={creating} /><button type="submit" disabled={creating || !draft.trim()}>{creating ? '新建中…' : <><Plus size={14} />新建</>}</button></form>}

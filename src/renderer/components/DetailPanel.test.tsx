@@ -158,6 +158,19 @@ describe('DetailPanel list compatibility', () => {
     expect(screen.getByRole('menuitemcheckbox', { name: '待跟进' })).toHaveAttribute('aria-checked', 'true')
   })
 
+  it('keeps child tags visually nested in the detail property menu', () => {
+    const tags = [
+      { id: 'parent', name: '工作', color: '#3974F6', parentTagId: null, position: 0, pinned: false },
+      { id: 'child', name: '紧急', color: '#F97316', parentTagId: 'parent', position: 0, pinned: false }
+    ]
+    render(<DetailPanel open task={task} note={null} lists={lists} tags={tags} {...callbacks} />)
+
+    fireEvent.click(screen.getByRole('button', { name: '标签：无' }))
+
+    expect(screen.getByRole('menuitemcheckbox', { name: '工作' })).not.toHaveStyle({ paddingLeft: '24px' })
+    expect(screen.getByRole('menuitemcheckbox', { name: '紧急' })).toHaveStyle({ paddingLeft: '24px' })
+  })
+
   it('creates and attaches a tag from a note detail', async () => {
     const created = { id: 'tag-note', name: '资料', color: '#3974F6', parentTagId: null, position: 0, pinned: false }
     const onCreateTag = vi.fn(async () => created)
