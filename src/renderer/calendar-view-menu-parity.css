@@ -1,0 +1,37 @@
+/* TickTick's calendar view switcher is a compact, text-led menu. */
+.floating-menu.calendar-view-picker {
+  width: 166px;
+  min-width: 166px;
+  padding: 6px;
+  border-radius: 12px;
+  box-shadow: 0 14px 32px rgb(20 26 38 / 16%);
+}
+
+.calendar-view-picker > button {
+  min-height: 34px;
+  padding: 0 9px 0 11px;
+  border-radius: 7px;
+  gap: 10px;
+  font-size: 13px;
+}
+
+.calendar-view-picker > button:hover,
+.calendar-view-picker > button:focus-visible {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.calendar-view-picker > button[aria-selected="true"] {
+  background: transparent;
+  color: #fa7392;
+}
+
+.calendar-view-picker > button[aria-selected="true"] > span:first-child,
+.calendar-view-picker > button[aria-selected="true"] > svg {
+  color: #fa7392;
+}
+
+.calendar-view-picker > button > span:last-of-type {
+  color: var(--text-muted) !important;
+  font-size: 11px !important;
+}
