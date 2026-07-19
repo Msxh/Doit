@@ -41,7 +41,8 @@ interface RepeatDraft {
 interface Props {
   value: TaskScheduleValue
   disabled?: boolean
-  variant?: 'quick' | 'detail'
+  variant?: 'quick' | 'detail' | 'batch'
+  dateOnly?: boolean
   showQuickChevron?: boolean
   weekStartsOn?: 0 | 1
   timeFormat?: TimeFormat
@@ -55,7 +56,7 @@ const TIMES = Array.from({ length: 96 }, (_, index) => {
   return `${pad(Math.floor(minutes / 60))}:${pad(minutes % 60)}`
 })
 
-export default function TaskSchedulePicker({ value, disabled = false, variant = 'detail', showQuickChevron = true, weekStartsOn = 0, timeFormat = 'system', showTimeZone = false, onApply }: Props) {
+export default function TaskSchedulePicker({ value, disabled = false, variant = 'detail', dateOnly = false, showQuickChevron = true, weekStartsOn = 0, timeFormat = 'system', showTimeZone = false, onApply }: Props) {
   const [anchor, setAnchor] = useState<HTMLButtonElement | null>(null)
   const treeId = `schedule-picker-${useId()}`
   const summary = scheduleSummary(value, timeFormat)
@@ -67,7 +68,7 @@ export default function TaskSchedulePicker({ value, disabled = false, variant = 
         disabled={disabled}
         aria-haspopup="dialog"
         aria-expanded={Boolean(anchor)}
-        aria-label={`日期与时间：${summary.accessible}`}
+        aria-label={variant === 'batch' ? '批量设置日期' : `日期与时间：${summary.accessible}`}
         onClick={(event) => setAnchor(anchor ? null : event.currentTarget)}
       >
         {variant === 'quick' ? (
@@ -75,6 +76,8 @@ export default function TaskSchedulePicker({ value, disabled = false, variant = 
             <span className="schedule-trigger-date"><CalendarDays size={14} strokeWidth={1.8} /><span className="schedule-trigger-date-label">{summary.date}</span>{showQuickChevron && <ChevronDown size={13} />}</span>
             <span className="schedule-trigger-time"><Clock3 size={14} strokeWidth={1.8} />{summary.time}</span>
           </>
+        ) : variant === 'batch' ? (
+          <><CalendarDays size={15} /><span>日期</span></>
         ) : (
           <><span>{summary.accessible}</span><ChevronDown size={14} aria-hidden="true" /></>
         )}
@@ -86,6 +89,7 @@ export default function TaskSchedulePicker({ value, disabled = false, variant = 
         weekStartsOn={weekStartsOn}
         timeFormat={timeFormat}
         showTimeZone={showTimeZone}
+        dateOnly={dateOnly}
         onClose={() => setAnchor(null)}
         onApply={(patch) => { onApply(patch); setAnchor(null) }}
       />}
@@ -93,13 +97,14 @@ export default function TaskSchedulePicker({ value, disabled = false, variant = 
   )
 }
 
-function SchedulePopover({ anchor, treeId, value, weekStartsOn, timeFormat, showTimeZone, onClose, onApply }: {
+function SchedulePopover({ anchor, treeId, value, weekStartsOn, timeFormat, showTimeZone, dateOnly, onClose, onApply }: {
   anchor: HTMLElement
   treeId: string
   value: TaskScheduleValue
   weekStartsOn: 0 | 1
   timeFormat: TimeFormat
   showTimeZone: boolean
+  dateOnly: boolean
   onClose: () => void
   onApply: (patch: SchedulePatch) => void
 }) {
@@ -138,6 +143,10 @@ function SchedulePopover({ anchor, treeId, value, weekStartsOn, timeFormat, show
 
   const apply = () => {
     const originalTimezone = value.timezone || runtimeTimeZone()
+    if (dateOnly) {
+      onApply(dateEnabled ? { ...buildAllDayPatch(startDate, originalTimezone), timezone: originalTimezone } : { ...clearTaskDatePatch(), timezone: originalTimezone })
+      return
+    }
     const repeatRule = buildRepeatRule(repeatDraft)
     if (!dateEnabled) {
       onApply({ ...clearTaskDatePatch(), timezone: originalTimezone, repeatRule: null, reminders: [] })
@@ -205,17 +214,17 @@ function SchedulePopover({ anchor, treeId, value, weekStartsOn, timeFormat, show
 
   return (
     <FloatingMenu anchor={anchor} treeId={treeId} className="schedule-popover" label="日期与时间" role="dialog" autoFocus={false} onClose={onClose}>
-      <div className="schedule-tabs" role="tablist" aria-label="日期模式">
+      {!dateOnly && <div className="schedule-tabs" role="tablist" aria-label="日期模式">
         <button type="button" role="tab" aria-selected={mode === 'date'} className={mode === 'date' ? 'active' : ''} onClick={() => { setMode('date'); setExpandedRow(null) }}>日期</button>
         <button type="button" role="tab" aria-selected={mode === 'duration'} className={mode === 'duration' ? 'active' : ''} onClick={() => { setMode('duration'); setDateEnabled(true); setEndpoint('start'); setExpandedRow(null) }}>时间段</button>
-      </div>
+      </div>}
 
       {mode === 'date' ? (
         <div className="schedule-shortcuts" aria-label="快捷日期">
           <button type="button" aria-label="今天" title="今天" onClick={() => setShortcut(0)}><Sun size={25} strokeWidth={1.45} /></button>
           <button type="button" aria-label="明天" title="明天" onClick={() => setShortcut(1)}><Sunrise size={25} strokeWidth={1.45} /></button>
           <button type="button" aria-label="下周" title="下周" onClick={() => setShortcut(7)}><span className="schedule-next-week"><CalendarPlus size={23} strokeWidth={1.45} /><small>7</small></span></button>
-          <button type="button" aria-label="无日期" title="无日期" onClick={requestClear}><Moon size={25} strokeWidth={1.45} /></button>
+          {!dateOnly && <button type="button" aria-label="无日期" title="无日期" onClick={requestClear}><Moon size={25} strokeWidth={1.45} /></button>}
         </div>
       ) : (
         <div className="duration-fields">
@@ -227,7 +236,7 @@ function SchedulePopover({ anchor, treeId, value, weekStartsOn, timeFormat, show
 
       <CalendarGrid month={month} startDate={dateEnabled ? startDate : ''} endDate={dateEnabled && mode === 'duration' ? endDate : dateEnabled ? startDate : ''} range={dateEnabled && mode === 'duration'} weekStartsOn={weekStartsOn} onMonth={setMonth} onChoose={chooseDate} />
 
-      <div className="schedule-property-list">
+      {!dateOnly && <div className="schedule-property-list">
         {mode === 'date' && <SchedulePropertyRow icon={<Clock3 size={16} />} label="时间" value={withTime ? endTime : ''} expanded={expandedRow === 'time'} disabled={!dateEnabled} onClick={() => setExpandedRow(expandedRow === 'time' ? null : 'time')} />}
         {mode === 'date' && expandedRow === 'time' && <div className="schedule-inline-options schedule-time-options"><button type="button" className={!withTime ? 'selected' : ''} onClick={() => { setWithTime(false); setExpandedRow(null) }}>无</button><TimeSelect label="截止时间" value={endTime} parentTreeId={treeId} onChange={(next) => { setEndTime(next); setWithTime(true) }} /></div>}
         <SchedulePropertyRow icon={<AlarmClock size={16} />} label="提醒" value={reminderSummary(reminders, timeFormat)} expanded={expandedRow === 'reminder'} disabled={!dateEnabled} onClick={() => setExpandedRow(expandedRow === 'reminder' ? null : 'reminder')} />
@@ -241,9 +250,9 @@ function SchedulePopover({ anchor, treeId, value, weekStartsOn, timeFormat, show
         <SchedulePropertyRow icon={<Repeat2 size={16} />} label="重复" value={repeatSummary(currentRepeatRule)} expanded={expandedRow === 'repeat'} disabled={!dateEnabled} onClick={() => setExpandedRow(expandedRow === 'repeat' ? null : 'repeat')} />
         {expandedRow === 'repeat' && <RepeatDraftEditor value={repeatDraft} startDate={startDate} parentTreeId={treeId} onChange={setRepeatDraft} />}
         {showTimeZone && <div className="schedule-timezone-row"><Clock3 size={16} /><span>时区</span><small>{value.timezone || runtimeTimeZone()}</small></div>}
-      </div>
+      </div>}
 
-      {clearConfirm && <div className="schedule-clear-confirm" role="alert"><span>清除日期将同时清除提醒和重复。</span><button type="button" onClick={clearDraft}>继续清除</button><button type="button" onClick={() => setClearConfirm(false)}>取消</button></div>}
+      {!dateOnly && clearConfirm && <div className="schedule-clear-confirm" role="alert"><span>清除日期将同时清除提醒和重复。</span><button type="button" onClick={clearDraft}>继续清除</button><button type="button" onClick={() => setClearConfirm(false)}>取消</button></div>}
       {error && <p className="schedule-error" role="alert">{error}</p>}
       <footer className="schedule-footer">
         <button type="button" className="schedule-confirm" onClick={apply}>确定</button>

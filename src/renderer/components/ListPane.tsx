@@ -3,18 +3,18 @@ import { DndContext, KeyboardSensor, PointerSensor, closestCenter, useSensor, us
 import { SortableContext, useSortable, sortableKeyboardCoordinates, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { useVirtualizer } from '@tanstack/react-virtual'
-import { Ban, CalendarDays, Check, CheckCircle2, ChevronDown, ChevronRight, FileText, Flag, FolderInput, GripVertical, MoreHorizontal, Plus, Tags, Trash2, X } from 'lucide-react'
+import { Ban, Check, CheckCircle2, ChevronDown, ChevronRight, FileText, Flag, FolderInput, GripVertical, MoreHorizontal, Plus, Tags, Trash2, X } from 'lucide-react'
 import type { CreateTaskInput, EntityKind, GroupMode, HabitCheckInDTO, ListContentType, ListDTO, NoteDTO, RelocateTaskInput, SectionDTO, SettingsDTO, SortDirection, SortMode, TagDTO, TaskDTO, TaskPatchInput, ViewId } from '../../shared/types'
 import { priorityClass } from '../../shared/priority'
 import { dateKeyInTimeZone } from '../../shared/zonedDate'
 import { formatDate, unwrap } from '../api'
-import { buildAllDayPatch } from '../taskDates'
 import { useAppStore } from '../store'
 import QuickAddBar from './QuickAddBar'
 import TaskActionsMenu from './TaskActionsMenu'
 import SectionManager from './SectionManager'
 import ListIcon from './ListIcon'
 import SettingsSelect from './SettingsSelect'
+import TaskSchedulePicker, { type TaskScheduleValue } from './TaskSchedulePicker'
 import { flattenTaskTree, groupTasks } from '../taskGrouping'
 import type { SmartHabitEntry } from '../smartHabits'
 import { HabitCheckInDialog, type HabitCheckInTarget } from './HabitsView'
@@ -22,6 +22,7 @@ import { useConfirmDialog } from './ConfirmDialog'
 
 type Selection = { kind: EntityKind; id: string } | null
 const EMPTY_SMART_HABIT_ENTRIES: SmartHabitEntry[] = []
+const BATCH_DATE_VALUE: TaskScheduleValue = { startAt: null, dueAt: null, allDay: true, localDate: null }
 type ListItem =
   | { key: string; kind: 'task'; task: TaskDTO; depth: number; hasChildren: boolean }
   | { key: string; kind: 'note'; note: NoteDTO }
@@ -237,7 +238,7 @@ export default function ListPane(props: Props) {
         <div className="batch-action-select" title="批量优先级"><Flag size={15} /><SettingsSelect className="batch-task-select" ariaLabel="批量优先级" value={batchPriority} disabled={batchBusy} onChange={(value) => { setBatchPriority(''); const priority = value as TaskDTO['priority']; if (priority) void runBatch((task) => props.onUpdateTask(task, { priority })) }} options={[{ value: '', label: '优先级', disabled: true }, { value: 'high', label: '高' }, { value: 'medium', label: '中' }, { value: 'low', label: '低' }, { value: 'none', label: '无' }]} /></div>
         <div className="batch-action-select" title="批量移动"><FolderInput size={15} /><SettingsSelect className="batch-task-select" ariaLabel="批量移动到" value={batchListId} disabled={batchBusy} onChange={(listId) => { setBatchListId(''); if (listId) void runBatch((task) => props.onRelocate(task, { listId, sectionId: null, parentTaskId: null })) }} options={[{ value: '', label: '移动到', disabled: true }, ...props.lists.filter((list) => list.contentType !== 'note').map((list) => ({ value: list.id, label: list.name }))]} /></div>
         <div className="batch-action-select" title="批量标签"><Tags size={15} /><SettingsSelect className="batch-task-select" ariaLabel="批量添加标签" value={batchTagId} disabled={batchBusy} onChange={(tagId) => { setBatchTagId(''); if (tagId) void runBatch((task) => props.onUpdateTask(task, { tags: [...new Set([...task.tags.map((tag) => tag.id), tagId])] })) }} options={[{ value: '', label: '添加标签', disabled: true }, ...props.tags.map((tag) => ({ value: tag.id, label: tag.name }))]} /></div>
-        <label className="batch-date" title="批量日期"><CalendarDays size={15} /><span>日期</span><input type="date" aria-label="批量设置日期" disabled={batchBusy} onChange={(event) => { if (event.target.value) void runBatch((task) => props.onUpdateTask(task, buildAllDayPatch(event.target.value, props.timeZone))) }} /></label>
+        <TaskSchedulePicker variant="batch" dateOnly value={{ ...BATCH_DATE_VALUE, timezone: props.timeZone }} disabled={batchBusy} weekStartsOn={props.weekStartsOn} onApply={(patch) => void runBatch((task) => props.onUpdateTask(task, { startAt: patch.startAt, dueAt: patch.dueAt, allDay: patch.allDay, localDate: patch.localDate, timezone: patch.timezone }))} />
         <button className="danger" type="button" disabled={batchBusy} onClick={() => void (async () => { if (await confirmAction({ title: `删除 ${selectedTasks.length} 个任务`, message: '选中的任务将移至回收站，可从回收站恢复。', confirmLabel: '移至回收站', tone: 'danger' })) await runBatch((task) => props.onRemoveTask(task)) })()}><Trash2 size={15} />删除</button>
         <button className="batch-close" type="button" disabled={batchBusy} aria-label="取消批量选择" onClick={() => { setBatchSelected(new Set()); setBatchAnchor(null) }}><X size={15} /></button>
       </div>}

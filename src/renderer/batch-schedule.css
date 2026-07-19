@@ -1,0 +1,19 @@
+/* Batch scheduling uses the same floating date picker as TickTick task rows. */
+.batch-task-toolbar .schedule-trigger-batch {
+  height: 30px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: var(--surface);
+  color: var(--text-secondary);
+  font-size: 11px;
+}
+
+.batch-task-toolbar .schedule-trigger-batch:hover,
+.batch-task-toolbar .schedule-trigger-batch[aria-expanded="true"] {
+  background: var(--surface-hover);
+  color: var(--text);
+}

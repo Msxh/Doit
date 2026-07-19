@@ -242,6 +242,30 @@ describe('ListPane batch selection', () => {
       ['task', { priority: 'high' }], ['task-2', { priority: 'high' }], ['task-3', { priority: 'high' }]
     ])
   })
+
+  it('applies an all-day date through the shared date picker without changing scheduling metadata', async () => {
+    const second = { ...task, id: 'task-2', title: '任务 B', position: 2 }
+    const onUpdateTask = vi.fn(async (_selected: TaskDTO, _patch: TaskPatchInput) => undefined)
+    renderCompletedList({ tasks: [task, second], showCompletedSection: false, onUpdateTask })
+
+    fireEvent.click(screen.getByRole('button', { name: '任务 A' }), { ctrlKey: true })
+    fireEvent.click(screen.getByRole('button', { name: '任务 B' }), { ctrlKey: true })
+    fireEvent.click(screen.getByRole('button', { name: '批量设置日期' }))
+    expect(screen.getByRole('dialog', { name: '日期与时间' })).toBeInTheDocument()
+    expect(screen.queryByRole('tablist', { name: '日期模式' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '提醒' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '重复' })).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: '今天' }))
+    fireEvent.click(screen.getByRole('button', { name: '确定' }))
+    await waitFor(() => expect(onUpdateTask).toHaveBeenCalledTimes(2))
+    const today = dateKeyInTimeZone(new Date(), 'Asia/Shanghai')
+    expect(onUpdateTask.mock.calls.map(([selected, patch]) => [selected.id, patch])).toEqual([
+      ['task', expect.objectContaining({ allDay: true, localDate: today, timezone: 'Asia/Shanghai' })],
+      ['task-2', expect.objectContaining({ allDay: true, localDate: today, timezone: 'Asia/Shanghai' })]
+    ])
+    expect(onUpdateTask.mock.calls.every(([, patch]) => !('repeatRule' in patch) && !('reminders' in patch))).toBe(true)
+  })
 })
 
 describe('ListPane note grouping', () => {

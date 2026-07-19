@@ -16,6 +16,7 @@ import './search-filter-select.css'
 import './tag-merge-select.css'
 import './quadrant-select.css'
 import './calendar-parity.css'
+import './batch-schedule.css'
 
 const queryClient = new QueryClient({
   defaultOptions: {
