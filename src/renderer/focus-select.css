@@ -1,0 +1,37 @@
+/* Focus setup uses the shared floating select instead of a platform-native menu. */
+.focus-setup-row {
+  display: grid;
+  grid-template-columns: 70px minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  color: var(--text-muted);
+}
+
+.focus-setup .settings-select.focus-link-select {
+  width: 100%;
+  min-width: 0;
+}
+
+.focus-setup .settings-select.focus-link-select > button {
+  min-height: 36px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  justify-content: space-between;
+  background: var(--surface);
+  color: var(--text);
+  text-align: left;
+}
+
+.focus-setup .settings-select.focus-link-select > button > span {
+  flex: 1;
+  text-align: left;
+}
+
+.focus-setup .settings-select.focus-link-select.open > button,
+.focus-setup .settings-select.focus-link-select > button:hover,
+.focus-setup .settings-select.focus-link-select > button:focus-visible {
+  border-color: var(--primary);
+  background: var(--surface);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 13%, transparent);
+}

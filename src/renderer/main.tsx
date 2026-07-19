@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import App from './App'
 import StickyTaskWindow from './components/StickyTaskWindow'
 import './styles.css'
+import './focus-select.css'
 
 const queryClient = new QueryClient({
   defaultOptions: {

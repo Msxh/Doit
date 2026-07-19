@@ -8,6 +8,7 @@ import { trapModalKeyDown } from '../dialogFocus'
 import { timeFormatOptions } from '../timeFormat'
 import { localMonthWindow, useLocalDayKey } from '../useLocalDay'
 import FloatingMenu from './FloatingMenu'
+import SettingsSelect from './SettingsSelect'
 
 interface FocusViewProps {
   tasks: TaskDTO[]
@@ -111,7 +112,7 @@ export default function FocusView({ tasks, habits, settings, timeFormat = 'syste
         <div className="focus-timer-card">
           {!session && <details className="focus-setup-disclosure"><summary>{link ? linkedName(link, tasks, habits) : mode === 'pomodoro' ? phaseLabel(phase) : '专注'} <span>›</span></summary><div className="focus-setup-panel">
             {mode === 'pomodoro' && <div className="focus-phase-picker" role="group" aria-label="计时阶段">{([['focus', '专注'], ['short-break', '短休息'], ['long-break', '长休息']] as const).map(([value, label]) => <button key={value} className={phase === value ? 'active' : ''} onClick={() => setPhase(value)}>{label}</button>)}</div>}
-            <div className="focus-setup"><label><span>关联</span><select value={link} onChange={(event) => setLink(event.target.value)}><option value="">不关联</option><optgroup label="任务">{tasks.filter((task) => task.status === 'active').map((task) => <option key={task.id} value={`task:${task.id}`}>{task.title}</option>)}</optgroup><optgroup label="习惯">{habits.filter((habit) => !habit.archivedAt).map((habit) => <option key={habit.id} value={`habit:${habit.id}`}>{habit.name}</option>)}</optgroup></select></label><label><span>专注笔记</span><input value={note} onChange={(event) => setNote(event.target.value)} maxLength={5000} placeholder="这一轮准备完成什么？" /></label></div>
+            <div className="focus-setup"><div className="focus-setup-row"><span>关联</span><SettingsSelect className="focus-link-select" ariaLabel="关联任务或习惯" value={link} options={[{ value: '', label: '不关联' }, ...tasks.filter((task) => task.status === 'active').map((task) => ({ value: `task:${task.id}`, label: task.title, group: '任务' })), ...habits.filter((habit) => !habit.archivedAt).map((habit) => ({ value: `habit:${habit.id}`, label: habit.name, group: '习惯' }))]} onChange={setLink} /></div><label><span>专注笔记</span><input value={note} onChange={(event) => setNote(event.target.value)} maxLength={5000} placeholder="这一轮准备完成什么？" /></label></div>
           </div></details>}
           <div className="focus-clock" style={{ '--focus-progress': `${progress * 360}deg` } as React.CSSProperties}>
             <div>{canEditDuration ? <button ref={durationTriggerRef} className="focus-duration-trigger" type="button" aria-label="调整番茄专注时长" onClick={openDurationEditor}><strong>{formatFocusSeconds(remaining)}</strong></button> : <strong>{formatFocusSeconds(remaining)}</strong>}<span>{session ? phaseLabel(session.phase) : mode === 'pomodoro' ? phaseLabel(phase) : '准备开始'}</span></div>
