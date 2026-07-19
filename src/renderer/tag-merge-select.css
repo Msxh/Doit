@@ -1,0 +1,5 @@
+.tag-merge-dialog .settings-select.tag-merge-select { width: 100%; min-width: 0; }
+.tag-merge-dialog .settings-select.tag-merge-select > button { min-height: 34px; padding: 0 9px; border: 1px solid var(--border); border-radius: 7px; justify-content: space-between; background: var(--surface-muted); color: var(--text); text-align: left; }
+.tag-merge-dialog .settings-select.tag-merge-select > button > span { flex: 1; text-align: left; }
+.tag-merge-dialog .settings-select.tag-merge-select.open > button, .tag-merge-dialog .settings-select.tag-merge-select > button:hover, .tag-merge-dialog .settings-select.tag-merge-select > button:focus-visible { border-color: var(--primary); background: var(--surface); box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 13%, transparent); }
+body:has(.tag-merge-layer) .floating-menu.settings-select-menu { z-index: calc(var(--z-modal) + 1); }

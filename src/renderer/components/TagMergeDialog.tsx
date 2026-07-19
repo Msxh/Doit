@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import type { TagDTO } from '../../shared/types'
+import SettingsSelect from './SettingsSelect'
 
 interface Props {
   source: TagDTO
@@ -33,7 +34,7 @@ export default function TagMergeDialog({ source, tags, onMerge, onClose }: Props
     <section className="tag-merge-dialog" role="dialog" aria-modal="true" aria-label="合并标签">
       <h2>合并标签</h2>
       <p>“{source.name}”关联的任务、笔记和筛选条件会迁移到目标标签。</p>
-      <label>合并到<select aria-label="合并目标标签" value={targetId} disabled={saving || targets.length === 0} onChange={(event) => setTargetId(event.target.value)}>{targets.map((tag) => <option key={tag.id} value={tag.id}>{tag.name}</option>)}</select></label>
+      <label>合并到<SettingsSelect className="tag-merge-select" ariaLabel="合并目标标签" value={targetId} disabled={saving || targets.length === 0} onChange={setTargetId} options={targets.map((tag) => ({ value: tag.id, label: tag.name }))} /></label>
       {error && <p className="form-error" role="alert">{error}</p>}
       <footer><button className="primary-button" type="button" disabled={!target || saving} onClick={() => void submit()}>{saving ? '合并中…' : '合并标签'}</button><button type="button" disabled={saving} onClick={onClose}>取消</button></footer>
     </section>
