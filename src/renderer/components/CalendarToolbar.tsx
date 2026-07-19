@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
 import { ArrowLeft, Check, ChevronDown, ChevronLeft, ChevronRight, MoreHorizontal, NotebookTabs, PanelRightOpen, Plus, Printer, Settings2, X } from 'lucide-react'
-import { CALENDAR_VIEWS, type CalendarViewId } from '../calendarDates'
+import { CALENDAR_MENU_VIEWS, CALENDAR_VIEWS, type CalendarViewId } from '../calendarDates'
 import type { CalendarColorMode, CalendarContentStyle, CalendarHabitColorMode, ListDTO } from '../../shared/types'
 import ColorPalettePicker from './ColorPalettePicker'
 import FloatingMenu from './FloatingMenu'
@@ -100,6 +100,20 @@ export default function CalendarToolbar({ title, activeView, calendarNavigationO
     onChangeView(view)
     requestAnimationFrame(() => viewPickerTriggerRef.current?.focus())
   }
+  useEffect(() => {
+    const selectShortcutView = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return
+      const target = event.target instanceof HTMLElement ? event.target : null
+      if (target?.closest('input, textarea, select, [contenteditable="true"]')) return
+      const key = event.key.toLowerCase()
+      const view = CALENDAR_MENU_VIEWS.find((candidate) => candidate.shortcut.split('/').some((shortcut) => shortcut.toLowerCase() === key))
+      if (!view) return
+      event.preventDefault()
+      selectView(view.id)
+    }
+    window.addEventListener('keydown', selectShortcutView)
+    return () => window.removeEventListener('keydown', selectShortcutView)
+  }, [onChangeView])
   const taskLists = lists.filter((list) => list.contentType !== 'note')
 
   return (
@@ -146,7 +160,7 @@ export default function CalendarToolbar({ title, activeView, calendarNavigationO
           )}
         </div>
       </div>
-      {viewPickerOpen && <FloatingMenu anchor={viewPickerTriggerRef.current} treeId="calendar-view-picker" className="calendar-view-picker" label="选择日历视图" role="listbox" onClose={() => setViewPickerOpen(false)}>{CALENDAR_VIEWS.map((view) => <button key={view.id} type="button" role="option" aria-selected={activeView === view.id} onClick={() => selectView(view.id)}><span>{view.label}</span>{activeView === view.id && <Check size={15} aria-hidden="true" />}</button>)}</FloatingMenu>}
+      {viewPickerOpen && <FloatingMenu anchor={viewPickerTriggerRef.current} treeId="calendar-view-picker" className="calendar-view-picker" label="选择日历视图" role="listbox" onClose={() => setViewPickerOpen(false)}>{CALENDAR_MENU_VIEWS.map((view) => <Fragment key={view.id}>{view.menuDividerBefore && <div role="separator" aria-orientation="horizontal" style={{ height: 1, margin: '4px 6px', background: 'var(--border)' }} />}{<button type="button" role="option" aria-selected={activeView === view.id} aria-keyshortcuts={view.shortcut.includes('/') ? view.shortcut.replace('/', ' ') : undefined} onClick={() => selectView(view.id)}><span aria-label={view.label}>{view.menuLabel}</span><span aria-hidden="true" style={{ marginLeft: 'auto', color: 'var(--text-muted)', fontSize: 12 }}>{view.shortcut}</span>{activeView === view.id && <Check size={15} aria-hidden="true" />}</button>}</Fragment>)}</FloatingMenu>}
       {displaySettingsPage && <DisplaySettingsDialog
         page={displaySettingsPage} colorMode={calendarColorMode} contentStyle={calendarContentStyle}
         habitColorMode={calendarHabitColorMode} habitFixedColor={calendarHabitFixedColor} lists={taskLists}

@@ -494,7 +494,7 @@ export default function CalendarView({ onSelectTask, onCreateTask, onError, week
         initialView={fullCalendarView}
         initialDate={anchorDate}
         views={{
-          threeDay: { type: 'timeGrid', duration: { days: 3 } },
+          threeDay: { type: 'timeGrid', duration: { days: 5 } },
           twoWeek: { type: 'dayGrid', duration: { weeks: 2 } }
         }}
         headerToolbar={false}

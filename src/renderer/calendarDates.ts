@@ -6,6 +6,9 @@ export interface CalendarViewOption {
   id: CalendarViewId
   label: string
   shortLabel: string
+  menuLabel: string
+  shortcut: string
+  menuDividerBefore?: boolean
 }
 
 export interface CalendarDateRange {
@@ -21,14 +24,20 @@ export interface CalendarCreateDraft {
 }
 
 export const CALENDAR_VIEWS: CalendarViewOption[] = [
-  { id: 'year', label: '年视图', shortLabel: '年' },
-  { id: 'month', label: '月视图', shortLabel: '月' },
-  { id: 'week', label: '周视图', shortLabel: '周' },
-  { id: 'day', label: '日视图', shortLabel: '日' },
-  { id: 'agenda', label: '日程视图', shortLabel: '日程' },
-  { id: 'threeDay', label: '多日视图', shortLabel: '3日' },
-  { id: 'twoWeek', label: '多周视图', shortLabel: '2周' }
+  { id: 'year', label: '年视图', shortLabel: '年', menuLabel: '年', shortcut: 'Y/4' },
+  { id: 'month', label: '月视图', shortLabel: '月', menuLabel: '月', shortcut: 'M/3' },
+  { id: 'week', label: '周视图', shortLabel: '周', menuLabel: '周', shortcut: 'W/2' },
+  { id: 'day', label: '日视图', shortLabel: '日', menuLabel: '日', shortcut: 'D/1' },
+  { id: 'agenda', label: '日程视图', shortLabel: '日程', menuLabel: '日程', shortcut: 'A/5' },
+  { id: 'threeDay', label: '多日视图', shortLabel: '5日', menuLabel: '多日', shortcut: '5 天', menuDividerBefore: true },
+  { id: 'twoWeek', label: '多周视图', shortLabel: '2周', menuLabel: '多周', shortcut: '2 周' }
 ]
+
+// The toolbar follows TickTick's chronological view order. The bottom dock
+// keeps its established order so its keyboard navigation remains stable.
+export const CALENDAR_MENU_VIEWS = [
+  'day', 'week', 'month', 'year', 'agenda', 'threeDay', 'twoWeek'
+].map((id) => CALENDAR_VIEWS.find((view) => view.id === id)!)
 
 export const FULL_CALENDAR_VIEW: Partial<Record<CalendarViewId, string>> = {
   month: 'dayGridMonth',
@@ -64,7 +73,7 @@ export function calendarRange(view: CalendarViewId, anchor: Date, weekStartsOn: 
     const start = startOfMonth(day)
     return { start, end: addMonths(start, 1) }
   }
-  if (view === 'threeDay') return { start: day, end: addDays(day, 3) }
+  if (view === 'threeDay') return { start: day, end: addDays(day, 5) }
   if (view === 'twoWeek') {
     const start = startOfWeek(day, { weekStartsOn })
     return { start, end: addDays(start, 14) }
@@ -102,7 +111,7 @@ export function moveCalendarAnchor(view: CalendarViewId, anchor: Date, direction
   if (view === 'year') return addYears(anchor, direction)
   if (view === 'month' || view === 'agenda') return addMonths(anchor, direction)
   if (view === 'week') return addDays(anchor, 7 * direction)
-  if (view === 'threeDay') return addDays(anchor, 3 * direction)
+  if (view === 'threeDay') return addDays(anchor, 5 * direction)
   if (view === 'twoWeek') return addDays(anchor, 14 * direction)
   return addDays(anchor, direction)
 }

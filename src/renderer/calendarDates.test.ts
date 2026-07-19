@@ -12,7 +12,7 @@ describe('calendar dates', () => {
     expect(localDateKey(calendarRange('week', anchor).end)).toBe('2026-09-20')
     expect(localDateKey(calendarRange('day', anchor).end)).toBe('2026-09-17')
     expect(localDateKey(calendarRange('agenda', anchor).end)).toBe('2026-10-01')
-    expect(localDateKey(calendarRange('threeDay', anchor).end)).toBe('2026-09-19')
+    expect(localDateKey(calendarRange('threeDay', anchor).end)).toBe('2026-09-21')
     expect(localDateKey(calendarRange('twoWeek', anchor).end)).toBe('2026-09-27')
     expect(localDateKey(calendarRange('week', anchor, 1).start)).toBe('2026-09-14')
   })
@@ -24,7 +24,7 @@ describe('calendar dates', () => {
     expect(calendarTitle('week', anchor)).toBe('12月')
     expect(localDateKey(moveCalendarAnchor('year', anchor, 1))).toBe('2027-12-31')
     expect(localDateKey(moveCalendarAnchor('month', anchor, 1))).toBe('2027-01-31')
-    expect(localDateKey(moveCalendarAnchor('threeDay', anchor, 1))).toBe('2027-01-03')
+    expect(localDateKey(moveCalendarAnchor('threeDay', anchor, 1))).toBe('2027-01-05')
     expect(localDateKey(moveCalendarAnchor('twoWeek', anchor, -1))).toBe('2026-12-17')
   })
 
