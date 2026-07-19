@@ -4137,10 +4137,6 @@ body { font-size: var(--app-font-size); }
   --sidebar-active-background: color-mix(in srgb, var(--primary) 27%, var(--surface));
   --sidebar-active-color: color-mix(in srgb, var(--primary) 13%, var(--text));
 }
-:root[data-color-theme] .calendar-content .fc .fc-event.calendar-task {
-  --calendar-event-color: var(--primary) !important;
-  --calendar-event-bg: color-mix(in srgb, var(--primary) 39%, var(--surface)) !important;
-}
 :root .activity-button.activity-tasks .activity-button-icon,
 :root .activity-button.activity-tasks.active .activity-button-icon {
   background: transparent;

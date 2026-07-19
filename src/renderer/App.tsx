@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlignJustify, ArrowDownUp, Check, Columns3, Eye, EyeOff, GanttChartSquare, MoreHorizontal } from 'lucide-react'
-import type { CreateListInput, CreateTaskInput, EntityKind, FilterCondition, FilterExpression, GroupMode, HabitCheckInDTO, ListContentType, ListDTO, ListViewType, NotePatchInput, QuadrantId, QuadrantRulesDTO, RelocateTaskInput, SortDirection, SortMode, TaskDTO, TaskPatchInput, TaskScope, TaskSearchQuery, UpdateListInput, ViewId, ViewPreferenceDTO } from '../shared/types'
+import { AlignJustify, ArrowDownUp, Check, ChevronDown, ChevronRight, Columns3, Eye, EyeOff, GanttChartSquare, MoreHorizontal } from 'lucide-react'
+import type { CreateListInput, CreateTaskInput, EntityKind, FilterCondition, FilterDTO, FilterExpression, GroupMode, HabitCheckInDTO, ListContentType, ListDTO, ListViewType, NotePatchInput, QuadrantId, QuadrantRulesDTO, RelocateTaskInput, SortDirection, SortMode, TaskDTO, TaskPatchInput, TaskScope, TaskSearchQuery, UpdateListInput, ViewId, ViewPreferenceDTO } from '../shared/types'
 import { assignTaskToQuadrant, createDefaultQuadrantRules, quadrantPatch } from '../shared/quadrant'
 import { unwrap } from './api'
 import { shouldShowCompletedSection, taskListQueryKey } from './completedSection'
@@ -22,6 +22,7 @@ import SettingsDialog, { type SettingsTab } from './components/SettingsDialog'
 import Toast from './components/Toast'
 import RecoveryScreen from './components/RecoveryScreen'
 import ListSettingsDialog from './components/ListSettingsDialog'
+import FilterCreateDialog from './components/FilterCreateDialog'
 import BoardView from './components/BoardView'
 import TimelineView from './components/TimelineView'
 import FocusView from './components/FocusView'
@@ -51,6 +52,7 @@ export default function App() {
   const [rulesOpen, setRulesOpen] = useState(false)
   const [settingsTab, setSettingsTab] = useState<SettingsTab>('appearance')
   const [calendarModalOpen, setCalendarModalOpen] = useState(false)
+  const [filterDialogTarget, setFilterDialogTarget] = useState<FilterDTO | 'create' | null>(null)
   const quadrantRefreshInFlight = useRef(false)
   const detailReturnFocus = useRef<HTMLElement | null>(null)
   const rulesReturnFocus = useRef<HTMLElement | null>(null)
@@ -258,6 +260,7 @@ export default function App() {
     if (calendarModalOpen) return
     rulesReturnFocus.current = trigger
     setListDialog(null)
+    setFilterDialogTarget(null)
     openSearch(false)
     openSettings(false)
     setRulesOpen(true)
@@ -271,8 +274,8 @@ export default function App() {
       else document.querySelector<HTMLElement>('#quadrant-title')?.focus()
     })
   }
-  const openSearchModal = () => { if (calendarModalOpen) return; setListDialog(null); if (rulesOpen) setRulesOpen(false); if (detailOpen) closeDetail(); openSettings(false); openSearch(true) }
-  const openSettingsModal = (tab: SettingsTab = 'appearance') => { if (calendarModalOpen) return; setListDialog(null); if (rulesOpen) setRulesOpen(false); if (detailOpen) closeDetail(); setSettingsTab(tab); openSearch(false); openSettings(true) }
+  const openSearchModal = () => { if (calendarModalOpen) return; setListDialog(null); setFilterDialogTarget(null); if (rulesOpen) setRulesOpen(false); if (detailOpen) closeDetail(); openSettings(false); openSearch(true) }
+  const openSettingsModal = (tab: SettingsTab = 'appearance') => { if (calendarModalOpen) return; setListDialog(null); setFilterDialogTarget(null); if (rulesOpen) setRulesOpen(false); if (detailOpen) closeDetail(); setSettingsTab(tab); openSearch(false); openSettings(true) }
 
   const defaultTaskListId = defaultTaskListIdForScope(scope, lists)
   const folderNeedsTaskList = scope.kind === 'folder' && !listsQuery.isLoading && !defaultTaskListId
@@ -437,6 +440,7 @@ export default function App() {
     openSearch(false)
     openSettings(false)
     setRulesOpen(false)
+    setFilterDialogTarget(null)
     if (detailOpen) closeDetail()
     setListError(null)
     setListDialog({ mode, list, defaultFolderId })
@@ -832,7 +836,7 @@ export default function App() {
   const loading = healthQuery.isLoading || listsQuery.isLoading || tagsQuery.isLoading || tasksQuery.isLoading || notesQuery.isLoading || smartHabitsQuery.isLoading || smartHabitCheckInsQuery.isLoading
 
   // TickTick keeps the task list interactive while the details drawer is open.
-  const shellModalOpen = rulesOpen || Boolean(listDialog) || searchOpen || settingsOpen
+  const shellModalOpen = rulesOpen || Boolean(listDialog) || Boolean(filterDialogTarget) || searchOpen || settingsOpen
   const features = settingsQuery.data?.features
   const searchCommands: SearchCommand[] = [
     { id: 'new-task', label: '新建任务', description: '在收集箱快速添加任务', keywords: ['添加', '收集箱'], shortcut: 'N', run: () => { setView('inbox'); focusQuickAdd() } },
@@ -891,8 +895,9 @@ export default function App() {
               onMergeTag={async (source, target) => { unwrap(await window.doit.tags.merge(source.id, target.id)); if (scope.kind === 'tag' && scope.tagId === source.id) setView('all'); await invalidate(); showToast({ message: `已将“${source.name}”合并到“${target.name}”` }) }}
               onToggleTagPinned={async (tag, pinned) => { unwrap(await window.doit.tags.update(tag.id, { pinned })); await invalidate() }}
               onRemoveTag={async (tag) => { unwrap(await window.doit.tags.remove(tag.id)); await invalidate() }}
-              onOpenTagManagement={() => openSettingsModal('more')}
-              onOpenFilterManagement={() => openSettingsModal('more')}
+              onCreateFilter={() => { if (!calendarModalOpen) setFilterDialogTarget('create') }}
+              onEditFilter={(filter) => { if (!calendarModalOpen) setFilterDialogTarget(filter) }}
+              onRemoveFilter={async (filter) => { unwrap(await window.doit.filters.remove(filter.id)); if (scope.kind === 'filter' && scope.filterId === filter.id) setView('all'); await invalidate() }}
               onNavigate={(nextView, nextListId) => { setView(nextView, nextListId); closeNavigation(narrowNavigation) }}
               onNavigateScope={(nextScope) => { setScope(nextScope); closeNavigation(narrowNavigation) }}
               onAddList={(folderId) => openListDialog('create', null, folderId ?? null)}
@@ -1076,6 +1081,7 @@ export default function App() {
       />
       <SettingsDialog open={settingsOpen} settings={settingsQuery.data} initialTab={settingsTab} onClose={() => openSettings(false)} onChanged={async () => { await queryClient.invalidateQueries({ queryKey: ['settings'] }) }} />
       <ListSettingsDialog open={Boolean(listDialog)} mode={listDialog?.mode ?? 'create'} list={listDialog?.list ?? null} defaultFolderId={listDialog?.defaultFolderId ?? null} folders={listsQuery.data?.folders ?? []} saving={listSaving} error={listError} onClose={() => setListDialog(null)} onSubmit={saveList} />
+      {filterDialogTarget && <FilterCreateDialog lists={lists} tags={tagsQuery.data ?? []} filter={filterDialogTarget === 'create' ? null : filterDialogTarget} onCreate={async (name, expression) => { unwrap(await window.doit.filters.create(name, expression)); await invalidate() }} onUpdate={async (filter, patch) => { unwrap(await window.doit.filters.update(filter.id, patch)); await invalidate() }} onClose={() => setFilterDialogTarget(null)} />}
       <QuadrantRulesDialog open={rulesOpen} rules={quadrantRules} lists={lists} tags={tagsQuery.data ?? []} tasks={quadrantTasksQuery.data ?? []} onClose={closeRules} onSave={saveQuadrantRules} />
       {confirmDialog}
       <Toast />

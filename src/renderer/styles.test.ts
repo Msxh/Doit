@@ -361,11 +361,8 @@ describe('desktop layer and semantic color contracts', () => {
     expect(themedHoverRules.at(-1)?.[1]).toMatch(/background:\s*rgb\(255\s+255\s+255\s*\/\s*15%\)/)
   })
 
-  it('applies every appearance palette to calendar task cards', () => {
-    const themedCalendarRules = [...css.matchAll(/:root\[data-color-theme\]\s+\.calendar-content \.fc \.fc-event\.calendar-task\s*\{([^}]*)\}/gs)]
-    const themedCalendar = themedCalendarRules.at(-1)?.[1] ?? ''
-    expect(themedCalendar).toMatch(/--calendar-event-color:\s*var\(--primary\)\s*!important/)
-    expect(themedCalendar).toMatch(/--calendar-event-bg:/)
+  it('does not override list colours with the global appearance palette', () => {
+    expect(css).not.toMatch(/:root\[data-color-theme\]\s+\.calendar-content \.fc \.fc-event\.calendar-task\s*\{/)
   })
 
   it('matches TickTick’s compact tag-creation dialog geometry', () => {

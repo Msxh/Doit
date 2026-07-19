@@ -57,13 +57,14 @@ vi.mock('@tanstack/react-query', () => ({
 
 vi.mock('./components/TitleBar', () => ({ default: ({ onSearch, showNavigationToggle, navigationOpen, navigationButtonRef, onToggleNavigation }: any) => <div data-testid="titlebar"><button onClick={onSearch}>顶栏搜索</button>{showNavigationToggle && <button ref={navigationButtonRef} aria-label={navigationOpen ? '收起任务导航' : '展开任务导航'} onClick={onToggleNavigation}>导航</button>}</div> }))
 vi.mock('./components/ActivityRail', () => ({ default: ({ onTasks, onQuadrant, onCalendar, onSettings }: any) => <nav><button onClick={onTasks}>任务模块</button><button onClick={onQuadrant}>四象限模块</button><button onClick={onCalendar}>日历模块</button><button onClick={onSettings}>设置入口</button></nav> }))
-vi.mock('./components/Sidebar', () => ({ default: ({ onAddList, onNavigate, onNavigateScope, smartCounts }: any) => <aside className="sidebar"><button aria-current="page" onClick={() => onNavigate('today')}>今天导航</button><button onClick={() => onNavigateScope({ kind: 'tag', tagId: 'tag-low' })}>低重要导航</button><span>今天计数：{smartCounts?.today ?? 0}</span><button onClick={onAddList}>添加清单</button></aside> }))
+vi.mock('./components/Sidebar', () => ({ default: ({ onAddList, onCreateFilter, onEditFilter, onNavigate, onNavigateScope, smartCounts }: any) => <aside className="sidebar"><button aria-current="page" onClick={() => onNavigate('today')}>今天导航</button><button onClick={() => onNavigateScope({ kind: 'tag', tagId: 'tag-low' })}>低重要导航</button><span>今天计数：{smartCounts?.today ?? 0}</span><button onClick={onAddList}>添加清单</button><button onClick={onCreateFilter}>新建过滤器</button><button onClick={() => onEditFilter({ id: 'filter-one', name: '本周重点', expression: { kind: 'condition', field: 'keyword', operator: 'contains', value: '重点' }, position: 0, createdAt: '', updatedAt: '' })}>编辑过滤器</button></aside> }))
 vi.mock('./components/ListPane', () => ({ default: ({ tasks, habitEntries = [], onSelect, onToggleCompletion, onCreateTask }: any) => <div>列表视图<button onClick={() => void onCreateTask({ title: '标签中新建任务' })}>标签页新增任务</button>{tasks.map((task: any) => <span key={task.id}><button onClick={() => onSelect({ kind: 'task', id: task.id })}>{task.title}</button><button aria-label={`切换完成：${task.title}`} onClick={() => onToggleCompletion(task)}>切换</button></span>)}{habitEntries.map((entry: any) => <span key={entry.id}>智能习惯：{entry.habit.name}</span>)}</div> }))
 vi.mock('./components/DetailPanel', () => ({ default: ({ open }: { open: boolean }) => open ? <div role="dialog" aria-label="任务详情">详情</div> : null }))
 vi.mock('./components/CalendarView', () => ({ default: ({ onModalOpenChange }: { onModalOpenChange: (open: boolean) => void }) => <><aside aria-label="日历导航">日历筛选</aside><button onClick={() => onModalOpenChange(true)}>打开日历模态</button></> }))
 vi.mock('./components/SearchDialog', () => ({ default: ({ open, commands = [] }: { open: boolean; commands?: Array<{ id: string; label: string; run: () => void }> }) => open ? <div role="dialog" aria-label="搜索">搜索{commands.map((command) => <button key={command.id} onClick={command.run}>{command.label}</button>)}</div> : null }))
 vi.mock('./components/SettingsDialog', () => ({ default: ({ open }: { open: boolean }) => open ? <div role="dialog" aria-label="设置">设置</div> : null }))
 vi.mock('./components/ListSettingsDialog', () => ({ default: ({ open }: { open: boolean }) => open ? <div role="dialog" aria-label="清单设置">清单设置</div> : null }))
+vi.mock('./components/FilterCreateDialog', () => ({ default: ({ filter, onClose }: { filter?: { name: string } | null; onClose: () => void }) => <div role="dialog" aria-label={filter ? '编辑过滤器' : '添加过滤器'}>{filter?.name}<button onClick={onClose}>关闭过滤器</button></div> }))
 vi.mock('./components/QuadrantView', () => ({ default: () => <div>四象限视图</div> }))
 vi.mock('./components/QuadrantRulesDialog', () => ({ default: () => null }))
 vi.mock('./components/SearchResultsView', () => ({ default: () => <div>搜索结果</div> }))
@@ -119,6 +120,23 @@ function setViewport(width: number) {
 }
 
 describe('App overlay coordination', () => {
+  it('opens filter configuration directly from the sidebar', () => {
+    render(<App />)
+
+    fireEvent.click(screen.getByRole('button', { name: '新建过滤器' }))
+
+    expect(screen.getByRole('dialog', { name: '添加过滤器' })).toBeInTheDocument()
+    expect(screen.queryByRole('dialog', { name: '设置' })).not.toBeInTheDocument()
+  })
+
+  it('opens an existing filter in edit mode from the sidebar', () => {
+    render(<App />)
+
+    fireEvent.click(screen.getByRole('button', { name: '编辑过滤器' }))
+
+    expect(screen.getByRole('dialog', { name: '编辑过滤器' })).toHaveTextContent('本周重点')
+  })
+
   it('passes the current tag to a task created after navigating into a tag view', async () => {
     render(<App />)
 

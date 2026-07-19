@@ -103,8 +103,8 @@ describe('Sidebar', () => {
     const tags = [{ id: 'tag', name: '重点', color: '#EF4444', parentTagId: null, position: 0, pinned: false }]
     const filters = [{ id: 'filter', name: '本周重点', expression: { kind: 'condition' as const, field: 'tag' as const, operator: 'any' as const, value: ['tag'] }, position: 0, createdAt: '', updatedAt: '' }]
     const onCreateTag = vi.fn(async () => undefined)
-    const onOpenFilterManagement = vi.fn()
-    render(<Sidebar {...baseProps} tags={tags} filters={filters} onCreateTag={onCreateTag} onOpenFilterManagement={onOpenFilterManagement} />)
+    const onCreateFilter = vi.fn()
+    render(<Sidebar {...baseProps} tags={tags} filters={filters} onCreateTag={onCreateTag} onCreateFilter={onCreateFilter} />)
 
     const tagHeading = screen.getByRole('group', { name: '标签' })
     expect(tagHeading).not.toHaveAttribute('data-hovered', 'true')
@@ -127,7 +127,7 @@ describe('Sidebar', () => {
     fireEvent.pointerEnter(filterHeading)
     expect(filterHeading).toHaveAttribute('data-hovered', 'true')
     fireEvent.click(screen.getByRole('button', { name: '新建过滤器' }))
-    expect(onOpenFilterManagement).toHaveBeenCalledTimes(1)
+    expect(onCreateFilter).toHaveBeenCalledTimes(1)
   })
 
   it('reveals a tag-row menu on hover and saves edits through the existing tag dialog', async () => {
@@ -143,6 +143,7 @@ describe('Sidebar', () => {
     const menu = screen.getByRole('menu', { name: '标签菜单：重点' })
     expect(menu).toBeInTheDocument()
     expect(menu).toHaveClass('floating-menu', 'tag-menu')
+    expect(menu).toHaveAttribute('data-floating-tree', 'sidebar-tag:tag')
     expect(menu.closest('.sidebar')).toBeNull()
     fireEvent.click(screen.getByRole('menuitem', { name: '编辑' }))
 
@@ -153,6 +154,23 @@ describe('Sidebar', () => {
     fireEvent.click(screen.getByRole('button', { name: '保存标签' }))
 
     await waitFor(() => expect(onUpdateTag).toHaveBeenCalledWith(tag, { name: '重要', color: '#FFA62F', icon: null, parentTagId: null }))
+  })
+
+  it('opens the saved-filter menu so existing filters remain editable and removable', async () => {
+    const filter = { id: 'filter', name: '本周重点', expression: { kind: 'condition' as const, field: 'tag' as const, operator: 'any' as const, value: ['tag'] }, position: 0, createdAt: '', updatedAt: '' }
+    const onEditFilter = vi.fn()
+    render(<Sidebar {...baseProps} filters={[filter]} onEditFilter={onEditFilter} onRemoveFilter={vi.fn(async () => undefined)} />)
+
+    const row = screen.getByRole('button', { name: '本周重点' }).closest('.filter-nav-row')!
+    fireEvent.pointerEnter(row)
+    fireEvent.click(screen.getByRole('button', { name: '管理过滤器：本周重点' }))
+
+    const menu = screen.getByRole('menu', { name: '过滤器菜单：本周重点' })
+    expect(menu).toHaveClass('floating-menu', 'tag-menu')
+    expect(screen.getByRole('menuitem', { name: '删除' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('menuitem', { name: '编辑' }))
+
+    expect(onEditFilter).toHaveBeenCalledWith(filter)
   })
 
   it('selects a destination before merging a tag from its sidebar menu', async () => {
