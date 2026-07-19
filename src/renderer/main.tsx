@@ -24,6 +24,7 @@ import './tag-editor-parity.css'
 import './calendar-view-menu-parity.css'
 import './task-menu-schedule-parity.css'
 import './sidebar-list-menu-parity.css'
+import './settings-about-parity.css'
 
 const queryClient = new QueryClient({
   defaultOptions: {

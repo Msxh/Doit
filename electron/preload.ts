@@ -149,6 +149,9 @@ const api: DoitAPI = {
     get: () => ipcRenderer.invoke('doit:settings:get'),
     update: (patch) => ipcRenderer.invoke('doit:settings:update', patch)
   },
+  app: {
+    version: () => ipcRenderer.invoke('doit:app:version')
+  },
   window: {
     minimize: () => ipcRenderer.send('doit:window:minimize'),
     maximize: () => ipcRenderer.send('doit:window:maximize'),

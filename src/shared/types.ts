@@ -852,6 +852,9 @@ export interface DoitAPI {
     get(): Promise<Result<SettingsDTO>>
     update(patch: SettingsPatchDTO): Promise<Result<SettingsDTO>>
   }
+  app: {
+    version(): Promise<Result<string>>
+  }
   window: {
     minimize(): void
     maximize(): void

@@ -146,7 +146,7 @@ describe('SettingsDialog', () => {
     render(<QueryClientProvider client={queryClient}><SettingsDialog open settings={settings} onClose={vi.fn()} onChanged={vi.fn()} /></QueryClientProvider>)
 
     const dialog = screen.getByRole('dialog', { name: '设置' })
-    for (const label of ['功能模块', '智能清单', '提醒与通知', '日期与时间', '外观', '更多设置', '专注', '关联与导入', '快捷键']) {
+    for (const label of ['功能模块', '智能清单', '提醒与通知', '日期与时间', '外观', '更多设置', '专注', '关联与导入', '快捷键', '关于']) {
       expect(within(dialog).getByRole('button', { name: label })).toBeVisible()
     }
     fireEvent.click(within(dialog).getByRole('button', { name: '功能模块' }))
@@ -154,6 +154,18 @@ describe('SettingsDialog', () => {
     expect(screen.getByRole('heading', { name: '功能模块' })).toBeVisible()
     fireEvent.click(screen.getByRole('switch', { name: '日历' }))
     await waitFor(() => expect(update).toHaveBeenCalledWith({ features: { calendar: false } }))
+  })
+
+  it('shows the application version in the about settings page', async () => {
+    const version = vi.fn(async () => ({ ok: true as const, data: '0.0.1' }))
+    Object.defineProperty(window, 'doit', { configurable: true, value: { app: { version } } })
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(<QueryClientProvider client={queryClient}><SettingsDialog open settings={settings} onClose={vi.fn()} onChanged={vi.fn()} /></QueryClientProvider>)
+
+    fireEvent.click(screen.getByRole('button', { name: '关于' }))
+    expect(screen.getByRole('heading', { name: '关于' })).toBeVisible()
+    expect(await screen.findByText('版本 0.0.1')).toBeVisible()
+    expect(version).toHaveBeenCalledOnce()
   })
 
   it('saves clock, lunar, and week-number display preferences', async () => {

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArchiveRestore, Bell, CalendarDays, ChevronRight, Clock3, Download, Filter, Focus, FolderOpen, Image, Keyboard, Laptop, LayoutGrid, Monitor, Palette, Plug, RotateCcw, Settings2, SlidersHorizontal, Sun, Timer, Type, Upload, X } from 'lucide-react'
+import { ArchiveRestore, Bell, CalendarDays, ChevronRight, Clock3, Download, Filter, Focus, FolderOpen, Image, Info, Keyboard, Laptop, LayoutGrid, Monitor, Palette, Plug, RotateCcw, Settings2, SlidersHorizontal, Sun, Timer, Type, Upload, X } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
 import type { AppearanceSettingsDTO, FocusSettingsDTO, SettingsDTO, SettingsPatchDTO } from '../../shared/types'
 import { APPEARANCE_BACKGROUND_PRESETS } from '../../shared/appearancePresets'
@@ -8,7 +8,7 @@ import { resolveAppearanceImageTheme } from '../appearanceThemeAssets'
 import { useConfirmDialog } from './ConfirmDialog'
 import SettingsSelect, { SettingsMultiSelect, type SettingsSelectOption } from './SettingsSelect'
 
-export type SettingsTab = 'features' | 'smartLists' | 'reminders' | 'dateTime' | 'appearance' | 'more' | 'focus' | 'backup' | 'shortcuts'
+export type SettingsTab = 'features' | 'smartLists' | 'reminders' | 'dateTime' | 'appearance' | 'more' | 'focus' | 'backup' | 'shortcuts' | 'about'
 
 interface Props {
   open: boolean
@@ -137,6 +137,8 @@ export default function SettingsDialog({ open, settings, initialTab = 'appearanc
           <button type="button" className={tab === 'focus' ? 'active' : ''} onClick={() => setTab('focus')}><Timer size={17} />专注</button>
           <button type="button" className={tab === 'backup' ? 'active' : ''} onClick={() => setTab('backup')}><Plug size={17} />关联与导入</button>
           <button type="button" className={tab === 'shortcuts' ? 'active' : ''} onClick={() => setTab('shortcuts')}><Keyboard size={17} />快捷键</button>
+          <div role="separator" aria-hidden="true" style={{ height: 1, margin: '8px 12px', background: 'var(--border)' }} />
+          <button type="button" className={tab === 'about' ? 'active' : ''} onClick={() => setTab('about')}><Info size={17} />关于</button>
         </aside>
         <section className="settings-content">
           <header className="settings-content-header">
@@ -187,6 +189,7 @@ export default function SettingsDialog({ open, settings, initialTab = 'appearanc
                 <div className="backup-list"><h4>本机备份</h4>{backups.isLoading ? <div className="search-loading"><span className="spinner" />读取中</div> : backups.isError ? <div className="backup-empty" role="alert"><ArchiveRestore size={22} /><p>读取备份失败</p><button type="button" onClick={() => void backups.refetch()}>重试</button></div> : backups.data?.length ? backups.data.map((backup) => <div className="backup-row" key={backup.fileName}><span className="backup-icon"><ArchiveRestore size={17} /></span><div><strong>{backup.kind === 'daily' ? '每日备份' : backup.kind === 'weekly' ? '每周备份' : '保护备份'}</strong><small>{new Intl.DateTimeFormat('zh-CN', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(backup.createdAt))} · {(backup.size / 1024 / 1024).toFixed(1)} MB</small></div><button disabled={backupBusy} onClick={() => void (async () => { if (await confirmAction({ title: '恢复备份', message: '恢复会替换当前本地数据并重新启动 Doit。是否继续？', confirmLabel: '恢复并重启', tone: 'danger' })) await runBackupAction('恢复备份', async () => unwrap(await window.doit.backup.restore(backup.fileName))) })()} aria-label={`恢复 ${backup.fileName}`}><RotateCcw size={16} /></button></div>) : <div className="backup-empty"><ArchiveRestore size={22} /><p>应用启动后会自动生成每日和每周备份</p></div>}</div>
               </div>
             )}
+            {tab === 'about' && <AboutSettings />}
           </div>
         </section>
       </div>
@@ -306,7 +309,7 @@ function Appearance({ settings, update, onError }: { settings: SettingsDTO; upda
       </fieldset>
 
       <SettingRow icon={<Palette size={18} />} title="完成样式" description="控制已完成任务的表现"><SettingsSelect ariaLabel="完成样式" value={appearance.completedTaskStyle} options={[{ value: 'line-through', label: '删除线' }, { value: 'fade', label: '淡化' }, { value: 'plain', label: '保持原样' }]} onChange={(value) => void updateAppearance({ completedTaskStyle: value as typeof appearance.completedTaskStyle })} /></SettingRow>
-    </div>}
+              </div>}
   </div>
 }
 
@@ -328,6 +331,18 @@ function TaskDefaults({ settings, update }: { settings: SettingsDTO; update: (pa
     <SettingRow icon={<Bell size={18} />} title="全天任务默认提醒" description="相对全天任务结束时间，留空表示无提醒"><input aria-label="全天任务默认提醒" type="number" value={allDayReminder ?? ''} placeholder="分钟" onChange={(event) => update({ defaultAllDayReminderMinutes: event.target.value ? Number(event.target.value) : null, defaultReminderMinutes: null })} /></SettingRow>
     <SettingRow icon={<FolderOpen size={18} />} title="默认标签" description="从下拉菜单勾选多个标签"><SettingsMultiSelect ariaLabel="默认标签" values={settings.defaultTagIds ?? []} options={tagOptions} onChange={(values) => void update({ defaultTagIds: values })} /></SettingRow>
     <SettingRow icon={<FolderOpen size={18} />} title="新任务位置" description="控制任务在手动排序中的初始位置"><SettingsSelect ariaLabel="新任务位置" value={settings.defaultTaskPosition ?? 'bottom'} options={[{ value: 'top', label: '列表顶部' }, { value: 'bottom', label: '列表底部' }]} onChange={(value) => void update({ defaultTaskPosition: value as NonNullable<SettingsDTO['defaultTaskPosition']> })} /></SettingRow>
+  </div>
+}
+
+function AboutSettings() {
+  const version = useQuery({ queryKey: ['app-version'], queryFn: async () => unwrap(await window.doit.app.version()), staleTime: Infinity })
+  return <div className="settings-page about-settings-page">
+    <header><h3>关于</h3><p>Doit 是一个以本地数据为先的任务与专注应用。</p></header>
+    <section className="about-app-summary" aria-label="应用版本">
+      <span className="about-app-icon"><Info size={22} /></span>
+      <div><strong>Doit</strong><small>{version.isLoading ? '正在读取版本' : version.data ? `版本 ${version.data}` : '版本信息暂不可用'}</small></div>
+    </section>
+    <section className="about-data-note"><FolderOpen size={18} /><div><strong>本地数据</strong><p>任务、清单、专注记录和备份默认保存在这台设备上。</p></div></section>
   </div>
 }
 

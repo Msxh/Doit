@@ -1,0 +1,26 @@
+/* TickTick groups its compact about entry at the foot of Settings. */
+.about-app-summary {
+  min-height: 92px;
+  padding: 20px;
+  border-radius: 14px;
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  background: #fafafa;
+}
+
+.about-app-icon {
+  width: 42px;
+  height: 42px;
+  border-radius: 13px;
+  display: grid;
+  place-items: center;
+  background: var(--primary-soft);
+  color: var(--primary);
+}
+
+.about-app-summary strong,
+.about-data-note strong { display: block; color: var(--text); font-size: 15px; font-weight: 650; }
+.about-app-summary small { display: block; margin-top: 4px; color: var(--text-muted); font-size: 13px; }
+.about-data-note { margin-top: 14px; padding: 16px 4px; display: flex; align-items: flex-start; gap: 11px; color: var(--text-muted); }
+.about-data-note > p { margin: 5px 0 0; color: var(--text-muted); font-size: 13px; line-height: 1.55; }
