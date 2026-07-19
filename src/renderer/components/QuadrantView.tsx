@@ -15,6 +15,7 @@ import {
 import { compareQuadrantTasks, formatQuadrantDueDate } from '../quadrantPresentation'
 import ListIcon from './ListIcon'
 import FloatingMenu from './FloatingMenu'
+import SettingsSelect from './SettingsSelect'
 
 interface Props {
   tasks: TaskDTO[]
@@ -299,9 +300,7 @@ function QuadrantCreateCard({ lists, onCancel, onCreate }: { lists: ListDTO[]; o
         if (event.key === 'Escape') { event.preventDefault(); onCancel() }
       }} placeholder="任务名称" aria-label="任务名称" disabled={saving} />
       <div>
-        <select value={listId} onChange={(event) => setListId(event.target.value)} aria-label="任务清单" disabled={saving}>
-          {taskLists.map((list) => <option key={list.id} value={list.id}>{list.name}</option>)}
-        </select>
+        <SettingsSelect className="quadrant-create-list-select" ariaLabel="任务清单" value={listId} disabled={saving} onChange={setListId} options={taskLists.map((list) => ({ value: list.id, label: list.name }))} />
         <button onClick={onCancel} disabled={saving} aria-label="取消新建任务"><X size={13} /></button>
         <button className="primary" onClick={() => void submit()} disabled={!title.trim() || saving} aria-busy={saving}>{saving ? '添加中…' : '添加'}</button>
       </div>

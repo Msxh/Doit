@@ -3,6 +3,7 @@ import { Check, ChevronDown, RotateCcw, X } from 'lucide-react'
 import { PRIORITY_META } from '../../shared/priority'
 import { DEFAULT_QUADRANT_NAMES, quadrantName, QUADRANT_ORDER, resolveQuadrantOrder } from '../../shared/quadrant'
 import type { ListDTO, Priority, QuadrantId, QuadrantRuleDate, QuadrantRulesDTO, TagDTO, TaskDTO } from '../../shared/types'
+import SettingsSelect from './SettingsSelect'
 
 interface Props {
   open: boolean
@@ -189,9 +190,7 @@ export default function QuadrantRulesDialog({ open, rules, lists, tags, tasks, o
 
             <div className="quadrant-rule-field compact">
               <label htmlFor="quadrant-rule-date">日期</label>
-              <select id="quadrant-rule-date" value={rule.date} onChange={(event) => updateRule({ date: event.target.value as QuadrantRuleDate })}>
-                {DATE_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-              </select>
+              <SettingsSelect className="quadrant-rule-date-select" ariaLabel="日期" value={rule.date} onChange={(value) => updateRule({ date: value as QuadrantRuleDate })} options={DATE_OPTIONS} />
             </div>
 
             <RuleChooser label="清单" count={rule.listIds.length} emptyText="所有清单">

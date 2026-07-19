@@ -14,6 +14,7 @@ import './batch-task-select.css'
 import './quick-template-select.css'
 import './search-filter-select.css'
 import './tag-merge-select.css'
+import './quadrant-select.css'
 
 const queryClient = new QueryClient({
   defaultOptions: {

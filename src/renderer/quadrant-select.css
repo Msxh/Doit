@@ -1,0 +1,9 @@
+.quadrant-create-card .settings-select.quadrant-create-list-select { width: min(120px, 42vw); min-width: 0; }
+.quadrant-create-card .settings-select.quadrant-create-list-select > button { min-height: 25px; padding: 0 6px; border: 0; border-radius: 5px; justify-content: space-between; background: var(--surface-muted); color: var(--text-muted); font-size: 9px; text-align: left; }
+.quadrant-create-card .settings-select.quadrant-create-list-select > button > span { flex: 1; text-align: left; }
+.quadrant-create-card .settings-select.quadrant-create-list-select + button { margin-left: auto; }
+.quadrant-rule-field .settings-select.quadrant-rule-date-select { width: 100%; min-width: 0; }
+.quadrant-rule-field .settings-select.quadrant-rule-date-select > button { min-height: 31px; padding: 0 9px; border: 1px solid var(--border); border-radius: 7px; justify-content: space-between; background: var(--surface-raised); color: var(--text); font-size: 11px; text-align: left; }
+.quadrant-rule-field .settings-select.quadrant-rule-date-select > button > span { flex: 1; text-align: left; }
+.quadrant-rule-field .settings-select.quadrant-rule-date-select.open > button, .quadrant-rule-field .settings-select.quadrant-rule-date-select > button:hover, .quadrant-rule-field .settings-select.quadrant-rule-date-select > button:focus-visible { border-color: var(--primary); box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 12%, transparent); }
+body:has(.quadrant-rules-dialog) .floating-menu.settings-select-menu { z-index: calc(var(--z-modal) + 1); }
