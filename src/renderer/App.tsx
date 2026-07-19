@@ -140,7 +140,9 @@ export default function App({ initialScope }: { initialScope?: TaskScope }) {
   const activeContentType: ListContentType = activeList?.contentType ?? (view === 'inbox' || view === 'trash' ? 'mixed' : 'task')
   const preferenceQuery = useQuery({ queryKey: ['view-preference', scope], queryFn: async () => unwrap(await window.doit.viewPreferences.get(scope)), enabled: databaseHealthy && view !== 'search' })
   const sectionsQuery = useQuery({ queryKey: ['sections', listId], queryFn: async () => unwrap(await window.doit.sections.list(listId!)), enabled: databaseHealthy && Boolean(listId) })
-  const activeListView = preferenceQuery.data?.layout ?? resolveListView(activeList)
+  const timelineLayoutAvailable = !(scope.kind === 'smart' && scope.view === 'next7')
+  const preferredListView = preferenceQuery.data?.layout ?? resolveListView(activeList)
+  const activeListView = !timelineLayoutAvailable && preferredListView === 'timeline' ? 'list' : preferredListView
   const moduleView = view === 'search' ? searchReturnView : view
   const activeModule: ActivityModule = moduleView === 'quadrant' ? 'quadrant' : moduleView === 'calendar' ? 'calendar' : moduleView === 'focus' ? 'focus' : moduleView === 'habits' ? 'habits' : 'tasks'
   const showTaskNavigation = activeModule === 'tasks' && view !== 'search'
@@ -1231,6 +1233,8 @@ function ViewPreferenceBar({ preference, scope, contentType, onChange }: {
   const showDetails = preference.showDetails ?? true
   const showCheckItems = preference.showCheckItems ?? true
   const canToggleCheckItems = scope.kind === 'smart' && (scope.view === 'today' || scope.view === 'next7')
+  const timelineLayoutAvailable = !(scope.kind === 'smart' && scope.view === 'next7')
+  const selectedLayout = !timelineLayoutAvailable && preference.layout === 'timeline' ? 'list' : preference.layout
   return <div className="view-preference-bar" aria-label="视图设置" style={{ left: 'min(426px, calc(100% - 42px))' }}>
     <div ref={viewPopoverRef} className={`view-preference-options${openPopover === 'view' ? ' is-open' : ''}`}>
       <button type="button" className="preference-icon-button" aria-label="更多操作" aria-expanded={openPopover === 'view'} aria-controls="view-options-popover" title="更多操作" onPointerDown={(event) => openFromPointerDown('view', event)} onMouseDown={(event) => openFromMouseDown('view', event)} onClick={(event) => openFromKeyboardClick('view', event)}><MoreHorizontal size={19} /></button>
@@ -1238,9 +1242,9 @@ function ViewPreferenceBar({ preference, scope, contentType, onChange }: {
         {contentType === 'task' && <div className="view-layout-picker" role="group" aria-label="视图布局">
           <span>视图</span>
           <div>
-            <button type="button" className={preference.layout === 'list' ? 'active' : ''} onClick={() => { setDisplaySettingsOpen(false); setOpenPopover(null); void onChange({ layout: 'list' }) }} aria-label="列表视图" aria-pressed={preference.layout === 'list'}><AlignJustify size={18} /></button>
-            <button type="button" className={preference.layout === 'board' ? 'active' : ''} onClick={() => { setDisplaySettingsOpen(false); setOpenPopover(null); void onChange({ layout: 'board' }) }} aria-label="看板视图" aria-pressed={preference.layout === 'board'}><Columns3 size={18} /></button>
-            <button type="button" className={preference.layout === 'timeline' ? 'active' : ''} onClick={() => { setDisplaySettingsOpen(false); setOpenPopover(null); void onChange({ layout: 'timeline' }) }} aria-label="时间线视图" aria-pressed={preference.layout === 'timeline'}><GanttChartSquare size={18} /></button>
+            <button type="button" className={selectedLayout === 'list' ? 'active' : ''} onClick={() => { setDisplaySettingsOpen(false); setOpenPopover(null); void onChange({ layout: 'list' }) }} aria-label="列表视图" aria-pressed={selectedLayout === 'list'}><AlignJustify size={18} /></button>
+            <button type="button" className={selectedLayout === 'board' ? 'active' : ''} onClick={() => { setDisplaySettingsOpen(false); setOpenPopover(null); void onChange({ layout: 'board' }) }} aria-label="看板视图" aria-pressed={selectedLayout === 'board'}><Columns3 size={18} /></button>
+            <button type="button" className={selectedLayout === 'timeline' ? 'active' : ''} disabled={!timelineLayoutAvailable} onClick={() => { setDisplaySettingsOpen(false); setOpenPopover(null); void onChange({ layout: 'timeline' }) }} aria-label="时间线视图" aria-pressed={selectedLayout === 'timeline'}><GanttChartSquare size={18} /></button>
           </div>
         </div>}
         <button className="preference-menu-row preference-completed-toggle" type="button" onClick={() => void onChange({ showCompleted: !preference.showCompleted })} aria-label={completedActionLabel} aria-pressed={preference.showCompleted}>

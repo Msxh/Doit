@@ -20,7 +20,7 @@ const appTestState = vi.hoisted(() => ({
   databaseHealthError: false,
   entityChangedListener: null as null | ((event: { entity: string; id: string }) => void),
   openSettingsListener: null as null | (() => void),
-  preference: { scope: { kind: 'smart' as const, view: 'today' as const }, layout: 'list' as 'list' | 'board' | 'timeline', groupMode: 'none' as const, sortMode: 'manual' as const, sortDirection: 'asc' as const, showCompleted: true, showDetails: true, showCheckItems: true },
+  preference: { scope: { kind: 'smart' as const, view: 'today' as 'today' | 'next7' }, layout: 'list' as 'list' | 'board' | 'timeline', groupMode: 'none' as const, sortMode: 'manual' as const, sortDirection: 'asc' as const, showCompleted: true, showDetails: true, showCheckItems: true },
   updateViewPreference: vi.fn(async (_scope: unknown, patch: { layout?: 'list' | 'board' | 'timeline' }) => ({ ok: true as const, data: { ...appTestState.preference, ...patch } })),
   invalidateQueries: vi.fn(async () => undefined),
   setQueryData: vi.fn((key: any[], value: any) => {
@@ -444,6 +444,18 @@ describe('App overlay coordination', () => {
 
     expect(more).toHaveAttribute('aria-expanded', 'false')
     expect(screen.queryByRole('group', { name: '视图布局' })).not.toBeInTheDocument()
+  })
+
+  it('keeps the TickTick-unavailable timeline layout disabled in recent seven days', () => {
+    appTestState.preference = { ...appTestState.preference, scope: { kind: 'smart', view: 'next7' }, layout: 'timeline' }
+    useAppStore.setState({ view: 'next7', scope: { kind: 'smart', view: 'next7' } })
+
+    render(<App />)
+    fireEvent.click(screen.getByLabelText('更多操作'))
+
+    expect(screen.getByRole('button', { name: '时间线视图' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: '列表视图' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByText('列表视图')).toBeInTheDocument()
   })
 
   it('updates the completed section cache immediately after completing a task', async () => {
