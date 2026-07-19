@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
-  Archive, Ban, Briefcase, Check, CheckCircle2, ChevronDown, ChevronRight, Copy,
-  ExternalLink, Filter, MoreHorizontal, Pencil, Pin, Plus, Share2, Sunrise, Tag, Trash2, X
+  Ban, Briefcase, Check, CheckCircle2, ChevronDown, ChevronRight, Filter, MoreHorizontal,
+  Plus, Sunrise, Tag, Trash2, X
 } from 'lucide-react'
 import type { FilterDTO, FolderDTO, ListDTO, SidebarCountMode, SmartListCountsDTO, SmartListKey, SmartListSettingsDTO, TagDTO, TaskListViewId, TaskScope, ViewId } from '../../shared/types'
 import ListIcon from './ListIcon'
@@ -318,14 +318,14 @@ function ListNavRow({ list, active, inset, archived, menuOpen, contextPoint, sho
     <button className="list-nav-main" onClick={onNavigate} disabled={archived} aria-current={active ? 'page' : undefined}><ListIcon icon={list.icon} color={showListColors ? list.color : undefined} className={showListColors ? '' : 'list-color-hidden'} decorative /><span className="nav-label">{list.name}</span>{list.itemCount > 0 && <span className="nav-count">{list.itemCount}</span>}</button>
     <button ref={(node) => { menuTriggerRef.current = node; triggerRef(node) }} className="list-more" onClick={onToggleMenu} aria-label={`管理清单：${list.name}`} aria-haspopup="menu" aria-expanded={menuOpen}><MoreHorizontal size={16} /></button>
     {menuOpen && <FloatingMenu anchor={menuTriggerRef.current} anchorPoint={contextPoint} anchorPointPlacement="below-point" treeId={`sidebar-list:${list.id}`} className="list-menu sidebar-list-menu list-context-menu" label={`清单菜单：${list.name}`} onClose={onCloseMenu}>
-      {!archived && <><button role="menuitem" onClick={onEdit}><Pencil size={16} />编辑</button>
-      <button role="menuitem" disabled={!onPin} onClick={() => run(onPin)}><Pin size={16} />{list.pinned ? '取消置顶' : '置顶'}</button>
-      <button role="menuitem" disabled={!onDuplicate} onClick={() => run(onDuplicate)}><Copy size={16} />复制</button>
-      <button role="menuitem" disabled={!onShare} onClick={() => run(onShare)}><Share2 size={16} />共享</button>
-      <button role="menuitem" disabled={!onOpenWindow} onClick={() => run(onOpenWindow)}><ExternalLink size={16} />打开新窗口</button>
-      <button role="menuitem" disabled={!onArchive} onClick={() => run(onArchive)}><Archive size={16} />归档</button></>}
-      {archived && <button role="menuitem" disabled={!onRestore} onClick={() => run(onRestore)}><Archive size={16} />恢复</button>}
-      <button role="menuitem" className="danger" onClick={onRemove}><Trash2 size={16} />删除</button>
+      {!archived && <><button role="menuitem" onClick={onEdit}>编辑</button>
+      <button role="menuitem" disabled={!onPin} onClick={() => run(onPin)}>{list.pinned ? '取消置顶' : '置顶'}</button>
+      <button role="menuitem" disabled={!onDuplicate} onClick={() => run(onDuplicate)}>复制</button>
+      <button role="menuitem" disabled={!onShare} onClick={() => run(onShare)}>共享</button>
+      <button role="menuitem" disabled={!onOpenWindow} onClick={() => run(onOpenWindow)}>打开新窗口</button>
+      <button role="menuitem" disabled={!onArchive} onClick={() => run(onArchive)}>归档</button></>}
+      {archived && <button role="menuitem" disabled={!onRestore} onClick={() => run(onRestore)}>恢复</button>}
+      <button role="menuitem" className="danger" onClick={onRemove}>删除</button>
     </FloatingMenu>}
   </div>
 }
