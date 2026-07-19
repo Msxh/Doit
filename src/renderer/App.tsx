@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlignJustify, ArrowDownUp, Check, ChevronDown, ChevronRight, Columns3, Eye, EyeOff, GanttChartSquare, MoreHorizontal } from 'lucide-react'
+import { AlignJustify, ArrowDownUp, Check, ChevronDown, ChevronRight, Columns3, Eye, EyeOff, GanttChartSquare, MoreHorizontal, SlidersHorizontal } from 'lucide-react'
 import type { CreateListInput, CreateTaskInput, EntityKind, FilterCondition, FilterDTO, FilterExpression, GroupMode, HabitCheckInDTO, ListContentType, ListDTO, ListViewType, NotePatchInput, QuadrantId, QuadrantRulesDTO, RelocateTaskInput, SortDirection, SortMode, TaskDTO, TaskPatchInput, TaskScope, TaskSearchQuery, UpdateListInput, ViewId, ViewPreferenceDTO } from '../shared/types'
 import { assignTaskToQuadrant, createDefaultQuadrantRules, quadrantPatch } from '../shared/quadrant'
 import { unwrap } from './api'
-import { shouldShowCompletedSection, taskListQueryKey } from './completedSection'
+import { taskListQueryKey } from './completedSection'
 import { resolveEntityRoute } from './entityRouting'
 import { useAppStore } from './store'
 import TitleBar from './components/TitleBar'
@@ -134,7 +134,7 @@ export default function App({ initialScope }: { initialScope?: TaskScope }) {
   const activeModule: ActivityModule = moduleView === 'quadrant' ? 'quadrant' : moduleView === 'calendar' ? 'calendar' : moduleView === 'focus' ? 'focus' : moduleView === 'habits' ? 'habits' : 'tasks'
   const showTaskNavigation = activeModule === 'tasks' && view !== 'search'
   const showWorkspaceNavigation = showTaskNavigation
-  const showCompletedSection = view === 'quadrant' || shouldShowCompletedSection(view, activeListView, activeContentType) || Boolean(preferenceQuery.data?.showCompleted)
+  const showCompletedSection = view === 'quadrant' || view === 'completed' || Boolean(preferenceQuery.data?.showCompleted)
   const completedScopeKey = listId ?? view
   const currentTaskQueryKey = scope.kind === 'smart' || scope.kind === 'list'
     ? taskListQueryKey(view, listId, showCompletedSection)
@@ -532,11 +532,12 @@ export default function App({ initialScope }: { initialScope?: TaskScope }) {
         const task = unwrap(await window.doit.tasks.get(target.id))
         const { view: targetView, listId: targetListId } = resolveEntityRoute('task', task)
         if (targetListId && !await listStillExists(targetListId)) return
-        const currentLists = queryClient.getQueryData<{ lists: ListDTO[] }>(['lists'])?.lists ?? []
-        const targetList = targetListId ? currentLists.find((list) => list.id === targetListId) ?? null : null
-        const targetContentType: ListContentType = targetList?.contentType ?? (targetView === 'inbox' || targetView === 'trash' ? 'mixed' : 'task')
-        const targetShowCompleted = shouldShowCompletedSection(targetView, resolveListView(targetList), targetContentType)
         const targetScope: TaskScope = targetListId ? { kind: 'list', listId: targetListId } : { kind: 'smart', view: targetView }
+        const targetPreference = await queryClient.fetchQuery({
+          queryKey: ['view-preference', targetScope],
+          queryFn: async () => unwrap(await window.doit.viewPreferences.get(targetScope))
+        })
+        const targetShowCompleted = targetView === 'completed' || Boolean(targetPreference.showCompleted)
         setView(targetView, targetListId)
         await queryClient.fetchQuery({
           queryKey: taskListQueryKey(targetView, targetListId, targetShowCompleted),
@@ -1146,11 +1147,13 @@ function ViewPreferenceBar({ preference, scope, contentType, onChange }: {
 }) {
   const [openPopover, setOpenPopover] = useState<'view' | null>(null)
   const [sortSubmenu, setSortSubmenu] = useState<'group' | 'sort' | null>(null)
+  const [displaySettingsOpen, setDisplaySettingsOpen] = useState(false)
   const viewPopoverRef = useRef<HTMLDivElement>(null)
   const pointerPressHandledRef = useRef(false)
   const togglePopover = (target: 'view') => {
     setOpenPopover((current) => current === target ? null : target)
     setSortSubmenu(null)
+    setDisplaySettingsOpen(false)
   }
   const consumePointerPress = () => {
     pointerPressHandledRef.current = true
@@ -1177,13 +1180,14 @@ function ViewPreferenceBar({ preference, scope, contentType, onChange }: {
   useEffect(() => {
     const closeOutside = (event: PointerEvent) => {
       const target = event.target as Node
-      if (!viewPopoverRef.current?.contains(target)) { setOpenPopover(null); setSortSubmenu(null) }
+      if (!viewPopoverRef.current?.contains(target)) { setOpenPopover(null); setSortSubmenu(null); setDisplaySettingsOpen(false) }
     }
     const closeOnEscape = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return
       const active = document.activeElement
       setOpenPopover(null)
       setSortSubmenu(null)
+      setDisplaySettingsOpen(false)
       if (active instanceof HTMLElement && active.closest('.preference-popover')) active.closest('.sort-options, .view-preference-options')?.querySelector<HTMLElement>('.preference-icon-button')?.focus()
     }
     document.addEventListener('pointerdown', closeOutside)
@@ -1208,38 +1212,45 @@ function ViewPreferenceBar({ preference, scope, contentType, onChange }: {
   ]
   const groupLabel = groupOptions.find((option) => option.value === preference.groupMode)?.label ?? '不分组'
   const sortLabel = sortOptions.find((option) => option.value === preference.sortMode)?.label ?? '自定义'
-  const selectGroup = (value: GroupMode) => { setSortSubmenu(null); setOpenPopover(null); void onChange({ groupMode: value }) }
-  const selectSort = (value: SortMode) => { setSortSubmenu(null); setOpenPopover(null); void onChange({ sortMode: value }) }
+  const selectGroup = (value: GroupMode) => { setSortSubmenu(null); setDisplaySettingsOpen(false); setOpenPopover(null); void onChange({ groupMode: value }) }
+  const selectSort = (value: SortMode) => { setSortSubmenu(null); setDisplaySettingsOpen(false); setOpenPopover(null); void onChange({ sortMode: value }) }
+  const completedActionLabel = preference.showCompleted ? '隐藏已完成' : '显示已完成'
   return <div className="view-preference-bar" aria-label="视图设置" style={{ left: 'min(426px, calc(100% - 42px))' }}>
     <div ref={viewPopoverRef} className={`view-preference-options${openPopover === 'view' ? ' is-open' : ''}`}>
       <button type="button" className="preference-icon-button" aria-label="更多操作" aria-expanded={openPopover === 'view'} aria-controls="view-options-popover" title="更多操作" onPointerDown={(event) => openFromPointerDown('view', event)} onMouseDown={(event) => openFromMouseDown('view', event)} onClick={(event) => openFromKeyboardClick('view', event)}><MoreHorizontal size={19} /></button>
-      {openPopover === 'view' && <div id="view-options-popover" className="preference-popover view-options-popover sort-options-popover" role="menu" aria-label="视图与排序选项" style={{ width: 238 }}>
-        <button className="preference-choice-row" type="button" aria-label={`分组：${groupLabel}`} aria-haspopup="menu" aria-expanded={sortSubmenu === 'group'} aria-controls="group-options-popover" onClick={() => setSortSubmenu((current) => current === 'group' ? null : 'group')}>
-          <span><AlignJustify size={18} />分组</span><span>{groupLabel}<ChevronRight size={17} /></span>
-        </button>
-        <button className="preference-choice-row" type="button" aria-label={`排序：${sortLabel}`} aria-haspopup="menu" aria-expanded={sortSubmenu === 'sort'} aria-controls="sort-options-submenu" onClick={() => setSortSubmenu((current) => current === 'sort' ? null : 'sort')}>
-          <span><ArrowDownUp size={18} />排序</span><span>{sortLabel}<ChevronDown size={17} /></span>
-        </button>
-        {sortSubmenu === 'group' && <div id="group-options-popover" className="preference-submenu group-options-submenu" role="menu" aria-label="分组方式">
-          {groupOptions.map((option) => <button key={option.value} type="button" role="menuitemradio" aria-checked={preference.groupMode === option.value} onClick={() => selectGroup(option.value)}><span>{option.label}</span>{preference.groupMode === option.value && <Check size={18} />}</button>)}
-        </div>}
-        {sortSubmenu === 'sort' && <div id="sort-options-submenu" className="preference-submenu sort-options-submenu" role="menu" aria-label="排序方式">
-          {sortOptions.map((option) => <button key={option.value} type="button" role="menuitemradio" aria-checked={preference.sortMode === option.value} onClick={() => selectSort(option.value)}><span>{option.label}</span>{preference.sortMode === option.value && <Check size={18} />}</button>)}
-          <button className="preference-submenu-direction" type="button" onClick={() => void onChange({ sortDirection: (preference.sortDirection === 'asc' ? 'desc' : 'asc') as SortDirection })} aria-label="切换排序方向"><ArrowDownUp size={16} /><span>{preference.sortDirection === 'asc' ? '升序' : '降序'}</span></button>
-        </div>}
+      {openPopover === 'view' && <div id="view-options-popover" className="preference-popover view-options-popover sort-options-popover" role="menu" aria-label="视图与显示选项">
         {contentType === 'task' && <div className="view-layout-picker" role="group" aria-label="视图布局">
           <span>视图</span>
           <div>
-            <button type="button" className={preference.layout === 'list' ? 'active' : ''} onClick={() => { setOpenPopover(null); void onChange({ layout: 'list' }) }} aria-label="列表视图" aria-pressed={preference.layout === 'list'}><AlignJustify size={18} /></button>
-            <button type="button" className={preference.layout === 'board' ? 'active' : ''} onClick={() => { setOpenPopover(null); void onChange({ layout: 'board' }) }} aria-label="看板视图" aria-pressed={preference.layout === 'board'}><Columns3 size={18} /></button>
-            <button type="button" className={preference.layout === 'timeline' ? 'active' : ''} onClick={() => { setOpenPopover(null); void onChange({ layout: 'timeline' }) }} aria-label="时间线视图" aria-pressed={preference.layout === 'timeline'}><GanttChartSquare size={18} /></button>
+            <button type="button" className={preference.layout === 'list' ? 'active' : ''} onClick={() => { setDisplaySettingsOpen(false); setOpenPopover(null); void onChange({ layout: 'list' }) }} aria-label="列表视图" aria-pressed={preference.layout === 'list'}><AlignJustify size={18} /></button>
+            <button type="button" className={preference.layout === 'board' ? 'active' : ''} onClick={() => { setDisplaySettingsOpen(false); setOpenPopover(null); void onChange({ layout: 'board' }) }} aria-label="看板视图" aria-pressed={preference.layout === 'board'}><Columns3 size={18} /></button>
+            <button type="button" className={preference.layout === 'timeline' ? 'active' : ''} onClick={() => { setDisplaySettingsOpen(false); setOpenPopover(null); void onChange({ layout: 'timeline' }) }} aria-label="时间线视图" aria-pressed={preference.layout === 'timeline'}><GanttChartSquare size={18} /></button>
           </div>
         </div>}
-        <button className="preference-menu-row" type="button" onClick={() => void onChange({ showCompleted: !preference.showCompleted })} aria-pressed={preference.showCompleted}>
-          <span className="preference-check">{preference.showCompleted ? <Check size={13} /> : null}</span>
+        <button className="preference-menu-row preference-completed-toggle" type="button" onClick={() => void onChange({ showCompleted: !preference.showCompleted })} aria-label={completedActionLabel} aria-pressed={preference.showCompleted}>
           {preference.showCompleted ? <Eye size={16} /> : <EyeOff size={16} />}
-          <span>显示已完成</span>
+          <span>{completedActionLabel}</span>
         </button>
+        <button className="preference-menu-row preference-display-settings-toggle" type="button" aria-label="显示设置" aria-haspopup="menu" aria-expanded={displaySettingsOpen} aria-controls="display-settings-popover" onClick={() => { setSortSubmenu(null); setDisplaySettingsOpen((current) => !current) }}>
+          <SlidersHorizontal size={16} />
+          <span>显示设置</span>
+          <ChevronRight size={16} />
+        </button>
+        {displaySettingsOpen && <div id="display-settings-popover" className="preference-submenu display-settings-submenu" role="menu" aria-label="显示设置选项">
+          <button className="preference-choice-row" type="button" aria-label={`分组：${groupLabel}`} aria-haspopup="menu" aria-expanded={sortSubmenu === 'group'} aria-controls="group-options-popover" onClick={() => setSortSubmenu((current) => current === 'group' ? null : 'group')}>
+            <span><AlignJustify size={18} />分组</span><span>{groupLabel}<ChevronRight size={17} /></span>
+          </button>
+          <button className="preference-choice-row" type="button" aria-label={`排序：${sortLabel}`} aria-haspopup="menu" aria-expanded={sortSubmenu === 'sort'} aria-controls="sort-options-submenu" onClick={() => setSortSubmenu((current) => current === 'sort' ? null : 'sort')}>
+            <span><ArrowDownUp size={18} />排序</span><span>{sortLabel}<ChevronDown size={17} /></span>
+          </button>
+          {sortSubmenu === 'group' && <div id="group-options-popover" className="preference-submenu group-options-submenu" role="menu" aria-label="分组方式">
+            {groupOptions.map((option) => <button key={option.value} type="button" role="menuitemradio" aria-checked={preference.groupMode === option.value} onClick={() => selectGroup(option.value)}><span>{option.label}</span>{preference.groupMode === option.value && <Check size={18} />}</button>)}
+          </div>}
+          {sortSubmenu === 'sort' && <div id="sort-options-submenu" className="preference-submenu sort-options-submenu" role="menu" aria-label="排序方式">
+            {sortOptions.map((option) => <button key={option.value} type="button" role="menuitemradio" aria-checked={preference.sortMode === option.value} onClick={() => selectSort(option.value)}><span>{option.label}</span>{preference.sortMode === option.value && <Check size={18} />}</button>)}
+            <button className="preference-submenu-direction" type="button" onClick={() => void onChange({ sortDirection: (preference.sortDirection === 'asc' ? 'desc' : 'asc') as SortDirection })} aria-label="切换排序方向"><ArrowDownUp size={16} /><span>{preference.sortDirection === 'asc' ? '升序' : '降序'}</span></button>
+          </div>}
+        </div>}
       </div>}
     </div>
   </div>

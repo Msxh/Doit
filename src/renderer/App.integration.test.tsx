@@ -20,7 +20,7 @@ const appTestState = vi.hoisted(() => ({
   databaseHealthError: false,
   entityChangedListener: null as null | ((event: { entity: string; id: string }) => void),
   openSettingsListener: null as null | (() => void),
-  preference: { scope: { kind: 'smart' as const, view: 'today' as const }, layout: 'list' as 'list' | 'board' | 'timeline', groupMode: 'none' as const, sortMode: 'manual' as const, sortDirection: 'asc' as const, showCompleted: false },
+  preference: { scope: { kind: 'smart' as const, view: 'today' as const }, layout: 'list' as 'list' | 'board' | 'timeline', groupMode: 'none' as const, sortMode: 'manual' as const, sortDirection: 'asc' as const, showCompleted: true },
   updateViewPreference: vi.fn(async (_scope: unknown, patch: { layout?: 'list' | 'board' | 'timeline' }) => ({ ok: true as const, data: { ...appTestState.preference, ...patch } })),
   invalidateQueries: vi.fn(async () => undefined),
   setQueryData: vi.fn((key: any[], value: any) => {
@@ -90,7 +90,7 @@ beforeEach(() => {
   appTestState.openSettingsListener = null
   appTestState.databaseHealthy = true
   appTestState.databaseHealthError = false
-  appTestState.preference = { scope: { kind: 'smart', view: 'today' }, layout: 'list', groupMode: 'none', sortMode: 'manual', sortDirection: 'asc', showCompleted: false }
+  appTestState.preference = { scope: { kind: 'smart', view: 'today' }, layout: 'list', groupMode: 'none', sortMode: 'manual', sortDirection: 'asc', showCompleted: true }
   appTestState.invalidateQueries.mockClear()
   appTestState.updateViewPreference.mockReset()
   appTestState.updateViewPreference.mockResolvedValue({ ok: true, data: appTestState.preference })
@@ -406,6 +406,7 @@ describe('App overlay coordination', () => {
 
     expect(screen.queryByRole('combobox', { name: '分组方式' })).not.toBeInTheDocument()
     expect(screen.queryByRole('combobox', { name: '排序方式' })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '显示设置' }))
     const group = screen.getByRole('button', { name: '分组：不分组' })
     fireEvent.click(group)
     expect(screen.getByRole('menu', { name: '分组方式' })).toBeVisible()
@@ -420,7 +421,7 @@ describe('App overlay coordination', () => {
     render(<App />)
     fireEvent.click(screen.getByLabelText('更多操作'))
 
-    const completed = screen.getByRole('button', { name: '显示已完成' })
+    const completed = screen.getByRole('button', { name: '隐藏已完成' })
     expect(completed.closest('.view-options')).toBeNull()
     expect(completed.closest('.view-preference-options')).not.toBeNull()
   })

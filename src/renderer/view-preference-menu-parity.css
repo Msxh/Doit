@@ -1,0 +1,84 @@
+/* TickTick-style task-list display menu. Kept separate from the workspace stylesheet
+   so the production shell retains its existing navigation sizing. */
+.preference-popover.view-options-popover.sort-options-popover {
+  width: 162px;
+  padding: 6px;
+  gap: 0;
+  border-radius: 12px;
+  box-shadow: 0 12px 26px rgb(32 37 49 / 17%);
+}
+
+.view-options-popover .view-layout-picker {
+  padding: 3px 2px 8px;
+  border-bottom-color: color-mix(in srgb, var(--border) 48%, transparent);
+}
+
+.view-options-popover .view-layout-picker > span {
+  margin: 0 0 5px 2px;
+  color: color-mix(in srgb, var(--text-muted) 86%, transparent);
+  font-size: 10px;
+  line-height: 16px;
+}
+
+.view-options-popover .view-layout-picker > div { gap: 3px; }
+
+.view-options-popover .view-layout-picker button {
+  height: 31px !important;
+  border-radius: 7px !important;
+}
+
+.view-options-popover .preference-menu-row {
+  min-height: 34px;
+  margin-top: 2px;
+  padding: 0 7px !important;
+  grid-template-columns: 18px minmax(0, 1fr);
+  gap: 7px;
+  border-radius: 7px !important;
+  color: var(--text-secondary) !important;
+  font-size: 12px;
+}
+
+.view-options-popover .preference-display-settings-toggle {
+  grid-template-columns: 18px minmax(0, 1fr) 16px;
+  margin-top: 0;
+}
+
+.view-options-popover .preference-display-settings-toggle > svg:last-child {
+  justify-self: end;
+  color: var(--text-muted);
+}
+
+.display-settings-submenu {
+  top: 94px;
+  right: calc(100% + 6px);
+  width: 204px;
+  padding: 6px;
+  border-radius: 12px;
+  gap: 0;
+  box-shadow: 0 12px 26px rgb(32 37 49 / 17%);
+}
+
+.display-settings-submenu .preference-choice-row {
+  min-height: 36px;
+  padding: 0 8px;
+  border-radius: 7px;
+  font-size: 12px;
+}
+
+.display-settings-submenu .preference-choice-row > span { gap: 7px; }
+
+.display-settings-submenu .preference-submenu {
+  width: 190px;
+  padding: 6px;
+  border-radius: 12px;
+}
+
+.display-settings-submenu .group-options-submenu { top: 0; }
+.display-settings-submenu .sort-options-submenu { top: 37px; }
+
+.display-settings-submenu .preference-submenu > button {
+  min-height: 35px;
+  padding: 0 8px;
+  border-radius: 7px;
+  font-size: 12px;
+}

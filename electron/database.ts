@@ -1703,7 +1703,7 @@ export class DoitDatabase {
     if (row) return hydrateViewPreference(row, scope)
     let layout: ViewPreferenceDTO['layout'] = 'list'
     if (scope.kind === 'list') layout = this.getList(scope.listId).viewType
-    return { scope, layout, groupMode: 'none', sortMode: 'manual', sortDirection: 'asc', showCompleted: false }
+    return { scope, layout, groupMode: 'none', sortMode: 'manual', sortDirection: 'asc', showCompleted: true }
   }
 
   updateViewPreference(scope: TaskScope, patch: Partial<Omit<ViewPreferenceDTO, 'scope'>>): ViewPreferenceDTO {
