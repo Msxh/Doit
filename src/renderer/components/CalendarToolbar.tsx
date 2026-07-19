@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useRef, useState } from 'react'
-import { ArrowLeft, Check, ChevronDown, ChevronLeft, ChevronRight, MoreHorizontal, NotebookTabs, PanelRightOpen, Plus, Printer, Settings2, X } from 'lucide-react'
+import { ArrowLeft, CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, MoreHorizontal, NotebookTabs, PanelRightOpen, Plus, Printer, Settings2, X } from 'lucide-react'
 import { CALENDAR_MENU_VIEWS, CALENDAR_VIEWS, type CalendarViewId } from '../calendarDates'
 import type { CalendarColorMode, CalendarContentStyle, CalendarHabitColorMode, ListDTO } from '../../shared/types'
 import ColorPalettePicker from './ColorPalettePicker'
@@ -51,10 +51,11 @@ interface CalendarToolbarProps {
   onShowAllLists: () => void
   onToggleEntry?: (kind: 'tasks' | 'habits' | 'focus') => void
   onToggleArrange: () => void
+  onOpenCalendarSubscriptions?: () => void
   onToggleCalendarNavigation: () => void
 }
 
-export default function CalendarToolbar({ title, activeView, calendarNavigationOpen, showLunar, showHolidays, calendarColorMode = 'list', calendarContentStyle = 'modern', calendarHabitColorMode = 'theme', calendarHabitFixedColor = '#E58910', showWeekends = true, showCompleted = true, showRepeating = true, showHabits = true, showFocusRecords = true, showHeatmap = true, showTypeIcons = true, lists, hiddenListIds, arranging, entryVisibility = { tasks: true, habits: true, focus: true }, onAdd, onChangeView, onPrevious, onToday, onNext, onToggleLunar, onToggleHolidays, onCalendarColorModeChange = () => undefined, onCalendarContentStyleChange = () => undefined, onCalendarHabitColorModeChange = () => undefined, onCalendarHabitFixedColorChange = () => undefined, onListColorChange = () => undefined, onToggleWeekends = () => undefined, onToggleCompleted = () => undefined, onToggleRepeating = () => undefined, onToggleHabits = () => undefined, onToggleFocusRecords = () => undefined, onToggleHeatmap = () => undefined, onToggleTypeIcons = () => undefined, onToggleList, onShowAllLists, onToggleEntry = () => undefined, onToggleArrange, onToggleCalendarNavigation }: CalendarToolbarProps) {
+export default function CalendarToolbar({ title, activeView, calendarNavigationOpen, showLunar, showHolidays, calendarColorMode = 'list', calendarContentStyle = 'modern', calendarHabitColorMode = 'theme', calendarHabitFixedColor = '#E58910', showWeekends = true, showCompleted = true, showRepeating = true, showHabits = true, showFocusRecords = true, showHeatmap = true, showTypeIcons = true, lists, hiddenListIds, arranging, entryVisibility = { tasks: true, habits: true, focus: true }, onAdd, onChangeView, onPrevious, onToday, onNext, onToggleLunar, onToggleHolidays, onCalendarColorModeChange = () => undefined, onCalendarContentStyleChange = () => undefined, onCalendarHabitColorModeChange = () => undefined, onCalendarHabitFixedColorChange = () => undefined, onListColorChange = () => undefined, onToggleWeekends = () => undefined, onToggleCompleted = () => undefined, onToggleRepeating = () => undefined, onToggleHabits = () => undefined, onToggleFocusRecords = () => undefined, onToggleHeatmap = () => undefined, onToggleTypeIcons = () => undefined, onToggleList, onShowAllLists, onToggleEntry = () => undefined, onToggleArrange, onOpenCalendarSubscriptions = () => undefined, onToggleCalendarNavigation }: CalendarToolbarProps) {
   const [menuOpen, setMenuOpen] = useState(false)
   const [printMenuOpen, setPrintMenuOpen] = useState(false)
   const [displaySettingsPage, setDisplaySettingsPage] = useState<'main' | 'color' | 'style' | 'types' | null>(null)
@@ -165,6 +166,7 @@ export default function CalendarToolbar({ title, activeView, calendarNavigationO
             <div className="calendar-more-menu" role="menu">
               <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); setPrintMenuOpen(false); setDisplaySettingsPage('main') }}><Settings2 size={14} />显示设置</button>
               <button type="button" role="menuitem" onClick={() => runMenuAction(onToggleArrange)}><PanelRightOpen size={14} />{arranging ? '关闭安排任务' : '安排任务'}</button>
+              <button type="button" role="menuitem" onClick={() => runMenuAction(onOpenCalendarSubscriptions)}><CalendarDays size={14} />日历订阅</button>
               <button type="button" role="menuitem" aria-haspopup="menu" aria-expanded={printMenuOpen} onClick={() => setPrintMenuOpen((open) => !open)}><Printer size={14} />打印<ChevronRight className="calendar-menu-chevron" size={14} /></button>
               {printMenuOpen && <div className="calendar-print-menu" role="menu" aria-label="日历打印模式"><button type="button" role="menuitem" onClick={() => printCalendar('thumbnail')}>缩略打印</button><button type="button" role="menuitem" onClick={() => printCalendar('detail')}>打印详细</button></div>}
             </div>

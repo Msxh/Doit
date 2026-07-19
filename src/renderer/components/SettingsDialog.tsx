@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArchiveRestore, Bell, CalendarDays, ChevronRight, Clock3, Download, Filter, Focus, FolderOpen, Image, Info, Keyboard, Laptop, LayoutGrid, Monitor, Palette, Plug, RotateCcw, Settings2, SlidersHorizontal, Sun, Timer, Type, Upload, X } from 'lucide-react'
+import { ArchiveRestore, Bell, CalendarDays, ChevronRight, Clock3, Cloud, Download, Filter, Focus, FolderOpen, Image, Info, Keyboard, Laptop, LayoutGrid, Link2, Mail, MessageCircle, Monitor, Palette, Plug, RotateCcw, Server, Settings2, SlidersHorizontal, Sun, Timer, Type, Upload, X } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
 import type { AppearanceSettingsDTO, FocusSettingsDTO, SettingsDTO, SettingsPatchDTO } from '../../shared/types'
 import { APPEARANCE_BACKGROUND_PRESETS } from '../../shared/appearancePresets'
@@ -184,7 +184,8 @@ export default function SettingsDialog({ open, settings, initialTab = 'appearanc
               </div>}
             {tab === 'focus' && <FocusSettings settings={settings} update={update} />}
             {tab === 'backup' && (
-              <div className="settings-page"><header><h3>关联与导入</h3><p>管理 Doit 本地备份与恢复。</p></header>
+              <div className="settings-page"><header><h3>关联与导入</h3><p>连接日历服务，或管理 Doit 本地备份与恢复。</p></header>
+                <CalendarConnections />
                 <div className="backup-actions"><button className="primary-button" disabled={backupBusy} onClick={() => void runBackupAction('导出完整备份', async () => unwrap(await window.doit.backup.export()))}><Download size={16} />导出完整备份</button><button className="secondary-button" disabled={backupBusy} onClick={() => void (async () => { if (await confirmAction({ title: '导入备份', message: '导入会替换当前本地数据。Doit 会在操作前创建保护备份。', confirmLabel: '选择并导入', tone: 'danger' })) await runBackupAction('导入备份', async () => unwrap(await window.doit.backup.import())) })()}><Upload size={16} />导入备份</button></div>
                 <div className="backup-list"><h4>本机备份</h4>{backups.isLoading ? <div className="search-loading"><span className="spinner" />读取中</div> : backups.isError ? <div className="backup-empty" role="alert"><ArchiveRestore size={22} /><p>读取备份失败</p><button type="button" onClick={() => void backups.refetch()}>重试</button></div> : backups.data?.length ? backups.data.map((backup) => <div className="backup-row" key={backup.fileName}><span className="backup-icon"><ArchiveRestore size={17} /></span><div><strong>{backup.kind === 'daily' ? '每日备份' : backup.kind === 'weekly' ? '每周备份' : '保护备份'}</strong><small>{new Intl.DateTimeFormat('zh-CN', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(backup.createdAt))} · {(backup.size / 1024 / 1024).toFixed(1)} MB</small></div><button disabled={backupBusy} onClick={() => void (async () => { if (await confirmAction({ title: '恢复备份', message: '恢复会替换当前本地数据并重新启动 Doit。是否继续？', confirmLabel: '恢复并重启', tone: 'danger' })) await runBackupAction('恢复备份', async () => unwrap(await window.doit.backup.restore(backup.fileName))) })()} aria-label={`恢复 ${backup.fileName}`}><RotateCcw size={16} /></button></div>) : <div className="backup-empty"><ArchiveRestore size={22} /><p>应用启动后会自动生成每日和每周备份</p></div>}</div>
               </div>
@@ -311,6 +312,47 @@ function Appearance({ settings, update, onError }: { settings: SettingsDTO; upda
       <SettingRow icon={<Palette size={18} />} title="完成样式" description="控制已完成任务的表现"><SettingsSelect ariaLabel="完成样式" value={appearance.completedTaskStyle} options={[{ value: 'line-through', label: '删除线' }, { value: 'fade', label: '淡化' }, { value: 'plain', label: '保持原样' }]} onChange={(value) => void updateAppearance({ completedTaskStyle: value as typeof appearance.completedTaskStyle })} /></SettingRow>
               </div>}
   </div>
+}
+
+function CalendarConnections() {
+  const groups = [
+    { title: '推荐', items: [
+      { title: '微信', icon: <MessageCircle size={21} />, tone: 'wechat' },
+      { title: 'Google 日历', icon: <CalendarDays size={21} />, tone: 'google' },
+      { title: 'Notion', icon: <span className="calendar-connection-letter">N</span>, tone: 'notion' }
+    ] },
+    { title: '日历', items: [
+      { title: 'Google 日历', icon: <CalendarDays size={21} />, tone: 'google' },
+      { title: 'Outlook 日历', icon: <Mail size={21} />, tone: 'outlook' },
+      { title: 'Exchange 日历', icon: <Mail size={21} />, tone: 'exchange' },
+      { title: 'iCloud 日历', icon: <Cloud size={21} />, tone: 'icloud' },
+      { title: '企业微信日历', icon: <MessageCircle size={21} />, tone: 'wechat' },
+      { title: '钉钉日历', icon: <MessageCircle size={21} />, tone: 'dingtalk' },
+      { title: '飞书日历', icon: <MessageCircle size={21} />, tone: 'lark' },
+      { title: 'CalDAV', icon: <Server size={21} />, tone: 'caldav' },
+      { title: '节假日', icon: <CalendarDays size={21} />, tone: 'holiday' },
+      { title: 'URL', icon: <Link2 size={21} />, tone: 'url', description: '支持添加 iCal (.ics) 格式的 URL 订阅日历' }
+    ] },
+    { title: '关联', items: [
+      { title: 'Google 日历', icon: <CalendarDays size={21} />, tone: 'google' },
+      { title: 'Notion', icon: <span className="calendar-connection-letter">N</span>, tone: 'notion' }
+    ] },
+    { title: '其他', items: [
+      { title: '订阅 Doit', icon: <Link2 size={21} />, tone: 'url', description: '将 Doit 订阅到 Google、Outlook 等应用显示' },
+      { title: '邮件创建任务', icon: <Mail size={21} />, tone: 'outlook', description: '发送邮件即可在 Doit 中创建任务' }
+    ] }
+  ] as const
+  return <section className="calendar-connections" aria-labelledby="calendar-connections-title">
+    <div className="calendar-connections-heading"><h4 id="calendar-connections-title">关联服务</h4><p>服务目录与滴答一致；连接授权和同步服务尚未在当前本地版本中启用。</p></div>
+    {groups.map((group) => <section className="calendar-connection-group" key={group.title} aria-labelledby={`calendar-connection-group-${group.title}`}>
+      <h5 id={`calendar-connection-group-${group.title}`}>{group.title}</h5>
+      <div className="calendar-connection-grid">
+        {group.items.map((integration) => <div className="calendar-connection-card" key={integration.title} aria-label={`${group.title}：${integration.title}连接暂不可用`} aria-disabled="true">
+          <span className={`calendar-connection-icon ${integration.tone}`} aria-hidden="true">{integration.icon}</span><span><strong>{integration.title}</strong>{'description' in integration && integration.description && <small>{integration.description}</small>}</span>
+        </div>)}
+      </div>
+    </section>)}
+  </section>
 }
 
 function TaskDefaults({ settings, update }: { settings: SettingsDTO; update: (patch: SettingsPatchDTO) => Promise<unknown> }) {

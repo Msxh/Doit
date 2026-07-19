@@ -120,6 +120,15 @@ describe('SettingsDialog', () => {
     expect(screen.getByRole('button', { name: '专注' })).toHaveClass('active')
   })
 
+  it('shows the calendar connection catalog in the association and import page', () => {
+    Object.defineProperty(window, 'doit', { configurable: true, value: { backup: { list: vi.fn(async () => ({ ok: true as const, data: [] })) } } })
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(<QueryClientProvider client={queryClient}><SettingsDialog open settings={settings} initialTab="backup" onClose={vi.fn()} onChanged={vi.fn()} /></QueryClientProvider>)
+
+    expect(screen.getByRole('heading', { name: '关联与导入' })).toBeInTheDocument()
+    for (const label of ['推荐：微信连接暂不可用', '日历：Outlook 日历连接暂不可用', '日历：iCloud 日历连接暂不可用', '日历：CalDAV连接暂不可用', '日历：URL连接暂不可用', '其他：订阅 Doit连接暂不可用']) expect(screen.getByLabelText(label)).toBeVisible()
+  })
+
   it('keeps tag and filter management out of the more-settings page', () => {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     render(<QueryClientProvider client={queryClient}><SettingsDialog open settings={settings} onClose={vi.fn()} onChanged={vi.fn()} /></QueryClientProvider>)

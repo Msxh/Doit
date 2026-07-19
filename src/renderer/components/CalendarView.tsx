@@ -60,6 +60,7 @@ interface CalendarViewProps {
   calendarSettings?: Partial<CalendarDisplaySettings>
   onCalendarSettingsChange?: (patch: Pick<SettingsPatchDTO, keyof CalendarDisplaySettings>) => Promise<void>
   onModalOpenChange?: (open: boolean) => void
+  onOpenCalendarSubscriptions?: () => void
 }
 
 const CALENDAR_UPDATE_ERROR = '日历更新失败，请重试'
@@ -83,7 +84,7 @@ const DEFAULT_CALENDAR_DISPLAY_SETTINGS: CalendarDisplaySettings = {
   calendarShowCompleted: true, calendarShowRepeating: true, calendarShowHabits: true, calendarShowFocusRecords: true, calendarShowHeatmap: true, calendarShowTypeIcons: true
 }
 
-export default function CalendarView({ onSelectTask, onCreateTask, onError, weekStartsOn, lists, tags = [], timeFormat = 'system', initialShowLunar = true, initialShowHolidays = true, showWeekNumbers = false, onShowLunarChange, onShowHolidaysChange, calendarSettings, onCalendarSettingsChange, onModalOpenChange }: CalendarViewProps) {
+export default function CalendarView({ onSelectTask, onCreateTask, onError, weekStartsOn, lists, tags = [], timeFormat = 'system', initialShowLunar = true, initialShowHolidays = true, showWeekNumbers = false, onShowLunarChange, onShowHolidaysChange, calendarSettings, onCalendarSettingsChange, onModalOpenChange, onOpenCalendarSubscriptions }: CalendarViewProps) {
   const queryClient = useQueryClient()
   const [activeView, setActiveView] = useState<CalendarViewId>('month')
   const [calendarNavigationOpen, setCalendarNavigationOpen] = useState(true)
@@ -580,6 +581,7 @@ export default function CalendarView({ onSelectTask, onCreateTask, onError, week
           if (next && !FULL_CALENDAR_VIEW[activeView]) setActiveView('month')
           setArranging(next)
         }}
+        onOpenCalendarSubscriptions={onOpenCalendarSubscriptions}
         onToggleCalendarNavigation={() => setCalendarNavigationOpen((open) => !open)}
         />
         {selectedEvents.size > 0 && <div className="calendar-batch-bar" role="toolbar" aria-label="日历多选操作"><strong>已选择 {selectedEvents.size} 项</strong><button type="button" onClick={() => void completeSelections([...selectedEvents.values()])}>完成</button><button type="button" onClick={() => void duplicateSelections([...selectedEvents.values()])}>复制</button><button type="button" onClick={() => setSelectedEvents(new Map())}>取消选择</button></div>}
