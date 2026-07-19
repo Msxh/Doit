@@ -1,0 +1,158 @@
+/* TickTick's habit workspace is a fixed-width day list rather than a pair of floating cards. */
+.habits-layout {
+  grid-template-columns: 660px minmax(0, 1fr);
+  gap: 0;
+  padding: 0;
+  background: var(--surface);
+}
+
+.habit-list-card {
+  border: 0;
+  border-right: 1px solid var(--border);
+  border-radius: 0;
+  background: var(--surface);
+  box-shadow: none;
+}
+
+.habit-detail-card {
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.habit-week-strip {
+  min-height: 96px;
+  padding: 10px 36px 6px;
+}
+
+.habit-week-strip button {
+  min-height: 80px;
+  border-radius: 8px;
+}
+
+.habit-week-strip button.today:not(.selected) {
+  background: transparent;
+}
+
+.habit-week-strip button.selected {
+  background: var(--primary-soft);
+  color: var(--primary);
+}
+
+.habit-week-strip button.selected strong {
+  color: var(--primary);
+}
+
+.habit-filter-date {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 22px;
+  padding: 0 21px 4px;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.habit-filter-date button {
+  width: 18px;
+  height: 18px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text-muted);
+}
+
+.habit-filter-date button:not(:disabled):hover {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.habit-filter-date button:disabled {
+  visibility: hidden;
+}
+
+.habit-row {
+  height: 60px;
+  min-height: 60px;
+  gap: 11px;
+  margin: 0 20px 10px;
+  padding: 8px 12px;
+  border: 1px solid color-mix(in srgb, var(--border) 82%, transparent);
+  border-radius: 8px;
+  background: var(--surface);
+}
+
+.habit-row:hover,
+.habit-row.selected {
+  background: #fafbfe;
+}
+
+.habit-row.selected {
+  box-shadow: none;
+}
+
+.habit-icon {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  font-size: 17px;
+}
+
+.habit-row-copy {
+  align-content: center;
+  gap: 4px;
+}
+
+.habit-row > .habit-row-copy strong {
+  font-size: 15px;
+  font-weight: 500;
+}
+
+.habit-row-metrics {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
+.habit-row-metrics span {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  white-space: nowrap;
+}
+
+.habit-row-metrics span:first-child {
+  color: #6a76d7;
+}
+
+.habit-row-metrics span:last-child {
+  color: #aab0ba;
+}
+
+.habit-row-metrics svg {
+  stroke-width: 2;
+}
+
+.habit-check {
+  width: 24px;
+  height: 24px;
+  border: 0;
+  background: #eef0f3;
+  color: #9aa0aa;
+  font-size: 11px;
+}
+
+.habit-check.completed {
+  border: 0;
+  background: #fa7392;
+  color: #fff;
+}
+
+@media (max-width: 900px) {
+  .habits-layout { grid-template-columns: minmax(0, 1fr); }
+  .habit-list-card { border-right: 0; }
+}

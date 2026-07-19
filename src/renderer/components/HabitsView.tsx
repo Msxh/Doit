@@ -14,7 +14,6 @@ import SettingsSelect from './SettingsSelect'
 interface HabitsViewProps { onError: (message: string) => void }
 type HabitFormTarget = { mode: 'create' } | { mode: 'edit'; habit: HabitDTO }
 export type HabitCheckInTarget = { habit: HabitDTO; localDate: string; existing: HabitCheckInDTO | null }
-const HABIT_SECTIONS: Array<[HabitDTO['section'], string]> = [['morning', '早晨'], ['afternoon', '下午'], ['evening', '晚上'], ['other', '其他']]
 
 export default function HabitsView({ onError }: HabitsViewProps) {
   const queryClient = useQueryClient()
@@ -34,13 +33,15 @@ export default function HabitsView({ onError }: HabitsViewProps) {
   const habits = habitsQuery.data ?? []
   const isTickTickEmpty = !habitsQuery.isLoading && !habitsQuery.isError && habits.length === 0
   const today = useLocalDayKey()
-  const todayHabits = habits.filter((habit) => !habit.archivedAt && habit.showInToday && isHabitScheduledOn(habit.frequency, today))
-  const visibleHabits = showArchived ? habits.filter((habit) => habit.archivedAt) : todayHabits
+  const [listDate, setListDate] = useState(today)
+  const activeHabits = habits.filter((habit) => !habit.archivedAt && habit.showInToday)
+  const dateHabits = activeHabits.filter((habit) => isHabitScheduledOn(habit.frequency, listDate))
+  const visibleHabits = showArchived ? habits.filter((habit) => habit.archivedAt) : dateHabits
   const selected = visibleHabits.find((habit) => habit.id === selectedId) ?? null
-  const weekHabit = selected ?? visibleHabits[0] ?? null
-  const tomorrow = addCalendarDays(today, 1)
-  const todayQuery = useQuery({ queryKey: ['habit-checkins', 'today', today, habits.map((habit) => habit.id)], queryFn: async () => (await Promise.all(habits.map(async (habit) => unwrap(await window.doit.habitCheckIns.list(habit.id, today, tomorrow))))).flat(), enabled: habits.length > 0 })
-  const todayByHabit = new Map((todayQuery.data ?? []).map((item) => [item.habitId, item]))
+  const weekHabit = selected ?? (showArchived ? visibleHabits[0] : activeHabits[0]) ?? null
+  const nextListDate = addCalendarDays(listDate, 1)
+  const listDateQuery = useQuery({ queryKey: ['habit-checkins', 'list-date', listDate, habits.map((habit) => habit.id)], queryFn: async () => (await Promise.all(habits.map(async (habit) => unwrap(await window.doit.habitCheckIns.list(habit.id, listDate, nextListDate))))).flat(), enabled: habits.length > 0 })
+  const listDateByHabit = new Map((listDateQuery.data ?? []).map((item) => [item.habitId, item]))
   const statsYear = month.getFullYear()
   const yearStart = `${statsYear}-01-01`
   const yearEnd = `${statsYear + 1}-01-01`
@@ -56,6 +57,7 @@ export default function HabitsView({ onError }: HabitsViewProps) {
     queryClient.invalidateQueries({ queryKey: ['habits'] }),
     queryClient.invalidateQueries({ queryKey: ['habit-checkins'] }),
     queryClient.invalidateQueries({ queryKey: ['habit-stats'] }),
+    queryClient.invalidateQueries({ queryKey: ['habit-list-stats'] }),
     queryClient.invalidateQueries({ queryKey: ['calendar'] })
   ])
   const run = async <T,>(action: () => Promise<T>): Promise<{ ok: true; value: T } | { ok: false }> => {
@@ -64,7 +66,7 @@ export default function HabitsView({ onError }: HabitsViewProps) {
   }
   const openCheckIn = (habit: HabitDTO, localDate = today) => {
     setSelectedCheckInDate(localDate)
-    const existing = localDate === today ? todayByHabit.get(habit.id) ?? null : checkIns.find((item) => item.habitId === habit.id && item.localDate === localDate) ?? null
+    const existing = localDate === listDate ? listDateByHabit.get(habit.id) ?? null : checkIns.find((item) => item.habitId === habit.id && item.localDate === localDate) ?? null
     if (!habit.logsEnabled && habit.checkInMode !== 'manual') {
       if (habit.checkInMode === 'complete' && existing?.completed) void run(async () => unwrap(await window.doit.habitCheckIns.remove(habit.id, localDate)))
       else void run(async () => unwrap(await window.doit.habitCheckIns.set(habit.id, localDate, habit.checkInMode === 'auto' ? (existing?.amount ?? 0) + 1 : habit.targetAmount, existing?.note ?? '', existing?.mood ?? null)))
@@ -84,26 +86,11 @@ export default function HabitsView({ onError }: HabitsViewProps) {
     {headerMenu === 'more' && moreMenuTrigger.current && <FloatingMenu anchor={moreMenuTrigger.current} treeId="habit-header-more" className="habit-header-menu" label="更多习惯操作" onClose={() => setHeaderMenu(null)}><div className="task-focus-options"><button type="button" role="menuitem" onClick={() => { setFormTarget({ mode: 'create' }); setHeaderMenu(null) }}><Plus size={16} />新习惯</button><button type="button" role="menuitem" onClick={() => { setShowArchived((value) => !value); setHeaderMenu(null) }}><Archive size={16} />{showArchived ? '返回今日习惯' : '查看已归档'}</button></div></FloatingMenu>}
     {isTickTickEmpty ? <TickTickHabitEmpty today={today} selectedDate={emptySelectedDate ?? today} onSelectDate={setEmptySelectedDate} /> : <div className="habits-layout">
       <div className="habit-list-card">
-        {weekHabit && <HabitWeekStrip habit={weekHabit} checkIns={checkIns} today={today} onSelectDate={(date) => openCheckIn(weekHabit, date)} />}
-        <div className="habit-section-title"><strong>{showArchived ? '已归档' : '今日习惯'}</strong><span>{habitsQuery.isError ? '—' : `${visibleHabits.length} 项`}</span></div>
+        {weekHabit && <HabitWeekStrip habit={weekHabit} checkIns={checkIns} today={today} selectedDate={listDate} onSelectDate={setListDate} />}
+        {!showArchived && <div className="habit-filter-date"><span>{habitDateLabel(listDate)}</span><button type="button" aria-label="回到今天" onClick={() => setListDate(today)} disabled={listDate === today}><X size={12} /></button></div>}
         {habitsQuery.isLoading && <div className="habit-query-state"><span className="spinner" />正在读取习惯</div>}
         {habitsQuery.isError && <div className="habit-query-state error" role="alert"><span>习惯读取失败</span><button type="button" onClick={() => void habitsQuery.refetch()}>重试</button></div>}
-        {!habitsQuery.isLoading && !habitsQuery.isError && HABIT_SECTIONS.map(([section, label]) => {
-          const sectionHabits = visibleHabits.filter((habit) => habit.section === section)
-          if (!sectionHabits.length) return null
-          return <div className="habit-section-group" key={section}><div className="habit-subsection-title"><span>{label}</span><small>{sectionHabits.length}</small></div>{sectionHabits.map((habit) => {
-            const active = habit.id === selected?.id
-            const rowCheckIn = todayByHabit.get(habit.id)
-            const completed = Boolean(rowCheckIn?.completed)
-            const scheduled = isHabitScheduledOn(habit.frequency, today)
-            const completion = completed && habit.checkedStyle === 'icon' ? habit.icon : completed ? <Check size={17} /> : rowCheckIn ? `${rowCheckIn.amount}` : '+'
-            return <article key={habit.id} className={`habit-row${active ? ' selected' : ''}${habit.archivedAt ? ' archived' : ''}${scheduled ? '' : ' unscheduled'}`} onClick={() => selectHabit(habit.id)}>
-              <button type="button" className="habit-icon" style={{ '--habit-color': habit.color } as React.CSSProperties} aria-label={`选择${habit.name}`}><span>{habit.icon}</span></button>
-              <div><strong>{habit.name}</strong><span>{frequencyLabel(habit)} · 目标 {habit.targetAmount}{habit.unit}</span></div>
-              {!habit.archivedAt && scheduled && <button type="button" className={`habit-check${completed ? ' completed' : ''}`} aria-label={`打卡 ${habit.name}`} onClick={(event) => { event.stopPropagation(); openCheckIn(habit) }}>{completion}</button>}
-            </article>
-          })}</div>
-        })}
+        {!habitsQuery.isLoading && !habitsQuery.isError && visibleHabits.map((habit) => <HabitListItem key={habit.id} habit={habit} active={habit.id === selected?.id} checkIn={listDateByHabit.get(habit.id) ?? null} statsYear={statsYear} onSelect={() => selectHabit(habit.id)} onCheckIn={() => openCheckIn(habit, listDate)} />)}
         {!habitsQuery.isLoading && !habitsQuery.isError && habits.length === 0 && <div className="habit-empty"><SmilePlus size={32} /><strong>从一个小习惯开始</strong><span>每天打卡，Doit 会为你保存连续记录。</span><button className="primary-button" onClick={() => setFormTarget({ mode: 'create' })}>创建习惯</button></div>}
       </div>
 
@@ -176,7 +163,7 @@ function TickTickHabitArtwork() {
   </svg>
 }
 
-function HabitWeekStrip({ habit, checkIns, today, onSelectDate }: { habit: HabitDTO; checkIns: HabitCheckInDTO[]; today: string; onSelectDate: (date: string) => void }) {
+function HabitWeekStrip({ habit, checkIns, today, selectedDate, onSelectDate }: { habit: HabitDTO; checkIns: HabitCheckInDTO[]; today: string; selectedDate: string; onSelectDate: (date: string) => void }) {
   const byDate = new Map(checkIns.map((item) => [item.localDate, item]))
   const weekStart = new Date(`${habitWeekStart(today)}T00:00:00`)
   const weekdays = ['周一', '周二', '周三', '周四', '周五', '周六', '周日']
@@ -187,7 +174,23 @@ function HabitWeekStrip({ habit, checkIns, today, onSelectDate }: { habit: Habit
     const checkIn = byDate.get(key)
     return { key, day: date.getDate(), weekday: weekdays[index], completed: Boolean(checkIn?.completed), enabled: isHabitScheduledOn(habit.frequency, key) && !habit.archivedAt }
   })
-  return <div className="habit-week-strip" aria-label="习惯本周打卡">{days.map((day) => <button key={day.key} type="button" disabled={!day.enabled} className={`${day.key === today ? ' today' : ''}${day.completed ? ' completed' : ''}`} aria-label={`本周打卡日期 ${day.key}`} aria-pressed={day.completed} onClick={() => onSelectDate(day.key)}><span>{day.weekday}</span><strong>{day.day}</strong><i aria-hidden="true">{day.completed ? <Check size={14} strokeWidth={2.5} /> : ''}</i></button>)}</div>
+  return <div className="habit-week-strip" aria-label="习惯本周打卡">{days.map((day) => <button key={day.key} type="button" disabled={!day.enabled} className={`${day.key === today ? ' today' : ''}${day.key === selectedDate ? ' selected' : ''}${day.completed ? ' completed' : ''}`} aria-label={`本周打卡日期 ${day.key}`} aria-pressed={day.key === selectedDate} onClick={() => onSelectDate(day.key)}><span>{day.weekday}</span><strong>{day.day}</strong><i aria-hidden="true">{day.completed ? <Check size={14} strokeWidth={2.5} /> : ''}</i></button>)}</div>
+}
+
+function HabitListItem({ habit, active, checkIn, statsYear, onSelect, onCheckIn }: { habit: HabitDTO; active: boolean; checkIn: HabitCheckInDTO | null; statsYear: number; onSelect: () => void; onCheckIn: () => void }) {
+  const statsQuery = useQuery({ queryKey: ['habit-list-stats', habit.id, statsYear], queryFn: async () => unwrap(await window.doit.habits.stats(habit.id, `${statsYear}-01-01`, `${statsYear + 1}-01-01`)) })
+  const completed = Boolean(checkIn?.completed)
+  const completion = completed && habit.checkedStyle === 'icon' ? habit.icon : completed ? <Check size={12} strokeWidth={2.7} /> : checkIn ? `${checkIn.amount}` : ''
+  return <article className={`habit-row${active ? ' selected' : ''}${habit.archivedAt ? ' archived' : ''}`} onClick={onSelect}>
+    <button type="button" className="habit-icon" style={{ '--habit-color': habit.color } as React.CSSProperties} aria-label={`选择${habit.name}`}><span>{habit.icon}</span></button>
+    <div className="habit-row-copy"><strong>{habit.name}</strong><div className="habit-row-metrics"><span aria-label={`累计打卡 ${statsQuery.data?.completedDays ?? 0}天`}><Zap size={12} />{statsQuery.data?.completedDays ?? 0}天</span><span aria-label={`当前连续 ${statsQuery.data?.currentStreak ?? 0}天`}><Flame size={12} />{statsQuery.data?.currentStreak ?? 0}天</span></div></div>
+    {!habit.archivedAt && <button type="button" className={`habit-check${completed ? ' completed' : ''}`} aria-label={`打卡 ${habit.name}`} onClick={(event) => { event.stopPropagation(); onCheckIn() }}>{completion}</button>}
+  </article>
+}
+
+function habitDateLabel(dateKey: string) {
+  const date = new Date(`${dateKey}T00:00:00`)
+  return `${date.getMonth() + 1}月${date.getDate()}日`
 }
 
 function scheduledDaysInMonth(habit: HabitDTO, month: Date, today: string) {
@@ -307,6 +310,5 @@ export function HabitCheckInDialog({ target, onClose, onSave, onRemove }: { targ
   </form></div>{confirmDialog}</>
 }
 
-function frequencyLabel(habit: HabitDTO): string { return habit.frequency.type === 'daily' ? '每天' : habit.frequency.type === 'weekly' ? `每周 ${habit.frequency.target} 次` : habit.frequency.type === 'interval' ? `每 ${habit.frequency.intervalDays ?? 1} 天` : `每周 ${habit.frequency.daysOfWeek.length} 天` }
 function moodEmoji(mood: NonNullable<HabitCheckInDTO['mood']>): string { return mood === 'great' ? '😄' : mood === 'good' ? '🙂' : mood === 'neutral' ? '😐' : '😔' }
 function moodLabel(mood: NonNullable<HabitCheckInDTO['mood']>): string { return mood === 'great' ? '很好' : mood === 'good' ? '不错' : mood === 'neutral' ? '一般' : '低落' }

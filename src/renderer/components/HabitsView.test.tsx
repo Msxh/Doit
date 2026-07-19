@@ -258,17 +258,19 @@ describe('HabitsView', () => {
     expect(screen.queryByRole('dialog', { name: '打卡 阅读' })).not.toBeInTheDocument()
   }, 10_000)
 
-  it('groups habits by their configured section and uses the selected completion style', async () => {
+  it('uses a flat TickTick-style habit row and keeps the selected completion style', async () => {
     vi.mocked(window.doit.habits.list).mockResolvedValue({ ok: true, data: [{ ...habit, checkedStyle: 'icon' }] })
     vi.mocked(window.doit.habitCheckIns.list).mockResolvedValue({ ok: true, data: [{ id: 'check', habitId: habit.id, localDate: '2026-07-16', amount: 20, completed: true, mood: null, note: '', createdAt: '', updatedAt: '' }] })
     renderView()
 
     const check = await screen.findByRole('button', { name: '打卡 阅读' }, { timeout: 5_000 })
-    expect(screen.getByText('晚上')).toBeInTheDocument()
+    expect(screen.queryByText('晚上')).not.toBeInTheDocument()
+    expect(screen.getByLabelText('累计打卡 0天')).toBeInTheDocument()
+    expect(screen.getByLabelText('当前连续 0天')).toBeInTheDocument()
     await waitFor(() => expect(check).toHaveTextContent('📖'))
   }, 10_000)
 
-  it('only shows habits scheduled for today in the today habit list', async () => {
+  it('only shows habits scheduled for the selected date in the habit list', async () => {
     const tomorrowWeekday = (new Date().getDay() + 1) % 7
     const unscheduledToday: HabitDTO = {
       ...habit,
@@ -280,8 +282,33 @@ describe('HabitsView', () => {
     renderView()
 
     await screen.findByRole('button', { name: '打卡 阅读' }, { timeout: 5_000 })
-    expect(screen.getByText('今日习惯')).toBeInTheDocument()
+    const current = new Date()
+    expect(screen.getByText(`${current.getMonth() + 1}月${current.getDate()}日`)).toBeInTheDocument()
     expect(screen.queryByText('休息日拉伸')).not.toBeInTheDocument()
+  })
+
+  it('filters the flat habit list when a date is selected from the week strip', async () => {
+    const current = new Date()
+    const monday = new Date(current)
+    monday.setDate(current.getDate() - ((current.getDay() + 6) % 7))
+    const selected = new Date(monday)
+    selected.setDate(monday.getDate() + (current.getDay() === 1 ? 1 : 0))
+    const selectedKey = `${selected.getFullYear()}-${String(selected.getMonth() + 1).padStart(2, '0')}-${String(selected.getDate()).padStart(2, '0')}`
+    const selectedDayHabit: HabitDTO = {
+      ...habit,
+      id: 'selected-day',
+      name: '周内拉伸',
+      frequency: { type: 'specific-days', target: 1, daysOfWeek: [selected.getDay()], startDate: '2020-01-01', endDate: null }
+    }
+    vi.mocked(window.doit.habits.list).mockResolvedValue({ ok: true, data: [habit, selectedDayHabit] })
+    renderView()
+
+    await screen.findByRole('button', { name: '打卡 阅读' }, { timeout: 5_000 })
+    expect(screen.queryByText('周内拉伸')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: `本周打卡日期 ${selectedKey}` }))
+
+    expect(await screen.findByText('周内拉伸')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: `本周打卡日期 ${selectedKey}` })).toHaveAttribute('aria-pressed', 'true')
   })
 
   it('does not show habits opted out of the today workspace', async () => {
