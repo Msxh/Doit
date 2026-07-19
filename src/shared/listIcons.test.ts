@@ -20,6 +20,7 @@ describe('list icon contract', () => {
 
   it('provides a searchable, categorized emoji catalog without weakening validation', () => {
     expect(CUSTOM_LIST_ICON_KEYS.length).toBeGreaterThan(300)
+    expect(new Set(CUSTOM_LIST_ICON_KEYS).size).toBe(CUSTOM_LIST_ICON_KEYS.length)
     expect(findListIcons('吉他')).toEqual(['guitar'])
     expect(findListIcons('', 'device')).toContain('laptop')
     expect(findListIcons('', 'device')).not.toContain('guitar')
