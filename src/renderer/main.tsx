@@ -15,6 +15,7 @@ import './quick-template-select.css'
 import './search-filter-select.css'
 import './tag-merge-select.css'
 import './quadrant-select.css'
+import './calendar-parity.css'
 
 const queryClient = new QueryClient({
   defaultOptions: {

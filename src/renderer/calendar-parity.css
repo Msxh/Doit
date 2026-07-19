@@ -1,0 +1,10 @@
+/* Calendar rail measurements matched to the TickTick desktop month view. */
+.calendar-mini-grid {
+  padding: 0 12px 16px;
+  grid-auto-rows: 31px;
+}
+
+.calendar-mini-grid > button {
+  width: 27px;
+  height: 27px;
+}

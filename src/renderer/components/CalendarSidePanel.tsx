@@ -1,5 +1,5 @@
 import { useRef } from 'react'
-import { CalendarDays, Check, ChevronLeft, ChevronRight, Tag } from 'lucide-react'
+import { Check, ChevronLeft, ChevronRight, Tag } from 'lucide-react'
 import type { ListDTO, TagDTO } from '../../shared/types'
 import ListIcon from './ListIcon'
 
@@ -93,7 +93,6 @@ export default function CalendarSidePanel({ anchorDate, lists, tags = [], select
             return <button key={tag.id} type="button" role="checkbox" aria-checked={selected} className="calendar-side-tag" onClick={() => onToggleTagSelection(tag.id)}><Tag size={15} /><span>{tag.name}</span><i className={selected ? 'checked' : ''} aria-hidden="true">{selected ? <Check size={13} /> : <b style={{ background: tag.color }} />}</i></button>
           })}
         </section>}
-        <section className="calendar-side-tip" aria-label="日历说明"><CalendarDays size={15} /><span>选择清单或标签即可筛选日程</span></section>
       </div>
     </aside>
   )

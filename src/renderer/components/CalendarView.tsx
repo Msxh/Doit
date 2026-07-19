@@ -12,13 +12,12 @@ import { unwrap } from '../api'
 import { listAllTasks } from '../taskPages'
 import { buildAllDayPatch } from '../taskDates'
 import { calendarEntryColor, calendarEventStyle, calendarEventTime } from '../calendarEvents'
-import { calendarRange, calendarTitle, continuousMonthRanges, createDraftFromSelection, FULL_CALENDAR_VIEW, localDateKey, moveCalendarAnchor, type CalendarCreateDraft, type CalendarViewId } from '../calendarDates'
+import { calendarRange, calendarTitle, createDraftFromSelection, FULL_CALENDAR_VIEW, localDateKey, moveCalendarAnchor, type CalendarCreateDraft, type CalendarViewId } from '../calendarDates'
 import { calendarSecondaryLabel, chinaHolidayStatus } from '../calendarLunar'
 import CalendarAgendaView from './CalendarAgendaView'
 import CalendarArrangePanel from './CalendarArrangePanel'
 import CalendarEntryTypeIcon from './CalendarEntryTypeIcon'
 import CalendarQuickCreate from './CalendarQuickCreate'
-import CalendarMonthStream from './CalendarMonthStream'
 import CalendarSidePanel from './CalendarSidePanel'
 import CalendarToolbar from './CalendarToolbar'
 import CalendarViewDock from './CalendarViewDock'
@@ -89,7 +88,6 @@ export default function CalendarView({ onSelectTask, onCreateTask, onError, week
   const [activeView, setActiveView] = useState<CalendarViewId>('month')
   const [calendarNavigationOpen, setCalendarNavigationOpen] = useState(true)
   const [anchorDate, setAnchorDate] = useState(() => new Date())
-  const [monthPositionRequest, setMonthPositionRequest] = useState(0)
   const [range, setRange] = useState(() => calendarRange('month', new Date(), weekStartsOn))
   const [showLunar, setShowLunar] = useState(initialShowLunar)
   const [showHolidays, setShowHolidays] = useState(initialShowHolidays)
@@ -154,7 +152,7 @@ export default function CalendarView({ onSelectTask, onCreateTask, onError, week
     habits: entryVisibility.habits && displaySettings.calendarShowHabits,
     focus: entryVisibility.focus && displaySettings.calendarShowFocusRecords
   }), [displaySettings.calendarShowFocusRecords, displaySettings.calendarShowHabits, entryVisibility])
-  const queryRanges = activeView === 'month' ? continuousMonthRanges(anchorDate) : [range]
+  const queryRanges = [range]
   const rangeKeys = queryRanges.map(({ start, end }) => [start.toISOString(), end.toISOString()] as const)
   const calendarQuery = useQuery({
     queryKey: ['calendar', rangeKeys, effectiveEntryVisibility],
@@ -264,36 +262,6 @@ export default function CalendarView({ onSelectTask, onCreateTask, onError, week
       ])
     } catch {
       info.revert()
-      onError(CALENDAR_UPDATE_ERROR)
-    }
-  }
-
-  const moveMonthStreamTask = async (item: CalendarItemDTO, date: Date) => {
-    const originalStart = new Date(item.start)
-    const targetStart = item.allDay
-      ? new Date(date.getFullYear(), date.getMonth(), date.getDate())
-      : new Date(date.getFullYear(), date.getMonth(), date.getDate(), originalStart.getHours(), originalStart.getMinutes(), originalStart.getSeconds(), originalStart.getMilliseconds())
-    const duration = item.end ? Math.max(0, new Date(item.end).getTime() - originalStart.getTime()) : null
-    const input = {
-      taskId: item.taskId,
-      occurrenceKey: item.occurrenceKey,
-      startAt: targetStart.toISOString(),
-      dueAt: duration === null ? null : new Date(targetStart.getTime() + duration).toISOString(),
-      allDay: item.allDay,
-      localDate: item.allDay ? localDateKey(date) : null
-    }
-    if (input.occurrenceKey) {
-      setPending({ input, revert: () => undefined })
-      return
-    }
-    try {
-      unwrap(await window.doit.calendar.updateOccurrence({ ...input, scope: 'series' }))
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ['calendar'] }),
-        queryClient.invalidateQueries({ queryKey: ['tasks'] }),
-        queryClient.invalidateQueries({ queryKey: ['task-detail'] })
-      ])
-    } catch {
       onError(CALENDAR_UPDATE_ERROR)
     }
   }
@@ -480,10 +448,6 @@ export default function CalendarView({ onSelectTask, onCreateTask, onError, week
     if (calendarQuery.isError) return <div className="calendar-error"><strong>日历加载失败</strong><span>请检查数据后重试。</span><button className="secondary-button" type="button" onClick={() => calendarQuery.refetch()}>重试</button></div>
     if (activeView === 'year') return <CalendarYearView year={anchorDate.getFullYear()} items={items} showLunar={showLunar} showHolidays={showHolidays} showWeekends={displaySettings.calendarShowWeekends} showHeatmap={displaySettings.calendarShowHeatmap} weekStartsOn={weekStartsOn} onSelectMonth={selectMonth} onSelectDate={selectDate} />
     if (activeView === 'agenda') return <CalendarAgendaView items={items} showLunar={showLunar} showHolidays={showHolidays} timeFormat={timeFormat} colorMode={displaySettings.calendarColorMode} tagColors={tagColors} habitColorMode={displaySettings.calendarHabitColorMode} habitFixedColor={displaySettings.calendarHabitFixedColor} showTypeIcons={displaySettings.calendarShowTypeIcons} onSelectTask={onSelectTask} />
-    // "今天" is an explicit reset, not a continuation of the old scrolling
-    // gesture.  Recreate the finite month window for it so any queued native
-    // scroll event from the month just left cannot overwrite today's anchor.
-    if (activeView === 'month') return <CalendarMonthStream key={`month-stream-${monthPositionRequest}`} anchorDate={anchorDate} positionRequestId={monthPositionRequest} items={items} weekStartsOn={weekStartsOn} showLunar={showLunar} showHolidays={showHolidays} showWeekends={displaySettings.calendarShowWeekends} colorMode={displaySettings.calendarColorMode} tagColors={tagColors} habitColorMode={displaySettings.calendarHabitColorMode} habitFixedColor={displaySettings.calendarHabitFixedColor} showTypeIcons={displaySettings.calendarShowTypeIcons} onAnchorDateChange={setAnchorDate} onSelectTask={onSelectTask} onCreateDate={(date, source) => openDraft(createDraftFromSelection(date, null, true), source)} onMoveTask={(item, date) => { void moveMonthStreamTask(item, date) }} />
     if (!fullCalendarView) return null
 
     return (
@@ -587,7 +551,7 @@ export default function CalendarView({ onSelectTask, onCreateTask, onError, week
         onAdd={(trigger) => openDraft({ allDay: true, localDate: localDateKey(anchorDate), startAt: null, dueAt: null }, trigger)}
         onChangeView={selectView}
         onPrevious={() => setAnchorDate((date) => moveCalendarAnchor(activeView, date, -1))}
-        onToday={() => { setAnchorDate(new Date()); setMonthPositionRequest((request) => request + 1) }}
+        onToday={() => setAnchorDate(new Date())}
         onNext={() => setAnchorDate((date) => moveCalendarAnchor(activeView, date, 1))}
         onToggleLunar={toggleLunar}
         onToggleHolidays={toggleHolidays}
