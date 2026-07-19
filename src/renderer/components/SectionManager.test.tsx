@@ -19,6 +19,20 @@ function props() {
 }
 
 describe('SectionManager', () => {
+  it('closes the column manager when clicking outside the popup', () => {
+    const value = props()
+    render(<SectionManager {...value} />)
+
+    const summary = screen.getByText('管理栏目')
+    const manager = summary.closest('details') as HTMLDetailsElement
+    fireEvent.click(summary)
+    expect(manager.open).toBe(true)
+
+    fireEvent.pointerDown(document.body)
+
+    expect(manager.open).toBe(false)
+  })
+
   it('edits and creates sections inline without native prompts', async () => {
     const value = props()
     render(<SectionManager {...value} />)

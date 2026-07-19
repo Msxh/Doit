@@ -7,11 +7,11 @@ import interactionPlugin, { Draggable } from '@fullcalendar/interaction'
 import zhCnLocale from '@fullcalendar/core/locales/zh-cn'
 import { X } from 'lucide-react'
 import { PRIORITY_META } from '../../shared/priority'
-import type { CalendarEntryDTO, CalendarItemDTO, CreateTaskInput, ListDTO, Priority, TagDTO, TaskDTO, TimeFormat, UpdateTaskOccurrenceInput } from '../../shared/types'
+import type { CalendarColorMode, CalendarContentStyle, CalendarEntryDTO, CalendarHabitColorMode, CalendarItemDTO, CreateTaskInput, ListDTO, Priority, SettingsPatchDTO, TagDTO, TaskDTO, TimeFormat, UpdateTaskOccurrenceInput } from '../../shared/types'
 import { unwrap } from '../api'
 import { listAllTasks } from '../taskPages'
 import { buildAllDayPatch } from '../taskDates'
-import { calendarEventStyle, calendarEventTime } from '../calendarEvents'
+import { calendarEntryColor, calendarEventStyle, calendarEventTime } from '../calendarEvents'
 import { calendarRange, calendarTitle, continuousMonthRanges, createDraftFromSelection, FULL_CALENDAR_VIEW, localDateKey, moveCalendarAnchor, type CalendarCreateDraft, type CalendarViewId } from '../calendarDates'
 import { calendarSecondaryLabel, chinaHolidayStatus } from '../calendarLunar'
 import CalendarAgendaView from './CalendarAgendaView'
@@ -57,12 +57,32 @@ interface CalendarViewProps {
   showWeekNumbers?: boolean
   onShowLunarChange?: (visible: boolean) => Promise<void>
   onShowHolidaysChange?: (visible: boolean) => Promise<void>
+  calendarSettings?: Partial<CalendarDisplaySettings>
+  onCalendarSettingsChange?: (patch: Pick<SettingsPatchDTO, keyof CalendarDisplaySettings>) => Promise<void>
   onModalOpenChange?: (open: boolean) => void
 }
 
 const CALENDAR_UPDATE_ERROR = '日历更新失败，请重试'
 
-export default function CalendarView({ onSelectTask, onCreateTask, onError, weekStartsOn, lists, tags = [], timeFormat = 'system', initialShowLunar = true, initialShowHolidays = true, showWeekNumbers = false, onShowLunarChange, onShowHolidaysChange, onModalOpenChange }: CalendarViewProps) {
+interface CalendarDisplaySettings {
+  calendarColorMode: CalendarColorMode
+  calendarContentStyle: CalendarContentStyle
+  calendarHabitColorMode: CalendarHabitColorMode
+  calendarHabitFixedColor: string
+  calendarShowWeekends: boolean
+  calendarShowCompleted: boolean
+  calendarShowRepeating: boolean
+  calendarShowHabits: boolean
+  calendarShowFocusRecords: boolean
+  calendarShowHeatmap: boolean
+}
+
+const DEFAULT_CALENDAR_DISPLAY_SETTINGS: CalendarDisplaySettings = {
+  calendarColorMode: 'list', calendarContentStyle: 'modern', calendarHabitColorMode: 'theme', calendarHabitFixedColor: '#E58910', calendarShowWeekends: true,
+  calendarShowCompleted: true, calendarShowRepeating: true, calendarShowHabits: true, calendarShowFocusRecords: true, calendarShowHeatmap: true
+}
+
+export default function CalendarView({ onSelectTask, onCreateTask, onError, weekStartsOn, lists, tags = [], timeFormat = 'system', initialShowLunar = true, initialShowHolidays = true, showWeekNumbers = false, onShowLunarChange, onShowHolidaysChange, calendarSettings, onCalendarSettingsChange, onModalOpenChange }: CalendarViewProps) {
   const queryClient = useQueryClient()
   const [activeView, setActiveView] = useState<CalendarViewId>('month')
   const [calendarNavigationOpen, setCalendarNavigationOpen] = useState(true)
@@ -71,6 +91,7 @@ export default function CalendarView({ onSelectTask, onCreateTask, onError, week
   const [range, setRange] = useState(() => calendarRange('month', new Date(), weekStartsOn))
   const [showLunar, setShowLunar] = useState(initialShowLunar)
   const [showHolidays, setShowHolidays] = useState(initialShowHolidays)
+  const [displaySettings, setDisplaySettings] = useState<CalendarDisplaySettings>(() => ({ ...DEFAULT_CALENDAR_DISPLAY_SETTINGS, ...calendarSettings }))
   const [arranging, setArranging] = useState(false)
   const [hiddenListIds, setHiddenListIds] = useState<Set<string>>(() => new Set())
   const [selectedListIds, setSelectedListIds] = useState<Set<string>>(() => new Set())
@@ -92,6 +113,7 @@ export default function CalendarView({ onSelectTask, onCreateTask, onError, week
 
   useEffect(() => { setShowLunar(initialShowLunar) }, [initialShowLunar])
   useEffect(() => { setShowHolidays(initialShowHolidays) }, [initialShowHolidays])
+  useEffect(() => { setDisplaySettings({ ...DEFAULT_CALENDAR_DISPLAY_SETTINGS, ...calendarSettings }) }, [calendarSettings])
 
   useEffect(() => {
     const valid = new Set(lists.filter((list) => list.contentType !== 'note').map((list) => list.id))
@@ -125,13 +147,18 @@ export default function CalendarView({ onSelectTask, onCreateTask, onError, week
     return () => { cancelAnimationFrame(frame); window.removeEventListener('pointerdown', close); window.removeEventListener('keydown', onKeyDown) }
   }, [eventMenu])
 
+  const effectiveEntryVisibility = useMemo(() => ({
+    ...entryVisibility,
+    habits: entryVisibility.habits && displaySettings.calendarShowHabits,
+    focus: entryVisibility.focus && displaySettings.calendarShowFocusRecords
+  }), [displaySettings.calendarShowFocusRecords, displaySettings.calendarShowHabits, entryVisibility])
   const queryRanges = activeView === 'month' ? continuousMonthRanges(anchorDate) : [range]
   const rangeKeys = queryRanges.map(({ start, end }) => [start.toISOString(), end.toISOString()] as const)
   const calendarQuery = useQuery({
-    queryKey: ['calendar', rangeKeys, entryVisibility],
+    queryKey: ['calendar', rangeKeys, effectiveEntryVisibility],
     queryFn: async () => {
       const batches = await Promise.all(rangeKeys.map(async ([start, end]) => unwrap(await (typeof window.doit.calendar.entries === 'function'
-        ? window.doit.calendar.entries(start, end, entryVisibility)
+        ? window.doit.calendar.entries(start, end, effectiveEntryVisibility)
         : window.doit.calendar.range(start, end)))))
       return [...new Map(batches.flat().map((entry) => [entry.id, entry])).values()]
     }
@@ -143,10 +170,12 @@ export default function CalendarView({ onSelectTask, onCreateTask, onError, week
   })
   const hasSourceSelection = selectedListIds.size > 0 || selectedTagIds.size > 0
   const items = useMemo(() => (calendarQuery.data ?? [])
+    .filter((item) => displaySettings.calendarShowCompleted || !('completed' in item && item.completed))
+    .filter((item) => displaySettings.calendarShowRepeating || !isTaskEntry(item) || !item.occurrenceKey)
     .filter((item) => !isTaskEntry(item) || (
       !hiddenListIds.has(item.listId)
       && (!hasSourceSelection || selectedListIds.has(item.listId) || (item.tagIds ?? []).some((tagId) => selectedTagIds.has(tagId)))
-    )), [calendarQuery.data, hasSourceSelection, hiddenListIds, selectedListIds, selectedTagIds])
+    )), [calendarQuery.data, displaySettings.calendarShowCompleted, displaySettings.calendarShowRepeating, hasSourceSelection, hiddenListIds, selectedListIds, selectedTagIds])
   const unscheduledTasks = useMemo(() => (unscheduledQuery.data ?? []).filter((task: TaskDTO) => !task.startAt && !task.dueAt && !task.localDate && !hiddenListIds.has(task.listId)), [unscheduledQuery.data, hiddenListIds])
 
   useEffect(() => {
@@ -162,6 +191,7 @@ export default function CalendarView({ onSelectTask, onCreateTask, onError, week
     return () => draggable.destroy()
   }, [arranging, unscheduledTasks])
 
+  const tagColors = useMemo(() => new Map(tags.map((tag) => [tag.id, tag.color])), [tags])
   const events = useMemo(() => items.map((item) => ({
     id: item.id,
     title: item.title,
@@ -177,10 +207,11 @@ export default function CalendarView({ onSelectTask, onCreateTask, onError, week
       completed: 'completed' in item ? item.completed : false,
       priority: isTaskEntry(item) ? item.priority : 'none',
       listColor: isTaskEntry(item) ? item.listColor : item.color,
+      displayColor: calendarEntryColor(item, displaySettings.calendarColorMode, tagColors, displaySettings.calendarHabitColorMode, displaySettings.calendarHabitFixedColor),
       parentPath: isTaskEntry(item) ? item.parentPath : [],
       timeLabel: calendarEventTime(item, timeFormat)
     }
-  })), [items, selectedEvents, timeFormat])
+  })), [displaySettings.calendarColorMode, displaySettings.calendarHabitColorMode, displaySettings.calendarHabitFixedColor, items, selectedEvents, tagColors, timeFormat])
 
   const updateVisibleRange = (start: Date, end: Date) => {
     setRange((current) => current.start.getTime() === start.getTime() && current.end.getTime() === end.getTime() ? current : { start, end })
@@ -409,6 +440,23 @@ export default function CalendarView({ onSelectTask, onCreateTask, onError, week
       onError('节假日调休显示设置保存失败，请重试')
     })
   }
+  const updateCalendarSettings = (patch: Partial<CalendarDisplaySettings>) => {
+    const previous = displaySettings
+    setDisplaySettings((current) => ({ ...current, ...patch }))
+    if (!onCalendarSettingsChange) return
+    void onCalendarSettingsChange(patch).catch(() => {
+      setDisplaySettings(previous)
+      onError('日历显示设置保存失败，请重试')
+    })
+  }
+  const updateListColor = async (listId: string, color: string) => {
+    try {
+      unwrap(await window.doit.lists.update(listId, { color }))
+      await queryClient.invalidateQueries({ queryKey: ['lists'] })
+    } catch {
+      onError('清单颜色保存失败，请重试')
+    }
+  }
   const renderEventContent = (info: any) => {
     const priority = (info.event.extendedProps.priority ?? 'none') as Priority
     const parentPath = (info.event.extendedProps.parentPath ?? []) as Array<{ id: string; title: string }>
@@ -427,12 +475,12 @@ export default function CalendarView({ onSelectTask, onCreateTask, onError, week
   const content = () => {
     if (calendarQuery.isLoading) return <div className="calendar-loading" aria-label="正在加载日历"><span /><span /><span /></div>
     if (calendarQuery.isError) return <div className="calendar-error"><strong>日历加载失败</strong><span>请检查数据后重试。</span><button className="secondary-button" type="button" onClick={() => calendarQuery.refetch()}>重试</button></div>
-    if (activeView === 'year') return <CalendarYearView year={anchorDate.getFullYear()} items={items} showLunar={showLunar} showHolidays={showHolidays} weekStartsOn={weekStartsOn} onSelectMonth={selectMonth} onSelectDate={selectDate} />
-    if (activeView === 'agenda') return <CalendarAgendaView items={items} showLunar={showLunar} showHolidays={showHolidays} timeFormat={timeFormat} onSelectTask={onSelectTask} />
+    if (activeView === 'year') return <CalendarYearView year={anchorDate.getFullYear()} items={items} showLunar={showLunar} showHolidays={showHolidays} showWeekends={displaySettings.calendarShowWeekends} showHeatmap={displaySettings.calendarShowHeatmap} weekStartsOn={weekStartsOn} onSelectMonth={selectMonth} onSelectDate={selectDate} />
+    if (activeView === 'agenda') return <CalendarAgendaView items={items} showLunar={showLunar} showHolidays={showHolidays} timeFormat={timeFormat} colorMode={displaySettings.calendarColorMode} tagColors={tagColors} onSelectTask={onSelectTask} />
     // "今天" is an explicit reset, not a continuation of the old scrolling
     // gesture.  Recreate the finite month window for it so any queued native
     // scroll event from the month just left cannot overwrite today's anchor.
-    if (activeView === 'month') return <CalendarMonthStream key={`month-stream-${monthPositionRequest}`} anchorDate={anchorDate} positionRequestId={monthPositionRequest} items={items} weekStartsOn={weekStartsOn} showLunar={showLunar} showHolidays={showHolidays} onAnchorDateChange={setAnchorDate} onSelectTask={onSelectTask} onCreateDate={(date, source) => openDraft(createDraftFromSelection(date, null, true), source)} onMoveTask={(item, date) => { void moveMonthStreamTask(item, date) }} />
+    if (activeView === 'month') return <CalendarMonthStream key={`month-stream-${monthPositionRequest}`} anchorDate={anchorDate} positionRequestId={monthPositionRequest} items={items} weekStartsOn={weekStartsOn} showLunar={showLunar} showHolidays={showHolidays} showWeekends={displaySettings.calendarShowWeekends} colorMode={displaySettings.calendarColorMode} tagColors={tagColors} onAnchorDateChange={setAnchorDate} onSelectTask={onSelectTask} onCreateDate={(date, source) => openDraft(createDraftFromSelection(date, null, true), source)} onMoveTask={(item, date) => { void moveMonthStreamTask(item, date) }} />
     if (!fullCalendarView) return null
 
     return (
@@ -449,6 +497,7 @@ export default function CalendarView({ onSelectTask, onCreateTask, onError, week
         headerToolbar={false}
         height="100%"
         firstDay={weekStartsOn}
+        weekends={displaySettings.calendarShowWeekends}
         weekNumbers={showWeekNumbers}
         weekNumberContent={(info) => `W${info.num}`}
         fixedWeekCount={false}
@@ -495,7 +544,7 @@ export default function CalendarView({ onSelectTask, onCreateTask, onError, week
         dayCellContent={(info) => <CalendarDayLabel date={info.date} showLunar={showLunar} showHolidays={showHolidays} />}
         dayHeaderContent={(info) => <span>{new Intl.DateTimeFormat('zh-CN', { weekday: 'short' }).format(info.date)}</span>}
         eventDidMount={(info) => {
-          const style = calendarEventStyle(String(info.event.extendedProps.listColor))
+          const style = calendarEventStyle(String(info.event.extendedProps.displayColor))
           for (const [property, value] of Object.entries(style)) info.el.style.setProperty(property, String(value))
           if (info.event.extendedProps.kind === 'task' && info.event.extendedProps.taskId) {
             info.el.oncontextmenu = (event) => { event.preventDefault(); event.stopPropagation(); rememberFocus(info.el); setEventMenu({ item: selectionFromEvent(info.event), x: Math.min(event.clientX, window.innerWidth - 190), y: Math.min(event.clientY, window.innerHeight - 190) }) }
@@ -508,7 +557,7 @@ export default function CalendarView({ onSelectTask, onCreateTask, onError, week
   }
 
   return (
-    <section className={`calendar-view${calendarNavigationOpen ? '' : ' calendar-navigation-collapsed'}`} aria-labelledby="calendar-title">
+    <section className={`calendar-view calendar-color-mode-${displaySettings.calendarColorMode} calendar-content-style-${displaySettings.calendarContentStyle}${calendarNavigationOpen ? '' : ' calendar-navigation-collapsed'}`} aria-labelledby="calendar-title">
       {calendarNavigationOpen && <CalendarSidePanel anchorDate={anchorDate} lists={lists} tags={tags} selectedListIds={selectedListIds} selectedTagIds={selectedTagIds} onAnchorDateChange={setAnchorDate} onToggleListSelection={(targetListId) => setSelectedListIds((current) => toggleSelection(current, targetListId))} onToggleTagSelection={(targetTagId) => setSelectedTagIds((current) => toggleSelection(current, targetTagId))} onShowAllSources={() => { setSelectedListIds(new Set()); setSelectedTagIds(new Set()) }} />}
       <div className="calendar-main">
         <CalendarToolbar
@@ -517,10 +566,20 @@ export default function CalendarView({ onSelectTask, onCreateTask, onError, week
         calendarNavigationOpen={calendarNavigationOpen}
         showLunar={showLunar}
         showHolidays={showHolidays}
+        calendarColorMode={displaySettings.calendarColorMode}
+        calendarContentStyle={displaySettings.calendarContentStyle}
+        calendarHabitColorMode={displaySettings.calendarHabitColorMode}
+        calendarHabitFixedColor={displaySettings.calendarHabitFixedColor}
+        showWeekends={displaySettings.calendarShowWeekends}
+        showCompleted={displaySettings.calendarShowCompleted}
+        showRepeating={displaySettings.calendarShowRepeating}
+        showHabits={displaySettings.calendarShowHabits}
+        showFocusRecords={displaySettings.calendarShowFocusRecords}
+        showHeatmap={displaySettings.calendarShowHeatmap}
         lists={lists}
         hiddenListIds={hiddenListIds}
         arranging={arranging}
-        entryVisibility={entryVisibility}
+        entryVisibility={effectiveEntryVisibility}
         onAdd={(trigger) => openDraft({ allDay: true, localDate: localDateKey(anchorDate), startAt: null, dueAt: null }, trigger)}
         onChangeView={selectView}
         onPrevious={() => setAnchorDate((date) => moveCalendarAnchor(activeView, date, -1))}
@@ -528,6 +587,17 @@ export default function CalendarView({ onSelectTask, onCreateTask, onError, week
         onNext={() => setAnchorDate((date) => moveCalendarAnchor(activeView, date, 1))}
         onToggleLunar={toggleLunar}
         onToggleHolidays={toggleHolidays}
+        onCalendarColorModeChange={(calendarColorMode) => updateCalendarSettings({ calendarColorMode })}
+        onCalendarContentStyleChange={(calendarContentStyle) => updateCalendarSettings({ calendarContentStyle })}
+        onCalendarHabitColorModeChange={(calendarHabitColorMode) => updateCalendarSettings({ calendarHabitColorMode })}
+        onCalendarHabitFixedColorChange={(calendarHabitFixedColor) => updateCalendarSettings({ calendarHabitFixedColor })}
+        onListColorChange={(listId, color) => { void updateListColor(listId, color) }}
+        onToggleWeekends={() => updateCalendarSettings({ calendarShowWeekends: !displaySettings.calendarShowWeekends })}
+        onToggleCompleted={() => updateCalendarSettings({ calendarShowCompleted: !displaySettings.calendarShowCompleted })}
+        onToggleRepeating={() => updateCalendarSettings({ calendarShowRepeating: !displaySettings.calendarShowRepeating })}
+        onToggleHabits={() => updateCalendarSettings({ calendarShowHabits: !displaySettings.calendarShowHabits })}
+        onToggleFocusRecords={() => updateCalendarSettings({ calendarShowFocusRecords: !displaySettings.calendarShowFocusRecords })}
+        onToggleHeatmap={() => updateCalendarSettings({ calendarShowHeatmap: !displaySettings.calendarShowHeatmap })}
         onToggleList={(targetListId) => setHiddenListIds((current) => {
           const next = new Set(current)
           if (next.has(targetListId)) next.delete(targetListId)

@@ -1,9 +1,11 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { Filter, Plus, Trash2, X } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
 import type { FilterCondition, FilterDTO, FilterExpression, FilterRelativeDate, ListDTO, Priority, TagDTO } from '../../shared/types'
 import { unwrap } from '../api'
 import SettingsSelect from './SettingsSelect'
+import { trapModalKeyDown } from '../dialogFocus'
 
 type Field = FilterCondition['field']
 type Draft = { id: string; group: 'A' | 'B'; field: Field; operator: string; value: string }
@@ -36,8 +38,12 @@ export default function FilterCreateDialog({ lists, tags, filter = null, onCreat
   const dialogId = useId()
 
   useEffect(() => {
+    const previous = document.activeElement as HTMLElement | null
     const frame = requestAnimationFrame(() => nameRef.current?.focus())
-    return () => cancelAnimationFrame(frame)
+    return () => {
+      cancelAnimationFrame(frame)
+      requestAnimationFrame(() => previous?.isConnected && previous.focus())
+    }
   }, [])
 
   const expression = useMemo(() => mode === 'simple' ? simpleExpression(simple) : advancedExpression(drafts, rootOperator, groupOperators), [drafts, groupOperators, mode, rootOperator, simple])
@@ -70,8 +76,8 @@ export default function FilterCreateDialog({ lists, tags, filter = null, onCreat
     setError(null)
   }
 
-  return <div className="filter-create-layer" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !saving) onClose() }}>
-    <form className="filter-create-dialog" role="dialog" aria-modal="true" aria-labelledby="filter-create-title" onSubmit={submit} onKeyDown={(event) => { if (event.key === 'Escape' && !saving) { event.preventDefault(); onClose() } }}>
+  return createPortal(<div className="filter-create-layer" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !saving) onClose() }}>
+    <form className="filter-create-dialog" role="dialog" aria-modal="true" aria-labelledby="filter-create-title" onSubmit={submit} onKeyDown={(event) => trapModalKeyDown(event, () => { if (!saving) onClose() })}>
       <button className="filter-create-close" type="button" aria-label={editing ? '取消编辑过滤器' : '取消添加过滤器'} disabled={saving} onClick={onClose}><X size={18} /></button>
       <h2 id="filter-create-title">{editing ? '编辑过滤器' : '添加过滤器'}</h2>
       <div className="filter-create-mode" role="tablist" aria-label="过滤器模式">
@@ -89,7 +95,7 @@ export default function FilterCreateDialog({ lists, tags, filter = null, onCreat
         <button type="button" className="filter-create-cancel" disabled={saving} onClick={onClose}>取消</button>
       </footer>
     </form>
-  </div>
+  </div>, document.body)
 }
 
 function SimpleConditions({ lists, tags, value, disabled, onChange }: { lists: ListDTO[]; tags: TagDTO[]; value: SimpleDraft; disabled: boolean; onChange: (patch: Partial<SimpleDraft>) => void }) {

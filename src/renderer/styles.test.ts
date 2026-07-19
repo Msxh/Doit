@@ -58,11 +58,18 @@ describe('desktop layer and semantic color contracts', () => {
     expect(immersiveTitlebars.at(-1)?.[1]).toMatch(/z-index:\s*var\(--z-window-controls\)/)
   })
 
+  it('dims the fixed window controls while the settings overlay is open', () => {
+    const settingsControlRules = [...css.matchAll(/body:has\(\.settings-layer\)\s+\.titlebar:not\(\.titlebar-immersive\)\s+\.window-controls\s*\{([^}]*)\}/gs)]
+
+    expect(settingsControlRules.at(-1)?.[1]).toMatch(/background:\s*transparent/)
+  })
+
   it('keeps color surfaces flush with the window top while insetting controls', () => {
     expect(css).toMatch(/--window-content-top-inset:\s*20px/)
     expect(css).toMatch(/\.workspace\s*\{[^}]*padding-top:\s*0/s)
     expect(css).toMatch(/\.activity-rail\s*\{[^}]*padding-top:\s*18px/s)
-    expect(css).toMatch(/\.sidebar-scroll\s*\{[^}]*padding-top:\s*35px/s)
+    expect(css).toMatch(/\.sidebar-scroll\s*\{[^}]*margin-top:\s*35px/s)
+    expect(css).toMatch(/\.sidebar-scroll\s*\{[^}]*padding-top:\s*0/s)
     expect(css).toMatch(/\.main-content\s*>\s*\.list-pane\s*\{[^}]*padding-top:\s*var\(--window-content-top-inset\)/s)
     expect(css).toMatch(/\.list-header\s*\{[^}]*height:\s*70px/s)
     expect(css).toMatch(/\.detail-panel\s*\{[^}]*top:\s*0/s)
@@ -158,9 +165,8 @@ describe('desktop layer and semantic color contracts', () => {
 
   it('keeps detail-header actions clear of the fixed Windows control strip', () => {
     const detailHeaderRules = [...css.matchAll(/\.detail-header\s*\{([^}]*)\}/gs)]
-    const detailHeader = detailHeaderRules.at(-1)?.[1] ?? ''
 
-    expect(detailHeader).toMatch(/padding-right:\s*calc\(var\(--window-controls-width\)\s*\+\s*10px\)/)
+    expect(detailHeaderRules.some(([, rule]) => /padding-right:\s*calc\(var\(--window-controls-width\)\s*\+\s*10px\)/.test(rule))).toBe(true)
   })
 
   it('uses a non-overlapping settings header row and a dedicated appearance pane scrollport', () => {
@@ -176,13 +182,20 @@ describe('desktop layer and semantic color contracts', () => {
     expect(appearancePaneRules.at(-1)?.[1] ?? '').toMatch(/overflow-y:\s*auto/)
   })
 
-  it('makes the detail close control fill the full header-height target', () => {
+  it('keeps the detail close control compact and square', () => {
     const detailCloseRules = [...css.matchAll(/\.detail-header\s+\.detail-close\s*\{([^}]*)\}/gs)]
     const detailClose = detailCloseRules.at(-1)?.[1] ?? ''
 
-    expect(detailClose).toMatch(/width:\s*46px/)
-    expect(detailClose).toMatch(/align-self:\s*stretch/)
+    expect(detailClose).toMatch(/width:\s*32px/)
+    expect(detailClose).toMatch(/height:\s*32px/)
+    expect(detailClose).toMatch(/align-self:\s*center/)
     expect(detailClose).toMatch(/-webkit-app-region:\s*no-drag/)
+  })
+
+  it('layers grouping and sorting choices as a cascading TickTick-style popover', () => {
+    expect(css).toMatch(/\.preference-choice-row\s*\{[^}]*min-height:\s*44px/s)
+    expect(css).toMatch(/\.preference-submenu\s*\{[^}]*position:\s*absolute/s)
+    expect(css).toMatch(/\.preference-submenu\s*\{[^}]*border-radius:\s*16px/s)
   })
 
   it('keeps task-menu action glyphs left-aligned while reserving the far edge for real submenu chevrons', () => {
@@ -299,13 +312,40 @@ describe('desktop layer and semantic color contracts', () => {
     expect(css).toMatch(/:root\[data-theme-source="image"\]\s+\.sidebar/)
   })
 
-  it('keeps image themes visible through the title chrome while preserving a readable light content canvas', () => {
+  it('keeps image themes visible below transparent title chrome while preserving a readable light content canvas', () => {
     const imageChromeRules = [...css.matchAll(/:root\[data-theme-source="image"\]\s+\.titlebar:not\(\.titlebar-immersive\)\s+\.window-controls\s*\{([^}]*)\}/gs)]
 
-    expect(imageChromeRules.at(-1)?.[1] ?? '').toMatch(/background:\s*color-mix\(in srgb, var\(--surface-raised\) var\(--background-content-alpha/)
-    expect(css).toMatch(/:root\[data-theme-source="image"\]\s+\.main-content,[\s\S]*background:\s*var\(--image-content-surface\)\s*!important/s)
+    expect(imageChromeRules.at(-1)?.[1] ?? '').toMatch(/background:\s*transparent/)
+    expect(imageChromeRules.at(-1)?.[1] ?? '').toMatch(/backdrop-filter:\s*none/)
+    expect(css).toMatch(/:root\[data-theme-source="image"\]\s+\.main-content,[\s\S]*background:\s*linear-gradient\(var\(--image-content-surface\)/s)
     expect(css).toMatch(/:root\[data-theme-source="image"\]\s+\.detail-panel\s*\{[^}]*background:\s*var\(--image-detail-surface\)\s*!important/s)
     expect(css).toMatch(/--text:\s*var\(--image-content-text\)/)
+  })
+
+  it('gives the image-theme work canvas a centered wallpaper layer instead of a plain white fill', () => {
+    const imageCanvasRules = [...css.matchAll(/:root\[data-theme-source="image"\]\s+\.main-content,\s*:root\[data-theme-source="image"\]\s+\.main-content\.calendar-active,\s*:root\[data-theme-source="image"\]\s+\.calendar-content\s*\{([^}]*)\}/gs)]
+    const imageCanvas = imageCanvasRules.at(-1)?.[1] ?? ''
+
+    expect(imageCanvas).toMatch(/background:\s*linear-gradient\(var\(--image-content-surface\),\s*var\(--image-content-surface\)\),\s*var\(--app-background-image\)\s+var\(--app-background-position,\s*center\)\s*\/\s*cover\s+no-repeat\s*!important/s)
+  })
+
+  it('extends the image-theme glass treatment to the window controls and calendar navigation', () => {
+    const imageControlRules = [...css.matchAll(/:root\[data-theme-source="image"\]\s+\.titlebar\s+\.window-controls\s*\{([^}]*)\}/gs)]
+    const imageCalendarSideRules = [...css.matchAll(/:root\[data-theme-source="image"\]\s+\.calendar-side-panel\s*\{([^}]*)\}/gs)]
+
+    expect(imageControlRules.at(-1)?.[1] ?? '').toMatch(/background:\s*color-mix\(in srgb, var\(--image-content-surface\) 60%, transparent\)/)
+    expect(imageCalendarSideRules.at(-1)?.[1] ?? '').toMatch(/background:\s*linear-gradient\(var\(--image-content-surface\),\s*var\(--image-content-surface\)\),\s*var\(--app-background-image\)/s)
+    expect(imageCalendarSideRules.at(-1)?.[1] ?? '').toMatch(/color:\s*var\(--image-content-text\)/)
+  })
+
+  it('keeps the image below the chrome and makes archive navigation part of the dark sidebar layer', () => {
+    const imageTitlebarRules = [...css.matchAll(/:root\[data-theme-source="image"\]\s+\.titlebar:not\(\.titlebar-immersive\)\s*\{([^}]*)\}/gs)]
+    const imageFooterRules = [...css.matchAll(/:root\[data-theme-source="image"\]\s+\.sidebar-footer\s*\{([^}]*)\}/gs)]
+
+    expect(imageTitlebarRules.at(-1)?.[1] ?? '').toMatch(/background:\s*transparent/)
+    expect(imageTitlebarRules.at(-1)?.[1] ?? '').toMatch(/backdrop-filter:\s*none/)
+    expect(imageFooterRules.at(-1)?.[1] ?? '').toMatch(/background:\s*transparent\s*!important/)
+    expect(imageFooterRules.at(-1)?.[1] ?? '').toMatch(/border-top:\s*0/)
   })
 
   it('keeps image-theme workspace surfaces in the normal layout flow', () => {
@@ -365,6 +405,17 @@ describe('desktop layer and semantic color contracts', () => {
     expect(css).not.toMatch(/:root\[data-color-theme\]\s+\.calendar-content \.fc \.fc-event\.calendar-task\s*\{/)
   })
 
+  it('styles the calendar display-settings subdialogs and their classic preview mode', () => {
+    const displayOptions = [...css.matchAll(/\.calendar-display-options\s*\{([^}]*)\}/gs)].at(-1)?.[1] ?? ''
+    const classicEvents = [...css.matchAll(/\.calendar-content-style-classic\s+\.calendar-content\s+\.fc\s+\.fc-event\s*\{([^}]*)\}/gs)].at(-1)?.[1] ?? ''
+    const weekdaylessMonth = [...css.matchAll(/\.calendar-month-stream\.calendar-without-weekends\s+\.calendar-stream-weekdays,\s*\.calendar-month-stream\.calendar-without-weekends\s+\.calendar-stream-grid\s*\{([^}]*)\}/gs)].at(-1)?.[1] ?? ''
+
+    expect(displayOptions).toMatch(/display:\s*grid/)
+    expect(displayOptions).toMatch(/background:\s*var\(--surface-muted\)/)
+    expect(classicEvents).toMatch(/border-left:\s*3px\s+solid/)
+    expect(weekdaylessMonth).toMatch(/repeat\(5,/)
+  })
+
   it('matches TickTick’s compact tag-creation dialog geometry', () => {
     const dialogs = [...css.matchAll(/\.tag-create-dialog\s*\{([^}]*)\}/gs)]
     const nameFields = [...css.matchAll(/\.tag-create-name\s*\{([^}]*)\}/gs)]
@@ -373,6 +424,23 @@ describe('desktop layer and semantic color contracts', () => {
     expect(dialog).toMatch(/padding:\s*23px\s+24px\s+17px/)
     expect(dialog).toMatch(/border-radius:\s*18px/)
     expect(nameFields.at(-1)?.[1]).toMatch(/height:\s*40px/)
+  })
+
+  it('keeps the filter editor in a compact independent modal layer with usable selects', () => {
+    const layers = [...css.matchAll(/\.filter-create-layer\s*\{([^}]*)\}/gs)]
+    const dialogs = [...css.matchAll(/\.filter-create-dialog\s*\{([^}]*)\}/gs)]
+    const rows = [...css.matchAll(/\.filter-create-row\s*\{([^}]*)\}/gs)]
+    const layer = layers.find((rule) => /position:\s*fixed/.test(rule[1]))?.[1] ?? ''
+    const dialog = dialogs.find((rule) => /width:\s*min\(600px/.test(rule[1]))?.[1] ?? ''
+    const row = rows.find((rule) => /grid-template-columns:\s*106px/.test(rule[1]))?.[1] ?? ''
+
+    expect(layer).toMatch(/position:\s*fixed/)
+    expect(layer).toMatch(/z-index:\s*var\(--z-modal\)/)
+    expect(layer).toMatch(/place-items:\s*center/)
+    expect(dialog).toMatch(/width:\s*min\(600px,\s*100%\)/)
+    expect(dialog).toMatch(/border-radius:\s*22px/)
+    expect(row).toMatch(/grid-template-columns:\s*106px\s+minmax\(0,\s*1fr\)/)
+    expect(css).toMatch(/body:has\(\.filter-create-layer\)\s+\.floating-menu\.settings-select-menu\s*\{[^}]*z-index:\s*calc\(var\(--z-modal\)\s*\+\s*1\)/s)
   })
 
   it('starts the Eisenhower matrix at the TickTick workspace baseline', () => {

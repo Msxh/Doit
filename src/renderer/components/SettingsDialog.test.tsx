@@ -120,6 +120,15 @@ describe('SettingsDialog', () => {
     expect(screen.getByRole('button', { name: '专注' })).toHaveClass('active')
   })
 
+  it('keeps tag and filter management out of the more-settings page', () => {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(<QueryClientProvider client={queryClient}><SettingsDialog open settings={settings} onClose={vi.fn()} onChanged={vi.fn()} /></QueryClientProvider>)
+
+    fireEvent.click(screen.getByRole('button', { name: '更多设置' }))
+
+    expect(screen.getByRole('dialog', { name: '设置' }).querySelector('.organization-settings')).toBeNull()
+  })
+
   it('documents the supported in-app shortcuts in the shortcuts page', () => {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     render(<QueryClientProvider client={queryClient}><SettingsDialog open settings={settings} onClose={vi.fn()} onChanged={vi.fn()} /></QueryClientProvider>)

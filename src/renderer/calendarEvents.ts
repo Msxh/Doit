@@ -1,5 +1,5 @@
 import type { CSSProperties } from 'react'
-import type { CalendarEntryDTO, TimeFormat } from '../shared/types'
+import type { CalendarColorMode, CalendarEntryDTO, CalendarHabitColorMode, TimeFormat } from '../shared/types'
 import { localDateKey } from './calendarDates'
 import { formatTime } from './timeFormat'
 
@@ -48,6 +48,24 @@ export function calendarEventStyle(listColor: string): CSSProperties {
     '--calendar-event-color': color,
     '--calendar-event-bg': `color-mix(in srgb, ${color} 20%, var(--surface))`
   } as CSSProperties
+}
+
+const PRIORITY_COLORS = {
+  high: '#D9544D',
+  medium: '#E89B32',
+  low: '#4F86E8',
+  none: '#8B92A5'
+} as const
+
+export function calendarEntryColor(item: CalendarEntryDTO, mode: CalendarColorMode = 'list', tagColors: ReadonlyMap<string, string> = new Map(), habitColorMode: CalendarHabitColorMode = 'theme', habitFixedColor = '#E58910'): string {
+  if (item.kind !== 'task') {
+    if (item.kind === 'habit' && habitColorMode === 'fixed') return habitFixedColor
+    if (item.kind === 'habit' && habitColorMode === 'theme') return '#E58910'
+    return item.color
+  }
+  if (mode === 'tag') return item.tagIds?.map((id) => tagColors.get(id)).find((color): color is string => Boolean(color)) ?? item.listColor
+  if (mode === 'priority') return PRIORITY_COLORS[item.priority]
+  return item.listColor
 }
 
 export function calendarEventTime(item: CalendarEntryDTO, timeFormat: TimeFormat = 'system'): string {

@@ -199,6 +199,44 @@ describe('CalendarView', () => {
     expect(screen.getByText('休')).toBeInTheDocument()
   })
 
+  it('applies the saved colour, style, and visibility preferences from display settings', async () => {
+    const releaseTag: TagDTO = { id: 'release', name: '发布', color: '#C96D9A', parentTagId: null, position: 0, pinned: false }
+    const completed = { ...calendarItem, id: 'event-completed', taskId: 'task-completed', title: '已完成任务', completed: true }
+    const onCalendarSettingsChange = vi.fn().mockResolvedValue(undefined)
+    const entries = window.doit.calendar.entries as ReturnType<typeof vi.fn>
+    entries.mockResolvedValue({ ok: true, data: [{ ...calendarItem, tagIds: [releaseTag.id] }, completed] })
+    renderCalendar({
+      tags: [releaseTag],
+      calendarSettings: { calendarColorMode: 'tag', calendarContentStyle: 'classic', calendarShowWeekends: false, calendarShowCompleted: false, calendarShowRepeating: true, calendarShowHabits: false, calendarShowFocusRecords: false },
+      onCalendarSettingsChange
+    } as any)
+
+    await showInteractiveCalendar()
+    await waitFor(() => expect(calendarMock.props.events).toHaveLength(1))
+    expect(calendarMock.props.events[0].extendedProps.displayColor).toBe('#C96D9A')
+    expect(calendarMock.props.weekends).toBe(false)
+    expect(document.querySelector('.calendar-view')).toHaveClass('calendar-content-style-classic')
+    expect(entries).toHaveBeenLastCalledWith(expect.any(String), expect.any(String), expect.objectContaining({ habits: false, focus: false }))
+
+    fireEvent.click(screen.getByRole('button', { name: '更多日历操作' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: '显示设置' }))
+    fireEvent.click(screen.getByRole('button', { name: '颜色' }))
+    fireEvent.click(screen.getByRole('radio', { name: '按优先级颜色' }))
+    await waitFor(() => expect(onCalendarSettingsChange).toHaveBeenCalledWith({ calendarColorMode: 'priority' }))
+  })
+
+  it('uses the saved fixed habit colour from display settings', async () => {
+    const entries = window.doit.calendar.entries as ReturnType<typeof vi.fn>
+    entries.mockResolvedValue({ ok: true, data: [habitCalendarItem] })
+    renderCalendar({
+      calendarSettings: { calendarHabitColorMode: 'fixed', calendarHabitFixedColor: '#E58910' }
+    } as any)
+
+    await showInteractiveCalendar()
+    await waitFor(() => expect(calendarMock.props.events).toHaveLength(1))
+    expect(calendarMock.props.events[0].extendedProps.displayColor).toBe('#E58910')
+  })
+
   it('persists freely dragged and resized timed ranges', async () => {
     renderCalendar()
     await showInteractiveCalendar()

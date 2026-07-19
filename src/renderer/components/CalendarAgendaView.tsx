@@ -1,6 +1,6 @@
 import { Flag } from 'lucide-react'
-import type { CalendarEntryDTO, CalendarItemDTO, TimeFormat } from '../../shared/types'
-import { calendarEventStyle, calendarEventTime, groupCalendarItems } from '../calendarEvents'
+import type { CalendarColorMode, CalendarEntryDTO, CalendarItemDTO, TimeFormat } from '../../shared/types'
+import { calendarEntryColor, calendarEventStyle, calendarEventTime, groupCalendarItems } from '../calendarEvents'
 import { calendarSecondaryLabel } from '../calendarLunar'
 
 interface CalendarAgendaViewProps {
@@ -8,10 +8,12 @@ interface CalendarAgendaViewProps {
   showLunar: boolean
   showHolidays?: boolean
   timeFormat?: TimeFormat
+  colorMode?: CalendarColorMode
+  tagColors?: ReadonlyMap<string, string>
   onSelectTask: (taskId: string) => void
 }
 
-export default function CalendarAgendaView({ items, showLunar, showHolidays = true, timeFormat = 'system', onSelectTask }: CalendarAgendaViewProps) {
+export default function CalendarAgendaView({ items, showLunar, showHolidays = true, timeFormat = 'system', colorMode = 'list', tagColors = new Map(), onSelectTask }: CalendarAgendaViewProps) {
   const groups = groupCalendarItems(items)
   if (!groups.length) return <div className="calendar-agenda-empty"><strong>本月暂无日程</strong><span>点击右上角“+”创建任务</span></div>
 
@@ -31,8 +33,8 @@ export default function CalendarAgendaView({ items, showLunar, showHolidays = tr
                 <time>{calendarEventTime(item, timeFormat)}</time>
                 <span className="calendar-agenda-node" aria-hidden="true" />
                 {isTaskEntry(item)
-                  ? <button type="button" className={agendaEventClassName(item)} style={calendarEventStyle(item.listColor)} onClick={() => onSelectTask(item.taskId)}><AgendaEventContent item={item} timeFormat={timeFormat} /></button>
-                  : <div className={agendaEventClassName(item)} style={calendarEventStyle(item.color)}><AgendaEventContent item={item} timeFormat={timeFormat} /></div>}
+                  ? <button type="button" className={agendaEventClassName(item)} style={calendarEventStyle(calendarEntryColor(item, colorMode, tagColors))} onClick={() => onSelectTask(item.taskId)}><AgendaEventContent item={item} timeFormat={timeFormat} /></button>
+                  : <div className={agendaEventClassName(item)} style={calendarEventStyle(calendarEntryColor(item, colorMode, tagColors))}><AgendaEventContent item={item} timeFormat={timeFormat} /></div>}
               </div>
             ))}
           </div>

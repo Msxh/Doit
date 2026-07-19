@@ -622,20 +622,27 @@ export default function App() {
     root.dataset.completedStyle = appearance.completedTaskStyle
     root.dataset.background = hasImageBackground ? 'custom' : 'none'
     root.dataset.backgroundPreset = imageTheme?.id ?? 'none'
-    root.dataset.sidebarTone = imageTokens?.sidebarTone ?? 'dark'
-    const lightSidebar = imageTokens?.sidebarTone === 'light'
-    const imageContentOpacity = imageTokens?.contentOpacity ?? 88
-    const imageDetailOpacity = imageTokens?.detailOpacity ?? Math.min(imageContentOpacity + 1, 90)
-    const sidebarScrimOpacity = imageTokens?.sidebarScrimOpacity ?? (lightSidebar ? 72 : 56)
-    const sidebarBlur = imageTokens?.sidebarBlur ?? 12
-    const contentBlur = imageTokens?.contentBlur ?? 4
-    const detailBlur = imageTokens?.detailBlur ?? 6
+    // TickTick treats a wallpaper as the lowest layer: the navigation is the
+    // deepest readable glass, while the work and detail canvases deliberately
+    // let the image show through. Keep that hierarchy consistent for every
+    // image preset instead of letting a bright preset turn the sidebar white.
+    root.dataset.sidebarTone = 'dark'
+    // Keep the wallpaper as a quiet watermark: the local image layer remains
+    // visible without competing with the task rows.
+    const imageContentOpacity = 88
+    const imageDetailOpacity = 90
+    const sidebarScrimOpacity = Math.max(imageTokens?.sidebarScrimOpacity ?? 56, 64)
+    // The navigation picture should remain legible under the dark scrim. It is
+    // a clear tinted layer, not a frosted-glass blur.
+    const sidebarBlur = 0
+    const contentBlur = 0
+    const detailBlur = 0
     const imageContentTint = imageTokens?.contentTint ?? '#F7FBF9'
     const imageContentText = imageTokens?.contentText ?? '#25352F'
     const imageContentMuted = imageTokens?.contentMuted ?? '#64766E'
-    root.style.setProperty('--image-sidebar-scrim', lightSidebar ? `rgb(8 18 22 / ${sidebarScrimOpacity}%)` : `rgb(255 255 255 / ${sidebarScrimOpacity}%)`)
-    root.style.setProperty('--image-sidebar-active', lightSidebar ? 'rgb(255 255 255 / 16%)' : 'rgb(255 255 255 / 48%)')
-    root.style.setProperty('--image-sidebar-text', lightSidebar ? '#F9FCFC' : '#253037')
+    root.style.setProperty('--image-sidebar-scrim', `rgb(8 18 22 / ${sidebarScrimOpacity}%)`)
+    root.style.setProperty('--image-sidebar-active', 'rgb(255 255 255 / 16%)')
+    root.style.setProperty('--image-sidebar-text', '#F9FCFC')
     root.style.setProperty('--image-content-surface', `color-mix(in srgb, ${imageContentTint} ${imageContentOpacity}%, transparent)`)
     root.style.setProperty('--image-detail-surface', `color-mix(in srgb, ${imageContentTint} ${imageDetailOpacity}%, transparent)`)
     root.style.setProperty('--image-content-text', imageContentText)
@@ -960,7 +967,7 @@ export default function App() {
               onShowRules={openRules}
             />
           ) : view === 'calendar' ? (
-            <CalendarView lists={lists} tags={tagsQuery.data ?? []} onSelectTask={(id) => openDetail({ kind: 'task', id })} onCreateTask={createCalendarTask} onError={(message) => showToast({ message })} weekStartsOn={settingsQuery.data?.weekStartsOn ?? 0} timeFormat={settingsQuery.data?.timeFormat ?? 'system'} initialShowLunar={settingsQuery.data?.showLunar ?? true} initialShowHolidays={settingsQuery.data?.showHolidays ?? true} showWeekNumbers={settingsQuery.data?.showWeekNumbers ?? false} onShowLunarChange={async (visible) => { unwrap(await window.doit.settings.update({ showLunar: visible })); await queryClient.invalidateQueries({ queryKey: ['settings'] }) }} onShowHolidaysChange={async (visible) => { unwrap(await window.doit.settings.update({ showHolidays: visible })); await queryClient.invalidateQueries({ queryKey: ['settings'] }) }} onModalOpenChange={setCalendarModalOpen} />
+            <CalendarView lists={lists} tags={tagsQuery.data ?? []} onSelectTask={(id) => openDetail({ kind: 'task', id })} onCreateTask={createCalendarTask} onError={(message) => showToast({ message })} weekStartsOn={settingsQuery.data?.weekStartsOn ?? 0} timeFormat={settingsQuery.data?.timeFormat ?? 'system'} initialShowLunar={settingsQuery.data?.showLunar ?? true} initialShowHolidays={settingsQuery.data?.showHolidays ?? true} showWeekNumbers={settingsQuery.data?.showWeekNumbers ?? false} onShowLunarChange={async (visible) => { unwrap(await window.doit.settings.update({ showLunar: visible })); await queryClient.invalidateQueries({ queryKey: ['settings'] }) }} onShowHolidaysChange={async (visible) => { unwrap(await window.doit.settings.update({ showHolidays: visible })); await queryClient.invalidateQueries({ queryKey: ['settings'] }) }} calendarSettings={settingsQuery.data} onCalendarSettingsChange={async (patch) => { unwrap(await window.doit.settings.update(patch)); await queryClient.invalidateQueries({ queryKey: ['settings'] }) }} onModalOpenChange={setCalendarModalOpen} />
           ) : view === 'focus' ? (
             <FocusView tasks={focusTasksQuery.data ?? []} habits={moduleHabitsQuery.data ?? []} settings={settingsQuery.data?.focus} timeFormat={settingsQuery.data?.timeFormat ?? 'system'} onError={(message) => showToast({ message })} onOpenSettings={() => openSettingsModal('focus')} onFocusMinutesChange={async (focusMinutes) => { unwrap(await window.doit.settings.update({ focus: { focusMinutes } })); await queryClient.invalidateQueries({ queryKey: ['settings'] }) }} />
           ) : view === 'habits' ? (
@@ -1040,13 +1047,13 @@ export default function App() {
         weekStartsOn={settingsQuery.data?.weekStartsOn ?? 0}
         timeFormat={settingsQuery.data?.timeFormat ?? 'system'}
         showTimeZone={settingsQuery.data?.showTimeZone ?? false}
+        focusMinutes={settingsQuery.data?.focus?.focusMinutes ?? 25}
         initialFocus={detailIntent}
         onClose={closeDetail}
         onUpdateTask={updateTask}
         onUpdateNote={updateNote}
         onRemoveTask={removeTask}
         onRemoveNote={removeNote}
-        focusMinutes={settingsQuery.data?.focus?.focusMinutes ?? 25}
         onRestoreTask={restoreTask}
         onAbandonTask={abandonTask}
         onSkipTaskOccurrence={skipTaskOccurrence}
@@ -1055,13 +1062,13 @@ export default function App() {
         onCopyTaskLink={copyTaskLink}
         onOpenTaskStickyNote={openTaskStickyNote}
         onConvertTaskToNote={convertTaskToNote}
+        onCreateTag={createTaskTag}
         onRestoreNote={restoreNote}
         onRelocateTask={relocateTask}
         onCreateChildTask={createChildTask}
         onToggleChildTask={toggleTaskCompletion}
         onRetryChildTasks={() => { void selectedTaskChildrenQuery.refetch() }}
         onOpenTask={(id) => { void openEntity({ kind: 'task', id }) }}
-        onCreateTag={createTaskTag}
         onRelationsChanged={invalidate}
         onError={(message) => showToast({ message })}
       />
@@ -1109,10 +1116,14 @@ function ViewPreferenceBar({ preference, scope, contentType, onChange }: {
   onChange: (patch: Partial<Omit<ViewPreferenceDTO, 'scope'>>) => Promise<void>
 }) {
   const [openPopover, setOpenPopover] = useState<'sort' | 'view' | null>(null)
+  const [sortSubmenu, setSortSubmenu] = useState<'group' | 'sort' | null>(null)
   const sortPopoverRef = useRef<HTMLDivElement>(null)
   const viewPopoverRef = useRef<HTMLDivElement>(null)
   const pointerPressHandledRef = useRef(false)
-  const togglePopover = (target: 'sort' | 'view') => setOpenPopover((current) => current === target ? null : target)
+  const togglePopover = (target: 'sort' | 'view') => {
+    setOpenPopover((current) => current === target ? null : target)
+    setSortSubmenu(null)
+  }
   const consumePointerPress = () => {
     pointerPressHandledRef.current = true
     window.setTimeout(() => { pointerPressHandledRef.current = false }, 0)
@@ -1138,12 +1149,13 @@ function ViewPreferenceBar({ preference, scope, contentType, onChange }: {
   useEffect(() => {
     const closeOutside = (event: PointerEvent) => {
       const target = event.target as Node
-      if (!sortPopoverRef.current?.contains(target) && !viewPopoverRef.current?.contains(target)) setOpenPopover(null)
+      if (!sortPopoverRef.current?.contains(target) && !viewPopoverRef.current?.contains(target)) { setOpenPopover(null); setSortSubmenu(null) }
     }
     const closeOnEscape = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return
       const active = document.activeElement
       setOpenPopover(null)
+      setSortSubmenu(null)
       if (active instanceof HTMLElement && active.closest('.preference-popover')) active.closest('.sort-options, .view-preference-options')?.querySelector<HTMLElement>('.preference-icon-button')?.focus()
     }
     document.addEventListener('pointerdown', closeOutside)
@@ -1160,15 +1172,33 @@ function ViewPreferenceBar({ preference, scope, contentType, onChange }: {
     ...(contentType === 'note' ? [] : [{ value: 'time' as const, label: '按时间' }, { value: 'priority' as const, label: '按优先级' }]),
     { value: 'tag', label: '按标签' }
   ]
+  const sortOptions: Array<{ value: SortMode; label: string }> = [
+    { value: 'manual', label: '自定义' },
+    ...(contentType === 'note' ? [] : [{ value: 'due' as const, label: '时间' }, { value: 'priority' as const, label: '优先级' }]),
+    { value: 'title', label: '标题' },
+    { value: 'created', label: '创建时间' }
+  ]
+  const groupLabel = groupOptions.find((option) => option.value === preference.groupMode)?.label ?? '不分组'
+  const sortLabel = sortOptions.find((option) => option.value === preference.sortMode)?.label ?? '自定义'
+  const selectGroup = (value: GroupMode) => { setSortSubmenu(null); setOpenPopover(null); void onChange({ groupMode: value }) }
+  const selectSort = (value: SortMode) => { setSortSubmenu(null); setOpenPopover(null); void onChange({ sortMode: value }) }
   return <div className="view-preference-bar" aria-label="视图设置">
     <div ref={sortPopoverRef} className={`sort-options${openPopover === 'sort' ? ' is-open' : ''}`}>
       <button type="button" className="preference-icon-button" aria-label="分组与排序" aria-expanded={openPopover === 'sort'} aria-controls="sort-options-popover" title="分组与排序" onPointerDown={(event) => openFromPointerDown('sort', event)} onMouseDown={(event) => openFromMouseDown('sort', event)} onClick={(event) => openFromKeyboardClick('sort', event)}><ArrowDownUp size={18} /></button>
-      {openPopover === 'sort' && <div id="sort-options-popover" className="preference-popover sort-options-popover">
-        <label><span>分组</span><select aria-label="分组方式" value={preference.groupMode} onChange={(event) => void onChange({ groupMode: event.target.value as GroupMode })}>{groupOptions.map((option) => <option value={option.value} key={option.value}>{option.label}</option>)}</select></label>
-        <label><span>排序</span><select aria-label="排序方式" value={preference.sortMode} onChange={(event) => void onChange({ sortMode: event.target.value as SortMode })}><option value="manual">手动</option>{contentType !== 'note' && <option value="due">日期</option>}{contentType !== 'note' && <option value="priority">优先级</option>}<option value="title">标题</option><option value="created">创建时间</option></select></label>
-        <button className="sort-direction-button" type="button" onClick={() => void onChange({ sortDirection: (preference.sortDirection === 'asc' ? 'desc' : 'asc') as SortDirection })} aria-label="切换排序方向">
-          <ArrowDownUp size={15} /><span>{preference.sortDirection === 'asc' ? '升序' : '降序'}</span>
+      {openPopover === 'sort' && <div id="sort-options-popover" className="preference-popover sort-options-popover" role="menu" aria-label="分组与排序选项">
+        <button className="preference-choice-row" type="button" aria-label={`分组：${groupLabel}`} aria-haspopup="menu" aria-expanded={sortSubmenu === 'group'} aria-controls="group-options-popover" onClick={() => setSortSubmenu((current) => current === 'group' ? null : 'group')}>
+          <span><AlignJustify size={18} />分组</span><span>{groupLabel}<ChevronRight size={17} /></span>
         </button>
+        <button className="preference-choice-row" type="button" aria-label={`排序：${sortLabel}`} aria-haspopup="menu" aria-expanded={sortSubmenu === 'sort'} aria-controls="sort-options-submenu" onClick={() => setSortSubmenu((current) => current === 'sort' ? null : 'sort')}>
+          <span><ArrowDownUp size={18} />排序</span><span>{sortLabel}<ChevronDown size={17} /></span>
+        </button>
+        {sortSubmenu === 'group' && <div id="group-options-popover" className="preference-submenu group-options-submenu" role="menu" aria-label="分组方式">
+          {groupOptions.map((option) => <button key={option.value} type="button" role="menuitemradio" aria-checked={preference.groupMode === option.value} onClick={() => selectGroup(option.value)}><span>{option.label}</span>{preference.groupMode === option.value && <Check size={18} />}</button>)}
+        </div>}
+        {sortSubmenu === 'sort' && <div id="sort-options-submenu" className="preference-submenu sort-options-submenu" role="menu" aria-label="排序方式">
+          {sortOptions.map((option) => <button key={option.value} type="button" role="menuitemradio" aria-checked={preference.sortMode === option.value} onClick={() => selectSort(option.value)}><span>{option.label}</span>{preference.sortMode === option.value && <Check size={18} />}</button>)}
+          <button className="preference-submenu-direction" type="button" onClick={() => void onChange({ sortDirection: (preference.sortDirection === 'asc' ? 'desc' : 'asc') as SortDirection })} aria-label="切换排序方向"><ArrowDownUp size={16} /><span>{preference.sortDirection === 'asc' ? '升序' : '降序'}</span></button>
+        </div>}
       </div>}
     </div>
     <div ref={viewPopoverRef} className={`view-preference-options${openPopover === 'view' ? ' is-open' : ''}`}>

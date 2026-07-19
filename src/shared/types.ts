@@ -497,6 +497,9 @@ export type SmartListSettingsDTO = Record<SmartListKey, SmartListVisibility | bo
 export type SmartListCountsDTO = Record<SmartListKey, number>
 export type SidebarCountMode = 'all' | 'tasks' | 'hidden'
 export type TimeFormat = 'system' | '12h' | '24h'
+export type CalendarColorMode = 'list' | 'tag' | 'priority'
+export type CalendarContentStyle = 'modern' | 'classic'
+export type CalendarHabitColorMode = 'theme' | 'fixed' | 'habit'
 
 export type TaskSearchQuery = {
   kind: 'task'
@@ -537,6 +540,16 @@ export interface SettingsDTO {
   showWeekNumbers?: boolean
   showHolidays?: boolean
   showTimeZone?: boolean
+  calendarColorMode?: CalendarColorMode
+  calendarContentStyle?: CalendarContentStyle
+  calendarHabitColorMode?: CalendarHabitColorMode
+  calendarHabitFixedColor?: string
+  calendarShowWeekends?: boolean
+  calendarShowCompleted?: boolean
+  calendarShowRepeating?: boolean
+  calendarShowHabits?: boolean
+  calendarShowFocusRecords?: boolean
+  calendarShowHeatmap?: boolean
   quadrantRules: QuadrantRulesDTO
   features?: FeatureSettingsDTO
   appearance?: AppearanceSettingsDTO

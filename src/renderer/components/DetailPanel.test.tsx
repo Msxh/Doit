@@ -28,7 +28,7 @@ const callbacks = {
 }
 
 describe('DetailPanel list compatibility', () => {
-  it('uses the full header-height close target for task details', () => {
+  it('uses a dedicated close button for task details', () => {
     const onClose = vi.fn()
     render(<DetailPanel open task={task} note={null} lists={lists} tags={[]} {...callbacks} onClose={onClose} />)
 

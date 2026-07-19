@@ -237,7 +237,9 @@ describe('App overlay coordination', () => {
     await waitFor(() => expect(document.documentElement).toHaveAttribute('data-background', 'custom'))
       expect(document.documentElement).toHaveAttribute('data-background-preset', 'city-tokyo')
       expect(document.documentElement.style.getPropertyValue('--primary')).toBe('#D66E89')
-      expect(document.documentElement.style.getPropertyValue('--image-content-surface')).toBe('color-mix(in srgb, #FFF9FB 89%, transparent)')
+      expect(document.documentElement.style.getPropertyValue('--image-content-surface')).toBe('color-mix(in srgb, #FFF9FB 88%, transparent)')
+      expect(document.documentElement.style.getPropertyValue('--image-detail-surface')).toBe('color-mix(in srgb, #FFF9FB 90%, transparent)')
+      expect(document.documentElement.style.getPropertyValue('--image-sidebar-scrim')).toBe('rgb(8 18 22 / 64%)')
       expect(document.documentElement.style.getPropertyValue('--image-content-text')).toBe('#342A31')
       expect(document.documentElement.style.getPropertyValue('--app-background-image')).toContain('city-tokyo.webp')
   })
@@ -395,6 +397,23 @@ describe('App overlay coordination', () => {
 
     expect(more).toHaveAttribute('aria-expanded', 'true')
     expect(screen.getByRole('group', { name: '视图布局' })).toBeInTheDocument()
+  })
+
+  it('opens grouping and sorting choices in nested menus instead of browser selects', () => {
+    render(<App />)
+
+    fireEvent.click(screen.getByLabelText('分组与排序'))
+
+    expect(screen.queryByRole('combobox', { name: '分组方式' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('combobox', { name: '排序方式' })).not.toBeInTheDocument()
+    const group = screen.getByRole('button', { name: '分组：不分组' })
+    fireEvent.click(group)
+    expect(screen.getByRole('menu', { name: '分组方式' })).toBeVisible()
+    expect(screen.getByRole('menuitemradio', { name: '不分组' })).toHaveAttribute('aria-checked', 'true')
+
+    fireEvent.click(screen.getByRole('button', { name: '排序：自定义' }))
+    expect(screen.getByRole('menu', { name: '排序方式' })).toBeVisible()
+    expect(screen.getByRole('menuitemradio', { name: '自定义' })).toHaveAttribute('aria-checked', 'true')
   })
 
   it('keeps workspace menu rows out of the list-settings view-option layout', () => {

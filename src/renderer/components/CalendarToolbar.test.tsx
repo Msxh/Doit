@@ -23,4 +23,59 @@ describe('CalendarToolbar', () => {
     fireEvent.click(screen.getByRole('option', { name: '周视图' }))
     expect(callbacks.onChangeView).toHaveBeenCalledWith('week')
   })
+
+  it('opens interactive colour and style settings and reports display preference changes', () => {
+    const onCalendarColorModeChange = vi.fn()
+    const onCalendarContentStyleChange = vi.fn()
+    const onToggleWeekends = vi.fn()
+    const onToggleHeatmap = vi.fn()
+    const toolbarProps = {
+      title: '2026年7月', activeView: 'month' as const, calendarNavigationOpen: true, showLunar: true, showHolidays: true,
+      lists: [], hiddenListIds: new Set<string>(), arranging: false,
+      calendarColorMode: 'list', calendarContentStyle: 'modern', showWeekends: true, showCompleted: true, showRepeating: true, showHeatmap: true,
+      onCalendarColorModeChange, onCalendarContentStyleChange, onToggleWeekends, onToggleHeatmap,
+      ...callbacks
+    }
+    render(<CalendarToolbar {...(toolbarProps as any)} />)
+
+    fireEvent.click(screen.getByRole('button', { name: '更多日历操作' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: '显示设置' }))
+    fireEvent.click(screen.getByRole('button', { name: '颜色' }))
+    expect(screen.getByRole('dialog', { name: '日历颜色设置' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('radio', { name: '按标签颜色' }))
+    expect(onCalendarColorModeChange).toHaveBeenCalledWith('tag')
+
+    fireEvent.click(screen.getByRole('button', { name: '返回显示设置' }))
+    fireEvent.click(screen.getByRole('button', { name: '样式' }))
+    expect(screen.getByRole('dialog', { name: '日历样式设置' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('radio', { name: '经典样式' }))
+    expect(onCalendarContentStyleChange).toHaveBeenCalledWith('classic')
+    fireEvent.click(screen.getByRole('radio', { name: '隐藏热力图' }))
+    expect(onToggleHeatmap).toHaveBeenCalledOnce()
+
+    fireEvent.click(screen.getByRole('button', { name: '返回显示设置' }))
+    fireEvent.click(screen.getByRole('menuitemcheckbox', { name: '显示周末' }))
+    expect(onToggleWeekends).toHaveBeenCalledOnce()
+  })
+
+  it('separates task and habit colour controls like the TickTick display settings', () => {
+    const onCalendarHabitColorModeChange = vi.fn()
+    render(<CalendarToolbar
+      title="2026年7月" activeView="month" calendarNavigationOpen showLunar showHolidays lists={[]} hiddenListIds={new Set()} arranging={false}
+      calendarColorMode="list" calendarContentStyle="classic" calendarHabitColorMode="theme" calendarHabitFixedColor="#E58910"
+      onCalendarHabitColorModeChange={onCalendarHabitColorModeChange}
+      {...callbacks}
+    />)
+
+    fireEvent.click(screen.getByRole('button', { name: '更多日历操作' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: '显示设置' }))
+    fireEvent.click(screen.getByRole('button', { name: '颜色' }))
+
+    expect(screen.getByRole('tab', { name: '任务' })).toHaveAttribute('aria-selected', 'true')
+    fireEvent.click(screen.getByRole('tab', { name: '习惯' }))
+    expect(screen.getByRole('combobox', { name: '选择习惯显示方式' })).toHaveTextContent('跟随主题色')
+    fireEvent.click(screen.getByRole('combobox', { name: '选择习惯显示方式' }))
+    fireEvent.click(screen.getByRole('option', { name: '按固定颜色' }))
+    expect(onCalendarHabitColorModeChange).toHaveBeenCalledWith('fixed')
+  })
 })

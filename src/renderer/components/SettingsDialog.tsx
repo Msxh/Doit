@@ -5,7 +5,6 @@ import type { AppearanceSettingsDTO, FocusSettingsDTO, SettingsDTO, SettingsPatc
 import { APPEARANCE_BACKGROUND_PRESETS } from '../../shared/appearancePresets'
 import { unwrap } from '../api'
 import { resolveAppearanceImageTheme } from '../appearanceThemeAssets'
-import OrganizationSettings from './OrganizationSettings'
 import { useConfirmDialog } from './ConfirmDialog'
 import SettingsSelect, { SettingsMultiSelect, type SettingsSelectOption } from './SettingsSelect'
 
@@ -169,7 +168,6 @@ export default function SettingsDialog({ open, settings, initialTab = 'appearanc
                 <TaskTitleRecognition settings={settings} update={update} />
                 <div className="task-defaults-surface"><TaskDefaults settings={settings} update={update} /></div>
                 <SettingRow icon={<Laptop size={18} />} title="开机时启动" description="默认关闭，可随时修改"><Switch checked={settings.launchAtLogin} onChange={(checked) => update({ launchAtLogin: checked })} label="开机时启动" /></SettingRow>
-                <OrganizationSettings onError={setError} />
               </div>}
             {tab === 'shortcuts' && <div className="settings-page"><header><h3>快捷键</h3><p>设置全局快速添加并查看应用内快捷键。</p></header>
                 <SettingRow icon={<Keyboard size={18} />} title="全局快速添加" description="在其他应用中也能呼出 Doit"><input value={shortcut} onChange={(event) => setShortcut(event.target.value)} onBlur={() => { if (shortcut.trim()) update({ globalShortcut: shortcut.trim() }) }} aria-label="全局快速添加快捷键" /></SettingRow>

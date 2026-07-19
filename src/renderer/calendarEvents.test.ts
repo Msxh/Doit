@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { CalendarItemDTO } from '../shared/types'
-import { calendarEventDensity, calendarEventStyle, calendarEventTime, groupCalendarItems } from './calendarEvents'
+import { calendarEntryColor, calendarEventDensity, calendarEventStyle, calendarEventTime, groupCalendarItems } from './calendarEvents'
 
 const item = (patch: Partial<CalendarItemDTO>): CalendarItemDTO => ({
   kind: 'task', id: 'one', taskId: 'task-one', listId: 'work', occurrenceKey: null, title: '任务', start: '2026-09-06', end: null,
@@ -30,5 +30,12 @@ describe('calendar events', () => {
     expect(calendarEventTime(timed, '24h')).toMatch(/13:05/)
     expect(calendarEventTime(timed, '12h')).toMatch(/01:05/)
     expect(calendarEventTime(item({}), '12h')).toBe('全天')
+  })
+
+  it('uses tags or priorities as the selected calendar colour source', () => {
+    const tagged = item({ priority: 'high', listColor: '#12AB34', tagIds: ['release'] })
+    expect(calendarEntryColor(tagged, 'tag', new Map([['release', '#C96D9A']]))).toBe('#C96D9A')
+    expect(calendarEntryColor(tagged, 'priority', new Map())).toBe('#D9544D')
+    expect(calendarEntryColor(tagged, 'list', new Map())).toBe('#12AB34')
   })
 })

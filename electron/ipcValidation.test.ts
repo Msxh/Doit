@@ -76,6 +76,20 @@ describe('IPC validation boundaries', () => {
     expect(settingsPatchSchema.safeParse({ timeFormat: 'military' }).success).toBe(false)
   })
 
+  it('preserves the TickTick-inspired calendar display preferences', () => {
+    const result = settingsPatchSchema.safeParse({
+      calendarColorMode: 'tag', calendarContentStyle: 'classic', calendarShowWeekends: false,
+      calendarShowCompleted: false, calendarShowRepeating: false, calendarShowHabits: false, calendarShowFocusRecords: true, calendarShowHeatmap: false
+    })
+    expect(result.success).toBe(true)
+    if (result.success) expect(result.data).toMatchObject({
+      calendarColorMode: 'tag', calendarContentStyle: 'classic', calendarShowWeekends: false,
+      calendarShowCompleted: false, calendarShowRepeating: false, calendarShowHabits: false, calendarShowFocusRecords: true, calendarShowHeatmap: false
+    })
+    expect(settingsPatchSchema.safeParse({ calendarColorMode: 'rainbow' }).success).toBe(false)
+    expect(settingsPatchSchema.safeParse({ calendarContentStyle: 'skeuomorphic' }).success).toBe(false)
+  })
+
   it('validates notification privacy, persistence, and volume settings', () => {
     expect(settingsPatchSchema.safeParse({ notificationDetails: 'private', persistentReminders: true, completionSoundEnabled: false, notificationVolume: 80 }).success).toBe(true)
     expect(settingsPatchSchema.safeParse({ notificationDetails: 'everything', notificationVolume: 101 }).success).toBe(false)

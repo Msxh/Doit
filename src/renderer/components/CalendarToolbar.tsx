@@ -1,8 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
-import { CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, MoreHorizontal, NotebookTabs, PanelRightOpen, Plus, Printer, Settings2, X } from 'lucide-react'
+import { ArrowLeft, CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, MoreHorizontal, NotebookTabs, PanelRightOpen, Plus, Printer, Settings2, X } from 'lucide-react'
 import { CALENDAR_VIEWS, type CalendarViewId } from '../calendarDates'
-import type { ListDTO } from '../../shared/types'
+import type { CalendarColorMode, CalendarContentStyle, CalendarHabitColorMode, ListDTO } from '../../shared/types'
+import ColorPalettePicker from './ColorPalettePicker'
 import FloatingMenu from './FloatingMenu'
+import ListIcon from './ListIcon'
+import SettingsSelect from './SettingsSelect'
 
 interface CalendarToolbarProps {
   title: string
@@ -10,6 +13,16 @@ interface CalendarToolbarProps {
   calendarNavigationOpen: boolean
   showLunar: boolean
   showHolidays: boolean
+  calendarColorMode?: CalendarColorMode
+  calendarContentStyle?: CalendarContentStyle
+  calendarHabitColorMode?: CalendarHabitColorMode
+  calendarHabitFixedColor?: string
+  showWeekends?: boolean
+  showCompleted?: boolean
+  showRepeating?: boolean
+  showHabits?: boolean
+  showFocusRecords?: boolean
+  showHeatmap?: boolean
   lists: ListDTO[]
   hiddenListIds: Set<string>
   arranging: boolean
@@ -21,6 +34,17 @@ interface CalendarToolbarProps {
   onNext: () => void
   onToggleLunar: () => void
   onToggleHolidays: () => void
+  onCalendarColorModeChange?: (mode: CalendarColorMode) => void
+  onCalendarContentStyleChange?: (style: CalendarContentStyle) => void
+  onCalendarHabitColorModeChange?: (mode: CalendarHabitColorMode) => void
+  onCalendarHabitFixedColorChange?: (color: string) => void
+  onListColorChange?: (listId: string, color: string) => void
+  onToggleWeekends?: () => void
+  onToggleCompleted?: () => void
+  onToggleRepeating?: () => void
+  onToggleHabits?: () => void
+  onToggleFocusRecords?: () => void
+  onToggleHeatmap?: () => void
   onToggleList: (listId: string) => void
   onShowAllLists: () => void
   onToggleEntry?: (kind: 'tasks' | 'habits' | 'focus') => void
@@ -28,9 +52,9 @@ interface CalendarToolbarProps {
   onToggleCalendarNavigation: () => void
 }
 
-export default function CalendarToolbar({ title, activeView, calendarNavigationOpen, showLunar, showHolidays, lists, hiddenListIds, arranging, entryVisibility = { tasks: true, habits: true, focus: true }, onAdd, onChangeView, onPrevious, onToday, onNext, onToggleLunar, onToggleHolidays, onToggleList, onShowAllLists, onToggleEntry = () => undefined, onToggleArrange, onToggleCalendarNavigation }: CalendarToolbarProps) {
+export default function CalendarToolbar({ title, activeView, calendarNavigationOpen, showLunar, showHolidays, calendarColorMode = 'list', calendarContentStyle = 'modern', calendarHabitColorMode = 'theme', calendarHabitFixedColor = '#E58910', showWeekends = true, showCompleted = true, showRepeating = true, showHabits = true, showFocusRecords = true, showHeatmap = true, lists, hiddenListIds, arranging, entryVisibility = { tasks: true, habits: true, focus: true }, onAdd, onChangeView, onPrevious, onToday, onNext, onToggleLunar, onToggleHolidays, onCalendarColorModeChange = () => undefined, onCalendarContentStyleChange = () => undefined, onCalendarHabitColorModeChange = () => undefined, onCalendarHabitFixedColorChange = () => undefined, onListColorChange = () => undefined, onToggleWeekends = () => undefined, onToggleCompleted = () => undefined, onToggleRepeating = () => undefined, onToggleHabits = () => undefined, onToggleFocusRecords = () => undefined, onToggleHeatmap = () => undefined, onToggleList, onShowAllLists, onToggleEntry = () => undefined, onToggleArrange, onToggleCalendarNavigation }: CalendarToolbarProps) {
   const [menuOpen, setMenuOpen] = useState(false)
-  const [displaySettingsOpen, setDisplaySettingsOpen] = useState(false)
+  const [displaySettingsPage, setDisplaySettingsPage] = useState<'main' | 'color' | 'style' | null>(null)
   const [filterOpen, setFilterOpen] = useState(false)
   const [viewPickerOpen, setViewPickerOpen] = useState(false)
   const menuRef = useRef<HTMLDivElement>(null)
@@ -40,7 +64,7 @@ export default function CalendarToolbar({ title, activeView, calendarNavigationO
   const viewPickerTriggerRef = useRef<HTMLButtonElement>(null)
 
   useEffect(() => {
-    if (!menuOpen && !filterOpen && !displaySettingsOpen && !viewPickerOpen) return
+    if (!menuOpen && !filterOpen && !displaySettingsPage && !viewPickerOpen) return
     const close = (event: PointerEvent) => {
       const target = event.target as Node
       if (!menuRef.current?.contains(target)) setMenuOpen(false)
@@ -48,7 +72,8 @@ export default function CalendarToolbar({ title, activeView, calendarNavigationO
     }
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
-        if (displaySettingsOpen) { setDisplaySettingsOpen(false); triggerRef.current?.focus() }
+        if (displaySettingsPage === 'color' || displaySettingsPage === 'style') setDisplaySettingsPage('main')
+        else if (displaySettingsPage) { setDisplaySettingsPage(null); triggerRef.current?.focus() }
         else if (filterOpen) { setFilterOpen(false); filterTriggerRef.current?.focus() }
         else if (viewPickerOpen) { setViewPickerOpen(false); viewPickerTriggerRef.current?.focus() }
         else { setMenuOpen(false); triggerRef.current?.focus() }
@@ -60,7 +85,7 @@ export default function CalendarToolbar({ title, activeView, calendarNavigationO
       document.removeEventListener('pointerdown', close)
       window.removeEventListener('keydown', onKeyDown)
     }
-  }, [menuOpen, filterOpen, displaySettingsOpen, viewPickerOpen])
+  }, [menuOpen, filterOpen, displaySettingsPage, viewPickerOpen])
 
   const runMenuAction = (action: () => void) => {
     action()
@@ -111,7 +136,7 @@ export default function CalendarToolbar({ title, activeView, calendarNavigationO
           <button ref={triggerRef} className="calendar-icon-button" type="button" aria-label="更多日历操作" aria-haspopup="menu" aria-expanded={menuOpen} onClick={() => { setViewPickerOpen(false); setMenuOpen((open) => !open) }}><MoreHorizontal size={18} /></button>
           {menuOpen && (
             <div className="calendar-more-menu" role="menu">
-              <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); setDisplaySettingsOpen(true) }}><Settings2 size={14} />显示设置</button>
+              <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); setDisplaySettingsPage('main') }}><Settings2 size={14} />显示设置</button>
               <button type="button" role="menuitem" onClick={() => runMenuAction(onToggleArrange)}><PanelRightOpen size={14} />{arranging ? '关闭安排任务' : '安排任务'}</button>
               <button type="button" role="menuitem" aria-disabled="true"><CalendarDays size={14} />日历订阅</button>
               <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); window.print() }}><Printer size={14} />打印<ChevronRight className="calendar-menu-chevron" size={14} /></button>
@@ -120,19 +145,80 @@ export default function CalendarToolbar({ title, activeView, calendarNavigationO
         </div>
       </div>
       {viewPickerOpen && <FloatingMenu anchor={viewPickerTriggerRef.current} treeId="calendar-view-picker" className="calendar-view-picker" label="选择日历视图" role="listbox" onClose={() => setViewPickerOpen(false)}>{CALENDAR_VIEWS.map((view) => <button key={view.id} type="button" role="option" aria-selected={activeView === view.id} onClick={() => selectView(view.id)}><span>{view.label}</span>{activeView === view.id && <Check size={15} aria-hidden="true" />}</button>)}</FloatingMenu>}
-      {displaySettingsOpen && (
-        <section className="calendar-display-settings" role="dialog" aria-modal="true" aria-label="日历显示设置">
-          <header><h2>显示设置</h2><button type="button" aria-label="关闭日历显示设置" onClick={() => { setDisplaySettingsOpen(false); triggerRef.current?.focus() }}><X size={17} /></button></header>
-          <div className="calendar-display-settings-group">
-            <div className="calendar-display-setting-static"><span>颜色</span><ChevronRight size={14} /></div>
-            <div className="calendar-display-setting-static"><span>样式</span><ChevronRight size={14} /></div>
-          </div>
-          <div className="calendar-display-settings-group">
-            <button type="button" role="menuitemcheckbox" aria-checked={showLunar} onClick={onToggleLunar}><span>显示农历</span><i aria-hidden="true" /></button>
-            <button type="button" role="menuitemcheckbox" aria-checked={showHolidays} onClick={onToggleHolidays}><span>显示节假日调休</span><i aria-hidden="true" /></button>
-          </div>
-        </section>
-      )}
+      {displaySettingsPage && <DisplaySettingsDialog
+        page={displaySettingsPage} colorMode={calendarColorMode} contentStyle={calendarContentStyle}
+        habitColorMode={calendarHabitColorMode} habitFixedColor={calendarHabitFixedColor} lists={taskLists}
+        showLunar={showLunar} showHolidays={showHolidays} showWeekends={showWeekends} showCompleted={showCompleted} showRepeating={showRepeating} showHabits={showHabits} showFocusRecords={showFocusRecords} showHeatmap={showHeatmap}
+        onClose={() => { setDisplaySettingsPage(null); triggerRef.current?.focus() }} onBack={() => setDisplaySettingsPage('main')}
+        onOpenColor={() => setDisplaySettingsPage('color')} onOpenStyle={() => setDisplaySettingsPage('style')}
+        onCalendarColorModeChange={onCalendarColorModeChange} onCalendarContentStyleChange={onCalendarContentStyleChange}
+        onCalendarHabitColorModeChange={onCalendarHabitColorModeChange} onCalendarHabitFixedColorChange={onCalendarHabitFixedColorChange} onListColorChange={onListColorChange}
+        onToggleLunar={onToggleLunar} onToggleHolidays={onToggleHolidays} onToggleWeekends={onToggleWeekends} onToggleCompleted={onToggleCompleted} onToggleRepeating={onToggleRepeating} onToggleHabits={onToggleHabits} onToggleFocusRecords={onToggleFocusRecords} onToggleHeatmap={onToggleHeatmap}
+      />}
     </header>
   )
+}
+
+function DisplaySettingsDialog({ page, colorMode, contentStyle, habitColorMode, habitFixedColor, lists, showLunar, showHolidays, showWeekends, showCompleted, showRepeating, showHabits, showFocusRecords, showHeatmap, onClose, onBack, onOpenColor, onOpenStyle, onCalendarColorModeChange, onCalendarContentStyleChange, onCalendarHabitColorModeChange, onCalendarHabitFixedColorChange, onListColorChange, onToggleLunar, onToggleHolidays, onToggleWeekends, onToggleCompleted, onToggleRepeating, onToggleHabits, onToggleFocusRecords, onToggleHeatmap }: {
+  page: 'main' | 'color' | 'style'; colorMode: CalendarColorMode; contentStyle: CalendarContentStyle; habitColorMode: CalendarHabitColorMode; habitFixedColor: string; lists: ListDTO[]; showLunar: boolean; showHolidays: boolean; showWeekends: boolean; showCompleted: boolean; showRepeating: boolean; showHabits: boolean; showFocusRecords: boolean; showHeatmap: boolean
+  onClose: () => void; onBack: () => void; onOpenColor: () => void; onOpenStyle: () => void; onCalendarColorModeChange: (mode: CalendarColorMode) => void; onCalendarContentStyleChange: (style: CalendarContentStyle) => void; onCalendarHabitColorModeChange: (mode: CalendarHabitColorMode) => void; onCalendarHabitFixedColorChange: (color: string) => void; onListColorChange: (listId: string, color: string) => void
+  onToggleLunar: () => void; onToggleHolidays: () => void; onToggleWeekends: () => void; onToggleCompleted: () => void; onToggleRepeating: () => void; onToggleHabits: () => void; onToggleFocusRecords: () => void; onToggleHeatmap: () => void
+}) {
+  const [colorTab, setColorTab] = useState<'task' | 'habit'>('task')
+  const labels = { main: '日历显示设置', color: '日历颜色设置', style: '日历样式设置' } as const
+  const title = { main: '显示设置', color: '颜色', style: '样式' } as const
+  const taskColorLabel = colorMode === 'list' ? '按清单颜色' : colorMode === 'tag' ? '按标签颜色' : '按优先级颜色'
+  const habitColorLabel = habitColorMode === 'theme' ? '跟随主题色' : habitColorMode === 'fixed' ? '按固定颜色' : '按习惯颜色'
+  return <div className="calendar-display-backdrop" role="presentation" onPointerDown={(event) => { if (event.target === event.currentTarget) onClose() }}><section className={`calendar-display-settings calendar-display-${page}`} role="dialog" aria-modal="true" aria-label={labels[page]}>
+    <header>{page === 'main' ? <h2>{title[page]}</h2> : <><button className="calendar-display-back" type="button" aria-label="返回显示设置" onClick={onBack}><ArrowLeft size={19} /></button><h2>{title[page]}</h2></>}<button type="button" aria-label={`关闭${labels[page]}`} onClick={onClose}><X size={20} /></button></header>
+    {page === 'main' ? <>
+      <div className="calendar-display-settings-group calendar-display-navigation">
+        <button className="calendar-display-setting-link" type="button" aria-label="颜色" onClick={onOpenColor}><span>颜色</span><small>{taskColorLabel}</small><ChevronRight size={16} /></button>
+        <button className="calendar-display-setting-link" type="button" aria-label="样式" onClick={onOpenStyle}><span>样式</span><small>{contentStyle === 'modern' ? '现代' : '经典'}</small><ChevronRight size={16} /></button>
+      </div>
+      <div className="calendar-display-settings-group">
+        <Toggle checked={showWeekends} label="显示周末" onClick={onToggleWeekends} />
+        <Toggle checked={showLunar} label="显示农历" onClick={onToggleLunar} />
+        <Toggle checked={showHolidays} label="显示节假日调休" onClick={onToggleHolidays} />
+      </div>
+      <div className="calendar-display-settings-group">
+        <Toggle checked={showCompleted} label="显示已完成" onClick={onToggleCompleted} />
+        <Toggle checked={showRepeating} label="显示所有重复周期" onClick={onToggleRepeating} />
+        <Toggle checked={showHabits} label="显示习惯" onClick={onToggleHabits} />
+        <Toggle checked={showFocusRecords} label="显示专注记录" onClick={onToggleFocusRecords} />
+      </div>
+    </> : page === 'color' ? <section className="calendar-color-settings">
+      <div className="calendar-color-tabs" role="tablist" aria-label="日历颜色类型"><button type="button" role="tab" aria-selected={colorTab === 'task'} onClick={() => setColorTab('task')}>任务</button><button type="button" role="tab" aria-selected={colorTab === 'habit'} onClick={() => setColorTab('habit')}>习惯</button></div>
+      {colorTab === 'task' ? <>
+        <div className="calendar-color-mode-row"><strong>显示方式</strong><SettingsSelect className="calendar-display-select" ariaLabel="选择任务显示方式" value={colorMode} options={[{ value: 'list', label: '按清单颜色' }, { value: 'tag', label: '按标签颜色' }, { value: 'priority', label: '按优先级颜色' }]} onChange={(value) => onCalendarColorModeChange(value as CalendarColorMode)} /></div>
+        <p className="calendar-color-description">{colorMode === 'list' ? '任务的颜色将按照清单的颜色显示。为确保文字清晰，颜色会适当做淡化处理。' : colorMode === 'tag' ? '优先使用任务的第一个标签颜色显示。' : '按任务优先级区分日程颜色。'}</p>
+        {colorMode === 'list' && <div className="calendar-list-colors" aria-label="清单颜色">{lists.map((list) => <div key={list.id}><ListIcon icon={list.icon} color={list.color} decorative size={19} /><span>{list.name}</span><ColorPalettePicker color={list.color} ariaLabel={`设置${list.name}清单颜色`} onChange={(color) => onListColorChange(list.id, color)} /></div>)}</div>}
+      </> : <>
+        <div className="calendar-color-mode-row"><strong>显示方式</strong><SettingsSelect className="calendar-display-select" ariaLabel="选择习惯显示方式" value={habitColorMode} options={[{ value: 'theme', label: '跟随主题色' }, { value: 'fixed', label: '按固定颜色' }, { value: 'habit', label: '按习惯颜色' }]} onChange={(value) => onCalendarHabitColorModeChange(value as CalendarHabitColorMode)} /></div>
+        <p className="calendar-color-description">{habitColorMode === 'theme' ? '习惯将使用当前主题的强调色显示。' : habitColorMode === 'fixed' ? '所有习惯在日历中使用同一种固定颜色。' : '习惯将按照各自设置的颜色显示。'}</p>
+        {habitColorMode === 'fixed' && <div className="calendar-fixed-habit-color"><span>固定颜色</span><ColorPalettePicker color={habitFixedColor} ariaLabel="设置习惯固定颜色" onChange={onCalendarHabitFixedColorChange} /></div>}
+      </>}
+    </section> : <section className="calendar-style-settings">
+      <div><h3>内容样式</h3><p>为任务及其他内容选择显示样式，并设置每种类型的图标显示。</p></div>
+      <div className="calendar-style-options" role="radiogroup" aria-label="日历内容样式"><StyleOption checked={contentStyle === 'modern'} label="现代样式" style="modern" onClick={() => onCalendarContentStyleChange('modern')} /><StyleOption checked={contentStyle === 'classic'} label="经典样式" style="classic" onClick={() => onCalendarContentStyleChange('classic')} /></div>
+      <button type="button" className="calendar-display-type-icons" onClick={() => undefined}><span>显示类型图标</span><ChevronRight size={16} /></button>
+      <div className="calendar-heatmap-section"><h3>热力图</h3><p>在年视图中显示所有内容数量情况热力图。</p><div className="calendar-heatmap-preview"><HeatmapPreview active={showHeatmap} /><div role="radiogroup" aria-label="热力图显示"><DisplayOption checked={!showHeatmap} label="隐藏热力图" description="年视图仅显示日期" onClick={onToggleHeatmap} /><DisplayOption checked={showHeatmap} label="显示热力图" description="显示日期内容数量深浅" onClick={onToggleHeatmap} /></div></div></div>
+    </section>}
+  </section></div>
+}
+
+function StyleOption({ checked, label, style, onClick }: { checked: boolean; label: string; style: 'modern' | 'classic'; onClick: () => void }) {
+  return <button type="button" role="radio" aria-label={label} aria-checked={checked} onClick={onClick}><span className={`calendar-style-preview ${style}`} aria-hidden="true"><i /><b>任务</b><small>09:00-10:00</small><em>日历事件</em></span><span className="calendar-style-option-label"><i aria-hidden="true">{checked ? '✓' : ''}</i>{label.replace('样式', '')}</span></button>
+}
+
+function HeatmapPreview({ active }: { active: boolean }) {
+  return <div className={`calendar-heatmap-preview-grid${active ? ' active' : ''}`} aria-hidden="true">{Array.from({ length: 35 }, (_, index) => <i key={index} className={active && [1, 2, 4, 8, 9, 12, 15, 16, 19, 21, 23, 25, 27, 28, 30, 33].includes(index) ? `level-${index % 4}` : ''}>{(index % 7) + 1}</i>)}</div>
+}
+
+function Toggle({ checked, label, onClick }: { checked: boolean; label: string; onClick: () => void }) {
+  return <button type="button" role="menuitemcheckbox" aria-checked={checked} onClick={onClick}><span>{label}</span><i aria-hidden="true" /></button>
+}
+
+function DisplayOption({ checked, label, description, onClick }: { checked: boolean; label: string; description: string; onClick: () => void }) {
+  return <button type="button" role="radio" aria-label={label} aria-checked={checked} onClick={onClick}><span><strong>{label}</strong><small>{description}</small></span>{checked && <Check size={18} aria-hidden="true" />}</button>
 }

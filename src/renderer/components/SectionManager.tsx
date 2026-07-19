@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Plus, Trash2 } from 'lucide-react'
 import type { SectionDTO } from '../../shared/types'
 import { useConfirmDialog } from './ConfirmDialog'
@@ -13,6 +13,7 @@ interface Props {
 
 export default function SectionManager({ sections, onCreate, onUpdate, onRemove, onReorder }: Props) {
   const { confirm: confirmAction, dialog: confirmDialog } = useConfirmDialog()
+  const managerRef = useRef<HTMLDetailsElement>(null)
   const [editingId, setEditingId] = useState<string | null>(null)
   const [creating, setCreating] = useState(false)
   const [draft, setDraft] = useState('')
@@ -44,8 +45,17 @@ export default function SectionManager({ sections, onCreate, onUpdate, onRemove,
     finally { setBusy(false) }
   }
 
+  useEffect(() => {
+    const closeOutside = (event: PointerEvent) => {
+      const manager = managerRef.current
+      if (manager?.open && event.target instanceof Node && !manager.contains(event.target)) manager.open = false
+    }
+    document.addEventListener('pointerdown', closeOutside)
+    return () => document.removeEventListener('pointerdown', closeOutside)
+  }, [])
+
   return <>
-    <details className="section-manager">
+    <details ref={managerRef} className="section-manager">
       <summary>管理栏目</summary>
       <div>
         {sections.map((section, index) => (

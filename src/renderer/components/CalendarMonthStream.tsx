@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import type { CalendarEntryDTO, CalendarItemDTO } from '../../shared/types'
+import type { CalendarColorMode, CalendarEntryDTO, CalendarItemDTO } from '../../shared/types'
 import { calendarSecondaryLabel, chinaHolidayStatus } from '../calendarLunar'
-import { calendarEventStyle } from '../calendarEvents'
+import { calendarEntryColor, calendarEventStyle } from '../calendarEvents'
 import { localDateKey } from '../calendarDates'
 
 interface CalendarMonthStreamProps {
@@ -11,6 +11,9 @@ interface CalendarMonthStreamProps {
   weekStartsOn: 0 | 1
   showLunar: boolean
   showHolidays: boolean
+  showWeekends?: boolean
+  colorMode?: CalendarColorMode
+  tagColors?: ReadonlyMap<string, string>
   onAnchorDateChange: (date: Date) => void
   onSelectTask: (taskId: string) => void
   onCreateDate: (date: Date, source: HTMLElement) => void
@@ -45,7 +48,7 @@ function dateKeyForItem(item: CalendarEntryDTO) {
   return localDateKey(new Date(item.start))
 }
 
-export default function CalendarMonthStream({ anchorDate, positionRequestId = 0, items, weekStartsOn, showLunar, showHolidays, onAnchorDateChange, onSelectTask, onCreateDate, onMoveTask }: CalendarMonthStreamProps) {
+export default function CalendarMonthStream({ anchorDate, positionRequestId = 0, items, weekStartsOn, showLunar, showHolidays, showWeekends = true, colorMode = 'list', tagColors = new Map(), onAnchorDateChange, onSelectTask, onCreateDate, onMoveTask }: CalendarMonthStreamProps) {
   const streamRef = useRef<HTMLDivElement>(null)
   const sectionRefs = useRef(new Map<string, HTMLElement>())
   const scrollOriginKeyRef = useRef<string | null>(null)
@@ -146,6 +149,7 @@ export default function CalendarMonthStream({ anchorDate, positionRequestId = 0,
   }
 
   const weekdayLabels = weekStartsOn === 0 ? WEEKDAYS_SUNDAY : [...WEEKDAYS_SUNDAY.slice(1), WEEKDAYS_SUNDAY[0]]
+  const displayedWeekdayLabels = showWeekends ? weekdayLabels : weekdayLabels.filter((label) => label !== '周日' && label !== '周六')
   const todayKey = localDateKey(new Date())
   const beginTaskDrag = (event: React.DragEvent<HTMLButtonElement>, item: CalendarItemDTO) => {
     draggedItemIdRef.current = item.id
@@ -169,16 +173,16 @@ export default function CalendarMonthStream({ anchorDate, positionRequestId = 0,
   }
 
   return (
-    <div ref={streamRef} className="calendar-month-stream" role="region" aria-label="连续月历" tabIndex={0} onScroll={updateAnchorFromScroll}>
+    <div ref={streamRef} className={`calendar-month-stream${showWeekends ? '' : ' calendar-without-weekends'}`} role="region" aria-label="连续月历" tabIndex={0} onScroll={updateAnchorFromScroll}>
       {months.map((month) => {
         const days = daysForMonth(month.date, weekStartsOn)
         return <section key={month.key} ref={(node) => { if (node) sectionRefs.current.set(month.key, node); else sectionRefs.current.delete(month.key) }} className="calendar-stream-month" aria-labelledby={`calendar-stream-month-${month.key}`}>
           {month.key === anchorKey
             ? <h2 id={`calendar-stream-month-${month.key}`} className="sr-only">{month.date.getFullYear()}年{month.date.getMonth() + 1}月</h2>
             : <header><h2 id={`calendar-stream-month-${month.key}`}>{month.date.getFullYear()}年{month.date.getMonth() + 1}月</h2></header>}
-          <div className="calendar-stream-weekdays" aria-hidden="true">{weekdayLabels.map((label) => <span key={label}>{label}</span>)}</div>
+          <div className="calendar-stream-weekdays" aria-hidden="true">{displayedWeekdayLabels.map((label) => <span key={label}>{label}</span>)}</div>
           <div className="calendar-stream-grid">
-            {days.map((date) => {
+            {(showWeekends ? days : days.filter((date) => date.getDay() !== 0 && date.getDay() !== 6)).map((date) => {
               const dateKey = localDateKey(date)
               const inMonth = date.getMonth() === month.date.getMonth()
               const holiday = showHolidays ? chinaHolidayStatus(date) : null
@@ -195,7 +199,7 @@ export default function CalendarMonthStream({ anchorDate, positionRequestId = 0,
                 <div className="calendar-stream-events">
                   {entries.map((item) => {
                     const completed = 'completed' in item && item.completed
-                    const color = isTask(item) ? item.listColor : item.color
+                    const color = calendarEntryColor(item, colorMode, tagColors)
                     const task = isTask(item)
                     return <button key={item.id} type="button" draggable={task && !completed} onDragStart={task && !completed ? (event) => beginTaskDrag(event, item) : undefined} onDragEnd={() => { draggedItemIdRef.current = null; setDragOverDate(null) }} className={`calendar-stream-event${completed ? ' completed' : ''}${task ? ` priority-${item.priority}` : ''}`} style={calendarEventStyle(color)} aria-label={`${completed ? '已完成 ' : ''}${item.title}`} onClick={() => { if (task) onSelectTask(item.taskId) }}>
                       {task && <i className="calendar-event-check" aria-hidden="true">{completed ? '✓' : ''}</i>}
