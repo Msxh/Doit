@@ -1,0 +1,53 @@
+/* Batch actions retain their compact TickTick toolbar treatment while using a
+ * consistent floating menu instead of the Windows-native select. */
+.batch-task-toolbar .batch-action-select {
+  height: 30px;
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 8px;
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text-secondary);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.batch-task-toolbar .batch-action-select:hover,
+.batch-task-toolbar .batch-action-select:has(.settings-select.open),
+.batch-task-toolbar .batch-action-select:has(button:focus-visible) {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.batch-task-toolbar .batch-action-select:has(button:disabled) {
+  opacity: .48;
+}
+
+.batch-task-toolbar .settings-select.batch-task-select {
+  width: auto;
+  min-width: 0;
+}
+
+.batch-task-toolbar .settings-select.batch-task-select > button {
+  min-height: 30px;
+  padding: 0;
+  border: 0;
+  gap: 3px;
+  background: transparent;
+  color: inherit;
+  font-size: 11px;
+  text-align: left;
+}
+
+.batch-task-toolbar .settings-select.batch-task-select > button:disabled {
+  opacity: 1;
+}
+
+.batch-task-toolbar .settings-select.batch-task-select > button:hover,
+.batch-task-toolbar .settings-select.batch-task-select.open > button,
+.batch-task-toolbar .settings-select.batch-task-select > button:focus-visible {
+  background: transparent;
+  color: inherit;
+}

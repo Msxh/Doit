@@ -10,6 +10,7 @@ import './calendar-print-menu.css'
 import './habit-form-select.css'
 import './task-schedule-select.css'
 import './task-estimate-select.css'
+import './batch-task-select.css'
 
 const queryClient = new QueryClient({
   defaultOptions: {

@@ -235,7 +235,8 @@ describe('ListPane batch selection', () => {
     expect(screen.getByRole('toolbar', { name: '批量任务操作' })).toHaveTextContent('已选择 3 项')
     expect(screen.getByRole('button', { name: '任务 B' })).toHaveAttribute('aria-pressed', 'true')
 
-    fireEvent.change(screen.getByLabelText('批量优先级'), { target: { value: 'high' } })
+    fireEvent.click(screen.getByRole('combobox', { name: '批量优先级' }))
+    fireEvent.click(screen.getByRole('option', { name: '高' }))
     await waitFor(() => expect(onUpdateTask).toHaveBeenCalledTimes(3))
     expect(onUpdateTask.mock.calls.map(([selected, patch]) => [selected.id, patch])).toEqual([
       ['task', { priority: 'high' }], ['task-2', { priority: 'high' }], ['task-3', { priority: 'high' }]

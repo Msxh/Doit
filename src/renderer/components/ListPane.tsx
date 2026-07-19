@@ -14,6 +14,7 @@ import QuickAddBar from './QuickAddBar'
 import TaskActionsMenu from './TaskActionsMenu'
 import SectionManager from './SectionManager'
 import ListIcon from './ListIcon'
+import SettingsSelect from './SettingsSelect'
 import { flattenTaskTree, groupTasks } from '../taskGrouping'
 import type { SmartHabitEntry } from '../smartHabits'
 import { HabitCheckInDialog, type HabitCheckInTarget } from './HabitsView'
@@ -89,6 +90,9 @@ export default function ListPane(props: Props) {
   const [batchSelected, setBatchSelected] = useState<Set<string>>(() => new Set())
   const [batchAnchor, setBatchAnchor] = useState<string | null>(null)
   const [batchBusy, setBatchBusy] = useState(false)
+  const [batchPriority, setBatchPriority] = useState('')
+  const [batchListId, setBatchListId] = useState('')
+  const [batchTagId, setBatchTagId] = useState('')
   const quickAddSignal = useAppStore((state) => state.quickAddSignal)
   const focusQuickAdd = useAppStore((state) => state.focusQuickAdd)
   const scrollRef = useRef<HTMLDivElement>(null)
@@ -230,9 +234,9 @@ export default function ListPane(props: Props) {
         <strong>已选择 {selectedTasks.length} 项</strong>
         <button type="button" disabled={batchBusy} onClick={() => void runBatch((task) => props.onToggleCompletion(task))}><CheckCircle2 size={15} />完成/恢复</button>
         {props.onAbandonTask && <button type="button" disabled={batchBusy || !selectedTasks.some((task) => task.status === 'active')} onClick={() => void runBatch((task) => task.status === 'active' ? props.onAbandonTask!(task) : Promise.resolve())}><Ban size={15} />放弃</button>}
-        <label title="批量优先级"><Flag size={15} /><select aria-label="批量优先级" defaultValue="" disabled={batchBusy} onChange={(event) => { const priority = event.target.value as TaskDTO['priority']; if (priority) void runBatch((task) => props.onUpdateTask(task, { priority })); event.currentTarget.value = '' }}><option value="" disabled>优先级</option><option value="high">高</option><option value="medium">中</option><option value="low">低</option><option value="none">无</option></select></label>
-        <label title="批量移动"><FolderInput size={15} /><select aria-label="批量移动到" defaultValue="" disabled={batchBusy} onChange={(event) => { const listId = event.target.value; if (listId) void runBatch((task) => props.onRelocate(task, { listId, sectionId: null, parentTaskId: null })); event.currentTarget.value = '' }}><option value="" disabled>移动到</option>{props.lists.filter((list) => list.contentType !== 'note').map((list) => <option key={list.id} value={list.id}>{list.name}</option>)}</select></label>
-        <label title="批量标签"><Tags size={15} /><select aria-label="批量添加标签" defaultValue="" disabled={batchBusy} onChange={(event) => { const tagId = event.target.value; if (tagId) void runBatch((task) => props.onUpdateTask(task, { tags: [...new Set([...task.tags.map((tag) => tag.id), tagId])] })); event.currentTarget.value = '' }}><option value="" disabled>添加标签</option>{props.tags.map((tag) => <option key={tag.id} value={tag.id}>{tag.name}</option>)}</select></label>
+        <div className="batch-action-select" title="批量优先级"><Flag size={15} /><SettingsSelect className="batch-task-select" ariaLabel="批量优先级" value={batchPriority} disabled={batchBusy} onChange={(value) => { setBatchPriority(''); const priority = value as TaskDTO['priority']; if (priority) void runBatch((task) => props.onUpdateTask(task, { priority })) }} options={[{ value: '', label: '优先级', disabled: true }, { value: 'high', label: '高' }, { value: 'medium', label: '中' }, { value: 'low', label: '低' }, { value: 'none', label: '无' }]} /></div>
+        <div className="batch-action-select" title="批量移动"><FolderInput size={15} /><SettingsSelect className="batch-task-select" ariaLabel="批量移动到" value={batchListId} disabled={batchBusy} onChange={(listId) => { setBatchListId(''); if (listId) void runBatch((task) => props.onRelocate(task, { listId, sectionId: null, parentTaskId: null })) }} options={[{ value: '', label: '移动到', disabled: true }, ...props.lists.filter((list) => list.contentType !== 'note').map((list) => ({ value: list.id, label: list.name }))]} /></div>
+        <div className="batch-action-select" title="批量标签"><Tags size={15} /><SettingsSelect className="batch-task-select" ariaLabel="批量添加标签" value={batchTagId} disabled={batchBusy} onChange={(tagId) => { setBatchTagId(''); if (tagId) void runBatch((task) => props.onUpdateTask(task, { tags: [...new Set([...task.tags.map((tag) => tag.id), tagId])] })) }} options={[{ value: '', label: '添加标签', disabled: true }, ...props.tags.map((tag) => ({ value: tag.id, label: tag.name }))]} /></div>
         <label className="batch-date" title="批量日期"><CalendarDays size={15} /><span>日期</span><input type="date" aria-label="批量设置日期" disabled={batchBusy} onChange={(event) => { if (event.target.value) void runBatch((task) => props.onUpdateTask(task, buildAllDayPatch(event.target.value, props.timeZone))) }} /></label>
         <button className="danger" type="button" disabled={batchBusy} onClick={() => void (async () => { if (await confirmAction({ title: `删除 ${selectedTasks.length} 个任务`, message: '选中的任务将移至回收站，可从回收站恢复。', confirmLabel: '移至回收站', tone: 'danger' })) await runBatch((task) => props.onRemoveTask(task)) })()}><Trash2 size={15} />删除</button>
         <button className="batch-close" type="button" disabled={batchBusy} aria-label="取消批量选择" onClick={() => { setBatchSelected(new Set()); setBatchAnchor(null) }}><X size={15} /></button>
