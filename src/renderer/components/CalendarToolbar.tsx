@@ -56,6 +56,7 @@ interface CalendarToolbarProps {
 
 export default function CalendarToolbar({ title, activeView, calendarNavigationOpen, showLunar, showHolidays, calendarColorMode = 'list', calendarContentStyle = 'modern', calendarHabitColorMode = 'theme', calendarHabitFixedColor = '#E58910', showWeekends = true, showCompleted = true, showRepeating = true, showHabits = true, showFocusRecords = true, showHeatmap = true, showTypeIcons = true, lists, hiddenListIds, arranging, entryVisibility = { tasks: true, habits: true, focus: true }, onAdd, onChangeView, onPrevious, onToday, onNext, onToggleLunar, onToggleHolidays, onCalendarColorModeChange = () => undefined, onCalendarContentStyleChange = () => undefined, onCalendarHabitColorModeChange = () => undefined, onCalendarHabitFixedColorChange = () => undefined, onListColorChange = () => undefined, onToggleWeekends = () => undefined, onToggleCompleted = () => undefined, onToggleRepeating = () => undefined, onToggleHabits = () => undefined, onToggleFocusRecords = () => undefined, onToggleHeatmap = () => undefined, onToggleTypeIcons = () => undefined, onToggleList, onShowAllLists, onToggleEntry = () => undefined, onToggleArrange, onToggleCalendarNavigation }: CalendarToolbarProps) {
   const [menuOpen, setMenuOpen] = useState(false)
+  const [printMenuOpen, setPrintMenuOpen] = useState(false)
   const [displaySettingsPage, setDisplaySettingsPage] = useState<'main' | 'color' | 'style' | 'types' | null>(null)
   const [filterOpen, setFilterOpen] = useState(false)
   const [viewPickerOpen, setViewPickerOpen] = useState(false)
@@ -69,7 +70,7 @@ export default function CalendarToolbar({ title, activeView, calendarNavigationO
     if (!menuOpen && !filterOpen && !displaySettingsPage && !viewPickerOpen) return
     const close = (event: PointerEvent) => {
       const target = event.target as Node
-      if (!menuRef.current?.contains(target)) setMenuOpen(false)
+      if (!menuRef.current?.contains(target)) { setMenuOpen(false); setPrintMenuOpen(false) }
       if (!filterRef.current?.contains(target)) setFilterOpen(false)
     }
     const onKeyDown = (event: KeyboardEvent) => {
@@ -79,6 +80,7 @@ export default function CalendarToolbar({ title, activeView, calendarNavigationO
         else if (displaySettingsPage) { setDisplaySettingsPage(null); triggerRef.current?.focus() }
         else if (filterOpen) { setFilterOpen(false); filterTriggerRef.current?.focus() }
         else if (viewPickerOpen) { setViewPickerOpen(false); viewPickerTriggerRef.current?.focus() }
+        else if (printMenuOpen) setPrintMenuOpen(false)
         else { setMenuOpen(false); triggerRef.current?.focus() }
       }
     }
@@ -88,12 +90,20 @@ export default function CalendarToolbar({ title, activeView, calendarNavigationO
       document.removeEventListener('pointerdown', close)
       window.removeEventListener('keydown', onKeyDown)
     }
-  }, [menuOpen, filterOpen, displaySettingsPage, viewPickerOpen])
+  }, [menuOpen, printMenuOpen, filterOpen, displaySettingsPage, viewPickerOpen])
 
   const runMenuAction = (action: () => void) => {
     action()
     setMenuOpen(false)
+    setPrintMenuOpen(false)
     triggerRef.current?.focus()
+  }
+  const printCalendar = (mode: 'thumbnail' | 'detail') => {
+    document.documentElement.dataset.calendarPrintMode = mode
+    window.addEventListener('afterprint', () => { delete document.documentElement.dataset.calendarPrintMode }, { once: true })
+    setMenuOpen(false)
+    setPrintMenuOpen(false)
+    window.print()
   }
   const selectView = (view: CalendarViewId) => {
     setViewPickerOpen(false)
@@ -150,12 +160,13 @@ export default function CalendarToolbar({ title, activeView, calendarNavigationO
           <button type="button" aria-label="下一个周期" onClick={onNext}><ChevronRight size={16} /></button>
         </div>
         <div className="calendar-more" ref={menuRef}>
-          <button ref={triggerRef} className="calendar-icon-button" type="button" aria-label="更多日历操作" aria-haspopup="menu" aria-expanded={menuOpen} onClick={() => { setViewPickerOpen(false); setMenuOpen((open) => !open) }}><MoreHorizontal size={18} /></button>
+          <button ref={triggerRef} className="calendar-icon-button" type="button" aria-label="更多日历操作" aria-haspopup="menu" aria-expanded={menuOpen} onClick={() => { setViewPickerOpen(false); setMenuOpen((open) => !open); setPrintMenuOpen(false) }}><MoreHorizontal size={18} /></button>
           {menuOpen && (
             <div className="calendar-more-menu" role="menu">
-              <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); setDisplaySettingsPage('main') }}><Settings2 size={14} />显示设置</button>
+              <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); setPrintMenuOpen(false); setDisplaySettingsPage('main') }}><Settings2 size={14} />显示设置</button>
               <button type="button" role="menuitem" onClick={() => runMenuAction(onToggleArrange)}><PanelRightOpen size={14} />{arranging ? '关闭安排任务' : '安排任务'}</button>
-              <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); window.print() }}><Printer size={14} />打印<ChevronRight className="calendar-menu-chevron" size={14} /></button>
+              <button type="button" role="menuitem" aria-haspopup="menu" aria-expanded={printMenuOpen} onClick={() => setPrintMenuOpen((open) => !open)}><Printer size={14} />打印<ChevronRight className="calendar-menu-chevron" size={14} /></button>
+              {printMenuOpen && <div className="calendar-print-menu" role="menu" aria-label="日历打印模式"><button type="button" role="menuitem" onClick={() => printCalendar('thumbnail')}>缩略打印</button><button type="button" role="menuitem" onClick={() => printCalendar('detail')}>打印详细</button></div>}
             </div>
           )}
         </div>

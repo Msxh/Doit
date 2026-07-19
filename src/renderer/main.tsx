@@ -6,6 +6,7 @@ import StickyTaskWindow from './components/StickyTaskWindow'
 import './styles.css'
 import './focus-select.css'
 import './habit-scope.css'
+import './calendar-print-menu.css'
 
 const queryClient = new QueryClient({
   defaultOptions: {

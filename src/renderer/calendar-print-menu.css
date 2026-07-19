@@ -1,0 +1,53 @@
+/* The calendar print affordance mirrors TickTick's two-level menu. */
+.calendar-more-menu {
+  width: 164px;
+  overflow: visible;
+}
+
+.calendar-print-menu {
+  position: absolute;
+  z-index: 1;
+  top: 73px;
+  right: calc(100% + 9px);
+  width: 164px;
+  padding: 5px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--surface-raised);
+  box-shadow: 0 12px 34px rgb(15 23 42 / 16%);
+}
+
+.calendar-print-menu > button {
+  width: 100%;
+  min-height: 34px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 6px;
+  display: flex;
+  align-items: center;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 12px;
+  text-align: left;
+}
+
+.calendar-print-menu > button:hover,
+.calendar-print-menu > button:focus-visible {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+@media print {
+  .activity-rail,
+  .sidebar,
+  .calendar-side-panel,
+  .calendar-toolbar {
+    display: none !important;
+  }
+
+  :root[data-calendar-print-mode="thumbnail"] .calendar-content {
+    width: 128%;
+    transform: scale(.78);
+    transform-origin: top left;
+  }
+}
