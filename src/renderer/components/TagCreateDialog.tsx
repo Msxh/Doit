@@ -78,7 +78,7 @@ export default function TagCreateDialog({ tags, onCreate, tag, initialParentTagI
   }
 
   return <div className="tag-create-layer" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !saving) onClose() }}>
-    <form className="tag-create-dialog" role="dialog" aria-modal="true" aria-labelledby="tag-create-title" onSubmit={submit} onKeyDown={(event) => { if (event.key === 'Escape' && !saving) { event.preventDefault(); onClose() } }}>
+    <form className="tag-create-dialog" style={{ width: 'min(360px, calc(100vw - 48px))', padding: '23px 20px 17px' }} role="dialog" aria-modal="true" aria-labelledby="tag-create-title" onSubmit={submit} onKeyDown={(event) => { if (event.key === 'Escape' && !saving) { event.preventDefault(); onClose() } }}>
       <button className="tag-create-close" type="button" aria-label={editing ? '取消编辑标签' : '取消添加标签'} disabled={saving} onClick={onClose}><X size={16} /></button>
       <h2 id="tag-create-title">{editing ? '编辑标签' : '添加标签'}</h2>
       <div className="tag-create-name"><button ref={iconTriggerRef} type="button" className="tag-create-icon-trigger" disabled={saving} aria-label="选择标签图标" aria-expanded={iconPickerOpen} aria-controls={iconPickerId} onClick={() => { setIconPickerOpen((open) => { const next = !open; if (next) { setIconQuery(''); setIconCategory('all'); requestAnimationFrame(() => iconSearchRef.current?.focus()) } return next }) }}>{icon ? <ListIcon icon={icon} decorative size={20} /> : <Tag size={19} strokeWidth={1.7} aria-hidden="true" />}</button><input ref={nameRef} value={name} onChange={(event) => { setName(event.target.value); setError(null) }} aria-label="标签名称" placeholder="名称" disabled={saving} /></div>
