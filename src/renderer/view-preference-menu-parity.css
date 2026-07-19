@@ -43,13 +43,29 @@
   margin-top: 0;
 }
 
+.view-options-popover .preference-print-action {
+  margin-top: 4px;
+  border-top: 1px solid color-mix(in srgb, var(--border) 48%, transparent) !important;
+  border-radius: 0 0 7px 7px !important;
+}
+
+.view-options-popover .preference-display-toggle {
+  grid-template-columns: 18px minmax(0, 1fr) 15px;
+  margin-top: 0;
+}
+
+.view-options-popover .preference-state-indicator {
+  justify-self: end;
+  color: var(--primary);
+}
+
 .view-options-popover .preference-display-settings-toggle > svg:last-child {
   justify-self: end;
   color: var(--text-muted);
 }
 
 .display-settings-submenu {
-  top: 94px;
+  top: 128px;
   right: calc(100% + 6px);
   width: 204px;
   padding: 6px;
@@ -57,6 +73,8 @@
   gap: 0;
   box-shadow: 0 12px 26px rgb(32 37 49 / 17%);
 }
+
+.view-options-popover.show-check-items-option .display-settings-submenu { top: 162px; }
 
 .display-settings-submenu .preference-choice-row {
   min-height: 36px;

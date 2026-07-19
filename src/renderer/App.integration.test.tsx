@@ -20,7 +20,7 @@ const appTestState = vi.hoisted(() => ({
   databaseHealthError: false,
   entityChangedListener: null as null | ((event: { entity: string; id: string }) => void),
   openSettingsListener: null as null | (() => void),
-  preference: { scope: { kind: 'smart' as const, view: 'today' as const }, layout: 'list' as 'list' | 'board' | 'timeline', groupMode: 'none' as const, sortMode: 'manual' as const, sortDirection: 'asc' as const, showCompleted: true },
+  preference: { scope: { kind: 'smart' as const, view: 'today' as const }, layout: 'list' as 'list' | 'board' | 'timeline', groupMode: 'none' as const, sortMode: 'manual' as const, sortDirection: 'asc' as const, showCompleted: true, showDetails: true, showCheckItems: true },
   updateViewPreference: vi.fn(async (_scope: unknown, patch: { layout?: 'list' | 'board' | 'timeline' }) => ({ ok: true as const, data: { ...appTestState.preference, ...patch } })),
   invalidateQueries: vi.fn(async () => undefined),
   setQueryData: vi.fn((key: any[], value: any) => {
@@ -90,7 +90,7 @@ beforeEach(() => {
   appTestState.openSettingsListener = null
   appTestState.databaseHealthy = true
   appTestState.databaseHealthError = false
-  appTestState.preference = { scope: { kind: 'smart', view: 'today' }, layout: 'list', groupMode: 'none', sortMode: 'manual', sortDirection: 'asc', showCompleted: true }
+  appTestState.preference = { scope: { kind: 'smart', view: 'today' }, layout: 'list', groupMode: 'none', sortMode: 'manual', sortDirection: 'asc', showCompleted: true, showDetails: true, showCheckItems: true }
   appTestState.invalidateQueries.mockClear()
   appTestState.updateViewPreference.mockReset()
   appTestState.updateViewPreference.mockResolvedValue({ ok: true, data: appTestState.preference })
@@ -424,6 +424,15 @@ describe('App overlay coordination', () => {
     const completed = screen.getByRole('button', { name: '隐藏已完成' })
     expect(completed.closest('.view-options')).toBeNull()
     expect(completed.closest('.view-preference-options')).not.toBeNull()
+  })
+
+  it('opens the system print flow from the task display menu', () => {
+    const print = vi.spyOn(window, 'print').mockImplementation(() => undefined)
+    render(<App />)
+    fireEvent.click(screen.getByLabelText('更多操作'))
+    fireEvent.click(screen.getByRole('button', { name: '打印' }))
+    expect(print).toHaveBeenCalledOnce()
+    print.mockRestore()
   })
 
   it('closes the layout switcher after choosing a workspace layout', () => {

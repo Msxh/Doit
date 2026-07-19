@@ -54,6 +54,8 @@ interface Props {
   emptyActionLabel?: string
   onEmptyAction?: () => void
   showCompletedSection: boolean
+  showDetails?: boolean
+  showCheckItems?: boolean
   completedCollapsed: boolean
   onToggleCompletedCollapsed: () => void
   selection: Selection
@@ -265,7 +267,7 @@ export default function ListPane(props: Props) {
                       ) : item.kind === 'group-heading' ? (
                         <div className="task-group-heading"><span>{item.title}</span><small>{item.count}</small></div>
                       ) : item.kind === 'task' ? (
-                        <TaskRow task={item.task} listName={props.activeList?.id === item.task.listId ? null : props.lists.find((list) => list.id === item.task.listId)?.name ?? null} depth={item.depth} hasChildren={item.hasChildren} expanded={!collapsedTasks.has(item.task.id)} indentTargetId={findPreviousTask(items, virtualRow.index)?.id ?? null} selected={batchSelected.has(item.task.id) || (batchSelected.size === 0 && props.selection?.kind === 'task' && props.selection.id === item.task.id)} batchMode={batchSelected.size > 0} menuOpen={menuState?.taskId === item.task.id} timeZone={props.timeZone} onToggleExpanded={() => setCollapsedTasks((current) => { const next = new Set(current); if (next.has(item.task.id)) next.delete(item.task.id); else next.add(item.task.id); return next })} onRelocate={(patch) => props.onRelocate(item.task, patch)} onSelect={(event) => selectTask(item.task, event)} onToggleCompletion={() => props.onToggleCompletion(item.task)} onOpenMenu={(anchor, anchorPoint = null) => setMenuState({ taskId: item.task.id, revision: item.task.revision, anchor, anchorPoint })} />
+                        <TaskRow task={item.task} listName={props.activeList?.id === item.task.listId ? null : props.lists.find((list) => list.id === item.task.listId)?.name ?? null} depth={item.depth} hasChildren={item.hasChildren} expanded={!collapsedTasks.has(item.task.id)} indentTargetId={findPreviousTask(items, virtualRow.index)?.id ?? null} selected={batchSelected.has(item.task.id) || (batchSelected.size === 0 && props.selection?.kind === 'task' && props.selection.id === item.task.id)} batchMode={batchSelected.size > 0} menuOpen={menuState?.taskId === item.task.id} timeZone={props.timeZone} showDetails={props.showDetails ?? true} showCheckItems={props.showCheckItems ?? true} onToggleExpanded={() => setCollapsedTasks((current) => { const next = new Set(current); if (next.has(item.task.id)) next.delete(item.task.id); else next.add(item.task.id); return next })} onRelocate={(patch) => props.onRelocate(item.task, patch)} onSelect={(event) => selectTask(item.task, event)} onToggleCompletion={() => props.onToggleCompletion(item.task)} onOpenMenu={(anchor, anchorPoint = null) => setMenuState({ taskId: item.task.id, revision: item.task.revision, anchor, anchorPoint })} />
                       ) : item.kind === 'habit' ? (
                         <SmartHabitRow entry={item.entry} showDate={props.view === 'today' || props.view === 'next7'} onCheckIn={() => setHabitCheckInTarget({ habit: item.entry.habit, localDate: item.entry.localDate, existing: item.entry.checkIn })} />
                       ) : (
@@ -354,8 +356,8 @@ function TickTickWorkspaceGlyph() {
   )
 }
 
-function TaskRow({ task, listName, depth, hasChildren, expanded, indentTargetId, selected, batchMode, menuOpen, timeZone, onToggleExpanded, onRelocate, onSelect, onToggleCompletion, onOpenMenu }: {
-  task: TaskDTO; listName: string | null; depth: number; hasChildren: boolean; expanded: boolean; indentTargetId: string | null; selected: boolean; batchMode: boolean; menuOpen: boolean; timeZone: string
+function TaskRow({ task, listName, depth, hasChildren, expanded, indentTargetId, selected, batchMode, menuOpen, timeZone, showDetails, showCheckItems, onToggleExpanded, onRelocate, onSelect, onToggleCompletion, onOpenMenu }: {
+  task: TaskDTO; listName: string | null; depth: number; hasChildren: boolean; expanded: boolean; indentTargetId: string | null; selected: boolean; batchMode: boolean; menuOpen: boolean; timeZone: string; showDetails: boolean; showCheckItems: boolean
   onToggleExpanded: () => void
   onRelocate: (patch: Omit<RelocateTaskInput, 'taskId' | 'expectedRevision'>) => Promise<void>
   onSelect: (event: React.MouseEvent<HTMLButtonElement>) => void; onToggleCompletion: () => void; onOpenMenu: (anchor: HTMLButtonElement, anchorPoint?: { x: number; y: number } | null) => void
@@ -394,13 +396,13 @@ function TaskRow({ task, listName, depth, hasChildren, expanded, indentTargetId,
       <button className="item-row-main" onClick={onSelect} aria-current={!batchMode && selected ? 'true' : undefined} aria-pressed={batchMode ? selected : undefined}>
       <div className="item-body">
         <div className="item-title" title={task.title}>{task.title}</div>
-        <div className="item-meta">
+        {showDetails && <div className="item-meta">
           {task.parentPath.length > 0 && <span className="parent-path">{task.parentPath.map((parent) => parent.title).join(' › ')}</span>}
           {listName && <span className="list-meta">{listName}</span>}
           {(task.dueAt || task.localDate) && <span className={`date-meta${overdue ? ' overdue' : ''}`}>{formatDate(task.dueAt, task.localDate)}</span>}
           {task.tags.slice(0, 2).map((tag) => <span className="tag-chip" key={tag.id} style={{ '--tag-color': tag.color } as React.CSSProperties}>{tag.name}</span>)}
-          {task.checkItems.length > 0 && <span>{task.checkItems.filter((item) => item.completed).length}/{task.checkItems.length}</span>}
-        </div>
+          {showCheckItems && task.checkItems.length > 0 && <span>{task.checkItems.filter((item) => item.completed).length}/{task.checkItems.length}</span>}
+        </div>}
       </div>
       </button>
       <button className="task-more" onClick={(event) => { event.stopPropagation(); onOpenMenu(event.currentTarget, null) }} aria-label={`更多操作：${task.title}`} aria-haspopup="menu" aria-expanded={menuOpen}><MoreHorizontal size={16} /></button>

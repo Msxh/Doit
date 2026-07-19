@@ -92,7 +92,7 @@ export const conditionSchema = z.discriminatedUnion('field', [
 const nestedFilterGroupSchema = z.object({ kind: z.literal('group'), operator: z.enum(['and', 'or']), children: z.array(conditionSchema).min(1).max(30) })
 const filterExpressionSchema = z.union([conditionSchema, z.object({ kind: z.literal('group'), operator: z.enum(['and', 'or']), children: z.array(z.union([conditionSchema, nestedFilterGroupSchema])).min(1).max(30) })])
 const filterPatchSchema = z.object({ name: titleSchema.optional(), expression: filterExpressionSchema.optional(), position: positionSchema.optional() })
-const viewPreferencePatchSchema = z.object({ layout: z.enum(['list', 'board', 'timeline']).optional(), groupMode: z.enum(['none', 'custom', 'list', 'time', 'priority', 'tag']).optional(), sortMode: z.enum(['manual', 'due', 'priority', 'title', 'created']).optional(), sortDirection: z.enum(['asc', 'desc']).optional(), showCompleted: z.boolean().optional() })
+const viewPreferencePatchSchema = z.object({ layout: z.enum(['list', 'board', 'timeline']).optional(), groupMode: z.enum(['none', 'custom', 'list', 'time', 'priority', 'tag']).optional(), sortMode: z.enum(['manual', 'due', 'priority', 'title', 'created']).optional(), sortDirection: z.enum(['asc', 'desc']).optional(), showCompleted: z.boolean().optional(), showDetails: z.boolean().optional(), showCheckItems: z.boolean().optional() })
 const quadrantRuleSchema = z.object({
   operator: z.enum(['and', 'or']),
   listIds: z.array(idSchema).max(200),

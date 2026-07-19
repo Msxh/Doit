@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlignJustify, ArrowDownUp, Check, ChevronDown, ChevronRight, Columns3, Eye, EyeOff, GanttChartSquare, MoreHorizontal, SlidersHorizontal } from 'lucide-react'
+import { AlignJustify, ArrowDownUp, Check, ChevronDown, ChevronRight, Columns3, Eye, EyeOff, GanttChartSquare, MoreHorizontal, Printer, SlidersHorizontal } from 'lucide-react'
 import type { CreateListInput, CreateTaskInput, EntityKind, FilterCondition, FilterDTO, FilterExpression, GroupMode, HabitCheckInDTO, ListContentType, ListDTO, ListViewType, NotePatchInput, QuadrantId, QuadrantRulesDTO, RelocateTaskInput, SortDirection, SortMode, TaskDTO, TaskPatchInput, TaskScope, TaskSearchQuery, UpdateListInput, ViewId, ViewPreferenceDTO } from '../shared/types'
 import { assignTaskToQuadrant, createDefaultQuadrantRules, quadrantPatch } from '../shared/quadrant'
 import { unwrap } from './api'
@@ -1012,6 +1012,8 @@ export default function App({ initialScope }: { initialScope?: TaskScope }) {
               emptyActionLabel={folderNeedsTaskList ? '新建任务清单' : undefined}
               onEmptyAction={folderNeedsTaskList && scope.kind === 'folder' ? () => openListDialog('create', null, scope.folderId) : undefined}
               showCompletedSection={showCompletedSection}
+              showDetails={preferenceQuery.data?.showDetails ?? true}
+              showCheckItems={preferenceQuery.data?.showCheckItems ?? true}
               completedCollapsed={Boolean(completedCollapsedByScope[completedScopeKey])}
               onToggleCompletedCollapsed={() => setCompletedCollapsedByScope((current) => ({ ...current, [completedScopeKey]: !current[completedScopeKey] }))}
               selection={selection}
@@ -1215,10 +1217,13 @@ function ViewPreferenceBar({ preference, scope, contentType, onChange }: {
   const selectGroup = (value: GroupMode) => { setSortSubmenu(null); setDisplaySettingsOpen(false); setOpenPopover(null); void onChange({ groupMode: value }) }
   const selectSort = (value: SortMode) => { setSortSubmenu(null); setDisplaySettingsOpen(false); setOpenPopover(null); void onChange({ sortMode: value }) }
   const completedActionLabel = preference.showCompleted ? '隐藏已完成' : '显示已完成'
+  const showDetails = preference.showDetails ?? true
+  const showCheckItems = preference.showCheckItems ?? true
+  const canToggleCheckItems = scope.kind === 'smart' && (scope.view === 'today' || scope.view === 'next7')
   return <div className="view-preference-bar" aria-label="视图设置" style={{ left: 'min(426px, calc(100% - 42px))' }}>
     <div ref={viewPopoverRef} className={`view-preference-options${openPopover === 'view' ? ' is-open' : ''}`}>
       <button type="button" className="preference-icon-button" aria-label="更多操作" aria-expanded={openPopover === 'view'} aria-controls="view-options-popover" title="更多操作" onPointerDown={(event) => openFromPointerDown('view', event)} onMouseDown={(event) => openFromMouseDown('view', event)} onClick={(event) => openFromKeyboardClick('view', event)}><MoreHorizontal size={19} /></button>
-      {openPopover === 'view' && <div id="view-options-popover" className="preference-popover view-options-popover sort-options-popover" role="menu" aria-label="视图与显示选项">
+      {openPopover === 'view' && <div id="view-options-popover" className={`preference-popover view-options-popover sort-options-popover${canToggleCheckItems ? ' show-check-items-option' : ''}`} role="menu" aria-label="视图与显示选项">
         {contentType === 'task' && <div className="view-layout-picker" role="group" aria-label="视图布局">
           <span>视图</span>
           <div>
@@ -1231,10 +1236,24 @@ function ViewPreferenceBar({ preference, scope, contentType, onChange }: {
           {preference.showCompleted ? <Eye size={16} /> : <EyeOff size={16} />}
           <span>{completedActionLabel}</span>
         </button>
+        <button className="preference-menu-row preference-display-toggle" type="button" onClick={() => void onChange({ showDetails: !showDetails })} aria-label="显示详细" aria-pressed={showDetails}>
+          <AlignJustify size={16} />
+          <span>显示详细</span>
+          {showDetails && <Check className="preference-state-indicator" size={15} />}
+        </button>
+        {canToggleCheckItems && <button className="preference-menu-row preference-display-toggle" type="button" onClick={() => void onChange({ showCheckItems: !showCheckItems })} aria-label="显示检查事项" aria-pressed={showCheckItems}>
+          <Check size={16} />
+          <span>显示检查事项</span>
+          {showCheckItems && <Check className="preference-state-indicator" size={15} />}
+        </button>}
         <button className="preference-menu-row preference-display-settings-toggle" type="button" aria-label="显示设置" aria-haspopup="menu" aria-expanded={displaySettingsOpen} aria-controls="display-settings-popover" onClick={() => { setSortSubmenu(null); setDisplaySettingsOpen((current) => !current) }}>
           <SlidersHorizontal size={16} />
           <span>显示设置</span>
           <ChevronRight size={16} />
+        </button>
+        <button className="preference-menu-row preference-print-action" type="button" onClick={() => window.print()} aria-label="打印">
+          <Printer size={16} />
+          <span>打印</span>
         </button>
         {displaySettingsOpen && <div id="display-settings-popover" className="preference-submenu display-settings-submenu" role="menu" aria-label="显示设置选项">
           <button className="preference-choice-row" type="button" aria-label={`分组：${groupLabel}`} aria-haspopup="menu" aria-expanded={sortSubmenu === 'group'} aria-controls="group-options-popover" onClick={() => setSortSubmenu((current) => current === 'group' ? null : 'group')}>

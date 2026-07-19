@@ -290,6 +290,8 @@ export interface ViewPreferenceDTO {
   sortMode: SortMode
   sortDirection: SortDirection
   showCompleted: boolean
+  showDetails: boolean
+  showCheckItems: boolean
 }
 
 export interface RelocateTaskInput {

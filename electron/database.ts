@@ -67,7 +67,7 @@ import { AppException } from './errors'
 type Sqlite = Database.Database
 type Row = Record<string, unknown>
 
-export const LATEST_SCHEMA_VERSION = 10
+export const LATEST_SCHEMA_VERSION = 11
 
 export interface ReminderCandidate {
   kind: 'task' | 'check-item'
@@ -375,7 +375,9 @@ export class DoitDatabase {
           group_mode TEXT NOT NULL DEFAULT 'none',
           sort_mode TEXT NOT NULL DEFAULT 'manual',
           sort_direction TEXT NOT NULL DEFAULT 'asc',
-          show_completed INTEGER NOT NULL DEFAULT 0,
+          show_completed INTEGER NOT NULL DEFAULT 1,
+          show_details INTEGER NOT NULL DEFAULT 1,
+          show_check_items INTEGER NOT NULL DEFAULT 1,
           PRIMARY KEY(scope_type, scope_id)
         );
 
@@ -562,6 +564,12 @@ export class DoitDatabase {
         ALTER TABLE lists ADD COLUMN archived_at TEXT;
       `)
       this.db.prepare('INSERT INTO schema_migrations(version, applied_at) VALUES (10, ?)').run(new Date().toISOString())
+    })()
+    if (this.schemaVersion() < 11) this.db.transaction(() => {
+      const columns = new Set((this.db.pragma('table_info(view_preferences)') as Array<{ name: string }>).map((column) => column.name))
+      if (!columns.has('show_details')) this.db.exec('ALTER TABLE view_preferences ADD COLUMN show_details INTEGER NOT NULL DEFAULT 1 CHECK(show_details IN (0, 1))')
+      if (!columns.has('show_check_items')) this.db.exec('ALTER TABLE view_preferences ADD COLUMN show_check_items INTEGER NOT NULL DEFAULT 1 CHECK(show_check_items IN (0, 1))')
+      this.db.prepare('INSERT INTO schema_migrations(version, applied_at) VALUES (11, ?)').run(new Date().toISOString())
     })()
   }
 
@@ -1703,7 +1711,7 @@ export class DoitDatabase {
     if (row) return hydrateViewPreference(row, scope)
     let layout: ViewPreferenceDTO['layout'] = 'list'
     if (scope.kind === 'list') layout = this.getList(scope.listId).viewType
-    return { scope, layout, groupMode: 'none', sortMode: 'manual', sortDirection: 'asc', showCompleted: true }
+    return { scope, layout, groupMode: 'none', sortMode: 'manual', sortDirection: 'asc', showCompleted: true, showDetails: true, showCheckItems: true }
   }
 
   updateViewPreference(scope: TaskScope, patch: Partial<Omit<ViewPreferenceDTO, 'scope'>>): ViewPreferenceDTO {
@@ -1718,12 +1726,13 @@ export class DoitDatabase {
     }
     const [scopeType, scopeId] = scopeKey(scope)
     this.db.prepare(`
-      INSERT INTO view_preferences(scope_type, scope_id, layout, group_mode, sort_mode, sort_direction, show_completed)
-      VALUES (?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO view_preferences(scope_type, scope_id, layout, group_mode, sort_mode, sort_direction, show_completed, show_details, show_check_items)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(scope_type, scope_id) DO UPDATE SET
         layout = excluded.layout, group_mode = excluded.group_mode, sort_mode = excluded.sort_mode,
-        sort_direction = excluded.sort_direction, show_completed = excluded.show_completed
-    `).run(scopeType, scopeId, next.layout, next.groupMode, next.sortMode, next.sortDirection, next.showCompleted ? 1 : 0)
+        sort_direction = excluded.sort_direction, show_completed = excluded.show_completed,
+        show_details = excluded.show_details, show_check_items = excluded.show_check_items
+    `).run(scopeType, scopeId, next.layout, next.groupMode, next.sortMode, next.sortDirection, next.showCompleted ? 1 : 0, next.showDetails ? 1 : 0, next.showCheckItems ? 1 : 0)
     if (scope.kind === 'list') this.db.prepare('UPDATE lists SET view_type = ? WHERE id = ?').run(next.layout, scope.listId)
     return next
   }
@@ -2967,7 +2976,9 @@ function hydrateViewPreference(row: Row, scope: TaskScope): ViewPreferenceDTO {
     groupMode: row.group_mode as ViewPreferenceDTO['groupMode'],
     sortMode: row.sort_mode as ViewPreferenceDTO['sortMode'],
     sortDirection: row.sort_direction as ViewPreferenceDTO['sortDirection'],
-    showCompleted: Boolean(row.show_completed)
+    showCompleted: Boolean(row.show_completed),
+    showDetails: row.show_details === undefined ? true : Boolean(row.show_details),
+    showCheckItems: row.show_check_items === undefined ? true : Boolean(row.show_check_items)
   }
 }
 
