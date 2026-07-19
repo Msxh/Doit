@@ -296,7 +296,10 @@ export default function Sidebar(props: Props) {
 
 function TickTickSmartListGlyph({ name }: { name: 'today' | 'tomorrow' | 'next7' }) {
   if (name === 'tomorrow') return <Sunrise size={18} />
-  const label = name === 'today' ? '17' : 'Fr'
+  const now = new Date()
+  const label = name === 'today'
+    ? String(now.getDate())
+    : new Intl.DateTimeFormat('en-US', { weekday: 'short' }).format(now).slice(0, 2)
   return (
     <svg data-ticktick-smart-glyph={name} width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
       <rect x="2.8" y="3.7" width="18.4" height="17.5" rx="3.2" stroke="currentColor" strokeWidth="1.8" />

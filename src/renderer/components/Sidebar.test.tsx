@@ -28,6 +28,8 @@ describe('Sidebar', () => {
     expect(next7).toBeInTheDocument()
     expect(next7).toHaveAttribute('width', '18')
     expect(next7).toHaveAttribute('height', '18')
+    expect(today).toHaveTextContent(String(new Date().getDate()))
+    expect(next7).toHaveTextContent(new Intl.DateTimeFormat('en-US', { weekday: 'short' }).format(new Date()).slice(0, 2))
   })
 
   it('announces and highlights the active navigation item', () => {
