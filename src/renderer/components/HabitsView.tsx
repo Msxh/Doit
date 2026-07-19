@@ -37,7 +37,8 @@ export default function HabitsView({ onError }: HabitsViewProps) {
   const statsYear = month.getFullYear()
   const yearStart = `${statsYear}-01-01`
   const yearEnd = `${statsYear + 1}-01-01`
-  const checkInsQuery = useQuery({ queryKey: ['habit-checkins', selected?.id, yearStart, yearEnd], queryFn: async () => unwrap(await window.doit.habitCheckIns.list(selected!.id, yearStart, yearEnd)), enabled: Boolean(selected) })
+  const detailCheckInRange = habitDetailCheckInRange(yearStart, yearEnd, today)
+  const checkInsQuery = useQuery({ queryKey: ['habit-checkins', selected?.id, detailCheckInRange.start, detailCheckInRange.end], queryFn: async () => unwrap(await window.doit.habitCheckIns.list(selected!.id, detailCheckInRange.start, detailCheckInRange.end)), enabled: Boolean(selected) })
   const statsQuery = useQuery({ queryKey: ['habit-stats', selected?.id, yearStart, yearEnd], queryFn: async () => unwrap(await window.doit.habits.stats(selected!.id, yearStart, yearEnd)), enabled: Boolean(selected) })
   const checkIns = checkInsQuery.data ?? []
   const monthPrefix = `${month.getFullYear()}-${String(month.getMonth() + 1).padStart(2, '0')}`
@@ -99,7 +100,7 @@ export default function HabitsView({ onError }: HabitsViewProps) {
       <div className="habit-detail-card">
         {selected ? <>
           <header><div className="habit-detail-title" style={{ '--habit-color': selected.color } as React.CSSProperties}><span>{selected.icon}</span><div><h2>{selected.name}</h2><p>{selected.encouragement || '坚持今天这一小步'}</p></div></div><div><button type="button" title="编辑习惯" aria-label="编辑习惯" onClick={() => setFormTarget({ mode: 'edit', habit: selected })}><Pencil size={16} /></button>{selected.archivedAt ? <button type="button" title="恢复习惯" aria-label="恢复习惯" onClick={() => void run(async () => unwrap(await window.doit.habits.restore(selected.id)))}><RotateCcw size={16} /></button> : <button type="button" title="归档习惯" aria-label="归档习惯" onClick={() => void run(async () => unwrap(await window.doit.habits.archive(selected.id)))}><Archive size={16} /></button>}<button type="button" title="删除习惯" aria-label="删除习惯" onClick={() => void (async () => { if (await confirmAction({ title: '删除习惯', message: `删除“${selected.name}”会同时永久删除全部打卡记录。`, confirmLabel: '删除', tone: 'danger' })) await run(async () => { unwrap(await window.doit.habits.remove(selected.id)); setSelectedId(null) }) })()}><Trash2 size={16} /></button></div></header>
-          <div className="habit-stats"><div><Check size={17} /><span>月打卡</span><strong>{monthCheckIns.length} 天</strong></div><div><Zap size={17} /><span>总打卡</span><strong>{statsQuery.data?.completedDays ?? 0} 天</strong></div><div><span>月完成率</span><strong>{monthCompletionRate} <small>%</small></strong></div><div><Flame size={17} /><span>当前连续</span><strong>{statsQuery.data?.currentStreak ?? 0} 天</strong></div></div>
+          <div className="habit-stats"><div><Check size={17} /><span>月打卡</span><strong>{monthCheckIns.length} 天</strong></div><div><Zap size={17} /><span>累计量</span><strong>{statsQuery.data?.totalAmount ?? 0} <small>{selected.unit}</small></strong></div><div><span>月完成率</span><strong>{monthCompletionRate} <small>%</small></strong></div><div><Flame size={17} /><span>当前连续</span><strong>{statsQuery.data?.currentStreak ?? 0} 天</strong></div></div>
           <div className="habit-goal-card"><div><strong>{monthCheckIns.length}/{scheduledMonthDays || '—'}</strong><span>本月目标进度</span></div><span>{scheduledMonthDays > monthCheckIns.length ? `距离达成还有 ${scheduledMonthDays - monthCheckIns.length} 天` : '本月目标已完成'}</span></div>
           <HabitMonth habit={selected} month={month} checkIns={checkIns} today={today} selectedDate={selectedCheckInDate ?? today} onMonthChange={setMonth} onSelectDate={(date) => openCheckIn(selected, date)} />
           <HabitHeatmap year={statsYear} checkIns={checkIns} color={selected.color} target={selected.targetAmount} />
@@ -120,6 +121,12 @@ export default function HabitsView({ onError }: HabitsViewProps) {
     } : undefined} />}
     {confirmDialog}
   </section>
+}
+
+export function habitDetailCheckInRange(yearStart: string, yearEnd: string, today: string): { start: string; end: string } {
+  const weekStart = addCalendarDays(today, -6)
+  const tomorrow = addCalendarDays(today, 1)
+  return { start: weekStart < yearStart ? weekStart : yearStart, end: tomorrow > yearEnd ? tomorrow : yearEnd }
 }
 
 function TickTickHabitEmpty({ today, selectedDate, onSelectDate }: { today: string; selectedDate: string; onSelectDate: (date: string) => void }) {

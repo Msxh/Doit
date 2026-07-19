@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { HabitDTO } from '../../shared/types'
-import HabitsView, { HabitCheckInDialog } from './HabitsView'
+import HabitsView, { HabitCheckInDialog, habitDetailCheckInRange } from './HabitsView'
 
 const habit: HabitDTO = {
   id: 'read', name: '阅读', encouragement: '翻开一页', icon: '📖', color: '#5B8FF9', section: 'evening',
@@ -38,6 +38,20 @@ beforeEach(() => {
 })
 
 describe('HabitsView', () => {
+  it('keeps the recent-week check-in range intact across a new year', () => {
+    expect(habitDetailCheckInRange('2026-01-01', '2027-01-01', '2026-01-03')).toEqual({ start: '2025-12-28', end: '2027-01-01' })
+    expect(habitDetailCheckInRange('2025-01-01', '2026-01-01', '2026-01-03')).toEqual({ start: '2025-01-01', end: '2026-01-04' })
+  })
+
+  it('shows total check-in quantity instead of a year-limited completion count', async () => {
+    vi.mocked(window.doit.habits.stats).mockResolvedValue({ ok: true, data: { completedDays: 2, currentStreak: 3, bestStreak: 8, totalAmount: 126, checkIns: [] } })
+    renderView()
+
+    await screen.findByRole('button', { name: '打卡 阅读' }, { timeout: 5_000 })
+    await waitFor(() => expect(screen.getByText('累计量').parentElement).toHaveTextContent('126 分钟'))
+    expect(screen.queryByText('总打卡')).not.toBeInTheDocument()
+  })
+
   it('uses the TickTick week strip and empty workspace when no habits exist', async () => {
     vi.mocked(window.doit.habits.list).mockResolvedValue({ ok: true, data: [] })
     renderView()
