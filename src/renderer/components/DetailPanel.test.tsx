@@ -105,6 +105,21 @@ describe('DetailPanel list compatibility', () => {
     expect(screen.getByText('已置顶')).toBeInTheDocument()
   })
 
+  it('creates and attaches a tag from the detail property menu', async () => {
+    const created = { id: 'tag-new', name: '待跟进', color: '#3974F6', parentTagId: null, position: 0, pinned: false }
+    const onCreateTag = vi.fn(async () => created)
+    const onUpdateTask = vi.fn(async (_id, patch, revision) => ({ ...task, ...patch, revision: revision + 1 }))
+    render(<DetailPanel open task={task} note={null} lists={lists} tags={[]} {...callbacks} onCreateTag={onCreateTag} onUpdateTask={onUpdateTask} />)
+
+    fireEvent.click(screen.getByRole('button', { name: '标签：无' }))
+    fireEvent.change(screen.getByRole('textbox', { name: '新建标签名称' }), { target: { value: '待跟进' } })
+    fireEvent.click(screen.getByRole('button', { name: '新建' }))
+
+    await waitFor(() => expect(onCreateTag).toHaveBeenCalledWith('待跟进'))
+    await waitFor(() => expect(onUpdateTask).toHaveBeenCalledWith('task', { tags: ['tag-new'] }, 1))
+    expect(screen.getByRole('menuitemcheckbox', { name: '待跟进' })).toHaveAttribute('aria-checked', 'true')
+  })
+
   it('enforces completed and deleted task action matrices', () => {
     const { rerender } = render(<DetailPanel open task={{ ...task, status: 'completed' }} note={null} lists={lists} tags={[]} {...callbacks} />)
     expect(screen.getByLabelText('任务标题')).toBeDisabled()

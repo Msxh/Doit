@@ -323,7 +323,7 @@ function TaskDetail({ task, childTasks, childTasksLoading, childTasksError, list
             onSelect={(sectionId) => onRelocate(task, { sectionId: sectionId || null })}
           />
           <Property icon={<Timer size={17} />} label="预计专注"><input className="property-number-input" type="number" min="0" max="10080" disabled={task.status !== 'active'} value={estimatedFocus} placeholder="分钟" aria-label="预计专注分钟" onChange={(event) => setEstimatedFocus(event.target.value)} onBlur={() => { const next = estimatedFocus ? Number(estimatedFocus) : null; if (next !== (task.estimatedFocusMinutes ?? null)) save({ estimatedFocusMinutes: next }) }} /></Property>
-          <TagProperty selectedTagIds={selectedTagIds} tags={tags} disabled={task.status === 'deleted'} onToggle={toggleTag} />
+          <TagProperty selectedTagIds={selectedTagIds} tags={tags} disabled={task.status === 'deleted'} onToggle={toggleTag} onCreateTag={onCreateTag} />
         </div>
 
         <section className="subtask-section" aria-labelledby="child-task-title">
@@ -527,10 +527,27 @@ function PriorityProperty({ task, save }: { task: TaskDTO; save: (patch: TaskPat
   )
 }
 
-function TagProperty({ selectedTagIds, tags, disabled, onToggle }: { selectedTagIds: string[]; tags: TagDTO[]; disabled: boolean; onToggle: (id: string) => void }) {
+function TagProperty({ selectedTagIds, tags, disabled, onToggle, onCreateTag }: { selectedTagIds: string[]; tags: TagDTO[]; disabled: boolean; onToggle: (id: string) => void; onCreateTag?: (name: string) => Promise<TagDTO> }) {
   const [anchor, setAnchor] = useState<HTMLButtonElement | null>(null)
+  const [draft, setDraft] = useState('')
+  const [createdTags, setCreatedTags] = useState<TagDTO[]>([])
+  const [creating, setCreating] = useState(false)
   const treeId = `detail-tags-${useId()}`
-  const valueLabel = selectedTagIds.length ? tags.filter((tag) => selectedTagIds.includes(tag.id)).map((tag) => tag.name).join('、') : '无'
+  const availableTags = [...tags, ...createdTags.filter((created) => !tags.some((tag) => tag.id === created.id))]
+  const valueLabel = selectedTagIds.length ? availableTags.filter((tag) => selectedTagIds.includes(tag.id)).map((tag) => tag.name).join('、') : '无'
+  const create = async () => {
+    const name = draft.trim()
+    if (!onCreateTag || !name || creating) return
+    setCreating(true)
+    try {
+      const created = await onCreateTag(name)
+      setCreatedTags((current) => current.some((tag) => tag.id === created.id) ? current : [...current, created])
+      onToggle(created.id)
+      setDraft('')
+    } catch {
+      // The app-level callback reports the failure while keeping the draft available.
+    } finally { setCreating(false) }
+  }
   return (
     <>
       <div className="property-row">
@@ -539,11 +556,12 @@ function TagProperty({ selectedTagIds, tags, disabled, onToggle }: { selectedTag
       </div>
       {anchor && <FloatingMenu anchor={anchor} treeId={treeId} className="detail-property-menu detail-tag-menu" label="设置标签" onClose={() => setAnchor(null)}>
         <div className="task-submenu-list">
-          {tags.length ? tags.map((tag) => {
+          {availableTags.length ? availableTags.map((tag) => {
             const selected = selectedTagIds.includes(tag.id)
             return <button type="button" role="menuitemcheckbox" aria-checked={selected} key={tag.id} onClick={() => onToggle(tag.id)}><span className="tag-dot" style={{ background: tag.color }} /><span className="menu-option-label">{tag.name}</span>{selected && <Check size={14} aria-hidden="true" />}</button>
-          }) : <span className="task-menu-empty">在设置中创建标签</span>}
+          }) : <span className="task-menu-empty">还没有标签</span>}
         </div>
+        {onCreateTag && !disabled && <form className="detail-tag-create" onSubmit={(event) => { event.preventDefault(); void create() }}><input value={draft} onChange={(event) => setDraft(event.target.value)} placeholder="新建标签" aria-label="新建标签名称" disabled={creating} /><button type="submit" disabled={creating || !draft.trim()}>{creating ? '新建中…' : <><Plus size={14} />新建</>}</button></form>}
       </FloatingMenu>}
     </>
   )
