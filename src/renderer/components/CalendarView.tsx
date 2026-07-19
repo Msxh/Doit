@@ -423,7 +423,10 @@ export default function CalendarView({ onSelectTask, onCreateTask, onError, week
   const updateListColor = async (listId: string, color: string) => {
     try {
       unwrap(await window.doit.lists.update(listId, { color }))
-      await queryClient.invalidateQueries({ queryKey: ['lists'] })
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['lists'] }),
+        queryClient.invalidateQueries({ queryKey: ['calendar'] })
+      ])
     } catch {
       onError('清单颜色保存失败，请重试')
     }
@@ -526,7 +529,7 @@ export default function CalendarView({ onSelectTask, onCreateTask, onError, week
 
   return (
     <section className={`calendar-view calendar-color-mode-${displaySettings.calendarColorMode} calendar-content-style-${displaySettings.calendarContentStyle}${calendarNavigationOpen ? '' : ' calendar-navigation-collapsed'}`} aria-labelledby="calendar-title">
-      {calendarNavigationOpen && <CalendarSidePanel anchorDate={anchorDate} lists={lists} tags={tags} selectedListIds={selectedListIds} selectedTagIds={selectedTagIds} onAnchorDateChange={setAnchorDate} onToggleListSelection={(targetListId) => setSelectedListIds((current) => toggleSelection(current, targetListId))} onToggleTagSelection={(targetTagId) => setSelectedTagIds((current) => toggleSelection(current, targetTagId))} onShowAllSources={() => { setSelectedListIds(new Set()); setSelectedTagIds(new Set()) }} />}
+      {calendarNavigationOpen && <CalendarSidePanel anchorDate={anchorDate} lists={lists} tags={tags} weekStartsOn={weekStartsOn} hiddenListIds={hiddenListIds} selectedListIds={selectedListIds} selectedTagIds={selectedTagIds} onAnchorDateChange={setAnchorDate} onToggleListSelection={(targetListId) => setSelectedListIds((current) => toggleSelection(current, targetListId))} onToggleTagSelection={(targetTagId) => setSelectedTagIds((current) => toggleSelection(current, targetTagId))} onShowAllSources={() => { setHiddenListIds(new Set()); setSelectedListIds(new Set()); setSelectedTagIds(new Set()) }} />}
       <div className="calendar-main">
         <CalendarToolbar
         title={calendarTitle(activeView, anchorDate)}

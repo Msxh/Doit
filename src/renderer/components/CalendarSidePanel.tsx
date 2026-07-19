@@ -7,6 +7,8 @@ interface CalendarSidePanelProps {
   anchorDate: Date
   lists: ListDTO[]
   tags?: TagDTO[]
+  weekStartsOn?: 0 | 1
+  hiddenListIds?: Set<string>
   selectedListIds: Set<string>
   selectedTagIds: Set<string>
   onAnchorDateChange: (date: Date) => void
@@ -24,9 +26,9 @@ function moveMonth(date: Date, amount: number) {
   return target
 }
 
-function monthCells(anchorDate: Date) {
+function monthCells(anchorDate: Date, weekStartsOn: 0 | 1) {
   const first = new Date(anchorDate.getFullYear(), anchorDate.getMonth(), 1)
-  const offset = first.getDay()
+  const offset = (first.getDay() - weekStartsOn + 7) % 7
   return Array.from({ length: 42 }, (_, index) => new Date(anchorDate.getFullYear(), anchorDate.getMonth(), 1 - offset + index))
 }
 
@@ -39,11 +41,12 @@ function wheelDeltaInPixels(event: Pick<WheelEvent, 'deltaMode' | 'deltaY'>) {
   return event.deltaY
 }
 
-export default function CalendarSidePanel({ anchorDate, lists, tags = [], selectedListIds, selectedTagIds, onAnchorDateChange, onToggleListSelection, onToggleTagSelection, onShowAllSources }: CalendarSidePanelProps) {
+export default function CalendarSidePanel({ anchorDate, lists, tags = [], weekStartsOn = 0, hiddenListIds = new Set(), selectedListIds, selectedTagIds, onAnchorDateChange, onToggleListSelection, onToggleTagSelection, onShowAllSources }: CalendarSidePanelProps) {
   const calendarLists = lists.filter((list) => list.contentType !== 'note')
-  const cells = monthCells(anchorDate)
+  const cells = monthCells(anchorDate, weekStartsOn)
   const wheelDelta = useRef(0)
-  const allSourcesSelected = selectedListIds.size === 0 && selectedTagIds.size === 0
+  const allSourcesSelected = hiddenListIds.size === 0 && selectedListIds.size === 0 && selectedTagIds.size === 0
+  const weekdays = [...WEEKDAYS.slice(weekStartsOn), ...WEEKDAYS.slice(0, weekStartsOn)]
   const isToday = (date: Date) => {
     const today = new Date()
     return date.getFullYear() === today.getFullYear() && date.getMonth() === today.getMonth() && date.getDate() === today.getDate()
@@ -70,7 +73,7 @@ export default function CalendarSidePanel({ anchorDate, lists, tags = [], select
         wheelDelta.current = 0
         onAnchorDateChange(moveMonth(anchorDate, amount))
       }}>
-        {WEEKDAYS.map((weekday) => <span key={weekday} role="columnheader">{weekday}</span>)}
+        {weekdays.map((weekday) => <span key={weekday} role="columnheader">{weekday}</span>)}
         {cells.map((date) => {
           const inMonth = date.getMonth() === anchorDate.getMonth()
           const active = date.getFullYear() === anchorDate.getFullYear() && date.getMonth() === anchorDate.getMonth() && date.getDate() === anchorDate.getDate()

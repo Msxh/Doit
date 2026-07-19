@@ -57,4 +57,17 @@ describe('CalendarSidePanel', () => {
     expect(screen.getByRole('checkbox', { name: '工作任务' })).not.toBeChecked()
     expect(screen.getByRole('checkbox', { name: '电脑前' })).toBeChecked()
   })
+
+  it('treats hidden lists as an active source filter until all sources are restored', () => {
+    render(<CalendarSidePanel anchorDate={new Date(2026, 6, 18)} lists={lists} tags={tags} hiddenListIds={new Set(['work'])} selectedListIds={new Set()} selectedTagIds={new Set()} onAnchorDateChange={vi.fn()} onToggleListSelection={vi.fn()} onToggleTagSelection={vi.fn()} onShowAllSources={vi.fn()} />)
+
+    expect(screen.getByRole('radio', { name: '显示全部日历' })).not.toBeChecked()
+  })
+
+  it('uses the configured first day for mini-calendar headings and cells', () => {
+    render(<CalendarSidePanel anchorDate={new Date(2026, 6, 18)} lists={lists} tags={tags} weekStartsOn={1} selectedListIds={new Set()} selectedTagIds={new Set()} onAnchorDateChange={vi.fn()} onToggleListSelection={vi.fn()} onToggleTagSelection={vi.fn()} onShowAllSources={vi.fn()} />)
+
+    expect(screen.getAllByRole('columnheader').map((element) => element.textContent)).toEqual(['一', '二', '三', '四', '五', '六', '日'])
+    expect(screen.getAllByRole('gridcell')[0]).toHaveAccessibleName('2026年6月29日')
+  })
 })
