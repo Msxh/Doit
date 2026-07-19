@@ -18,6 +18,7 @@ import './quadrant-select.css'
 import './calendar-parity.css'
 import './batch-schedule.css'
 import './focus-common-presets.css'
+import './focus-record-date-picker.css'
 
 const queryClient = new QueryClient({
   defaultOptions: {

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { ChartPie, CirclePause, CirclePlay, Link2, Maximize2, Minimize2, MoreHorizontal, Pencil, Plus, RotateCcw, Scan, SlidersHorizontal, Square, Trash2, X } from 'lucide-react'
+import { ChartPie, ChevronDown, ChevronLeft, ChevronRight, CirclePause, CirclePlay, Link2, Maximize2, Minimize2, MoreHorizontal, Pencil, Plus, RotateCcw, Scan, SlidersHorizontal, Square, Trash2, X } from 'lucide-react'
 import type { CreateFocusRecordInput, FocusPhase, FocusPresetDTO, FocusRecordDTO, FocusSettingsDTO, HabitDTO, TaskDTO, TimeFormat } from '../../shared/types'
 import { focusElapsedSeconds } from '../../shared/focusTime'
 import { unwrap } from '../api'
@@ -228,7 +228,28 @@ function ManualFocusForm({ initial, tasks, habits, onClose, onSave }: { initial:
     setError(''); savingRef.current = true; setSaving(true)
     try { await onSave({ mode, linkedKind, linkedId, linkedTitle, startedAt: nextStartedAt, endedAt: nextEndedAt, durationSeconds, pomodoroCount: mode === 'pomodoro' ? pomodoroCount : 0, note: note.trim() }) }
     finally { savingRef.current = false; setSaving(false) }
-  }}><h2>{title}</h2><label>专注任务<SettingsSelect className="focus-record-select" ariaLabel="专注任务" value={link} disabled={saving} onChange={setLink} options={linkOptions} /></label><label>开始时间<input type="datetime-local" value={startedAt} disabled={saving} onChange={(event) => setStartedAt(event.target.value)} required /></label><label>结束时间<input type="datetime-local" value={endedAt} disabled={saving} onChange={(event) => setEndedAt(event.target.value)} required /></label><label>类型<SettingsSelect className="focus-record-select" ariaLabel="类型" value={mode} disabled={saving} onChange={(value) => setMode(value as 'pomodoro' | 'stopwatch')} options={[{ value: 'pomodoro', label: `番茄计时 · ${pomodoroCount} 个番茄` }, { value: 'stopwatch', label: '正计时' }]} /></label>{mode === 'pomodoro' && <label>番茄个数<input type="number" min="0" max="10000" step="1" value={pomodoroCount} disabled={saving} onChange={(event) => setPomodoroCount(Number(event.target.value))} /></label>}<label>专注笔记<textarea value={note} disabled={saving} maxLength={5000} onChange={(event) => setNote(event.target.value)} placeholder="记录你的想法…" /></label>{error && <p className="form-error" role="alert">{error}</p>}<footer><button className="primary-button" type="submit" disabled={saving || !startedAt || !endedAt}>{saving ? '保存中…' : '保存'}</button><button type="button" disabled={saving} onClick={close}>取消</button></footer></form></div>
+  }}><h2>{title}</h2><div className="focus-record-row"><span>专注任务</span><SettingsSelect className="focus-record-select" ariaLabel="专注任务" value={link} disabled={saving} onChange={setLink} options={linkOptions} /></div><FocusRecordDateField label="开始时间" value={startedAt} disabled={saving} onChange={setStartedAt} /><FocusRecordDateField label="结束时间" value={endedAt} disabled={saving} onChange={setEndedAt} /><div className="focus-record-row"><span>类型</span><SettingsSelect className="focus-record-select" ariaLabel="类型" value={mode} disabled={saving} onChange={(value) => setMode(value as 'pomodoro' | 'stopwatch')} options={[{ value: 'pomodoro', label: `番茄计时 · ${pomodoroCount} 个番茄` }, { value: 'stopwatch', label: '正计时' }]} /></div>{mode === 'pomodoro' && <label className="focus-record-count">番茄个数<input type="number" min="0" max="10000" step="1" value={pomodoroCount} disabled={saving} onChange={(event) => setPomodoroCount(Number(event.target.value))} /></label>}<div className="focus-record-row focus-record-note"><span>专注笔记</span><textarea aria-label="专注笔记" value={note} disabled={saving} maxLength={5000} onChange={(event) => setNote(event.target.value)} placeholder="记录你的想法…" /></div>{error && <p className="form-error" role="alert">{error}</p>}<footer><button className="primary-button" type="submit" disabled={saving || !startedAt || !endedAt}>{saving ? '保存中…' : '保存'}</button><button type="button" disabled={saving} onClick={close}>取消</button></footer></form></div>
+}
+
+function FocusRecordDateField({ label, value, disabled, onChange }: { label: '开始时间' | '结束时间'; value: string; disabled: boolean; onChange: (value: string) => void }) {
+  const [open, setOpen] = useState(false)
+  return <div className="focus-record-row focus-record-date-field"><span>{label}</span><div className="focus-record-date-control"><input className="sr-only" tabIndex={-1} aria-label={label} type="datetime-local" value={value} disabled={disabled} onChange={(event) => onChange(event.target.value)} /><button type="button" aria-label={`${label}选择器`} disabled={disabled} aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(!open)}>{value ? formatFocusRecordDateTime(value) : '设置时间'}<ChevronDown size={14} /></button>{open && <FocusRecordDatePicker label={label} value={value} onClose={() => setOpen(false)} onApply={(next) => { onChange(next); setOpen(false) }} />}</div></div>
+}
+
+function FocusRecordDatePicker({ label, value, onClose, onApply }: { label: string; value: string; onClose: () => void; onApply: (value: string) => void }) {
+  const initial = focusRecordDateParts(value)
+  const [day, setDay] = useState(initial.day)
+  const [time, setTime] = useState(initial.time)
+  const [month, setMonth] = useState(initial.day.slice(0, 7))
+  const cells = useMemo(() => focusRecordCalendarCells(month), [month])
+  const [year, monthNumber] = month.split('-').map(Number)
+  const today = focusRecordDayKey(new Date())
+  const apply = () => {
+    const normalizedTime = normalizeFocusRecordTime(time)
+    if (!normalizedTime) return
+    onApply(`${day}T${normalizedTime}`)
+  }
+  return <section className="focus-record-date-picker" role="dialog" aria-modal="false" aria-label={`${label}选择器`}><header><strong>{year}年{monthNumber}月</strong><span><button type="button" aria-label="上个月" onClick={() => setMonth(shiftFocusRecordMonth(month, -1))}><ChevronLeft size={15} /></button><button type="button" aria-label="下个月" onClick={() => setMonth(shiftFocusRecordMonth(month, 1))}><ChevronRight size={15} /></button></span></header><div className="focus-record-weekdays">{['日', '一', '二', '三', '四', '五', '六'].map((weekday) => <span key={weekday}>{weekday}</span>)}</div><div className="focus-record-days">{cells.map((item) => <button type="button" key={item.day} aria-label={item.day} aria-pressed={item.day === day} className={`${item.day.slice(0, 7) !== month ? 'outside ' : ''}${item.day === today ? 'today ' : ''}${item.day === day ? 'selected' : ''}`.trim()} onClick={() => setDay(item.day)}>{item.date}</button>)}</div><input className="focus-record-picker-time" aria-label={`${label}时刻`} value={time} inputMode="numeric" placeholder="1:00" onChange={(event) => setTime(event.target.value)} /><footer><button className="primary-button" type="button" disabled={!normalizeFocusRecordTime(time)} onClick={apply}>确定</button><button type="button" onClick={onClose}>取消</button></footer></section>
 }
 
 function CommonFocusDialog({ defaultMinutes, onClose, onSave }: { defaultMinutes: number; onClose: () => void; onSave: (preset: FocusPresetDTO) => Promise<void> }) {
@@ -277,5 +298,11 @@ export function formatFocusSeconds(seconds: number): string {
 function formatDuration(seconds: number): string { const minutes = Math.round(seconds / 60); return minutes >= 60 ? `${Math.floor(minutes / 60)}小时${minutes % 60 ? `${minutes % 60}分` : ''}` : `${minutes}分钟` }
 function formatCompactDuration(seconds: number): string { const minutes = Math.round(seconds / 60); return minutes >= 60 ? `${Math.floor(minutes / 60)}h ${minutes % 60}m` : `${minutes}m` }
 function phaseLabel(phase: FocusPhase): string { return phase === 'focus' ? '专注' : phase === 'short-break' ? '短休息' : '长休息' }
+function focusRecordDayKey(date: Date): string { return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}` }
+function focusRecordDateParts(value: string): { day: string; time: string } { const now = new Date(); return value ? { day: value.slice(0, 10), time: value.slice(11, 16) } : { day: focusRecordDayKey(now), time: `${String(now.getHours()).padStart(2, '0')}:00` } }
+function shiftFocusRecordMonth(month: string, delta: number): string { const [year, monthNumber] = month.split('-').map(Number); const date = new Date(year, monthNumber - 1 + delta, 1); return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}` }
+function focusRecordCalendarCells(month: string): Array<{ day: string; date: number }> { const [year, monthNumber] = month.split('-').map(Number); const first = new Date(year, monthNumber - 1, 1); first.setDate(first.getDate() - first.getDay()); return Array.from({ length: 42 }, (_, index) => { const date = new Date(first); date.setDate(first.getDate() + index); return { day: focusRecordDayKey(date), date: date.getDate() } }) }
+function normalizeFocusRecordTime(value: string): string | null { const matched = /^(\d{1,2}):(\d{2})$/.exec(value.trim()); if (!matched) return null; const hours = Number(matched[1]); const minutes = Number(matched[2]); return hours >= 0 && hours < 24 && minutes >= 0 && minutes < 60 ? `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}` : null }
+function formatFocusRecordDateTime(value: string): string { const parts = focusRecordDateParts(value); const [year, month, date] = parts.day.split('-').map(Number); return `${year}/${month}/${date} ${parts.time}` }
 function toLocalInput(date: Date): string { const offset = date.getTimezoneOffset() * 60_000; return new Date(date.getTime() - offset).toISOString().slice(0, 16) }
 function linkedName(link: string, tasks: TaskDTO[], habits: HabitDTO[]): string { const [kind, id] = link.split(':'); return kind === 'task' ? tasks.find((task) => task.id === id)?.title ?? '专注' : habits.find((habit) => habit.id === id)?.name ?? '专注' }

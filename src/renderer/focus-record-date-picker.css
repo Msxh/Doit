@@ -1,0 +1,31 @@
+/* Compact TickTick-style date-time picker for manual focus records. */
+.focus-record-dialog { width: 420px; overflow: visible; gap: 14px; padding: 20px; }
+.focus-record-dialog h2 { margin-bottom: 2px; font-size: 17px; }
+.focus-record-row { min-width: 0; display: grid; grid-template-columns: 62px minmax(0, 1fr); align-items: center; gap: 10px; color: var(--text-secondary); font-size: 13px; }
+.focus-record-row > span { color: var(--text); }
+.focus-record-row .settings-select > button, .focus-record-date-control > button { width: 100%; min-height: 30px; height: 30px; padding: 0 10px; border: 1px solid var(--border); border-radius: 7px; display: flex; align-items: center; justify-content: space-between; background: var(--surface); color: var(--text); font-size: 13px; text-align: left; }
+.focus-record-date-control { min-width: 0; position: relative; }
+.focus-record-date-control > button:hover, .focus-record-date-control > button:focus-visible { border-color: var(--primary); box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 12%, transparent); }
+.focus-record-count { display: none !important; }
+.focus-record-note { align-items: start; }
+.focus-record-note > span { padding-top: 8px; }
+.focus-record-note textarea { min-height: 115px !important; height: 115px; padding-top: 8px !important; font-size: 13px; }
+.focus-record-dialog footer { margin-top: 2px; gap: 10px; }
+.focus-record-dialog footer button { min-width: 120px; min-height: 31px; height: 31px; font-size: 13px; }
+.focus-record-date-picker { position: absolute; z-index: 8; top: calc(100% + 4px); right: 0; width: 253px; padding: 13px 16px 15px; border: 1px solid var(--border); border-radius: 12px; display: grid; gap: 8px; background: var(--surface); box-shadow: 0 10px 28px rgb(15 23 42 / 18%); color: var(--text); }
+.focus-record-date-picker header { display: flex; align-items: center; justify-content: space-between; }
+.focus-record-date-picker header strong { font-size: 14px; font-weight: 600; }
+.focus-record-date-picker header span { display: flex; gap: 4px; }
+.focus-record-date-picker header button { width: 20px; height: 20px; padding: 0; border: 0; display: grid; place-items: center; background: transparent; color: var(--text-secondary); }
+.focus-record-date-picker header button:hover, .focus-record-date-picker header button:focus-visible { border-radius: 5px; background: var(--surface-hover); color: var(--text); }
+.focus-record-weekdays, .focus-record-days { display: grid; grid-template-columns: repeat(7, 1fr); text-align: center; }
+.focus-record-weekdays { color: var(--text-muted); font-size: 11px; }
+.focus-record-days { row-gap: 2px; }
+.focus-record-days button { width: 28px; height: 28px; justify-self: center; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--text); font-size: 12px; }
+.focus-record-days button:hover, .focus-record-days button:focus-visible { background: var(--surface-hover); }
+.focus-record-days button.outside { color: var(--text-muted); opacity: .5; }
+.focus-record-days button.today { font-weight: 700; }
+.focus-record-days button.selected { background: var(--primary); color: #fff; }
+.focus-record-picker-time { min-height: 30px !important; height: 30px; padding: 0 10px !important; border: 1px solid var(--border) !important; border-radius: 7px !important; background: var(--surface) !important; color: var(--text); text-align: center; }
+.focus-record-date-picker footer { margin-top: 2px !important; display: flex; gap: 10px; }
+.focus-record-date-picker footer button { min-width: 0 !important; min-height: 31px !important; flex: 1; padding: 0 12px !important; }

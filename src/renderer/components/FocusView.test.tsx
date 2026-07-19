@@ -174,6 +174,20 @@ describe('FocusView', () => {
     expect(await screen.findByRole('dialog', { name: '添加专注记录' })).toBeInTheDocument()
   })
 
+  it('uses a TickTick-style calendar popover for manual focus times', async () => {
+    renderView()
+    fireEvent.click(screen.getByRole('button', { name: '添加专注记录' }))
+    const dialog = await screen.findByRole('dialog', { name: '添加专注记录' })
+    fireEvent.click(within(dialog).getByRole('button', { name: '开始时间选择器' }))
+    const picker = await screen.findByRole('dialog', { name: '开始时间选择器' })
+    expect(within(picker).getByRole('button', { name: '上个月' })).toBeInTheDocument()
+    expect(within(picker).getByRole('button', { name: '下个月' })).toBeInTheDocument()
+    fireEvent.change(within(picker).getByLabelText('开始时间时刻'), { target: { value: '9:15' } })
+    fireEvent.click(within(picker).getByRole('button', { name: '确定' }))
+
+    expect((within(dialog).getByLabelText('开始时间') as HTMLInputElement).value).toMatch(/T09:15$/)
+  })
+
   it('exposes real tabs and edits an existing focus record', async () => {
     renderView()
     expect(screen.getByRole('tab', { name: '番茄计时' })).toHaveAttribute('aria-selected', 'true')
