@@ -1,6 +1,6 @@
-appId: com.ticktick.desktop
-productName: 滴答清单
-copyright: Copyright © 2026 TickTick
+appId: com.doit.desktop
+productName: Doit
+copyright: Copyright © 2026 Doit
 asar: true
 directories:
   output: release
@@ -11,7 +11,7 @@ extraResources:
   - from: resources
     to: resources
 win:
-  executableName: TickTick
+  executableName: Doit
   icon: resources/icon.ico
   target:
     - target: nsis
@@ -25,6 +25,6 @@ nsis:
   allowToChangeInstallationDirectory: true
   createDesktopShortcut: true
   createStartMenuShortcut: true
-  shortcutName: 滴答清单
+  shortcutName: Doit
 portable:
   artifactName: ${productName}-${version}-${arch}-portable.${ext}

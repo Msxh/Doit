@@ -14,9 +14,9 @@ export default function TitleBar({ onSearch, showNavigationToggle = false, navig
   return (
     <>
       <header className={`titlebar${variant === 'immersive' ? ' titlebar-immersive' : ''}`}>
-        <div className="titlebar-brand" aria-label="滴答清单">
+        <div className="titlebar-brand" aria-label="Doit">
           <span className="brand-mark" aria-hidden="true"><span /></span>
-          <span className="brand-name">滴答清单</span>
+          <span className="brand-name">Doit</span>
         </div>
         <div className="titlebar-drag-space">
           {showNavigationToggle && <button ref={navigationButtonRef} className="titlebar-nav-toggle" onClick={onToggleNavigation} aria-label={navigationOpen ? '关闭任务导航' : '打开任务导航'} aria-expanded={navigationOpen}><Menu size={17} /></button>}

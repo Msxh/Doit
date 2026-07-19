@@ -212,16 +212,16 @@ describe('desktop layer and semantic color contracts', () => {
     expect(taskMore).toMatch(/opacity:\s*0/)
   })
 
-  it('uses a compact responsive settings dialog without a thick outer frame', () => {
+  it('uses the measured TickTick settings dialog geometry without a thick outer frame', () => {
     const settingsLayers = [...css.matchAll(/\.settings-layer\s*\{([^}]*)\}/gs)]
     const settingsDialogs = [...css.matchAll(/\.settings-dialog\s*\{([^}]*)\}/gs)]
-    const desktopLayer = settingsLayers.find((rule) => /padding:\s*32px\s+0/.test(rule[1]))?.[1] ?? ''
-    const desktopDialog = settingsDialogs.find((rule) => /width:\s*min\(980px/.test(rule[1]))?.[1] ?? ''
+    const desktopLayer = settingsLayers.find((rule) => /padding:\s*50px\s+0/.test(rule[1]))?.[1] ?? ''
+    const desktopDialog = settingsDialogs.find((rule) => /width:\s*min\(780px/.test(rule[1]))?.[1] ?? ''
 
-    expect(desktopLayer).toMatch(/padding:\s*32px\s+0/)
-    expect(desktopDialog).toMatch(/width:\s*min\(980px,\s*calc\(100vw\s*-\s*48px\)\)/)
-    expect(desktopDialog).toMatch(/height:\s*min\(820px,\s*calc\(100vh\s*-\s*64px\)\)/)
-    expect(desktopDialog).toMatch(/grid-template-columns:\s*240px\s+minmax\(0,\s*1fr\)/)
+    expect(desktopLayer).toMatch(/padding:\s*50px\s+0/)
+    expect(desktopDialog).toMatch(/width:\s*min\(780px,\s*calc\(100vw\s*-\s*40px\)\)/)
+    expect(desktopDialog).toMatch(/height:\s*min\(680px,\s*calc\(100vh\s*-\s*100px\)\)/)
+    expect(desktopDialog).toMatch(/grid-template-columns:\s*200px\s+minmax\(0,\s*1fr\)/)
   })
 
   it('keeps settings typography compact and uses one selection outline', () => {

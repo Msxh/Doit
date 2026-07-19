@@ -24,7 +24,7 @@ export default function StickyTaskWindow({ taskId }: { taskId: string }) {
     if (!task) return
     setTitle(task.title)
     setDescription(task.descriptionText)
-    document.title = `${task.title} · 滴答清单便签`
+    document.title = `${task.title} · Doit 便签`
   }, [task?.id, task?.revision])
   useEffect(() => window.doit.events.onEntityChanged((event) => {
     if ((event.entity === 'task' && (!event.id || event.id === taskId)) || event.entity === 'list' || event.entity === 'tag') {
@@ -64,7 +64,7 @@ export default function StickyTaskWindow({ taskId }: { taskId: string }) {
   const dateLabel = formatDate(task.dueAt ?? task.startAt, task.localDate)
   return <main className="sticky-task-window">
     <header className="sticky-titlebar">
-      <span className="sticky-brand"><span aria-hidden="true" />滴答清单便签</span>
+      <span className="sticky-brand"><span aria-hidden="true" />Doit 便签</span>
       <div className="sticky-window-controls">
         <button type="button" onClick={window.doit.window.minimize} aria-label="最小化便签"><Minus size={15} /></button>
         <button type="button" onClick={window.doit.window.close} aria-label="关闭便签"><X size={16} /></button>

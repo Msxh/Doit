@@ -4500,8 +4500,12 @@ body { font-size: var(--app-font-size); }
 .detail-scrim { inset: 0; }
 
 /* Image themes are full compositions, never a colour theme with a background behind it. */
-.settings-layer { padding: 32px 0; }
-.settings-dialog { width: min(980px, calc(100vw - 48px)); height: min(820px, calc(100vh - 64px)); grid-template-columns: 240px minmax(0, 1fr); }
+.settings-layer { padding: 50px 0; }
+.settings-dialog {
+  width: min(780px, calc(100vw - 40px));
+  height: min(680px, calc(100vh - 100px));
+  grid-template-columns: 200px minmax(0, 1fr);
+}
 .theme-source-tabs { width: 236px; height: 36px; margin: 0 0 24px; padding: 3px; border-radius: 18px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); background: #f1f2f4; }
 .theme-source-tabs button { border: 0; border-radius: 15px; background: transparent; color: var(--text-muted); font: inherit; font-size: 13px; cursor: pointer; }
 .theme-source-tabs button.active { background: var(--surface); color: var(--text); box-shadow: 0 1px 5px rgb(18 27 37 / 12%); }

@@ -33,7 +33,7 @@ describe('TitleBar', () => {
 
   it('uses the TickTick identity in the frameless shell', () => {
     const { container } = render(<TitleBar title="任务" onSearch={vi.fn()} />)
-    expect(screen.getByLabelText('滴答清单')).toBeInTheDocument()
+    expect(screen.getByLabelText('Doit')).toBeInTheDocument()
     expect(container.querySelectorAll('.window-drag-edge')).toHaveLength(2)
   })
 })
