@@ -19,18 +19,38 @@ interface Props {
   onChanged: () => Promise<void>
 }
 
+interface DialogDragState {
+  pointerId: number
+  startX: number
+  startY: number
+  offsetX: number
+  offsetY: number
+  dialogBounds: DOMRect
+  layerBounds: DOMRect
+}
+
 export default function SettingsDialog({ open, settings, initialTab = 'appearance', onClose, onChanged }: Props) {
   const { confirm: confirmAction, dialog: confirmDialog } = useConfirmDialog()
   const [tab, setTab] = useState<SettingsTab>(initialTab)
   const [shortcut, setShortcut] = useState(settings?.globalShortcut ?? 'CommandOrControl+Shift+A')
   const [error, setError] = useState<string | null>(null)
   const [backupBusy, setBackupBusy] = useState(false)
+  const [dialogOffset, setDialogOffset] = useState({ x: 0, y: 0 })
+  const [dragging, setDragging] = useState(false)
+  const layerRef = useRef<HTMLDivElement>(null)
   const dialogRef = useRef<HTMLDivElement>(null)
   const closeRef = useRef<HTMLButtonElement>(null)
+  const dragRef = useRef<DialogDragState | null>(null)
   const settingsReady = Boolean(settings)
   const backups = useQuery({ queryKey: ['backups'], queryFn: async () => unwrap(await window.doit.backup.list()), enabled: open && tab === 'backup' })
   useEffect(() => { if (open) setTab(initialTab) }, [initialTab, open])
   useEffect(() => { if (settings) setShortcut(settings.globalShortcut) }, [settings?.globalShortcut])
+  useEffect(() => {
+    if (open) return
+    dragRef.current = null
+    setDragging(false)
+    setDialogOffset({ x: 0, y: 0 })
+  }, [open])
   useEffect(() => {
     if (!open || !settingsReady) return
     const trigger = document.activeElement instanceof HTMLElement ? document.activeElement : null
@@ -75,10 +95,37 @@ export default function SettingsDialog({ open, settings, initialTab = 'appearanc
     if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus() }
     else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus() }
   }
+  const startDragging = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (event.button !== 0 || event.isPrimary === false || !(event.target instanceof Element) || event.target.closest('button, input, select, textarea, a, [role="button"], [role="tab"], [contenteditable="true"]')) return
+    const dialogBounds = dialogRef.current?.getBoundingClientRect()
+    const layerBounds = layerRef.current?.getBoundingClientRect()
+    if (!dialogBounds || !layerBounds) return
+    dragRef.current = { pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, offsetX: dialogOffset.x, offsetY: dialogOffset.y, dialogBounds, layerBounds }
+    event.currentTarget.setPointerCapture?.(event.pointerId)
+    setDragging(true)
+  }
+  const drag = (event: React.PointerEvent<HTMLDivElement>) => {
+    const state = dragRef.current
+    if (!state || state.pointerId !== event.pointerId) return
+    const minX = state.layerBounds.left + 16 - state.dialogBounds.left
+    const maxX = state.layerBounds.right - 16 - state.dialogBounds.right
+    const minY = state.layerBounds.top + 16 - state.dialogBounds.top
+    const maxY = state.layerBounds.bottom - 16 - state.dialogBounds.bottom
+    const deltaX = Math.min(Math.max(event.clientX - state.startX, Math.min(minX, maxX)), Math.max(minX, maxX))
+    const deltaY = Math.min(Math.max(event.clientY - state.startY, Math.min(minY, maxY)), Math.max(minY, maxY))
+    setDialogOffset({ x: state.offsetX + deltaX, y: state.offsetY + deltaY })
+  }
+  const stopDragging = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (dragRef.current?.pointerId !== event.pointerId) return
+    if (event.currentTarget.hasPointerCapture?.(event.pointerId)) event.currentTarget.releasePointerCapture?.(event.pointerId)
+    dragRef.current = null
+    setDragging(false)
+  }
+  const moved = dialogOffset.x !== 0 || dialogOffset.y !== 0
 
   return (
-    <div className="modal-layer settings-layer" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose() }}>
-      <div ref={dialogRef} className="settings-dialog" role="dialog" aria-modal="true" aria-labelledby="settings-title" onKeyDown={trapFocus}>
+    <div ref={layerRef} className="modal-layer settings-layer" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose() }}>
+      <div ref={dialogRef} className={`settings-dialog${dragging ? ' is-dragging' : ''}${moved ? ' is-positioned' : ''}`} style={moved ? { transform: `translate3d(${dialogOffset.x}px, ${dialogOffset.y}px, 0)` } : undefined} role="dialog" aria-modal="true" aria-labelledby="settings-title" onKeyDown={trapFocus} onPointerDown={startDragging} onPointerMove={drag} onPointerUp={stopDragging} onPointerCancel={stopDragging}>
         <aside className="settings-nav">
           <h2 id="settings-title">设置</h2>
           <button type="button" className={tab === 'features' ? 'active' : ''} onClick={() => setTab('features')}><SlidersHorizontal size={17} />功能模块</button>

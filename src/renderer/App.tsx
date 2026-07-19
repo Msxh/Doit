@@ -608,9 +608,25 @@ export default function App() {
     root.dataset.backgroundPreset = imageTheme?.id ?? 'none'
     root.dataset.sidebarTone = imageTokens?.sidebarTone ?? 'dark'
     const lightSidebar = imageTokens?.sidebarTone === 'light'
-    root.style.setProperty('--image-sidebar-scrim', lightSidebar ? 'rgb(8 18 22 / 48%)' : 'rgb(255 255 255 / 42%)')
+    const imageContentOpacity = imageTokens?.contentOpacity ?? 88
+    const imageDetailOpacity = imageTokens?.detailOpacity ?? Math.min(imageContentOpacity + 1, 90)
+    const sidebarScrimOpacity = imageTokens?.sidebarScrimOpacity ?? (lightSidebar ? 72 : 56)
+    const sidebarBlur = imageTokens?.sidebarBlur ?? 12
+    const contentBlur = imageTokens?.contentBlur ?? 4
+    const detailBlur = imageTokens?.detailBlur ?? 6
+    const imageContentTint = imageTokens?.contentTint ?? '#F7FBF9'
+    const imageContentText = imageTokens?.contentText ?? '#25352F'
+    const imageContentMuted = imageTokens?.contentMuted ?? '#64766E'
+    root.style.setProperty('--image-sidebar-scrim', lightSidebar ? `rgb(8 18 22 / ${sidebarScrimOpacity}%)` : `rgb(255 255 255 / ${sidebarScrimOpacity}%)`)
     root.style.setProperty('--image-sidebar-active', lightSidebar ? 'rgb(255 255 255 / 16%)' : 'rgb(255 255 255 / 48%)')
     root.style.setProperty('--image-sidebar-text', lightSidebar ? '#F9FCFC' : '#253037')
+    root.style.setProperty('--image-content-surface', `color-mix(in srgb, ${imageContentTint} ${imageContentOpacity}%, transparent)`)
+    root.style.setProperty('--image-detail-surface', `color-mix(in srgb, ${imageContentTint} ${imageDetailOpacity}%, transparent)`)
+    root.style.setProperty('--image-content-text', imageContentText)
+    root.style.setProperty('--image-content-muted', imageContentMuted)
+    root.style.setProperty('--image-sidebar-blur', `${sidebarBlur}px`)
+    root.style.setProperty('--image-content-blur', `${contentBlur}px`)
+    root.style.setProperty('--image-detail-blur', `${detailBlur}px`)
     root.style.setProperty('--app-background-position', imageTheme?.backgroundPosition ?? 'center')
     root.style.setProperty('--primary', accentColor)
     root.style.setProperty('--focus', accentColor)
@@ -628,8 +644,8 @@ export default function App() {
     root.style.setProperty('--app-font-size', `${appearance.fontSize}px`)
     root.style.setProperty('--surface-opacity', `${appearance.surfaceOpacity / 100}`)
     root.style.setProperty('--surface-alpha', `${appearance.surfaceOpacity}%`)
-    const backgroundOpacity = hasImageBackground ? Math.min(appearance.surfaceOpacity, 86) : appearance.surfaceOpacity
-    const backgroundOverlayOpacity = hasImageBackground ? Math.min(appearance.surfaceOpacity, 46) : appearance.surfaceOpacity
+    const backgroundOpacity = hasImageBackground ? imageContentOpacity : appearance.surfaceOpacity
+    const backgroundOverlayOpacity = hasImageBackground ? 12 : appearance.surfaceOpacity
     root.style.setProperty('--background-content-alpha', `${backgroundOpacity}%`)
     root.style.setProperty('--background-overlay-alpha', `${backgroundOverlayOpacity}%`)
     root.style.setProperty('--background-brightness', `${appearance.backgroundBrightness}%`)

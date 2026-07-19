@@ -217,9 +217,11 @@ describe('App overlay coordination', () => {
 
     await waitFor(() => expect(document.documentElement).toHaveAttribute('data-theme-source', 'image'))
     await waitFor(() => expect(document.documentElement).toHaveAttribute('data-background', 'custom'))
-    expect(document.documentElement).toHaveAttribute('data-background-preset', 'city-tokyo')
-    expect(document.documentElement.style.getPropertyValue('--primary')).toBe('#D66E89')
-    expect(document.documentElement.style.getPropertyValue('--app-background-image')).toContain('city-tokyo.webp')
+      expect(document.documentElement).toHaveAttribute('data-background-preset', 'city-tokyo')
+      expect(document.documentElement.style.getPropertyValue('--primary')).toBe('#D66E89')
+      expect(document.documentElement.style.getPropertyValue('--image-content-surface')).toBe('color-mix(in srgb, #FFF9FB 89%, transparent)')
+      expect(document.documentElement.style.getPropertyValue('--image-content-text')).toBe('#342A31')
+      expect(document.documentElement.style.getPropertyValue('--app-background-image')).toContain('city-tokyo.webp')
   })
 
   it('wires Ctrl+K commands to application navigation and settings', () => {

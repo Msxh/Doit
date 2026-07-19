@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import {
   Ban, CalendarDays, CalendarX, Check, ChevronRight, Copy, CornerUpLeft, FileText, Flag,
-  FolderInput, Link2, ListPlus, Pin, PinOff, RotateCcw, Search, StickyNote, Sun, Sunrise, Tags, Timer, Trash2
+  FolderInput, Link2, ListPlus, Pin, PinOff, RotateCcw, Search, StickyNote, Sun, Sunrise, Tags, Timer, Trash2, X
 } from 'lucide-react'
 import type { ListDTO, RelocateTaskInput, SectionDTO, TagDTO, TaskDTO, TaskPatchInput } from '../../shared/types'
 import { PRIORITY_META, PRIORITY_ORDER } from '../../shared/priority'
@@ -131,6 +131,9 @@ export default function TaskActionsMenu(props: Props) {
   const toggleTag = (tagId: string) => {
     setTagDraft((current) => current.includes(tagId) ? current.filter((id) => id !== tagId) : [...current, tagId])
   }
+  const removeTag = (tagId: string) => {
+    setTagDraft((current) => current.filter((id) => id !== tagId))
+  }
   const saveTags = () => {
     const selected = new Set(tagDraft)
     void update({ tags: props.tags.filter((tag) => selected.has(tag.id)).map((tag) => tag.id) })
@@ -221,7 +224,7 @@ export default function TaskActionsMenu(props: Props) {
       </FloatingMenu>}
 
       {submenu === 'tags' && tagTrigger.current && <FloatingMenu anchor={tagTrigger.current} treeId={treeId} placement="right-start" className="task-tag-picker" label="设置任务标签" role="dialog" restoreFocus onClose={() => setSubmenu(null)}>
-        <label className="task-tag-search"><Search size={16} /><span className="sr-only">搜索标签</span><input value={tagSearch} onChange={(event) => setTagSearch(event.target.value)} placeholder="输入标签" aria-label="搜索标签" /></label>
+        <div className="task-tag-search"><Search size={16} aria-hidden="true" />{props.tags.filter((tag) => tagDraft.includes(tag.id)).map((tag) => <span key={tag.id} className="task-tag-selected"><span>{tag.name}</span><button type="button" aria-label={`移除标签：${tag.name}`} onClick={() => removeTag(tag.id)}><X size={13} /></button></span>)}<input value={tagSearch} onChange={(event) => setTagSearch(event.target.value)} placeholder="输入标签" aria-label="搜索标签" /></div>
         <div className="task-tag-options" role="group" aria-label="标签列表">
           {visibleTags.length ? visibleTags.map((tag) => {
             const selected = tagDraft.includes(tag.id)

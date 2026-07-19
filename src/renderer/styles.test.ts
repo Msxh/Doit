@@ -49,7 +49,7 @@ describe('desktop layer and semantic color contracts', () => {
     expect(immersiveControls.find((rule) => /grid-column:\s*2/.test(rule[1]))?.[1]).toMatch(/opacity:\s*1/)
     expect(css).toMatch(/--z-window-controls:\s*calc\(var\(--z-toast\) \+ 1\)/)
     const defaultTitlebars = [...css.matchAll(/\.titlebar:not\(\.titlebar-immersive\)\s*\{([^}]*)\}/gs)]
-    const defaultTitlebar = defaultTitlebars.at(-1)?.[1] ?? ''
+    const defaultTitlebar = defaultTitlebars.find((rule) => /position:\s*fixed/.test(rule[1]))?.[1] ?? ''
     const immersiveTitlebars = [...css.matchAll(/\.quadrant-mode \.titlebar-immersive\s*\{([^}]*)\}/gs)]
     expect(defaultTitlebar).toMatch(/position:\s*fixed/)
     expect(defaultTitlebar).toMatch(/top:\s*0/)
@@ -59,10 +59,10 @@ describe('desktop layer and semantic color contracts', () => {
   })
 
   it('keeps color surfaces flush with the window top while insetting controls', () => {
-    expect(css).toMatch(/--window-content-top-inset:\s*40px/)
+    expect(css).toMatch(/--window-content-top-inset:\s*20px/)
     expect(css).toMatch(/\.workspace\s*\{[^}]*padding-top:\s*0/s)
-    expect(css).toMatch(/\.activity-rail\s*\{[^}]*padding-top:\s*42px/s)
-    expect(css).toMatch(/\.sidebar-scroll\s*\{[^}]*padding-top:\s*55px/s)
+    expect(css).toMatch(/\.activity-rail\s*\{[^}]*padding-top:\s*18px/s)
+    expect(css).toMatch(/\.sidebar-scroll\s*\{[^}]*padding-top:\s*35px/s)
     expect(css).toMatch(/\.main-content\s*>\s*\.list-pane\s*\{[^}]*padding-top:\s*var\(--window-content-top-inset\)/s)
     expect(css).toMatch(/\.list-header\s*\{[^}]*height:\s*70px/s)
     expect(css).toMatch(/\.detail-panel\s*\{[^}]*top:\s*0/s)
@@ -199,14 +199,14 @@ describe('desktop layer and semantic color contracts', () => {
     expect(taskMore).toMatch(/opacity:\s*0/)
   })
 
-  it('uses a wide responsive settings dialog without a thick outer frame', () => {
+  it('uses a compact responsive settings dialog without a thick outer frame', () => {
     const settingsLayers = [...css.matchAll(/\.settings-layer\s*\{([^}]*)\}/gs)]
     const settingsDialogs = [...css.matchAll(/\.settings-dialog\s*\{([^}]*)\}/gs)]
     const desktopLayer = settingsLayers.find((rule) => /padding:\s*32px\s+0/.test(rule[1]))?.[1] ?? ''
-    const desktopDialog = settingsDialogs.find((rule) => /width:\s*min\(1180px/.test(rule[1]))?.[1] ?? ''
+    const desktopDialog = settingsDialogs.find((rule) => /width:\s*min\(980px/.test(rule[1]))?.[1] ?? ''
 
     expect(desktopLayer).toMatch(/padding:\s*32px\s+0/)
-    expect(desktopDialog).toMatch(/width:\s*min\(1180px,\s*calc\(100vw\s*-\s*48px\)\)/)
+    expect(desktopDialog).toMatch(/width:\s*min\(980px,\s*calc\(100vw\s*-\s*48px\)\)/)
     expect(desktopDialog).toMatch(/height:\s*min\(820px,\s*calc\(100vh\s*-\s*64px\)\)/)
     expect(desktopDialog).toMatch(/grid-template-columns:\s*240px\s+minmax\(0,\s*1fr\)/)
   })
@@ -232,11 +232,11 @@ describe('desktop layer and semantic color contracts', () => {
     expect(workspaceHeadings.at(-1)?.[1]).toMatch(/font-size:\s*20px/)
   })
 
-  it('wraps theme swatches to the available settings width instead of clipping them', () => {
+  it('keeps eight colour theme swatches in each desktop row', () => {
     const paletteRules = [...css.matchAll(/\.color-theme-palette\s*\{([^}]*)\}/gs)]
     const swatchRules = [...css.matchAll(/\.color-theme-palette button > span,\s*\.color-theme-palette label > span\s*\{([^}]*)\}/gs)]
 
-    expect(paletteRules.at(-1)?.[1]).toMatch(/grid-template-columns:\s*repeat\(auto-fill,\s*minmax\(58px,\s*1fr\)\)/)
+    expect(paletteRules.at(-1)?.[1]).toMatch(/grid-template-columns:\s*repeat\(8,\s*minmax\(0,\s*1fr\)\)/)
     expect(swatchRules.at(-1)?.[1]).toMatch(/width:\s*100%/)
     expect(swatchRules.at(-1)?.[1]).toMatch(/max-width:\s*53px/)
     expect(swatchRules.at(-1)?.[1]).toMatch(/height:\s*53px/)
@@ -289,21 +289,31 @@ describe('desktop layer and semantic color contracts', () => {
     expect(sidebarRules.some((rule) => /background:\s*var\(--sidebar-background\)/.test(rule[1]))).toBe(true)
   })
 
-  it('keeps image theme cards responsive and scopes colour rail treatments to colour mode', () => {
+  it('keeps image theme cards in three desktop columns and scopes colour rail treatments to colour mode', () => {
     const imageGridRules = [...css.matchAll(/\.image-theme-grid\s*\{([^}]*)\}/gs)]
     const imageGrid = imageGridRules.find((rule) => /min-width:\s*0/.test(rule[1]))?.[1] ?? ''
 
-    expect(imageGrid).toMatch(/grid-template-columns:\s*repeat\(auto-fill,\s*minmax\(176px,\s*1fr\)\)/)
+    expect(imageGrid).toMatch(/grid-template-columns:\s*repeat\(3,\s*minmax\(0,\s*1fr\)\)/)
     expect(imageGrid).toMatch(/min-width:\s*0/)
     expect(css).toMatch(/:root\[data-theme-source="color"\]\[data-color-theme\]\s+\.activity-button/)
     expect(css).toMatch(/:root\[data-theme-source="image"\]\s+\.sidebar/)
   })
 
-  it('keeps image themes visible through the title chrome and dark workspace surfaces', () => {
+  it('keeps image themes visible through the title chrome while preserving a readable light content canvas', () => {
     const imageChromeRules = [...css.matchAll(/:root\[data-theme-source="image"\]\s+\.titlebar:not\(\.titlebar-immersive\)\s+\.window-controls\s*\{([^}]*)\}/gs)]
 
     expect(imageChromeRules.at(-1)?.[1] ?? '').toMatch(/background:\s*color-mix\(in srgb, var\(--surface-raised\) var\(--background-content-alpha/)
-    expect(css).toMatch(/:root\[data-theme-source="image"\]\s+\.workspace,\s*:root\[data-theme-source="image"\]\s+\.main-content,[\s\S]*background:\s*transparent\s*!important/s)
+    expect(css).toMatch(/:root\[data-theme-source="image"\]\s+\.main-content,[\s\S]*background:\s*var\(--image-content-surface\)\s*!important/s)
+    expect(css).toMatch(/:root\[data-theme-source="image"\]\s+\.detail-panel\s*\{[^}]*background:\s*var\(--image-detail-surface\)\s*!important/s)
+    expect(css).toMatch(/--text:\s*var\(--image-content-text\)/)
+  })
+
+  it('keeps image-theme workspace surfaces in the normal layout flow', () => {
+    const finalImageSurfaceRule = [...css.matchAll(/:root\[data-theme-source="image"\]\s+\.main-content,\s*:root\[data-theme-source="image"\]\s+\.detail-panel,\s*:root\[data-theme-source="image"\]\s+\.titlebar:not\(\.titlebar-immersive\)\s*\{([^}]*)\}/gs)].at(-1)?.[1] ?? ''
+
+    expect(finalImageSurfaceRule).not.toMatch(/position:\s*fixed/)
+    expect(finalImageSurfaceRule).not.toMatch(/top:\s*0/)
+    expect(finalImageSurfaceRule).not.toMatch(/right:\s*0/)
   })
 
   it('carries the selected appearance accent through task focus and date controls', () => {

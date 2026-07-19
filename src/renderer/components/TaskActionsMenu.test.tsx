@@ -150,6 +150,18 @@ describe('TaskActionsMenu', () => {
     expect(screen.queryByRole('dialog', { name: '设置任务标签' })).not.toBeInTheDocument()
   })
 
+  it('removes an assigned tag from the picker header before saving', async () => {
+    const value = props()
+    render(<TaskActionsMenu {...value} />)
+
+    fireEvent.click(screen.getByRole('menuitem', { name: /标签/ }))
+    fireEvent.click(screen.getByRole('button', { name: '移除标签：重点' }))
+
+    expect(screen.getByRole('checkbox', { name: /重点/ })).toHaveAttribute('aria-checked', 'false')
+    fireEvent.click(screen.getByRole('button', { name: '保存' }))
+    await waitFor(() => expect(value.onUpdate).toHaveBeenCalledWith({ tags: [] }))
+  })
+
   it('sets an estimated pomodoro count using the configured focus duration', async () => {
     const value = props()
     render(<TaskActionsMenu {...value} focusMinutes={30} />)

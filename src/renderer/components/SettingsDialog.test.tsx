@@ -56,6 +56,23 @@ describe('SettingsDialog', () => {
     expect(onClose).toHaveBeenCalledOnce()
   })
 
+  it('lets the settings dialog be dragged from its non-interactive surface', () => {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(<QueryClientProvider client={queryClient}><SettingsDialog open settings={settings} onClose={vi.fn()} onChanged={vi.fn()} /></QueryClientProvider>)
+
+    const dialog = screen.getByRole('dialog', { name: '设置' })
+    const layer = dialog.parentElement
+    expect(layer).toHaveClass('settings-layer')
+    vi.spyOn(dialog, 'getBoundingClientRect').mockReturnValue(new DOMRect(100, 80, 780, 680))
+    vi.spyOn(layer!, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 1200, 900))
+
+    fireEvent.pointerDown(screen.getByRole('heading', { name: '设置' }), { button: 0, isPrimary: true, pointerId: 1, clientX: 160, clientY: 120 })
+    fireEvent.pointerMove(dialog, { isPrimary: true, pointerId: 1, clientX: 280, clientY: 200 })
+    fireEvent.pointerUp(dialog, { isPrimary: true, pointerId: 1 })
+
+    expect(dialog).toHaveStyle({ transform: 'translate3d(120px, 80px, 0)' })
+  })
+
   it('keeps the close button outside the scrolling settings content', () => {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     render(<QueryClientProvider client={queryClient}><SettingsDialog open settings={settings} onClose={vi.fn()} onChanged={vi.fn()} /></QueryClientProvider>)
