@@ -5,6 +5,7 @@ import type { CreateTaskInput, EntityKind, ListContentType, ListDTO, Priority, S
 import { buildAllDayPatch, runtimeTimeZone } from '../taskDates'
 import { parseQuickAdd } from '../quickAddParser'
 import FloatingMenu from './FloatingMenu'
+import SettingsSelect from './SettingsSelect'
 import TaskSchedulePicker, { type TaskScheduleValue } from './TaskSchedulePicker'
 
 interface Props {
@@ -86,13 +87,13 @@ export default function QuickAddBar({ contentType, focusSignal, defaultTaskDate 
       onFocus={() => setIsEditing(true)}
       onBlur={(event) => {
         const nextTarget = event.relatedTarget
-        const nextInComposerMenu = nextTarget instanceof HTMLElement && Boolean(nextTarget.closest('[data-floating-tree="quick-add-properties"], [data-floating-tree^="schedule-picker-"]'))
+        const nextInComposerMenu = nextTarget instanceof HTMLElement && Boolean(nextTarget.closest('[data-floating-tree="quick-add-properties"], [data-floating-tree^="schedule-picker-"], [data-floating-tree^="settings-select-"]'))
         if (!(nextTarget instanceof Node) || (!event.currentTarget.contains(nextTarget) && !nextInComposerMenu)) setIsEditing(false)
       }}
     >
       {contentType === 'mixed' && <div className="quick-kind" role="group" aria-label="新增类型"><button type="button" className={kind === 'task' ? 'active' : ''} onClick={() => setKind('task')}>任务</button><button type="button" className={kind === 'note' ? 'active' : ''} onClick={() => setKind('note')}>笔记</button></div>}
       <Plus className="quick-add-icon" size={18} strokeWidth={1.8} aria-hidden="true" />
-      {kind === 'task' && isEditing && templates.length > 0 && <select className="quick-template" aria-label="任务模板" value={templateId} onChange={(event) => setTemplateId(event.target.value)}><option value="">模板</option>{templates.map((template) => <option key={template.id} value={template.id}>{template.name}</option>)}</select>}
+      {kind === 'task' && isEditing && templates.length > 0 && <SettingsSelect className="quick-template-select" ariaLabel="任务模板" value={templateId} onChange={setTemplateId} options={[{ value: '', label: '模板' }, ...templates.map((template) => ({ value: template.id, label: template.name }))]} />}
       <input ref={inputRef} value={title} onChange={(event) => setTitle(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') void add() }} placeholder={kind === 'task' ? '添加任务' : '添加一条笔记'} aria-label={kind === 'task' ? '新任务标题' : '新笔记标题'} autoComplete="off" />
       {kind === 'task' && isEditing && <div className="quick-schedule" aria-label="任务日期与时间"><TaskSchedulePicker value={taskSchedule} variant="quick" showQuickChevron={false} weekStartsOn={settings?.weekStartsOn ?? 0} onApply={(patch) => setTaskSchedule((current) => ({ ...current, ...patch }))} /><button type="button" className="quick-properties-trigger" aria-label="更多新任务属性" aria-haspopup="dialog" aria-expanded={Boolean(propertiesAnchor)} onClick={(event) => setPropertiesAnchor(propertiesAnchor ? null : event.currentTarget)}><ChevronDown size={14} /></button></div>}
       <button type="button" className="quick-submit" onClick={() => void add()} disabled={(!title.trim() && !templateId) || submitting} aria-label="保存">{submitting ? <span className="spinner" /> : <Check size={17} />}</button>

@@ -1,0 +1,32 @@
+/* Keep quick-add templates compact while matching the app's floating picker
+ * behavior across Windows versions. */
+.quick-add .settings-select.quick-template-select {
+  width: min(140px, 22vw);
+  min-width: 74px;
+}
+
+.quick-add .settings-select.quick-template-select > button {
+  min-height: 30px;
+  padding: 0 7px;
+  border: 0;
+  border-radius: 7px;
+  justify-content: space-between;
+  gap: 4px;
+  background: var(--surface-muted);
+  color: var(--text-secondary);
+  font-size: 12px;
+  text-align: left;
+}
+
+.quick-add .settings-select.quick-template-select > button > span {
+  flex: 1;
+  text-align: left;
+}
+
+.quick-add .settings-select.quick-template-select > button:hover,
+.quick-add .settings-select.quick-template-select.open > button,
+.quick-add .settings-select.quick-template-select > button:focus-visible {
+  background: var(--surface-hover);
+  color: var(--text);
+  outline: 0;
+}

@@ -72,6 +72,23 @@ describe('QuickAddBar', () => {
     await waitFor(() => expect(onCreateTask).toHaveBeenCalledWith(expect.objectContaining({ title: '发布版本', priority: 'high', listId: 'work' })))
   })
 
+  it('selects a task template from the shared floating picker', async () => {
+    Object.defineProperty(window, 'doit', { configurable: true, value: { templates: { list: vi.fn().mockResolvedValue({ ok: true, data: [{
+      id: 'weekly-template', name: '周报模板', snapshot: { title: '整理周报' }, createdAt: '2026-07-20T00:00:00.000Z', updatedAt: '2026-07-20T00:00:00.000Z'
+    }] }) } } })
+    const onCreateFromTemplate = vi.fn(async () => undefined)
+    render(<QuickAddBar contentType="task" focusSignal={0} onCreateTask={vi.fn()} onCreateFromTemplate={onCreateFromTemplate} onCreateNote={vi.fn()} />)
+    fireEvent.focus(screen.getByLabelText('新任务标题'))
+
+    const templatePicker = await screen.findByRole('combobox', { name: '任务模板' })
+    fireEvent.click(templatePicker)
+    fireEvent.click(screen.getByRole('option', { name: '周报模板' }))
+    expect(templatePicker).toHaveTextContent('周报模板')
+    fireEvent.click(screen.getByRole('button', { name: '保存' }))
+
+    await waitFor(() => expect(onCreateFromTemplate).toHaveBeenCalledWith('weekly-template', {}))
+  })
+
   it('lets mixed lists switch kind and resets kind when content type changes', async () => {
     const onCreateNote = vi.fn(async () => undefined)
     const { rerender } = render(<QuickAddBar contentType="mixed" focusSignal={0} onCreateTask={vi.fn()} onCreateNote={onCreateNote} />)
