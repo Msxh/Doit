@@ -18,6 +18,11 @@ function renderView() {
   return { onError }
 }
 
+async function chooseHabitOption(label: string, option: string) {
+  fireEvent.click(screen.getByRole('combobox', { name: label }))
+  fireEvent.click(await screen.findByRole('option', { name: option }))
+}
+
 beforeEach(() => {
   Object.defineProperty(window, 'doit', { configurable: true, value: {
     habits: {
@@ -110,7 +115,7 @@ describe('HabitsView', () => {
 
     fireEvent.change(screen.getByLabelText('习惯名称'), { target: { value: '运动' } })
     fireEvent.change(screen.getByLabelText('开始日期'), { target: { value: '2026-07-16' } })
-    fireEvent.change(screen.getByLabelText('坚持天数'), { target: { value: 'date' } })
+    await chooseHabitOption('坚持天数', '截止日期')
     fireEvent.change(screen.getByLabelText('截止日期'), { target: { value: '2026-08-16' } })
     fireEvent.click(screen.getByRole('button', { name: '保存' }))
     await waitFor(() => expect(window.doit.habits.create).toHaveBeenCalledWith(expect.objectContaining({ name: '运动', frequency: expect.objectContaining({ startDate: '2026-07-16', endDate: '2026-08-16' }) })))
@@ -132,7 +137,7 @@ describe('HabitsView', () => {
     await screen.findByRole('button', { name: '打卡 阅读' }, { timeout: 5_000 })
     fireEvent.click(screen.getByRole('button', { name: '新习惯' }))
     fireEvent.change(screen.getByLabelText('习惯名称'), { target: { value: '每三天整理' } })
-    fireEvent.change(screen.getByLabelText('频率'), { target: { value: 'interval' } })
+    await chooseHabitOption('频率', '按时间间隔')
     fireEvent.change(screen.getByLabelText('时间间隔天数'), { target: { value: '3' } })
     fireEvent.change(screen.getByLabelText('开始日期'), { target: { value: '2026-07-17' } })
     fireEvent.click(screen.getByRole('button', { name: '保存' }))
@@ -148,7 +153,7 @@ describe('HabitsView', () => {
     renderView()
     await screen.findByRole('button', { name: '打卡 阅读' }, { timeout: 5_000 })
     fireEvent.click(screen.getByRole('button', { name: '编辑习惯' }))
-    fireEvent.change(screen.getByLabelText('频率'), { target: { value: 'interval' } })
+    await chooseHabitOption('频率', '按时间间隔')
     const startDate = (screen.getByLabelText('开始日期') as HTMLInputElement).value
     fireEvent.click(screen.getByRole('button', { name: '保存' }))
 

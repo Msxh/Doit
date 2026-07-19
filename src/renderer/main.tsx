@@ -7,6 +7,7 @@ import './styles.css'
 import './focus-select.css'
 import './habit-scope.css'
 import './calendar-print-menu.css'
+import './habit-form-select.css'
 
 const queryClient = new QueryClient({
   defaultOptions: {

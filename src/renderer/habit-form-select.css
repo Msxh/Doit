@@ -1,0 +1,42 @@
+/* Habit form pickers mirror TickTick's outlined field and floating-menu treatment. */
+.habit-form .settings-select.habit-form-select {
+  width: 100%;
+  min-width: 0;
+}
+
+.habit-form .settings-select.habit-form-select > button {
+  min-height: 33px;
+  padding: 0 9px 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  justify-content: space-between;
+  background: var(--surface);
+  color: var(--text);
+  text-align: left;
+}
+
+.habit-form .settings-select.habit-form-select > button > span {
+  flex: 1;
+  text-align: left;
+}
+
+.habit-form .settings-select.habit-form-select.open > button,
+.habit-form .settings-select.habit-form-select > button:hover,
+.habit-form .settings-select.habit-form-select > button:focus-visible {
+  border-color: var(--primary);
+  background: var(--surface);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 13%, transparent);
+}
+
+.habit-form-options .habit-completion-style {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 6px;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+body:has(.habit-form) .floating-menu.settings-select-menu {
+  z-index: calc(var(--z-modal) + 1);
+}
