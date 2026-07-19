@@ -28,6 +28,7 @@ export type Priority = 'none' | 'low' | 'medium' | 'high'
 export type EntityKind = 'task' | 'note'
 export type ThemeMode = 'system' | 'light' | 'dark'
 export type InterfaceStyle = 'classic' | 'card'
+export type AppearanceThemeSource = 'color' | 'image'
 export type InterfaceDensity = 'compact' | 'comfortable' | 'spacious'
 export type CompletedTaskStyle = 'line-through' | 'fade' | 'plain'
 export type ColorTheme = 'blue' | 'sky' | 'mint' | 'teal' | 'reed' | 'amber' | 'rose' | 'purple' | 'brown' | 'navy' | 'gray' | 'custom'
@@ -315,6 +316,8 @@ export interface CalendarItemDTO {
   priority: Priority
   completed: boolean
   listColor: string
+  /** Tags are included so calendar source filters can match task tags without an extra query. */
+  tagIds?: ID[]
   parentPath: Array<{ id: ID; title: string }>
 }
 
@@ -452,6 +455,7 @@ export interface HabitStatsDTO {
 
 export interface AppearanceSettingsDTO {
   interfaceStyle: InterfaceStyle
+  themeSource: AppearanceThemeSource
   colorTheme: ColorTheme
   accentColor: string
   appIcon: AppearanceAppIcon

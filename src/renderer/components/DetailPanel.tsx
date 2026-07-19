@@ -269,7 +269,7 @@ function TaskDetail({ task, childTasks, childTasksLoading, childTasksError, list
       <header className="detail-header">
         <span className="detail-type"><Circle size={15} />任务</span>
         <span className={`save-status${saving ? ' saving' : ''}`}>{saving ? '保存中…' : '已保存'}</span>
-        <button data-detail-initial onClick={onClose} aria-label="关闭详情"><X size={18} /></button>
+        <button className="detail-close" data-detail-initial onClick={onClose} aria-label="关闭详情"><X size={18} /></button>
       </header>
       <div className="detail-scroll">
         {task.parentPath.length > 0 && <nav className="detail-parent-path" aria-label="父任务路径">{task.parentPath.map((parent) => <button type="button" key={parent.id} onClick={() => onOpenTask(parent.id)}>{parent.title}</button>)}</nav>}
@@ -379,7 +379,7 @@ function NoteDetail({ note, lists, sections, tags, onClose, onUpdate, onRemove, 
 
   return (
     <div className="detail-inner note-detail">
-      <header className="detail-header"><span className="detail-type"><FileText size={15} />笔记</span><span className={`save-status${saving ? ' saving' : ''}`}>{saving ? '保存中…' : '已保存'}</span><button data-detail-initial onClick={onClose} aria-label="关闭详情"><X size={18} /></button></header>
+      <header className="detail-header"><span className="detail-type"><FileText size={15} />笔记</span><span className={`save-status${saving ? ' saving' : ''}`}>{saving ? '保存中…' : '已保存'}</span><button className="detail-close" data-detail-initial onClick={onClose} aria-label="关闭详情"><X size={18} /></button></header>
       <div className="detail-scroll">
         <textarea className="detail-title-input" disabled={note.status === 'deleted'} value={title} rows={2} onChange={(event) => setTitle(event.target.value)} onBlur={() => { const next = title.trim(); if (!next) setTitle(note.title); else if (next !== note.title) save({ title: next }); else if (title !== next) setTitle(next) }} aria-label="笔记标题" />
         <div className="detail-properties">

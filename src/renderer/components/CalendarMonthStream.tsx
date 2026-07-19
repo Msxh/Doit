@@ -49,6 +49,7 @@ export default function CalendarMonthStream({ anchorDate, positionRequestId = 0,
   const streamRef = useRef<HTMLDivElement>(null)
   const sectionRefs = useRef(new Map<string, HTMLElement>())
   const scrollOriginKeyRef = useRef<string | null>(null)
+  const handledPositionRequestIdRef = useRef(positionRequestId)
   const programmaticScrollTopRef = useRef<number | null>(null)
   const positionedWindowKeyRef = useRef<string | null>(null)
   const draggedItemIdRef = useRef<string | null>(null)
@@ -73,6 +74,17 @@ export default function CalendarMonthStream({ anchorDate, positionRequestId = 0,
   const itemsById = useMemo(() => new Map(items.map((item) => [item.id, item])), [items])
 
   useEffect(() => {
+    // Toolbar navigation (including "今天") is an explicit instruction.  It
+    // must always win over a scroll event that is still waiting for the
+    // parent anchor update; otherwise returning to today can leave the stream
+    // visually parked on the month the user just left.
+    const explicitPositionRequest = handledPositionRequestIdRef.current !== positionRequestId
+    handledPositionRequestIdRef.current = positionRequestId
+    if (explicitPositionRequest) {
+      scrollOriginKeyRef.current = null
+      if (anchorKey !== displayAnchorKey) setDisplayAnchorDate(monthStart(anchorDate))
+      return
+    }
     // Parent anchor updates are asynchronous.  While a user scroll is being
     // reported, keep the local month window intact instead of treating the
     // previous parent value as an external navigation command.
@@ -82,7 +94,7 @@ export default function CalendarMonthStream({ anchorDate, positionRequestId = 0,
     }
     if (anchorKey === displayAnchorKey) return
     setDisplayAnchorDate(monthStart(anchorDate))
-  }, [anchorDate, anchorKey, displayAnchorKey])
+  }, [anchorDate, anchorKey, displayAnchorKey, positionRequestId])
 
   useEffect(() => {
     const stream = streamRef.current
@@ -161,7 +173,9 @@ export default function CalendarMonthStream({ anchorDate, positionRequestId = 0,
       {months.map((month) => {
         const days = daysForMonth(month.date, weekStartsOn)
         return <section key={month.key} ref={(node) => { if (node) sectionRefs.current.set(month.key, node); else sectionRefs.current.delete(month.key) }} className="calendar-stream-month" aria-labelledby={`calendar-stream-month-${month.key}`}>
-          <header><h2 id={`calendar-stream-month-${month.key}`}>{month.date.getFullYear()}年{month.date.getMonth() + 1}月</h2></header>
+          {month.key === anchorKey
+            ? <h2 id={`calendar-stream-month-${month.key}`} className="sr-only">{month.date.getFullYear()}年{month.date.getMonth() + 1}月</h2>
+            : <header><h2 id={`calendar-stream-month-${month.key}`}>{month.date.getFullYear()}年{month.date.getMonth() + 1}月</h2></header>}
           <div className="calendar-stream-weekdays" aria-hidden="true">{weekdayLabels.map((label) => <span key={label}>{label}</span>)}</div>
           <div className="calendar-stream-grid">
             {days.map((date) => {

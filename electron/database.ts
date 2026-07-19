@@ -6,6 +6,7 @@ import type {
   CalendarItemDTO,
   CalendarEntryDTO,
   CalendarEntryOptions,
+  AppearanceSettingsDTO,
   AssetDTO,
   AttachmentDTO,
   CheckItemDTO,
@@ -107,7 +108,7 @@ const DEFAULT_SETTINGS: SettingsDTO = {
   quadrantRules: createDefaultQuadrantRules(),
   features: { quadrant: true, calendar: true, focus: true, habits: true, search: true },
   appearance: {
-    interfaceStyle: 'classic', colorTheme: 'blue', accentColor: '#3974F6', appIcon: 'default', backgroundAssetId: null, backgroundPreset: null,
+    interfaceStyle: 'classic', themeSource: 'color', colorTheme: 'blue', accentColor: '#3974F6', appIcon: 'default', backgroundAssetId: null, backgroundPreset: null,
     backgroundBrightness: 100, backgroundBlur: 0, surfaceOpacity: 100, density: 'comfortable',
     fontFamily: 'Segoe UI Variable, Microsoft YaHei UI, sans-serif', fontAssetId: null, fontSize: 13, showListColors: true, showSidebarCounts: true, completedTaskStyle: 'line-through'
   },
@@ -616,7 +617,7 @@ export class DoitDatabase {
         (SELECT COUNT(*) FROM tasks t WHERE t.status = 'active' AND EXISTS (SELECT 1 FROM lists l WHERE l.id = t.list_id AND l.smart_visibility = 'all')) AS all_count,
         (SELECT COUNT(*) FROM tasks t WHERE t.status = 'active' AND COALESCE(t.local_date, date(t.due_at, 'localtime'), date(t.start_at, 'localtime')) <= date('now', 'localtime') AND EXISTS (SELECT 1 FROM lists l WHERE l.id = t.list_id AND l.smart_visibility = 'all')) AS today_count,
         (SELECT COUNT(*) FROM tasks t WHERE t.status = 'active' AND COALESCE(t.local_date, date(t.due_at, 'localtime'), date(t.start_at, 'localtime')) = date('now', '+1 day', 'localtime') AND EXISTS (SELECT 1 FROM lists l WHERE l.id = t.list_id AND l.smart_visibility = 'all')) AS tomorrow_count,
-        (SELECT COUNT(*) FROM tasks t WHERE t.status = 'active' AND COALESCE(t.local_date, date(t.due_at, 'localtime'), date(t.start_at, 'localtime')) >= date('now', 'localtime') AND COALESCE(t.local_date, date(t.due_at, 'localtime'), date(t.start_at, 'localtime')) < date('now', '+7 days', 'localtime') AND EXISTS (SELECT 1 FROM lists l WHERE l.id = t.list_id AND l.smart_visibility = 'all')) AS next7_count,
+        (SELECT COUNT(*) FROM tasks t WHERE t.status = 'active' AND COALESCE(t.local_date, date(t.due_at, 'localtime'), date(t.start_at, 'localtime')) < date('now', '+7 days', 'localtime') AND EXISTS (SELECT 1 FROM lists l WHERE l.id = t.list_id AND l.smart_visibility = 'all')) AS next7_count,
         (SELECT COUNT(*) FROM tasks t WHERE t.status = 'completed' AND t.abandoned_at IS NULL) AS completed_count,
         (SELECT COUNT(*) FROM tasks t WHERE t.status = 'completed' AND t.abandoned_at IS NOT NULL) AS abandoned_count,
         (SELECT COUNT(*) FROM tasks t WHERE t.status = 'deleted') + (SELECT COUNT(*) FROM notes n WHERE n.status = 'deleted') AS trash_count
@@ -938,7 +939,7 @@ export class DoitDatabase {
     if (view === 'inbox') where.push(`t.list_id = 'inbox'`)
     if (view === 'today') where.push(`COALESCE(t.local_date, date(t.due_at, 'localtime'), date(t.start_at, 'localtime')) <= date('now', 'localtime')`)
     if (view === 'tomorrow') where.push(`COALESCE(t.local_date, date(t.due_at, 'localtime'), date(t.start_at, 'localtime')) = date('now', '+1 day', 'localtime')`)
-    if (view === 'next7') where.push(`COALESCE(t.local_date, date(t.due_at, 'localtime'), date(t.start_at, 'localtime')) >= date('now', 'localtime') AND COALESCE(t.local_date, date(t.due_at, 'localtime'), date(t.start_at, 'localtime')) < date('now', '+7 days', 'localtime')`)
+    if (view === 'next7') where.push(`COALESCE(t.local_date, date(t.due_at, 'localtime'), date(t.start_at, 'localtime')) < date('now', '+7 days', 'localtime')`)
     if (scope.kind === 'smart' && ['all', 'today', 'tomorrow', 'next7', 'quadrant', 'calendar'].includes(view)) {
       where.push(`EXISTS (SELECT 1 FROM lists l WHERE l.id = t.list_id AND l.smart_visibility = 'all')`)
     }
@@ -1738,7 +1739,7 @@ export class DoitDatabase {
         const item: CalendarItemDTO = {
           kind: 'task', id: task.id, taskId: task.id, listId: task.listId, occurrenceKey: null, title: task.title,
           start: task.localDate ?? baseStart!, end: task.allDay && task.localDate ? allDayExclusiveEndDate(task.localDate, task.dueAt, task.timezone) : task.dueAt,
-          allDay: task.allDay, priority: task.priority, completed: task.status === 'completed', listColor, parentPath: task.parentPath
+          allDay: task.allDay, priority: task.priority, completed: task.status === 'completed', listColor, tagIds: task.tags.map((tag) => tag.id), parentPath: task.parentPath
         }
         if (calendarItemOverlaps(item.start, item.end, item.allDay, task.timezone, rangeStart, rangeEnd)) items.push(item)
         continue
@@ -1772,7 +1773,7 @@ export class DoitDatabase {
         return {
           kind: 'task', id: `${task.id}:${key}`, taskId: task.id, listId: task.listId, occurrenceKey: key, title: task.title,
           start: itemStart, end: itemEnd, allDay: occurrenceAllDay, priority: task.priority,
-          completed: Boolean(occurrence?.completed_at), listColor, parentPath: task.parentPath
+          completed: Boolean(occurrence?.completed_at), listColor, tagIds: task.tags.map((tag) => tag.id), parentPath: task.parentPath
         }
       }
       const seenOccurrenceKeys = new Set<string>()
@@ -2306,11 +2307,19 @@ export class DoitDatabase {
     for (const row of rows) {
       if (row.key in result) (result as unknown as Record<string, unknown>)[row.key] = safeJson(row.value, result[row.key])
     }
+    const storedAppearance: Partial<AppearanceSettingsDTO> = result.appearance ?? {}
+    const themeSource: AppearanceSettingsDTO['themeSource'] = storedAppearance.themeSource
+      ?? (storedAppearance.backgroundAssetId || storedAppearance.backgroundPreset ? 'image' : 'color')
+    const appearance = {
+      ...DEFAULT_SETTINGS.appearance!,
+      ...storedAppearance,
+      themeSource
+    }
     return {
       ...DEFAULT_SETTINGS,
       ...result,
       features: { ...DEFAULT_SETTINGS.features!, ...(result.features ?? {}) },
-      appearance: { ...DEFAULT_SETTINGS.appearance!, ...(result.appearance ?? {}) },
+      appearance,
       focus: { ...DEFAULT_SETTINGS.focus!, ...(result.focus ?? {}) },
       smartLists: { ...DEFAULT_SETTINGS.smartLists!, ...(result.smartLists ?? {}) },
       sidebarSections: { ...DEFAULT_SETTINGS.sidebarSections!, ...(result.sidebarSections ?? {}) }

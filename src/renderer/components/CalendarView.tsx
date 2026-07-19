@@ -62,7 +62,7 @@ interface CalendarViewProps {
 
 const CALENDAR_UPDATE_ERROR = '日历更新失败，请重试'
 
-export default function CalendarView({ onSelectTask, onCreateTask, onError, weekStartsOn, lists, tags, timeFormat = 'system', initialShowLunar = true, initialShowHolidays = true, showWeekNumbers = false, onShowLunarChange, onShowHolidaysChange, onModalOpenChange }: CalendarViewProps) {
+export default function CalendarView({ onSelectTask, onCreateTask, onError, weekStartsOn, lists, tags = [], timeFormat = 'system', initialShowLunar = true, initialShowHolidays = true, showWeekNumbers = false, onShowLunarChange, onShowHolidaysChange, onModalOpenChange }: CalendarViewProps) {
   const queryClient = useQueryClient()
   const [activeView, setActiveView] = useState<CalendarViewId>('month')
   const [calendarNavigationOpen, setCalendarNavigationOpen] = useState(true)
@@ -73,6 +73,8 @@ export default function CalendarView({ onSelectTask, onCreateTask, onError, week
   const [showHolidays, setShowHolidays] = useState(initialShowHolidays)
   const [arranging, setArranging] = useState(false)
   const [hiddenListIds, setHiddenListIds] = useState<Set<string>>(() => new Set())
+  const [selectedListIds, setSelectedListIds] = useState<Set<string>>(() => new Set())
+  const [selectedTagIds, setSelectedTagIds] = useState<Set<string>>(() => new Set())
   // The task calendar deliberately remains a task calendar. Habits have their
   // own check-in calendar in the Habits module, where a selected date can be
   // recorded with the right amount, note, and mood.
@@ -101,6 +103,13 @@ export default function CalendarView({ onSelectTask, onCreateTask, onError, week
       return next.size === current.size ? current : next
     })
   }, [lists])
+
+  useEffect(() => {
+    const validLists = new Set(lists.filter((list) => list.contentType !== 'note').map((list) => list.id))
+    const validTags = new Set(tags.map((tag) => tag.id))
+    setSelectedListIds((current) => withoutUnknownIds(current, validLists))
+    setSelectedTagIds((current) => withoutUnknownIds(current, validTags))
+  }, [lists, tags])
 
   useEffect(() => { onModalOpenChange?.(Boolean(draft || pending)) }, [draft, pending, onModalOpenChange])
   useEffect(() => () => onModalOpenChange?.(false), [onModalOpenChange])
@@ -135,9 +144,13 @@ export default function CalendarView({ onSelectTask, onCreateTask, onError, week
     queryFn: async () => listAllTasks({ scope: { kind: 'smart', view: 'all' }, includeCompleted: false, sort: 'manual' }),
     enabled: arranging
   })
+  const hasSourceSelection = selectedListIds.size > 0 || selectedTagIds.size > 0
   const items = useMemo(() => (calendarQuery.data ?? [])
     .filter((item) => item.kind !== 'habit')
-    .filter((item) => !isTaskEntry(item) || !hiddenListIds.has(item.listId)), [calendarQuery.data, hiddenListIds])
+    .filter((item) => !isTaskEntry(item) || (
+      !hiddenListIds.has(item.listId)
+      && (!hasSourceSelection || selectedListIds.has(item.listId) || (item.tagIds ?? []).some((tagId) => selectedTagIds.has(tagId)))
+    )), [calendarQuery.data, hasSourceSelection, hiddenListIds, selectedListIds, selectedTagIds])
   const unscheduledTasks = useMemo(() => (unscheduledQuery.data ?? []).filter((task: TaskDTO) => !task.startAt && !task.dueAt && !task.localDate && !hiddenListIds.has(task.listId)), [unscheduledQuery.data, hiddenListIds])
 
   useEffect(() => {
@@ -420,7 +433,10 @@ export default function CalendarView({ onSelectTask, onCreateTask, onError, week
     if (calendarQuery.isError) return <div className="calendar-error"><strong>日历加载失败</strong><span>请检查数据后重试。</span><button className="secondary-button" type="button" onClick={() => calendarQuery.refetch()}>重试</button></div>
     if (activeView === 'year') return <CalendarYearView year={anchorDate.getFullYear()} items={items} showLunar={showLunar} showHolidays={showHolidays} weekStartsOn={weekStartsOn} onSelectMonth={selectMonth} onSelectDate={selectDate} />
     if (activeView === 'agenda') return <CalendarAgendaView items={items} showLunar={showLunar} showHolidays={showHolidays} timeFormat={timeFormat} onSelectTask={onSelectTask} />
-    if (activeView === 'month') return <CalendarMonthStream anchorDate={anchorDate} positionRequestId={monthPositionRequest} items={items} weekStartsOn={weekStartsOn} showLunar={showLunar} showHolidays={showHolidays} onAnchorDateChange={setAnchorDate} onSelectTask={onSelectTask} onCreateDate={(date, source) => openDraft(createDraftFromSelection(date, null, true), source)} onMoveTask={(item, date) => { void moveMonthStreamTask(item, date) }} />
+    // "今天" is an explicit reset, not a continuation of the old scrolling
+    // gesture.  Recreate the finite month window for it so any queued native
+    // scroll event from the month just left cannot overwrite today's anchor.
+    if (activeView === 'month') return <CalendarMonthStream key={`month-stream-${monthPositionRequest}`} anchorDate={anchorDate} positionRequestId={monthPositionRequest} items={items} weekStartsOn={weekStartsOn} showLunar={showLunar} showHolidays={showHolidays} onAnchorDateChange={setAnchorDate} onSelectTask={onSelectTask} onCreateDate={(date, source) => openDraft(createDraftFromSelection(date, null, true), source)} onMoveTask={(item, date) => { void moveMonthStreamTask(item, date) }} />
     if (!fullCalendarView) return null
 
     return (
@@ -497,12 +513,7 @@ export default function CalendarView({ onSelectTask, onCreateTask, onError, week
 
   return (
     <section className={`calendar-view${calendarNavigationOpen ? '' : ' calendar-navigation-collapsed'}`} aria-labelledby="calendar-title">
-      {calendarNavigationOpen && <CalendarSidePanel anchorDate={anchorDate} lists={lists} tags={tags} hiddenListIds={hiddenListIds} onAnchorDateChange={setAnchorDate} onToggleList={(targetListId) => setHiddenListIds((current) => {
-        const next = new Set(current)
-        if (next.has(targetListId)) next.delete(targetListId)
-        else next.add(targetListId)
-        return next
-      })} onShowAllLists={() => setHiddenListIds(new Set())} />}
+      {calendarNavigationOpen && <CalendarSidePanel anchorDate={anchorDate} lists={lists} tags={tags} selectedListIds={selectedListIds} selectedTagIds={selectedTagIds} onAnchorDateChange={setAnchorDate} onToggleListSelection={(targetListId) => setSelectedListIds((current) => toggleSelection(current, targetListId))} onToggleTagSelection={(targetTagId) => setSelectedTagIds((current) => toggleSelection(current, targetTagId))} onShowAllSources={() => { setSelectedListIds(new Set()); setSelectedTagIds(new Set()) }} />}
       <div className="calendar-main">
         <CalendarToolbar
         title={calendarTitle(activeView, anchorDate)}
@@ -559,3 +570,15 @@ export default function CalendarView({ onSelectTask, onCreateTask, onError, week
 }
 
 function isTaskEntry(item: CalendarEntryDTO): item is CalendarItemDTO { return item.kind === 'task' }
+
+function toggleSelection(current: Set<string>, id: string) {
+  const next = new Set(current)
+  if (next.has(id)) next.delete(id)
+  else next.add(id)
+  return next
+}
+
+function withoutUnknownIds(current: Set<string>, valid: Set<string>) {
+  const next = new Set([...current].filter((id) => valid.has(id)))
+  return next.size === current.size ? current : next
+}

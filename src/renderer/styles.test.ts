@@ -58,6 +58,17 @@ describe('desktop layer and semantic color contracts', () => {
     expect(immersiveTitlebars.at(-1)?.[1]).toMatch(/z-index:\s*var\(--z-window-controls\)/)
   })
 
+  it('keeps color surfaces flush with the window top while insetting controls', () => {
+    expect(css).toMatch(/--window-content-top-inset:\s*40px/)
+    expect(css).toMatch(/\.workspace\s*\{[^}]*padding-top:\s*0/s)
+    expect(css).toMatch(/\.activity-rail\s*\{[^}]*padding-top:\s*42px/s)
+    expect(css).toMatch(/\.sidebar-scroll\s*\{[^}]*padding-top:\s*55px/s)
+    expect(css).toMatch(/\.main-content\s*>\s*\.list-pane\s*\{[^}]*padding-top:\s*var\(--window-content-top-inset\)/s)
+    expect(css).toMatch(/\.list-header\s*\{[^}]*height:\s*70px/s)
+    expect(css).toMatch(/\.detail-panel\s*\{[^}]*top:\s*0/s)
+    expect(css).toMatch(/\.detail-header\s*\{[^}]*margin-top:\s*var\(--window-content-top-inset\)[^}]*height:\s*70px/s)
+  })
+
   it('keeps habits clear of fixed window controls and focus controls inside the timer pane', () => {
     expect(css).toMatch(/--window-controls-width:\s*138px/)
     const focusActionRules = [...css.matchAll(/\.focus-header-actions\s*\{([^}]*)\}/gs)]
@@ -152,18 +163,52 @@ describe('desktop layer and semantic color contracts', () => {
     expect(detailHeader).toMatch(/padding-right:\s*calc\(var\(--window-controls-width\)\s*\+\s*10px\)/)
   })
 
+  it('uses a non-overlapping settings header row and a dedicated appearance pane scrollport', () => {
+    const settingsContentRules = [...css.matchAll(/\.settings-content\s*\{([^}]*)\}/gs)]
+    const settingsScrollRules = [...css.matchAll(/\.settings-scroll\s*\{([^}]*)\}/gs)]
+    const appearanceScrollRules = [...css.matchAll(/\.settings-scroll\.settings-scroll-appearance\s*\{([^}]*)\}/gs)]
+    const appearancePaneRules = [...css.matchAll(/\.settings-scroll-appearance\s+\.appearance-pane\s*\{([^}]*)\}/gs)]
+
+    expect(settingsContentRules.at(-1)?.[1] ?? '').toMatch(/grid-template-rows:\s*56px\s+minmax\(0,\s*1fr\)/)
+    expect(settingsScrollRules.at(-1)?.[1] ?? '').toMatch(/height:\s*auto/)
+    expect(settingsScrollRules.at(-1)?.[1] ?? '').toMatch(/margin-top:\s*0/)
+    expect(appearanceScrollRules.at(-1)?.[1] ?? '').toMatch(/overflow:\s*hidden/)
+    expect(appearancePaneRules.at(-1)?.[1] ?? '').toMatch(/overflow-y:\s*auto/)
+  })
+
+  it('makes the detail close control fill the full header-height target', () => {
+    const detailCloseRules = [...css.matchAll(/\.detail-header\s+\.detail-close\s*\{([^}]*)\}/gs)]
+    const detailClose = detailCloseRules.at(-1)?.[1] ?? ''
+
+    expect(detailClose).toMatch(/width:\s*46px/)
+    expect(detailClose).toMatch(/align-self:\s*stretch/)
+    expect(detailClose).toMatch(/-webkit-app-region:\s*no-drag/)
+  })
+
   it('keeps task-menu action glyphs left-aligned while reserving the far edge for real submenu chevrons', () => {
     expect(css).toMatch(/\.task-menu-section\s*>\s*button\s*>\s*svg:not\(:only-child\):last-child\s*\{[^}]*margin-left:\s*auto/s)
     expect(css).not.toMatch(/\.task-menu-section\s*>\s*button\s*>\s*svg:last-child\s*\{[^}]*margin-left:\s*auto/s)
   })
 
-  it('uses TickTick’s centered 780px settings dialog without a thick outer frame', () => {
+  it('reserves a stable inline slot for the task menu so it cannot cover the due date', () => {
+    const taskMoreRules = [...css.matchAll(/\.task-more\s*\{([^}]*)\}/gs)]
+    const taskMore = taskMoreRules.find((rule) => /position:\s*static/.test(rule[1]))?.[1] ?? ''
+
+    expect(taskMore).toMatch(/position:\s*static/)
+    expect(taskMore).toMatch(/flex:\s*0\s+0\s+28px/)
+    expect(taskMore).toMatch(/opacity:\s*0/)
+  })
+
+  it('uses a wide responsive settings dialog without a thick outer frame', () => {
     const settingsLayers = [...css.matchAll(/\.settings-layer\s*\{([^}]*)\}/gs)]
     const settingsDialogs = [...css.matchAll(/\.settings-dialog\s*\{([^}]*)\}/gs)]
-    expect(settingsLayers.at(-1)?.[1]).toMatch(/padding:\s*50px\s+0/)
-    expect(settingsDialogs.at(-1)?.[1]).toMatch(/width:\s*min\(780px,\s*calc\(100vw\s*-\s*40px\)\)/)
-    expect(settingsDialogs.at(-1)?.[1]).toMatch(/height:\s*min\(680px,\s*calc\(100vh\s*-\s*100px\)\)/)
-    expect(settingsDialogs.at(-1)?.[1]).toMatch(/grid-template-columns:\s*200px\s+minmax\(0,\s*1fr\)/)
+    const desktopLayer = settingsLayers.find((rule) => /padding:\s*32px\s+0/.test(rule[1]))?.[1] ?? ''
+    const desktopDialog = settingsDialogs.find((rule) => /width:\s*min\(1180px/.test(rule[1]))?.[1] ?? ''
+
+    expect(desktopLayer).toMatch(/padding:\s*32px\s+0/)
+    expect(desktopDialog).toMatch(/width:\s*min\(1180px,\s*calc\(100vw\s*-\s*48px\)\)/)
+    expect(desktopDialog).toMatch(/height:\s*min\(820px,\s*calc\(100vh\s*-\s*64px\)\)/)
+    expect(desktopDialog).toMatch(/grid-template-columns:\s*240px\s+minmax\(0,\s*1fr\)/)
   })
 
   it('keeps settings typography compact and uses one selection outline', () => {
@@ -187,12 +232,13 @@ describe('desktop layer and semantic color contracts', () => {
     expect(workspaceHeadings.at(-1)?.[1]).toMatch(/font-size:\s*20px/)
   })
 
-  it('uses fixed-size TickTick theme swatches instead of stretching them across the settings page', () => {
+  it('wraps theme swatches to the available settings width instead of clipping them', () => {
     const paletteRules = [...css.matchAll(/\.color-theme-palette\s*\{([^}]*)\}/gs)]
     const swatchRules = [...css.matchAll(/\.color-theme-palette button > span,\s*\.color-theme-palette label > span\s*\{([^}]*)\}/gs)]
 
-    expect(paletteRules.at(-1)?.[1]).toMatch(/grid-template-columns:\s*repeat\(8,\s*53px\)/)
-    expect(swatchRules.at(-1)?.[1]).toMatch(/width:\s*53px/)
+    expect(paletteRules.at(-1)?.[1]).toMatch(/grid-template-columns:\s*repeat\(auto-fill,\s*minmax\(58px,\s*1fr\)\)/)
+    expect(swatchRules.at(-1)?.[1]).toMatch(/width:\s*100%/)
+    expect(swatchRules.at(-1)?.[1]).toMatch(/max-width:\s*53px/)
     expect(swatchRules.at(-1)?.[1]).toMatch(/height:\s*53px/)
   })
 
@@ -241,6 +287,23 @@ describe('desktop layer and semantic color contracts', () => {
     expect(finalRailRules.at(-1)?.[1]).toMatch(/background:\s*var\(--activity-rail-background\)/)
     const sidebarRules = [...css.matchAll(/\.sidebar\s*\{([^}]*)\}/gs)]
     expect(sidebarRules.some((rule) => /background:\s*var\(--sidebar-background\)/.test(rule[1]))).toBe(true)
+  })
+
+  it('keeps image theme cards responsive and scopes colour rail treatments to colour mode', () => {
+    const imageGridRules = [...css.matchAll(/\.image-theme-grid\s*\{([^}]*)\}/gs)]
+    const imageGrid = imageGridRules.find((rule) => /min-width:\s*0/.test(rule[1]))?.[1] ?? ''
+
+    expect(imageGrid).toMatch(/grid-template-columns:\s*repeat\(auto-fill,\s*minmax\(176px,\s*1fr\)\)/)
+    expect(imageGrid).toMatch(/min-width:\s*0/)
+    expect(css).toMatch(/:root\[data-theme-source="color"\]\[data-color-theme\]\s+\.activity-button/)
+    expect(css).toMatch(/:root\[data-theme-source="image"\]\s+\.sidebar/)
+  })
+
+  it('keeps image themes visible through the title chrome and dark workspace surfaces', () => {
+    const imageChromeRules = [...css.matchAll(/:root\[data-theme-source="image"\]\s+\.titlebar:not\(\.titlebar-immersive\)\s+\.window-controls\s*\{([^}]*)\}/gs)]
+
+    expect(imageChromeRules.at(-1)?.[1] ?? '').toMatch(/background:\s*color-mix\(in srgb, var\(--surface-raised\) var\(--background-content-alpha/)
+    expect(css).toMatch(/:root\[data-theme-source="image"\]\s+\.workspace,\s*:root\[data-theme-source="image"\]\s+\.main-content,[\s\S]*background:\s*transparent\s*!important/s)
   })
 
   it('carries the selected appearance accent through task focus and date controls', () => {

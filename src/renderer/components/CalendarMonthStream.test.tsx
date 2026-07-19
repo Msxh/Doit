@@ -24,6 +24,14 @@ describe('CalendarMonthStream', () => {
     expect(screen.getAllByRole('button', { name: '已完成 认识2' })).toHaveLength(1)
   })
 
+  it('keeps the toolbar month as the only visible title for the initially anchored grid', () => {
+    render(<CalendarMonthStream anchorDate={new Date(2026, 4, 18)} items={[]} weekStartsOn={0} showLunar showHolidays onAnchorDateChange={vi.fn()} onSelectTask={vi.fn()} onCreateDate={vi.fn()} />)
+
+    const anchoredHeading = screen.getByRole('heading', { name: '2026年5月' })
+    expect(anchoredHeading).toHaveClass('sr-only')
+    expect(screen.getByRole('heading', { name: '2026年6月' })).not.toHaveClass('sr-only')
+  })
+
   it('updates the focused month from ordinary container scrolling', () => {
     const onAnchorDateChange = vi.fn()
     render(<CalendarMonthStream anchorDate={new Date(2026, 4, 18)} items={[]} weekStartsOn={0} showLunar showHolidays onAnchorDateChange={onAnchorDateChange} onSelectTask={vi.fn()} onCreateDate={vi.fn()} />)
@@ -72,6 +80,24 @@ describe('CalendarMonthStream', () => {
     expect(onAnchorDateChange).toHaveBeenCalledTimes(1)
     expect(document.getElementById('calendar-stream-month-2025-10')).toBeNull()
     expect(document.getElementById('calendar-stream-month-2026-5')).toBeInTheDocument()
+  })
+
+  it('honors an explicit today request even when a previous scroll still has a pending anchor', async () => {
+    const onAnchorDateChange = vi.fn()
+    const may = new Date(2026, 4, 18)
+    const { rerender } = render(<CalendarMonthStream anchorDate={may} positionRequestId={0} items={[]} weekStartsOn={0} showLunar showHolidays onAnchorDateChange={onAnchorDateChange} onSelectTask={vi.fn()} onCreateDate={vi.fn()} />)
+
+    const stream = screen.getByRole('region', { name: '连续月历' })
+    const months = screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.closest('section')!)
+    months.forEach((month, index) => Object.defineProperty(month, 'offsetTop', { configurable: true, value: index * 720 }))
+    Object.defineProperty(stream, 'scrollTop', { configurable: true, value: 13 * 720, writable: true })
+    fireEvent.scroll(stream)
+
+    await waitFor(() => expect(document.getElementById('calendar-stream-month-2025-10')).toBeNull())
+
+    rerender(<CalendarMonthStream anchorDate={may} positionRequestId={1} items={[]} weekStartsOn={0} showLunar showHolidays onAnchorDateChange={onAnchorDateChange} onSelectTask={vi.fn()} onCreateDate={vi.fn()} />)
+
+    await waitFor(() => expect(document.getElementById('calendar-stream-month-2025-10')).toBeInTheDocument())
   })
 
   it('does not treat its own initial positioning scroll as month navigation', async () => {

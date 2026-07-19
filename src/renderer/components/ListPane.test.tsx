@@ -40,6 +40,30 @@ describe('ListPane task rows', () => {
     expect(screen.getByText(/^今天，周/)).toBeInTheDocument()
   })
 
+  it('groups overdue smart-list tasks under the overdue heading before today', () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-07-19T02:00:00.000Z'))
+    try {
+      renderCompletedList({
+        view: 'today',
+        title: '今天',
+        showCompletedSection: false,
+        tasks: [
+          { ...task, id: 'overdue', title: '昨天未完成', localDate: '2026-07-18' },
+          { ...task, id: 'today', title: '今天任务', localDate: '2026-07-19' }
+        ]
+      })
+
+      const overdueHeading = screen.getByText('已逾期')
+      const overdueTask = screen.getByText('昨天未完成')
+      const todayHeading = screen.getByText(/^今天，周/)
+      expect(overdueHeading.compareDocumentPosition(overdueTask) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+      expect(overdueTask.compareDocumentPosition(todayHeading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('does not repeat the open list name in its own task rows', () => {
     renderCompletedList({
       activeList: { id: 'inbox', folderId: null, name: '工作任务', color: '#3974F6', icon: 'work', contentType: 'task', viewType: 'list', position: 1, system: false, itemCount: 1, smartVisibility: 'all' },
@@ -241,10 +265,12 @@ describe('ListPane smart habits', () => {
       createdAt: '', updatedAt: ''
     }
     const onSetHabitCheckIn = vi.fn(async () => undefined)
+    const onToggleCompletion = vi.fn()
     renderCompletedList({
       tasks: [], showCompletedSection: false,
       habitEntries: [{ id: 'read:2026-07-16', habit, localDate: '2026-07-16', checkIn: null }],
-      onSetHabitCheckIn
+      onSetHabitCheckIn,
+      onToggleCompletion
     })
 
     expect(screen.getByText('今日习惯')).toBeInTheDocument()
@@ -257,9 +283,10 @@ describe('ListPane smart habits', () => {
     fireEvent.click(screen.getByRole('button', { name: '保存' }))
 
     await waitFor(() => expect(onSetHabitCheckIn).toHaveBeenCalledWith('read', '2026-07-16', 30, '读完一章', 'great'))
+    expect(onToggleCompletion).not.toHaveBeenCalled()
   })
 
-  it('groups next-seven-day habits by date instead of collecting them under one generic heading', () => {
+  it('keeps recent-seven habits under today instead of presenting future scheduled entries', () => {
     const habit: HabitDTO = {
       id: 'read', name: '阅读', encouragement: '', icon: '📖', color: '#5B8FF9', section: 'evening',
       frequency: { type: 'daily', target: 1, daysOfWeek: [], startDate: '2026-07-16', endDate: null }, checkInMode: 'manual', targetAmount: 20, unit: '分钟',
@@ -268,14 +295,11 @@ describe('ListPane smart habits', () => {
     }
     renderCompletedList({
       view: 'next7', tasks: [], showCompletedSection: false,
-      habitEntries: [
-        { id: 'read:2026-07-16', habit, localDate: '2026-07-16', checkIn: null },
-        { id: 'read:2026-07-17', habit, localDate: '2026-07-17', checkIn: null }
-      ]
+      habitEntries: [{ id: 'read:2026-07-16', habit, localDate: '2026-07-16', checkIn: null }]
     })
 
     expect(screen.getByText('7月16日，周四')).toBeInTheDocument()
-    expect(screen.getByText('7月17日，周五')).toBeInTheDocument()
+    expect(screen.queryByText('7月17日，周五')).not.toBeInTheDocument()
     expect(screen.queryByText('今日习惯')).not.toBeInTheDocument()
   })
 })

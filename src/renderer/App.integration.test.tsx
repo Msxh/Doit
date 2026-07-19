@@ -211,13 +211,15 @@ describe('App overlay coordination', () => {
     expect(document.documentElement.style.getPropertyValue('--sidebar-active-background')).toBe('color-mix(in srgb, #E88491 27%, var(--surface))')
   })
 
-  it('applies a selected built-in background theme across the desktop shell', async () => {
-    appTestState.appearance = { colorTheme: 'mint', accentColor: '#36C5AA', interfaceStyle: 'classic', density: 'comfortable', completedTaskStyle: 'line-through', backgroundPreset: 'city-tokyo' }
+  it('uses image theme tokens instead of the saved colour palette', async () => {
+    appTestState.appearance = { colorTheme: 'mint', accentColor: '#36C5AA', interfaceStyle: 'classic', density: 'comfortable', completedTaskStyle: 'line-through', themeSource: 'image', backgroundPreset: 'city-tokyo' }
     render(<App />)
 
+    await waitFor(() => expect(document.documentElement).toHaveAttribute('data-theme-source', 'image'))
     await waitFor(() => expect(document.documentElement).toHaveAttribute('data-background', 'custom'))
     expect(document.documentElement).toHaveAttribute('data-background-preset', 'city-tokyo')
-    expect(document.documentElement.style.getPropertyValue('--app-background-image')).toContain('linear-gradient')
+    expect(document.documentElement.style.getPropertyValue('--primary')).toBe('#D66E89')
+    expect(document.documentElement.style.getPropertyValue('--app-background-image')).toContain('city-tokyo.webp')
   })
 
   it('wires Ctrl+K commands to application navigation and settings', () => {

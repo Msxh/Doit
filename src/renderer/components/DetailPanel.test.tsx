@@ -28,6 +28,16 @@ const callbacks = {
 }
 
 describe('DetailPanel list compatibility', () => {
+  it('uses the full header-height close target for task details', () => {
+    const onClose = vi.fn()
+    render(<DetailPanel open task={task} note={null} lists={lists} tags={[]} {...callbacks} onClose={onClose} />)
+
+    const close = screen.getByRole('button', { name: '关闭详情' })
+    expect(close).toHaveClass('detail-close')
+    fireEvent.click(close)
+    expect(onClose).toHaveBeenCalledOnce()
+  })
+
   it('disables note-only destinations for a task', () => {
     render(<DetailPanel open task={task} note={null} lists={lists} tags={[]} {...callbacks} />)
     fireEvent.click(screen.getByRole('button', { name: '所属清单：收集箱' }))

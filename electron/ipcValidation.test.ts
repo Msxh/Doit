@@ -62,6 +62,15 @@ describe('IPC validation boundaries', () => {
     expect(settingsPatchSchema.safeParse({ appearance: { appIcon: 'proprietary-season' } }).success).toBe(false)
   })
 
+  it('validates the exclusive appearance theme source with image presets', () => {
+    const result = settingsPatchSchema.safeParse({ appearance: { themeSource: 'image', backgroundPreset: 'city-tokyo' } })
+
+    expect(result.success).toBe(true)
+    if (result.success) expect(result.data.appearance?.backgroundPreset).toBe('city-tokyo')
+    if (result.success) expect(result.data.appearance?.themeSource).toBe('image')
+    expect(settingsPatchSchema.safeParse({ appearance: { themeSource: 'gradient' } }).success).toBe(false)
+  })
+
   it('validates date and time display settings', () => {
     expect(settingsPatchSchema.safeParse({ timeFormat: '12h', showLunar: false, showWeekNumbers: true, showHolidays: false, showTimeZone: true }).success).toBe(true)
     expect(settingsPatchSchema.safeParse({ timeFormat: 'military' }).success).toBe(false)

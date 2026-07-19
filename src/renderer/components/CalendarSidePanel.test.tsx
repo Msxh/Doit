@@ -11,34 +11,50 @@ const lists: ListDTO[] = [
 const tags: TagDTO[] = [{ id: 'computer', name: '电脑前', color: '#4f7df3', parentTagId: null, position: 0, pinned: false }]
 
 describe('CalendarSidePanel', () => {
-  it('shows TickTick calendar filters and forwards date and list selections', () => {
+  it('uses the all radio until an explicit list or tag source is selected', () => {
     const onAnchorDateChange = vi.fn()
-    const onToggleList = vi.fn()
-    const onShowAllLists = vi.fn()
-    render(<CalendarSidePanel anchorDate={new Date(2026, 6, 18)} lists={lists} tags={tags} hiddenListIds={new Set(['work'])} onAnchorDateChange={onAnchorDateChange} onToggleList={onToggleList} onShowAllLists={onShowAllLists} />)
+    const onToggleListSelection = vi.fn()
+    const onToggleTagSelection = vi.fn()
+    const onShowAllSources = vi.fn()
+    render(<CalendarSidePanel anchorDate={new Date(2026, 6, 18)} lists={lists} tags={tags} selectedListIds={new Set()} selectedTagIds={new Set()} onAnchorDateChange={onAnchorDateChange} onToggleListSelection={onToggleListSelection} onToggleTagSelection={onToggleTagSelection} onShowAllSources={onShowAllSources} />)
 
     expect(screen.getByRole('heading', { name: '2026年7月' })).toBeInTheDocument()
     expect(screen.getByRole('grid', { name: '2026年7月迷你日历' })).toBeInTheDocument()
-    expect(screen.getByRole('radio', { name: '显示全部日历' })).not.toBeChecked()
+    expect(screen.getByRole('radio', { name: '显示全部日历' })).toBeChecked()
     expect(screen.getByRole('checkbox', { name: '工作任务' })).not.toBeChecked()
-    expect(screen.getByRole('checkbox', { name: '收集箱' })).toBeChecked()
-    expect(screen.getByText('电脑前')).toBeInTheDocument()
+    expect(screen.getByRole('checkbox', { name: '收集箱' })).not.toBeChecked()
+    expect(screen.getByRole('checkbox', { name: '电脑前' })).not.toBeChecked()
 
     fireEvent.click(screen.getByRole('button', { name: '上个月' }))
     expect(onAnchorDateChange).toHaveBeenCalledWith(new Date(2026, 5, 18))
     fireEvent.click(screen.getByRole('checkbox', { name: '工作任务' }))
-    expect(onToggleList).toHaveBeenCalledWith('work')
+    expect(onToggleListSelection).toHaveBeenCalledWith('work')
+    fireEvent.click(screen.getByRole('checkbox', { name: '电脑前' }))
+    expect(onToggleTagSelection).toHaveBeenCalledWith('computer')
     fireEvent.click(screen.getByRole('radio', { name: '显示全部日历' }))
-    expect(onShowAllLists).toHaveBeenCalledTimes(1)
+    expect(onShowAllSources).toHaveBeenCalledTimes(1)
 
-    fireEvent.wheel(screen.getByRole('grid', { name: '2026年7月迷你日历' }), { deltaY: 120 })
+    const miniCalendar = screen.getByRole('grid', { name: '2026年7月迷你日历' })
+    const wheel = new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: 120 })
+    miniCalendar.dispatchEvent(wheel)
     expect(onAnchorDateChange).toHaveBeenLastCalledWith(new Date(2026, 7, 18))
   })
 
-  it('marks the all-calendar radio when no lists are hidden', () => {
-    render(<CalendarSidePanel anchorDate={new Date(2026, 6, 18)} lists={lists} hiddenListIds={new Set()} onAnchorDateChange={vi.fn()} onToggleList={vi.fn()} onShowAllLists={vi.fn()} />)
-    expect(screen.getByRole('radio', { name: '显示全部日历' })).toBeChecked()
+  it('treats a line-mode mouse wheel notch as a month navigation gesture', () => {
+    const onAnchorDateChange = vi.fn()
+    render(<CalendarSidePanel anchorDate={new Date(2026, 6, 18)} lists={lists} tags={tags} selectedListIds={new Set()} selectedTagIds={new Set()} onAnchorDateChange={onAnchorDateChange} onToggleListSelection={vi.fn()} onToggleTagSelection={vi.fn()} onShowAllSources={vi.fn()} />)
+
+    const miniCalendar = screen.getByRole('grid', { name: '2026年7月迷你日历' })
+    miniCalendar.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: 3, deltaMode: WheelEvent.DOM_DELTA_LINE }))
+
+    expect(onAnchorDateChange).toHaveBeenCalledWith(new Date(2026, 7, 18))
+  })
+
+  it('marks explicit sources while clearing the all-calendar radio', () => {
+    render(<CalendarSidePanel anchorDate={new Date(2026, 6, 18)} lists={lists} tags={tags} selectedListIds={new Set(['inbox'])} selectedTagIds={new Set(['computer'])} onAnchorDateChange={vi.fn()} onToggleListSelection={vi.fn()} onToggleTagSelection={vi.fn()} onShowAllSources={vi.fn()} />)
+    expect(screen.getByRole('radio', { name: '显示全部日历' })).not.toBeChecked()
     expect(screen.getByRole('checkbox', { name: '收集箱' })).toBeChecked()
-    expect(screen.getByRole('checkbox', { name: '工作任务' })).toBeChecked()
+    expect(screen.getByRole('checkbox', { name: '工作任务' })).not.toBeChecked()
+    expect(screen.getByRole('checkbox', { name: '电脑前' })).toBeChecked()
   })
 })

@@ -7,10 +7,12 @@ interface CalendarSidePanelProps {
   anchorDate: Date
   lists: ListDTO[]
   tags?: TagDTO[]
-  hiddenListIds: Set<string>
+  selectedListIds: Set<string>
+  selectedTagIds: Set<string>
   onAnchorDateChange: (date: Date) => void
-  onToggleList: (listId: string) => void
-  onShowAllLists: () => void
+  onToggleListSelection: (listId: string) => void
+  onToggleTagSelection: (tagId: string) => void
+  onShowAllSources: () => void
 }
 
 const WEEKDAYS = ['日', '一', '二', '三', '四', '五', '六']
@@ -28,11 +30,20 @@ function monthCells(anchorDate: Date) {
   return Array.from({ length: 42 }, (_, index) => new Date(anchorDate.getFullYear(), anchorDate.getMonth(), 1 - offset + index))
 }
 
-export default function CalendarSidePanel({ anchorDate, lists, tags = [], hiddenListIds, onAnchorDateChange, onToggleList, onShowAllLists }: CalendarSidePanelProps) {
+function wheelDeltaInPixels(event: Pick<WheelEvent, 'deltaMode' | 'deltaY'>) {
+  // Chromium reports a physical mouse wheel in either pixels or lines,
+  // depending on the device driver.  Accumulating raw line values makes one
+  // ordinary notch too small to change the mini calendar at all.
+  if (event.deltaMode === WheelEvent.DOM_DELTA_LINE) return event.deltaY * 16
+  if (event.deltaMode === WheelEvent.DOM_DELTA_PAGE) return event.deltaY * 320
+  return event.deltaY
+}
+
+export default function CalendarSidePanel({ anchorDate, lists, tags = [], selectedListIds, selectedTagIds, onAnchorDateChange, onToggleListSelection, onToggleTagSelection, onShowAllSources }: CalendarSidePanelProps) {
   const calendarLists = lists.filter((list) => list.contentType !== 'note')
   const cells = monthCells(anchorDate)
   const wheelDelta = useRef(0)
-  const allListsVisible = hiddenListIds.size === 0
+  const allSourcesSelected = selectedListIds.size === 0 && selectedTagIds.size === 0
   const isToday = (date: Date) => {
     const today = new Date()
     return date.getFullYear() === today.getFullYear() && date.getMonth() === today.getMonth() && date.getDate() === today.getDate()
@@ -48,7 +59,12 @@ export default function CalendarSidePanel({ anchorDate, lists, tags = [], hidden
         </div>
       </header>
       <div className="calendar-mini-grid" role="grid" aria-label={`${anchorDate.getFullYear()}年${anchorDate.getMonth() + 1}月迷你日历`} onWheel={(event) => {
-        wheelDelta.current += event.deltaY
+        // The mini calendar owns the wheel gesture.  Letting it bubble to the
+        // continuous month stream causes the parent to immediately emit a
+        // competing anchor and visually jump back to the month just left.
+        event.preventDefault()
+        event.stopPropagation()
+        wheelDelta.current += wheelDeltaInPixels(event.nativeEvent)
         if (Math.abs(wheelDelta.current) < 40) return
         const amount = wheelDelta.current > 0 ? 1 : -1
         wheelDelta.current = 0
@@ -62,19 +78,22 @@ export default function CalendarSidePanel({ anchorDate, lists, tags = [], hidden
         })}
       </div>
       <div className="calendar-side-scroll">
-        <button type="button" role="radio" aria-checked={allListsVisible} className="calendar-side-all" aria-label="显示全部日历" onClick={onShowAllLists}><span>所有</span><i className={allListsVisible ? 'checked' : ''} aria-hidden="true">{allListsVisible && <Check size={12} />}</i></button>
+        <button type="button" role="radio" aria-checked={allSourcesSelected} className="calendar-side-all" aria-label="显示全部日历" onClick={onShowAllSources}><span>所有</span><i className={allSourcesSelected ? 'checked' : ''} aria-hidden="true">{allSourcesSelected && <Check size={12} />}</i></button>
         <section aria-labelledby="calendar-side-lists">
           <h3 id="calendar-side-lists">清单</h3>
           {calendarLists.map((list) => {
-            const visible = !hiddenListIds.has(list.id)
-            return <button key={list.id} type="button" role="checkbox" aria-checked={visible} className="calendar-side-list" onClick={() => onToggleList(list.id)}><ListIcon icon={list.icon} color={list.color} decorative /><span>{list.name}</span><i className={visible ? 'checked' : ''} aria-hidden="true">{visible && <Check size={13} />}</i></button>
+            const selected = selectedListIds.has(list.id)
+            return <button key={list.id} type="button" role="checkbox" aria-checked={selected} className="calendar-side-list" onClick={() => onToggleListSelection(list.id)}><ListIcon icon={list.icon} color={list.color} decorative /><span>{list.name}</span><i className={selected ? 'checked' : ''} aria-hidden="true">{selected && <Check size={13} />}</i></button>
           })}
         </section>
         {tags.length > 0 && <section aria-labelledby="calendar-side-tags">
           <h3 id="calendar-side-tags">标签</h3>
-          {tags.filter((tag) => !tag.parentTagId).map((tag) => <div key={tag.id} className="calendar-side-tag"><Tag size={15} /><span>{tag.name}</span><i style={{ background: tag.color }} /></div>)}
+          {tags.filter((tag) => !tag.parentTagId).map((tag) => {
+            const selected = selectedTagIds.has(tag.id)
+            return <button key={tag.id} type="button" role="checkbox" aria-checked={selected} className="calendar-side-tag" onClick={() => onToggleTagSelection(tag.id)}><Tag size={15} /><span>{tag.name}</span><i className={selected ? 'checked' : ''} aria-hidden="true">{selected ? <Check size={13} /> : <b style={{ background: tag.color }} />}</i></button>
+          })}
         </section>}
-        <section className="calendar-side-tip" aria-label="日历说明"><CalendarDays size={15} /><span>选择清单即可筛选日程</span></section>
+        <section className="calendar-side-tip" aria-label="日历说明"><CalendarDays size={15} /><span>选择清单或标签即可筛选日程</span></section>
       </div>
     </aside>
   )

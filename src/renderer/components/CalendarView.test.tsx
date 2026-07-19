@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { EMPTY_DOCUMENT, type CalendarItemDTO, type CreateTaskInput, type ListDTO, type TaskDTO } from '../../shared/types'
+import { EMPTY_DOCUMENT, type CalendarItemDTO, type CreateTaskInput, type ListDTO, type TagDTO, type TaskDTO } from '../../shared/types'
 import CalendarView from './CalendarView'
 import CalendarQuickCreate from './CalendarQuickCreate'
 import CalendarViewDock from './CalendarViewDock'
@@ -41,7 +41,7 @@ const duplicateTask: TaskDTO = {
   ...unscheduledTask, id: 'duplicate', title: '产品评审', startAt: '2026-09-06T09:00:00.000Z', dueAt: '2026-09-06T10:00:00.000Z', revision: 4
 }
 
-function renderCalendar(overrides: Partial<{ onSelectTask: (id: string) => void; onCreateTask: (input: CreateTaskInput) => Promise<void>; onError: (message: string) => void; onModalOpenChange: (open: boolean) => void; timeFormat: 'system' | '12h' | '24h'; initialShowLunar: boolean; initialShowHolidays: boolean; showWeekNumbers: boolean; onShowLunarChange: (visible: boolean) => Promise<void>; onShowHolidaysChange: (visible: boolean) => Promise<void> }> = {}) {
+function renderCalendar(overrides: Partial<{ onSelectTask: (id: string) => void; onCreateTask: (input: CreateTaskInput) => Promise<void>; onError: (message: string) => void; onModalOpenChange: (open: boolean) => void; timeFormat: 'system' | '12h' | '24h'; initialShowLunar: boolean; initialShowHolidays: boolean; showWeekNumbers: boolean; tags: TagDTO[]; onShowLunarChange: (visible: boolean) => Promise<void>; onShowHolidaysChange: (visible: boolean) => Promise<void> }> = {}) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   const props = {
     onSelectTask: vi.fn(),
@@ -93,6 +93,22 @@ describe('CalendarView', () => {
     await showInteractiveCalendar()
     await waitFor(() => expect(calendarMock.props.events).toHaveLength(1))
     expect(calendarMock.props.events[0]).toMatchObject({ id: 'event-1', title: '产品评审' })
+  })
+
+  it('filters calendar tasks by an explicit tag source and can return to all sources', async () => {
+    const releaseTag: TagDTO = { id: 'release', name: '发布', color: '#3974F6', parentTagId: null, position: 0, pinned: false }
+    const taggedItem: CalendarItemDTO = { ...calendarItem, title: '带发布标签', tagIds: [releaseTag.id] }
+    const otherItem: CalendarItemDTO = { ...calendarItem, id: 'event-2', taskId: 'task-2', title: '未标记任务', tagIds: [] }
+    const entries = window.doit.calendar.entries as ReturnType<typeof vi.fn>
+    entries.mockResolvedValue({ ok: true, data: [taggedItem, otherItem] })
+    renderCalendar({ tags: [releaseTag] })
+
+    await showInteractiveCalendar()
+    await waitFor(() => expect(calendarMock.props.events).toHaveLength(2))
+    fireEvent.click(screen.getByRole('checkbox', { name: '发布' }))
+    await waitFor(() => expect(calendarMock.props.events).toEqual([expect.objectContaining({ title: '带发布标签' })]))
+    fireEvent.click(screen.getByRole('radio', { name: '显示全部日历' }))
+    await waitFor(() => expect(calendarMock.props.events).toHaveLength(2))
   })
 
   it('renders the seven-view controls and keeps toolbar and dock selection synchronized', async () => {

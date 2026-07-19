@@ -162,6 +162,14 @@ describe('DoitDatabase', () => {
     database.close()
   })
 
+  it('derives image mode for a legacy appearance setting that contains a background', () => {
+    const database = createDatabase()
+    database.updateSettings({ appearance: { backgroundPreset: 'city-tokyo' } as any })
+
+    expect(database.getSettings().appearance).toMatchObject({ backgroundPreset: 'city-tokyo', themeSource: 'image' })
+    database.close()
+  })
+
   it('defaults the sidebar to TickTick’s three primary smart lists', () => {
     const database = createDatabase()
     expect(database.getSettings().smartLists).toMatchObject({
@@ -541,10 +549,35 @@ describe('DoitDatabase', () => {
     database.close()
   })
 
+  it('includes overdue tasks in the recent 7 days smart list and count', () => {
+    const database = createDatabase()
+    const list = createList(database, '近期计划')
+    const today = new Date()
+    const overdue = new Date(today)
+    const finalDay = new Date(today)
+    const outsideRange = new Date(today)
+    overdue.setDate(overdue.getDate() - 1)
+    finalDay.setDate(finalDay.getDate() + 6)
+    outsideRange.setDate(outsideRange.getDate() + 7)
+    const localDate = (date: Date) => date.toLocaleDateString('sv-SE')
+    const overdueTask = database.createTask({ title: '逾期任务', listId: list.id, localDate: localDate(overdue), allDay: true })
+    const todayTask = database.createTask({ title: '今天任务', listId: list.id, localDate: localDate(today), allDay: true })
+    const finalDayTask = database.createTask({ title: '第七天任务', listId: list.id, localDate: localDate(finalDay), allDay: true })
+    const outsideRangeTask = database.createTask({ title: '范围外任务', listId: list.id, localDate: localDate(outsideRange), allDay: true })
+
+    const ids = database.listTasks({ scope: { kind: 'smart', view: 'next7' } }).map((task) => task.id)
+
+    expect(ids).toEqual(expect.arrayContaining([overdueTask.id, todayTask.id, finalDayTask.id]))
+    expect(ids).not.toContain(outsideRangeTask.id)
+    expect(database.getLists().smartCounts.next7).toBe(3)
+    database.close()
+  })
+
   it('calendar range carries list colors and completed occurrence state', () => {
     const database = createDatabase()
     const list = createList(database, '日历项目', { color: '#12AB34' })
-    database.createTask({ title: '全天任务', listId: list.id, localDate: '2026-09-06', allDay: true })
+    const tag = database.createTag('日历标签', '#3974F6')
+    database.createTask({ title: '全天任务', listId: list.id, tags: [tag.id], localDate: '2026-09-06', allDay: true })
     const spanning = database.createTask({
       title: '跨三天全天任务',
       listId: list.id,
@@ -567,6 +600,7 @@ describe('DoitDatabase', () => {
     const items = database.calendarRange('2026-09-06T00:00:00.000Z', '2026-09-07T00:00:00.000Z')
     expect(items.find((item) => item.title === '全天任务')?.listColor).toBe('#12AB34')
     expect(items.find((item) => item.title === '全天任务')?.listId).toBe(list.id)
+    expect(items.find((item) => item.title === '全天任务')?.tagIds).toEqual([tag.id])
     expect(items.find((item) => item.taskId === completed.id)).toMatchObject({ title: '认识2', completed: true })
     expect(items.find((item) => item.taskId === spanning.id)).toMatchObject({
       start: '2026-09-06', end: '2026-09-09', allDay: true

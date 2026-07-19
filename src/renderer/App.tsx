@@ -35,7 +35,7 @@ import { listAllTasks } from './taskPages'
 import { useLocalDayKey } from './useLocalDay'
 import { useWhiteNoise } from './focusAudio'
 import { defaultTaskListIdForScope, resolveTaskCreationInput } from './taskCreationScope'
-import { findAppearanceBackgroundPreset } from '../shared/appearancePresets'
+import { CUSTOM_IMAGE_THEME, resolveAppearanceImageTheme } from './appearanceThemeAssets'
 
 const VIEW_TITLES: Record<ViewId, string> = {
   inbox: '收集箱', today: '今天', tomorrow: '明天', next7: '最近7天', all: '任务', completed: '已完成', abandoned: '不会做', trash: '回收站', quadrant: '四象限', calendar: '日历', focus: '专注', habits: '习惯', search: '搜索'
@@ -75,7 +75,7 @@ export default function App() {
   const smartHabitsEnabled = settingsQuery.data?.features?.habits !== false
   const smartHabitScope = view === 'today' ? 'today' : view === 'next7' ? 'next7' : null
   const smartHabitStart = localDay
-  const smartHabitEnd = addCalendarDays(smartHabitStart, smartHabitScope === 'today' ? 1 : 7)
+  const smartHabitEnd = addCalendarDays(smartHabitStart, 1)
   const smartHabitsQuery = useQuery({ queryKey: ['habits', 'smart-lists'], queryFn: async () => unwrap(await window.doit.habits.list(false)), enabled: databaseHealthy && smartHabitsEnabled })
   const smartHabits = smartHabitsEnabled ? smartHabitsQuery.data ?? [] : []
   const smartHabitIds = smartHabits.map((habit) => habit.id)
@@ -593,36 +593,48 @@ export default function App() {
     const appearance = settingsQuery.data?.appearance
     if (!appearance) return
     const root = document.documentElement
+    const themeSource = appearance.themeSource ?? (appearance.backgroundPreset || appearance.backgroundAssetId ? 'image' : 'color')
+    const imageTheme = themeSource === 'image' ? resolveAppearanceImageTheme(appearance.backgroundPreset) : null
+    const hasImageBackground = themeSource === 'image' && Boolean(imageTheme || appearance.backgroundAssetId)
+    const imageTokens = imageTheme ?? (themeSource === 'image' && appearance.backgroundAssetId ? CUSTOM_IMAGE_THEME : null)
+    const accentColor = imageTokens?.accentColor ?? appearance.accentColor
     root.dataset.interface = appearance.interfaceStyle
-    root.dataset.colorTheme = appearance.colorTheme
+    root.dataset.themeSource = themeSource
+    if (themeSource === 'color') root.dataset.colorTheme = appearance.colorTheme
+    else delete root.dataset.colorTheme
     root.dataset.density = appearance.density
     root.dataset.completedStyle = appearance.completedTaskStyle
-    const backgroundPreset = findAppearanceBackgroundPreset(appearance.backgroundPreset)
-    root.dataset.background = backgroundPreset || appearance.backgroundAssetId ? 'custom' : 'none'
-    root.dataset.backgroundPreset = backgroundPreset?.id ?? 'none'
-    root.style.setProperty('--primary', appearance.accentColor)
-    root.style.setProperty('--focus', appearance.accentColor)
-    root.style.setProperty('--primary-soft', `color-mix(in srgb, ${appearance.accentColor} 13%, var(--surface))`)
-    root.style.setProperty('--primary-hover', `color-mix(in srgb, ${appearance.accentColor} 86%, #000)`)
-    root.style.setProperty('--primary-ink', `color-mix(in srgb, ${appearance.accentColor} 78%, var(--text))`)
-    root.style.setProperty('--activity-rail-background', appearance.accentColor)
-    root.style.setProperty('--activity-rail-border', appearance.accentColor)
-    root.style.setProperty('--sidebar-background', `color-mix(in srgb, ${appearance.accentColor} 14%, var(--surface))`)
-    root.style.setProperty('--sidebar-border', `color-mix(in srgb, ${appearance.accentColor} 12%, var(--surface))`)
-    root.style.setProperty('--sidebar-footer-background', `color-mix(in srgb, ${appearance.accentColor} 14%, var(--surface))`)
-    root.style.setProperty('--sidebar-hover-background', `color-mix(in srgb, ${appearance.accentColor} 19%, var(--surface))`)
-    root.style.setProperty('--sidebar-active-background', `color-mix(in srgb, ${appearance.accentColor} 27%, var(--surface))`)
-    root.style.setProperty('--sidebar-active-color', `color-mix(in srgb, ${appearance.accentColor} 13%, var(--text))`)
+    root.dataset.background = hasImageBackground ? 'custom' : 'none'
+    root.dataset.backgroundPreset = imageTheme?.id ?? 'none'
+    root.dataset.sidebarTone = imageTokens?.sidebarTone ?? 'dark'
+    const lightSidebar = imageTokens?.sidebarTone === 'light'
+    root.style.setProperty('--image-sidebar-scrim', lightSidebar ? 'rgb(8 18 22 / 48%)' : 'rgb(255 255 255 / 42%)')
+    root.style.setProperty('--image-sidebar-active', lightSidebar ? 'rgb(255 255 255 / 16%)' : 'rgb(255 255 255 / 48%)')
+    root.style.setProperty('--image-sidebar-text', lightSidebar ? '#F9FCFC' : '#253037')
+    root.style.setProperty('--app-background-position', imageTheme?.backgroundPosition ?? 'center')
+    root.style.setProperty('--primary', accentColor)
+    root.style.setProperty('--focus', accentColor)
+    root.style.setProperty('--primary-soft', `color-mix(in srgb, ${accentColor} 13%, var(--surface))`)
+    root.style.setProperty('--primary-hover', `color-mix(in srgb, ${accentColor} 86%, #000)`)
+    root.style.setProperty('--primary-ink', `color-mix(in srgb, ${accentColor} 78%, var(--text))`)
+    root.style.setProperty('--activity-rail-background', accentColor)
+    root.style.setProperty('--activity-rail-border', accentColor)
+    root.style.setProperty('--sidebar-background', `color-mix(in srgb, ${accentColor} 14%, var(--surface))`)
+    root.style.setProperty('--sidebar-border', `color-mix(in srgb, ${accentColor} 12%, var(--surface))`)
+    root.style.setProperty('--sidebar-footer-background', `color-mix(in srgb, ${accentColor} 14%, var(--surface))`)
+    root.style.setProperty('--sidebar-hover-background', `color-mix(in srgb, ${accentColor} 19%, var(--surface))`)
+    root.style.setProperty('--sidebar-active-background', `color-mix(in srgb, ${accentColor} 27%, var(--surface))`)
+    root.style.setProperty('--sidebar-active-color', `color-mix(in srgb, ${accentColor} 13%, var(--text))`)
     root.style.setProperty('--app-font-size', `${appearance.fontSize}px`)
     root.style.setProperty('--surface-opacity', `${appearance.surfaceOpacity / 100}`)
     root.style.setProperty('--surface-alpha', `${appearance.surfaceOpacity}%`)
-    const backgroundOpacity = backgroundPreset || appearance.backgroundAssetId ? Math.min(appearance.surfaceOpacity, 86) : appearance.surfaceOpacity
-    const backgroundOverlayOpacity = backgroundPreset || appearance.backgroundAssetId ? Math.min(appearance.surfaceOpacity, 46) : appearance.surfaceOpacity
+    const backgroundOpacity = hasImageBackground ? Math.min(appearance.surfaceOpacity, 86) : appearance.surfaceOpacity
+    const backgroundOverlayOpacity = hasImageBackground ? Math.min(appearance.surfaceOpacity, 46) : appearance.surfaceOpacity
     root.style.setProperty('--background-content-alpha', `${backgroundOpacity}%`)
     root.style.setProperty('--background-overlay-alpha', `${backgroundOverlayOpacity}%`)
     root.style.setProperty('--background-brightness', `${appearance.backgroundBrightness}%`)
     root.style.setProperty('--background-blur', `${appearance.backgroundBlur}px`)
-    root.style.setProperty('--app-background-image', backgroundPreset?.background ?? (appearance.backgroundAssetId ? `url("doit-asset://asset/${appearance.backgroundAssetId}")` : 'none'))
+    root.style.setProperty('--app-background-image', hasImageBackground ? (imageTheme?.imageUrl ? `url("${imageTheme.imageUrl}")` : `url("doit-asset://asset/${appearance.backgroundAssetId}")`) : 'none')
     let fontStyle = document.getElementById('doit-imported-font') as HTMLStyleElement | null
     if (!fontStyle) { fontStyle = document.createElement('style'); fontStyle.id = 'doit-imported-font'; document.head.append(fontStyle) }
     if (appearance.fontAssetId) {

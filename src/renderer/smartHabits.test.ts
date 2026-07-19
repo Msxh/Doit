@@ -21,21 +21,21 @@ describe('smart habit entries', () => {
     ])
   })
 
-  it('emits exactly seven local days and skips unscheduled weekdays', () => {
+  it('keeps recent-seven habits on the current day instead of pre-rendering future check-ins', () => {
     const weekdays: HabitDTO = { ...habit, id: 'weekdays', frequency: { ...habit.frequency, type: 'specific-days', daysOfWeek: [1, 2, 3, 4, 5] } }
     const entries = buildSmartHabitEntries([weekdays], [], 'next7', '2026-07-16')
-    expect(entries.map((item) => item.localDate)).toEqual(['2026-07-16', '2026-07-17', '2026-07-20', '2026-07-21', '2026-07-22'])
+    expect(entries.map((item) => item.localDate)).toEqual(['2026-07-16'])
   })
 
-  it('shows interval habits only on dates aligned to their anchor', () => {
+  it('does not add a future interval occurrence to recent-seven', () => {
     const interval: HabitDTO = { ...habit, id: 'interval', frequency: { type: 'interval', target: 1, daysOfWeek: [], intervalDays: 3, startDate: '2026-07-16', endDate: null } }
     expect(buildSmartHabitEntries([interval], [], 'next7', '2026-07-16').map((item) => item.localDate)).toEqual([
-      '2026-07-16', '2026-07-19', '2026-07-22'
+      '2026-07-16'
     ])
   })
 
-  it('counts the same scheduled entries shown in both smart lists', () => {
+  it('counts only the current-day entries shown in both smart lists', () => {
     const todayOnly = { ...habit, id: 'today-only', showInNext7: false }
-    expect(countSmartHabitEntries([habit, todayOnly], '2026-07-16')).toEqual({ today: 2, next7: 7 })
+    expect(countSmartHabitEntries([habit, todayOnly], '2026-07-16')).toEqual({ today: 2, next7: 1 })
   })
 })

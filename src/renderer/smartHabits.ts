@@ -1,5 +1,4 @@
 import type { HabitCheckInDTO, HabitDTO } from '../shared/types'
-import { addCalendarDays } from '../shared/zonedDate'
 import { isHabitScheduledOn } from '../shared/habitSchedule'
 
 export interface SmartHabitEntry {
@@ -13,18 +12,17 @@ const SECTION_ORDER: Record<HabitDTO['section'], number> = { morning: 0, afterno
 
 export function buildSmartHabitEntries(habits: HabitDTO[], checkIns: HabitCheckInDTO[], view: 'today' | 'next7', today: string): SmartHabitEntry[] {
   const byHabitAndDate = new Map(checkIns.map((item) => [`${item.habitId}:${item.localDate}`, item]))
-  const days = Array.from({ length: view === 'today' ? 1 : 7 }, (_, index) => addCalendarDays(today, index))
   const visible = habits.filter((habit) => !habit.archivedAt && (view === 'today' ? habit.showInToday : habit.showInNext7))
 
-  return days.flatMap((localDate) => visible
-    .filter((habit) => isHabitScheduledOn(habit.frequency, localDate))
+  return visible
+    .filter((habit) => isHabitScheduledOn(habit.frequency, today))
     .sort((left, right) => SECTION_ORDER[left.section] - SECTION_ORDER[right.section] || left.position - right.position || left.id.localeCompare(right.id))
     .map((habit) => ({
-      id: `${habit.id}:${localDate}`,
+      id: `${habit.id}:${today}`,
       habit,
-      localDate,
-      checkIn: byHabitAndDate.get(`${habit.id}:${localDate}`) ?? null
-    })))
+      localDate: today,
+      checkIn: byHabitAndDate.get(`${habit.id}:${today}`) ?? null
+    }))
 }
 
 export function countSmartHabitEntries(habits: HabitDTO[], today: string): { today: number; next7: number } {

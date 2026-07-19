@@ -65,8 +65,33 @@ describe('SettingsDialog', () => {
 
     expect(scroll).not.toBeNull()
     expect(scroll).not.toContainElement(close)
-    expect(close.parentElement).toHaveClass('settings-content')
+    expect(close.parentElement).toHaveClass('settings-content-header')
+    expect(close.parentElement?.parentElement).toHaveClass('settings-content')
     expect(dialog.parentElement).toHaveClass('settings-layer')
+  })
+
+  it('reserves a dedicated header row for the close control above the settings scrollport', () => {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(<QueryClientProvider client={queryClient}><SettingsDialog open settings={settings} onClose={vi.fn()} onChanged={vi.fn()} /></QueryClientProvider>)
+
+    const dialog = screen.getByRole('dialog', { name: '设置' })
+    const header = dialog.querySelector('.settings-content-header')
+    const close = within(dialog).getByRole('button', { name: '关闭设置' })
+    const scroll = dialog.querySelector('.settings-scroll')
+
+    expect(header).toContainElement(close)
+    expect(header?.nextElementSibling).toBe(scroll)
+    expect(scroll?.previousElementSibling).toBe(header)
+  })
+
+  it('uses a dedicated scrollport below the fixed appearance section menu', () => {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(<QueryClientProvider client={queryClient}><SettingsDialog open settings={settings} onClose={vi.fn()} onChanged={vi.fn()} /></QueryClientProvider>)
+    const dialog = screen.getByRole('dialog', { name: '设置' })
+    const scroll = dialog.querySelector('.settings-scroll')
+
+    expect(scroll).toHaveClass('settings-scroll-appearance')
+    expect(scroll?.querySelector('.appearance-tabs')?.nextElementSibling).toHaveClass('appearance-pane')
   })
 
   it('opens the requested settings section directly for cross-module entries', () => {
@@ -159,7 +184,7 @@ describe('SettingsDialog', () => {
     await waitFor(() => expect(update).toHaveBeenCalledWith({ appearance: { interfaceStyle: 'card' } }))
   })
 
-  it('offers the full local preset color palette without proprietary theme artwork', async () => {
+  it('activates a colour theme without retaining an image theme', async () => {
     const update = vi.fn(async () => ({ ok: true as const, data: settings }))
     Object.defineProperty(window, 'doit', { configurable: true, value: { settings: { update } } })
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
@@ -169,7 +194,7 @@ describe('SettingsDialog', () => {
       expect(screen.getByRole('button', { name: `${label}主题` })).toBeVisible()
     }
     fireEvent.click(screen.getByRole('button', { name: '秘青主题' }))
-    await waitFor(() => expect(update).toHaveBeenCalledWith({ appearance: { colorTheme: 'teal', accentColor: '#6AAEB3' } }))
+    await waitFor(() => expect(update).toHaveBeenCalledWith({ appearance: { themeSource: 'color', colorTheme: 'teal', accentColor: '#6AAEB3' } }))
   })
 
   it('uses compact TickTick theme rows and a fixed dark-night palette option', async () => {
@@ -182,26 +207,23 @@ describe('SettingsDialog', () => {
     expect(screen.getByRole('button', { name: '暗夜主题' })).toBeVisible()
     fireEvent.click(screen.getByRole('button', { name: '暗夜主题' }))
 
-    await waitFor(() => expect(update).toHaveBeenCalledWith({ appearance: { colorTheme: 'custom', accentColor: '#25304C' } }))
+    await waitFor(() => expect(update).toHaveBeenCalledWith({ appearance: { themeSource: 'color', colorTheme: 'custom', accentColor: '#25304C' } }))
   })
 
-  it('extends the colour palette with a direct custom colour and original background theme series', async () => {
+  it('keeps image themes in a separate source browser and activates only the selected picture', async () => {
     const update = vi.fn(async () => ({ ok: true as const, data: settings }))
     Object.defineProperty(window, 'doit', { configurable: true, value: { settings: { update } } })
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     render(<QueryClientProvider client={queryClient}><SettingsDialog open settings={settings} onClose={vi.fn()} onChanged={vi.fn()} /></QueryClientProvider>)
 
-    expect(screen.getByRole('button', { name: '绯红主题' })).toBeVisible()
-    expect(screen.getByLabelText('自定义主题颜色')).toBeVisible()
+    expect(screen.getByRole('tab', { name: '颜色主题' })).toBeVisible()
+    fireEvent.click(screen.getByRole('tab', { name: '图片主题' }))
     expect(screen.getByRole('heading', { name: '春节系列' })).toBeVisible()
     expect(screen.getByRole('heading', { name: '城市系列' })).toBeVisible()
     expect(screen.getByRole('heading', { name: '摄影系列' })).toBeVisible()
-
-    fireEvent.change(screen.getByLabelText('自定义主题颜色'), { target: { value: '#7C3AED' } })
     fireEvent.click(screen.getByRole('button', { name: '东京城市主题' }))
 
-    await waitFor(() => expect(update).toHaveBeenCalledWith({ appearance: { colorTheme: 'custom', accentColor: '#7C3AED' } }))
-    expect(update).toHaveBeenCalledWith({ appearance: { backgroundPreset: 'city-tokyo' } })
+    await waitFor(() => expect(update).toHaveBeenCalledWith({ appearance: { themeSource: 'image', backgroundPreset: 'city-tokyo', backgroundAssetId: null } }))
   })
 
   it('persists a selected TickTick application icon from its dedicated appearance tab', async () => {
@@ -210,8 +232,8 @@ describe('SettingsDialog', () => {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     render(<QueryClientProvider client={queryClient}><SettingsDialog open settings={settings} onClose={vi.fn()} onChanged={vi.fn()} /></QueryClientProvider>)
 
-    expect(screen.getAllByRole('tab', { name: /主题|应用图标|显示/ })).toHaveLength(3)
-    fireEvent.click(screen.getByRole('tab', { name: '应用图标' }))
+    expect(within(screen.getByRole('tablist', { name: '外观设置' })).getAllByRole('tab')).toHaveLength(3)
+    fireEvent.click(within(screen.getByRole('tablist', { name: '外观设置' })).getByRole('tab', { name: '应用图标' }))
     fireEvent.click(screen.getByRole('button', { name: '玫瑰应用图标' }))
 
     await waitFor(() => expect(update).toHaveBeenCalledWith({ appearance: { appIcon: 'rose' } }))
@@ -351,6 +373,7 @@ describe('SettingsDialog', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('导入字体失败：字体文件损坏')
     expect(screen.getByRole('button', { name: '导入 TTF/OTF' })).toBeEnabled()
     fireEvent.click(screen.getByRole('tab', { name: '主题' }))
+    fireEvent.click(within(screen.getByRole('tablist', { name: '主题来源' })).getByRole('tab', { name: '图片主题' }))
     const backgroundButton = screen.getByRole('button', { name: '选择图片' })
     fireEvent.click(backgroundButton)
     expect(await screen.findByRole('alert')).toHaveTextContent('导入背景图片失败：图片超过 50 MB')

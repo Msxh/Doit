@@ -155,6 +155,27 @@ describe('HabitsView', () => {
     await waitFor(() => expect(window.doit.habitCheckIns.set).toHaveBeenCalledWith('read', localDate, 25, '', null))
   }, 10_000)
 
+  it('keeps the right-side calendar date selection scoped to the selected habit', async () => {
+    const secondHabit: HabitDTO = { ...habit, id: 'stretch', name: '拉伸', section: 'morning' }
+    vi.mocked(window.doit.habits.list).mockResolvedValue({ ok: true, data: [habit, secondHabit] })
+    renderView()
+    await screen.findByRole('button', { name: '打卡 阅读' }, { timeout: 5_000 })
+
+    const current = new Date()
+    const previous = new Date(current)
+    previous.setDate(current.getDate() - 1)
+    const todayDate = `${current.getFullYear()}-${String(current.getMonth() + 1).padStart(2, '0')}-${String(current.getDate()).padStart(2, '0')}`
+    const previousDate = `${previous.getFullYear()}-${String(previous.getMonth() + 1).padStart(2, '0')}-${String(previous.getDate()).padStart(2, '0')}`
+
+    fireEvent.click(screen.getByRole('button', { name: `打卡日期 ${previousDate}` }))
+    fireEvent.click(await screen.findByRole('button', { name: '取消' }))
+    expect(screen.getByRole('button', { name: `打卡日期 ${previousDate}` })).toHaveAttribute('aria-pressed', 'true')
+
+    fireEvent.click(screen.getByRole('button', { name: '选择拉伸' }))
+    await waitFor(() => expect(screen.getByRole('button', { name: `打卡日期 ${previousDate}` })).toHaveAttribute('aria-pressed', 'false'))
+    expect(screen.getByRole('button', { name: `打卡日期 ${todayDate}` })).toHaveAttribute('aria-pressed', 'true')
+  }, 10_000)
+
   it('blocks duplicate check-ins and closing while a save is pending', async () => {
     let resolveSave!: () => void
     const onClose = vi.fn()
@@ -201,4 +222,29 @@ describe('HabitsView', () => {
     expect(screen.getByText('晚上')).toBeInTheDocument()
     await waitFor(() => expect(check).toHaveTextContent('📖'))
   }, 10_000)
+
+  it('only shows habits scheduled for today in the today habit list', async () => {
+    const tomorrowWeekday = (new Date().getDay() + 1) % 7
+    const unscheduledToday: HabitDTO = {
+      ...habit,
+      id: 'weekend-only',
+      name: '休息日拉伸',
+      frequency: { type: 'specific-days', target: 1, daysOfWeek: [tomorrowWeekday], startDate: '2020-01-01', endDate: null }
+    }
+    vi.mocked(window.doit.habits.list).mockResolvedValue({ ok: true, data: [habit, unscheduledToday] })
+    renderView()
+
+    await screen.findByRole('button', { name: '打卡 阅读' }, { timeout: 5_000 })
+    expect(screen.getByText('今日习惯')).toBeInTheDocument()
+    expect(screen.queryByText('休息日拉伸')).not.toBeInTheDocument()
+  })
+
+  it('does not show habits opted out of the today workspace', async () => {
+    const hiddenFromToday: HabitDTO = { ...habit, id: 'hidden-today', name: '仅在最近七天显示', showInToday: false }
+    vi.mocked(window.doit.habits.list).mockResolvedValue({ ok: true, data: [habit, hiddenFromToday] })
+    renderView()
+
+    await screen.findByRole('button', { name: '打卡 阅读' }, { timeout: 5_000 })
+    expect(screen.queryByText('仅在最近七天显示')).not.toBeInTheDocument()
+  })
 })

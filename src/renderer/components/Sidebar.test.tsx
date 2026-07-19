@@ -47,21 +47,19 @@ describe('Sidebar', () => {
     expect(container.querySelector('.sidebar > .sidebar-footer')).toBeNull()
   })
 
-  it('keeps folder creation inside the List add menu', () => {
+  it('opens list creation directly from the List add button', () => {
     const onAddList = vi.fn()
     render(<Sidebar {...baseProps} onAddList={onAddList} />)
 
-    expect(screen.queryByRole('button', { name: '新建文件夹' })).not.toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: '添加清单' }))
-    const addMenu = screen.getByRole('menu', { name: '添加到清单' })
-    expect(addMenu).toHaveClass('floating-menu', 'sidebar-list-menu')
-    expect(addMenu.closest('.sidebar')).toBeNull()
-    fireEvent.click(screen.getByRole('menuitem', { name: '新建清单' }))
-    expect(onAddList).toHaveBeenCalledTimes(1)
+    const addButton = screen.getByRole('button', { name: '添加清单' })
+    expect(addButton).not.toHaveAttribute('aria-expanded')
 
-    fireEvent.click(screen.getByRole('button', { name: '添加清单' }))
-    fireEvent.click(screen.getByRole('menuitem', { name: '新建文件夹' }))
-    expect(screen.getByRole('textbox', { name: '文件夹名称' })).toBeInTheDocument()
+    fireEvent.click(addButton)
+
+    expect(onAddList).toHaveBeenCalledTimes(1)
+    expect(screen.queryByRole('menu', { name: '添加到清单' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('menuitem', { name: '新建清单' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('menuitem', { name: '新建文件夹' })).not.toBeInTheDocument()
   })
 
   it('defaults the task navigation to TickTick’s three primary smart lists', () => {
@@ -176,19 +174,33 @@ describe('Sidebar', () => {
     expect(screen.getByRole('button', { name: '工作任务' }).querySelector('.list-semantic-icon')).toHaveStyle({ color: '#FF5D5D' })
   })
 
-  it('keeps task and a concrete list mutually exclusive and manages the list menu', async () => {
+  it('opens the full list menu from both the row context menu and the visible more button', async () => {
     const custom = { id: 'work', folderId: null, name: '工作任务', color: '#FF5D5D', icon: 'work' as const, system: false, position: 1, itemCount: 4, viewType: 'board' as const, contentType: 'task' as const, smartVisibility: 'all' as const }
     const onEditList = vi.fn()
     render(<Sidebar {...baseProps} view="all" listId="work" lists={[...baseProps.lists, custom]} smartLists={{ inbox: 'show', today: 'show', tomorrow: 'hide', next7: 'show', all: 'show', completed: 'show', abandoned: 'nonempty', trash: 'show' }} onEditList={onEditList} />)
     expect(screen.getByText('工作任务').closest('button')).toHaveAttribute('aria-current', 'page')
     expect(screen.getByRole('button', { name: '任务' })).not.toHaveAttribute('aria-current')
+
+    const row = screen.getByRole('button', { name: /^工作任务/ }).closest('.list-nav-row')!
+    fireEvent.contextMenu(row, { clientX: 280, clientY: 120 })
+
+    const contextMenu = screen.getByRole('menu', { name: '清单菜单：工作任务' })
+    expect(contextMenu).toHaveClass('floating-menu', 'sidebar-list-menu')
+    expect(contextMenu).toHaveStyle({ top: '125px' })
+    for (const name of ['编辑', '置顶', '复制', '共享', '打开新窗口', '归档', '删除']) {
+      expect(screen.getByRole('menuitem', { name })).toBeInTheDocument()
+    }
+    await waitFor(() => expect(screen.getByRole('menuitem', { name: '编辑' })).toHaveFocus())
+    fireEvent.pointerDown(document.body)
+    await waitFor(() => expect(screen.queryByRole('menu', { name: '清单菜单：工作任务' })).not.toBeInTheDocument())
+
     const trigger = screen.getByRole('button', { name: '管理清单：工作任务' })
     fireEvent.click(trigger)
     expect(trigger).toHaveAttribute('aria-expanded', 'true')
     const menu = screen.getByRole('menu', { name: '清单菜单：工作任务' })
     expect(menu).toHaveClass('floating-menu', 'sidebar-list-menu')
     expect(menu.closest('.sidebar')).toBeNull()
-    await waitFor(() => expect(screen.getByRole('menuitem', { name: '编辑清单' })).toHaveFocus())
+    await waitFor(() => expect(screen.getByRole('menuitem', { name: '编辑' })).toHaveFocus())
     fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' })
     await waitFor(() => expect(trigger).toHaveFocus())
   })

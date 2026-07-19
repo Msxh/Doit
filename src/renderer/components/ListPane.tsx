@@ -311,19 +311,22 @@ function smartHabitGroupTitle(localDate: string, timeZone: string): string {
 
 function groupSmartListTasks(tasks: TaskDTO[], timeZone: string) {
   const grouped = new Map<string, TaskDTO[]>()
+  const today = dateKeyInTimeZone(new Date(), timeZone)
   for (const task of tasks) {
     const localDate = task.localDate ?? task.dueAt?.slice(0, 10) ?? task.startAt?.slice(0, 10) ?? 'unscheduled'
-    grouped.set(localDate, [...(grouped.get(localDate) ?? []), task])
+    const groupKey = localDate !== 'unscheduled' && localDate < today ? 'overdue' : localDate
+    grouped.set(groupKey, [...(grouped.get(groupKey) ?? []), task])
   }
-  const today = dateKeyInTimeZone(new Date(), timeZone)
   const orderedDates = [...grouped.keys()].sort((left, right) => {
+    if (left === 'overdue') return -1
+    if (right === 'overdue') return 1
     if (left === 'unscheduled') return 1
     if (right === 'unscheduled') return -1
     return left.localeCompare(right)
   })
   return orderedDates.map((localDate) => ({
     id: `smart-date:${localDate}`,
-    title: localDate === 'unscheduled' ? '未安排' : smartTaskGroupTitle(localDate, today),
+    title: localDate === 'overdue' ? '已逾期' : localDate === 'unscheduled' ? '未安排' : smartTaskGroupTitle(localDate, today),
     value: null,
     tasks: grouped.get(localDate) ?? []
   }))

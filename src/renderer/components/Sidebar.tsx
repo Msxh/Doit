@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
-  Ban, Briefcase, Check, CheckCircle2, ChevronDown, ChevronRight, Filter,
-  MoreHorizontal, Plus, Sunrise, Tag, Trash2, X
+  Archive, Ban, Briefcase, Check, CheckCircle2, ChevronDown, ChevronRight, Copy,
+  ExternalLink, Filter, MoreHorizontal, Pencil, Pin, Plus, Share2, Sunrise, Tag, Trash2, X
 } from 'lucide-react'
 import type { FilterDTO, FolderDTO, ListDTO, SidebarCountMode, SmartListCountsDTO, SmartListKey, SmartListSettingsDTO, TagDTO, TaskListViewId, TaskScope, ViewId } from '../../shared/types'
 import ListIcon from './ListIcon'
@@ -28,6 +28,11 @@ interface Props {
   onDissolveFolder?: (folder: FolderDTO) => Promise<void>
   onReorderFolders?: (ids: string[]) => Promise<void>
   onMoveList?: (list: ListDTO, folderId: string | null, before?: ListDTO) => Promise<void>
+  onPinList?: (list: ListDTO) => Promise<void> | void
+  onDuplicateList?: (list: ListDTO) => Promise<void> | void
+  onShareList?: (list: ListDTO) => Promise<void> | void
+  onOpenListWindow?: (list: ListDTO) => Promise<void> | void
+  onArchiveList?: (list: ListDTO) => Promise<void> | void
   onCreateFolderFromLists?: (source: ListDTO, target: ListDTO, name: string) => Promise<void>
   smartLists?: SmartListSettingsDTO
   smartCounts?: SmartListCountsDTO
@@ -60,8 +65,6 @@ export default function Sidebar(props: Props) {
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({})
   const [sectionCollapsed, setSectionCollapsed] = useState<Record<'lists' | 'tags' | 'filters', boolean>>({ lists: false, tags: false, filters: false })
   const [hoveredHeading, setHoveredHeading] = useState<'lists' | 'tags' | 'filters' | null>(null)
-  const [creatingFolder, setCreatingFolder] = useState(false)
-  const [name, setName] = useState('')
   const [creatingTagParentId, setCreatingTagParentId] = useState<string | null | undefined>(undefined)
   const [editingTag, setEditingTag] = useState<TagDTO | null>(null)
   const [hoveredTagId, setHoveredTagId] = useState<string | null>(null)
@@ -72,9 +75,9 @@ export default function Sidebar(props: Props) {
   const [pairFolderName, setPairFolderName] = useState('新文件夹')
   const [pairFolderError, setPairFolderError] = useState<string | null>(null)
   const [menuId, setMenuId] = useState<string | null>(null)
+  const [listContextPoint, setListContextPoint] = useState<{ listId: string; x: number; y: number } | null>(null)
   const menuTriggers = useRef<Record<string, HTMLButtonElement | null>>({})
   const listHeadingMoreTrigger = useRef<HTMLButtonElement>(null)
-  const listHeadingAddTrigger = useRef<HTMLButtonElement>(null)
   const folderRenameSubmitting = useRef(false)
   const folderRenameCancelled = useRef(false)
   const pairFolderSubmitting = useRef(false)
@@ -103,12 +106,6 @@ export default function Sidebar(props: Props) {
     return () => document.removeEventListener('pointerdown', closeOutside)
   }, [menuId])
 
-  const submitFolder = async () => {
-    if (!name.trim()) return
-    await props.onCreateFolder(name.trim())
-    setName('')
-    setCreatingFolder(false)
-  }
   const startFolderRename = (folder: FolderDTO) => {
     folderRenameCancelled.current = false
     setMenuId(null)
@@ -183,11 +180,9 @@ export default function Sidebar(props: Props) {
 
         <div className="sidebar-heading sidebar-section-heading" role="group" aria-label="清单" data-sidebar-menu data-hovered={hoveredHeading === 'lists' || menuId?.startsWith('heading:lists:') ? 'true' : undefined} onPointerEnter={() => setHoveredHeading('lists')} onPointerLeave={() => setHoveredHeading((value) => value === 'lists' ? null : value)} onDragOver={(event) => event.preventDefault()} onDrop={(event) => dropInto(event, null)}>
           <div className="sidebar-heading-label"><button type="button" className="sidebar-heading-toggle" aria-label={`${sectionCollapsed.lists ? '展开' : '折叠'}清单`} aria-expanded={!sectionCollapsed.lists} onClick={() => setSectionCollapsed((state) => ({ ...state, lists: !state.lists }))}>{sectionCollapsed.lists ? <ChevronRight size={14} /> : <ChevronDown size={14} />}</button><span>清单</span></div>
-          <div className="sidebar-heading-actions"><button ref={listHeadingMoreTrigger} type="button" onClick={() => setMenuId((value) => value === 'heading:lists:more' ? null : 'heading:lists:more')} aria-label="管理清单" aria-expanded={menuId === 'heading:lists:more'}><MoreHorizontal size={16} /></button><button ref={listHeadingAddTrigger} type="button" onClick={() => setMenuId((value) => value === 'heading:lists:add' ? null : 'heading:lists:add')} aria-label="添加清单" aria-expanded={menuId === 'heading:lists:add'}><Plus size={18} /></button></div>
+          <div className="sidebar-heading-actions"><button ref={listHeadingMoreTrigger} type="button" onClick={() => setMenuId((value) => value === 'heading:lists:more' ? null : 'heading:lists:more')} aria-label="管理清单" aria-expanded={menuId === 'heading:lists:more'}><MoreHorizontal size={16} /></button><button type="button" onClick={() => props.onAddList()} aria-label="添加清单"><Plus size={18} /></button></div>
           {menuId === 'heading:lists:more' && <FloatingMenu anchor={listHeadingMoreTrigger.current} treeId="sidebar-heading-lists-more" className="list-menu sidebar-list-menu" label="管理清单菜单" onClose={() => setMenuId(null)}><button role="menuitem" onClick={() => { setSectionCollapsed((state) => ({ ...state, lists: true })); setMenuId(null) }}>折叠全部</button><button role="menuitem" onClick={() => { setSectionCollapsed((state) => ({ ...state, lists: false })); setMenuId(null) }}>展开全部</button></FloatingMenu>}
-          {menuId === 'heading:lists:add' && <FloatingMenu anchor={listHeadingAddTrigger.current} treeId="sidebar-heading-lists-add" className="list-menu sidebar-list-menu" label="添加到清单" onClose={() => setMenuId(null)}><button role="menuitem" onClick={() => { setMenuId(null); props.onAddList() }}>新建清单</button><button role="menuitem" onClick={() => { setMenuId(null); setSectionCollapsed((state) => ({ ...state, lists: false })); setCreatingFolder(true) }}>新建文件夹</button></FloatingMenu>}
         </div>
-        {creatingFolder && <div className="inline-creator"><input autoFocus value={name} onChange={(event) => setName(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') void submitFolder(); if (event.key === 'Escape') setCreatingFolder(false) }} placeholder="文件夹名称" aria-label="文件夹名称" /><button onClick={() => setCreatingFolder(false)} aria-label="取消"><X size={15} /></button></div>}
         {pendingFolderPair && <>
           <div className="inline-creator folder-pair-creator">
             <input autoFocus value={pairFolderName} onChange={(event) => { setPairFolderName(event.target.value); setPairFolderError(null) }} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); void submitPairFolder() } else if (event.key === 'Escape') { setPendingFolderPair(null); setPairFolderError(null) } }} aria-label={`为“${pendingFolderPair.source.name}”和“${pendingFolderPair.target.name}”创建文件夹`} />
@@ -254,12 +249,19 @@ export default function Sidebar(props: Props) {
       list: { ...list, itemCount: countMode === 'hidden' ? 0 : countMode === 'tasks' ? list.taskCount ?? (list.contentType === 'note' ? 0 : list.itemCount) : list.itemCount }, inset, active: scope.kind === 'list' && scope.listId === list.id,
       showListColors: props.showListColors !== false,
       menuOpen: menuId === list.id,
+      contextPoint: listContextPoint?.listId === list.id ? { x: listContextPoint.x, y: listContextPoint.y } : null,
       triggerRef: (node: HTMLButtonElement | null) => { menuTriggers.current[list.id] = node },
       onNavigate: () => navigateScope({ kind: 'list', listId: list.id }),
-      onToggleMenu: () => setMenuId((value) => value === list.id ? null : list.id),
-      onCloseMenu: () => { setMenuId(null); requestAnimationFrame(() => menuTriggers.current[list.id]?.focus()) },
+      onToggleMenu: () => { setListContextPoint(null); setMenuId((value) => value === list.id ? null : list.id) },
+      onOpenContextMenu: (point: { x: number; y: number }) => { setListContextPoint({ listId: list.id, ...point }); setMenuId(list.id) },
+      onCloseMenu: () => { setMenuId(null); setListContextPoint(null); requestAnimationFrame(() => menuTriggers.current[list.id]?.focus()) },
       onEdit: () => { setMenuId(null); props.onEditList(list) },
       onRemove: () => { setMenuId(null); props.onRemoveList(list) },
+      onPin: props.onPinList ? () => props.onPinList!(list) : undefined,
+      onDuplicate: props.onDuplicateList ? () => props.onDuplicateList!(list) : undefined,
+      onShare: props.onShareList ? () => props.onShareList!(list) : undefined,
+      onOpenWindow: props.onOpenListWindow ? () => props.onOpenListWindow!(list) : undefined,
+      onArchive: props.onArchiveList ? () => props.onArchiveList!(list) : undefined,
       onDragStart: (event: React.DragEvent) => { event.dataTransfer.effectAllowed = 'move'; event.dataTransfer.setData('application/x-doit-list', list.id) },
       onDrop: (event: React.DragEvent) => {
         event.preventDefault(); event.stopPropagation()
@@ -288,14 +290,26 @@ function TickTickSmartListGlyph({ name }: { name: 'today' | 'tomorrow' | 'next7'
   )
 }
 
-function ListNavRow({ list, active, inset, menuOpen, showListColors, triggerRef, onNavigate, onToggleMenu, onCloseMenu, onEdit, onRemove, onDragStart, onDrop }: {
-  list: ListDTO; active: boolean; inset: boolean; menuOpen: boolean; showListColors: boolean; triggerRef: (node: HTMLButtonElement | null) => void; onNavigate: () => void; onToggleMenu: () => void; onCloseMenu: () => void; onEdit: () => void; onRemove: () => void; onDragStart: (event: React.DragEvent) => void; onDrop: (event: React.DragEvent) => void
+function ListNavRow({ list, active, inset, menuOpen, contextPoint, showListColors, triggerRef, onNavigate, onToggleMenu, onOpenContextMenu, onCloseMenu, onEdit, onRemove, onPin, onDuplicate, onShare, onOpenWindow, onArchive, onDragStart, onDrop }: {
+  list: ListDTO; active: boolean; inset: boolean; menuOpen: boolean; contextPoint: { x: number; y: number } | null; showListColors: boolean; triggerRef: (node: HTMLButtonElement | null) => void; onNavigate: () => void; onToggleMenu: () => void; onOpenContextMenu: (point: { x: number; y: number }) => void; onCloseMenu: () => void; onEdit: () => void; onRemove: () => void; onPin?: () => void | Promise<void>; onDuplicate?: () => void | Promise<void>; onShare?: () => void | Promise<void>; onOpenWindow?: () => void | Promise<void>; onArchive?: () => void | Promise<void>; onDragStart: (event: React.DragEvent) => void; onDrop: (event: React.DragEvent) => void
 }) {
   const menuTriggerRef = useRef<HTMLButtonElement>(null)
-  return <div className={`list-nav-row${active ? ' active' : ''}${inset ? ' inset' : ''}`} draggable onDragStart={onDragStart} onDragOver={(event) => event.preventDefault()} onDrop={onDrop} data-sidebar-menu>
+  const run = (action?: () => void | Promise<void>) => {
+    if (!action) return
+    void Promise.resolve(action()).finally(onCloseMenu)
+  }
+  return <div className={`list-nav-row${active ? ' active' : ''}${inset ? ' inset' : ''}`} draggable onContextMenu={(event) => { event.preventDefault(); onOpenContextMenu({ x: event.clientX, y: event.clientY }) }} onDragStart={onDragStart} onDragOver={(event) => event.preventDefault()} onDrop={onDrop} data-sidebar-menu>
     <button className="list-nav-main" onClick={onNavigate} aria-current={active ? 'page' : undefined}><ListIcon icon={list.icon} color={showListColors ? list.color : undefined} className={showListColors ? '' : 'list-color-hidden'} decorative /><span className="nav-label">{list.name}</span>{list.itemCount > 0 && <span className="nav-count">{list.itemCount}</span>}</button>
     <button ref={(node) => { menuTriggerRef.current = node; triggerRef(node) }} className="list-more" onClick={onToggleMenu} aria-label={`管理清单：${list.name}`} aria-haspopup="menu" aria-expanded={menuOpen}><MoreHorizontal size={16} /></button>
-    {menuOpen && <FloatingMenu anchor={menuTriggerRef.current} treeId={`sidebar-list:${list.id}`} className="list-menu sidebar-list-menu" label={`清单菜单：${list.name}`} onClose={onCloseMenu}><button role="menuitem" onClick={onEdit}>编辑清单</button><button role="menuitem" className="danger" onClick={onRemove}>删除清单</button></FloatingMenu>}
+    {menuOpen && <FloatingMenu anchor={menuTriggerRef.current} anchorPoint={contextPoint} anchorPointPlacement="below-point" treeId={`sidebar-list:${list.id}`} className="list-menu sidebar-list-menu list-context-menu" label={`清单菜单：${list.name}`} onClose={onCloseMenu}>
+      <button role="menuitem" onClick={onEdit}><Pencil size={16} />编辑</button>
+      <button role="menuitem" disabled={!onPin} onClick={() => run(onPin)}><Pin size={16} />置顶</button>
+      <button role="menuitem" disabled={!onDuplicate} onClick={() => run(onDuplicate)}><Copy size={16} />复制</button>
+      <button role="menuitem" disabled={!onShare} onClick={() => run(onShare)}><Share2 size={16} />共享</button>
+      <button role="menuitem" disabled={!onOpenWindow} onClick={() => run(onOpenWindow)}><ExternalLink size={16} />打开新窗口</button>
+      <button role="menuitem" disabled={!onArchive} onClick={() => run(onArchive)}><Archive size={16} />归档</button>
+      <button role="menuitem" className="danger" onClick={onRemove}><Trash2 size={16} />删除</button>
+    </FloatingMenu>}
   </div>
 }
 
