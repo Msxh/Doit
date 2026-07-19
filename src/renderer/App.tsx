@@ -1045,6 +1045,7 @@ export default function App() {
         onToggleChildTask={toggleTaskCompletion}
         onRetryChildTasks={() => { void selectedTaskChildrenQuery.refetch() }}
         onOpenTask={(id) => { void openEntity({ kind: 'task', id }) }}
+        onCreateTag={async (name) => { const tag = unwrap(await window.doit.tags.create(name, '#3974F6')); await invalidate(); return tag }}
         onRelationsChanged={invalidate}
         onError={(message) => showToast({ message })}
       />

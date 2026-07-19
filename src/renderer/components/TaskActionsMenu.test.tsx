@@ -89,6 +89,22 @@ describe('TaskActionsMenu', () => {
     await waitFor(() => expect(value.onUpdate).toHaveBeenCalledWith({ tags: ['tag-1', 'tag-2'] }))
   })
 
+  it('creates and selects a missing tag from the picker before saving the task', async () => {
+    const value = props()
+    const created = { id: 'tag-3', name: '临时', color: '#3974F6', parentTagId: null, position: 2, pinned: false }
+    const onCreateTag = vi.fn(async () => created)
+    render(<TaskActionsMenu {...value} onCreateTag={onCreateTag} />)
+
+    fireEvent.click(screen.getByRole('menuitem', { name: '标签' }))
+    fireEvent.change(screen.getByRole('textbox', { name: '搜索标签' }), { target: { value: '临时' } })
+    fireEvent.click(screen.getByRole('button', { name: '新建标签“临时”' }))
+
+    await waitFor(() => expect(onCreateTag).toHaveBeenCalledWith('临时'))
+    expect(screen.getByRole('checkbox', { name: '临时' })).toHaveAttribute('aria-checked', 'true')
+    fireEvent.click(screen.getByRole('button', { name: '保存' }))
+    await waitFor(() => expect(value.onUpdate).toHaveBeenCalledWith({ tags: ['tag-1', 'tag-3'] }))
+  })
+
   it('opens TickTick-style cascading pickers when their parent rows are hovered or clicked', () => {
     const value = props()
     render(<TaskActionsMenu {...value} />)

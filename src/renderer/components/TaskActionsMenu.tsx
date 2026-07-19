@@ -34,6 +34,7 @@ interface Props {
   onCopyLink?: () => Promise<unknown>
   onOpenStickyNote?: () => Promise<unknown>
   onConvertToNote?: () => Promise<unknown>
+  onCreateTag?: (name: string) => Promise<TagDTO>
 }
 
 export function taskMenuDateSummary(
@@ -61,6 +62,8 @@ export default function TaskActionsMenu(props: Props) {
   const [moveSectionListId, setMoveSectionListId] = useState<string | null>(null)
   const [tagDraft, setTagDraft] = useState<string[]>([])
   const [tagSearch, setTagSearch] = useState('')
+  const [createdTags, setCreatedTags] = useState<TagDTO[]>([])
+  const [creatingTag, setCreatingTag] = useState(false)
   const [estimateMode, setEstimateMode] = useState<'pomodoro' | 'duration'>('pomodoro')
   const [estimateValue, setEstimateValue] = useState('0')
   const moveTrigger = useRef<HTMLButtonElement>(null)
@@ -136,9 +139,30 @@ export default function TaskActionsMenu(props: Props) {
   }
   const saveTags = () => {
     const selected = new Set(tagDraft)
-    void update({ tags: props.tags.filter((tag) => selected.has(tag.id)).map((tag) => tag.id) })
+    void update({ tags: availableTags.filter((tag) => selected.has(tag.id)).map((tag) => tag.id) })
   }
-  const visibleTags = props.tags.filter((tag) => tag.name.toLocaleLowerCase().includes(tagSearch.trim().toLocaleLowerCase()))
+  const availableTags = [...props.tags, ...createdTags.filter((created) => !props.tags.some((tag) => tag.id === created.id))]
+  const trimmedTagSearch = tagSearch.trim()
+  const normalizedTagSearch = trimmedTagSearch.toLocaleLowerCase()
+  const visibleTags = availableTags.filter((tag) => tag.name.toLocaleLowerCase().includes(normalizedTagSearch))
+  const exactTag = availableTags.find((tag) => tag.name.toLocaleLowerCase() === normalizedTagSearch)
+  const createTag = async () => {
+    if (!props.onCreateTag || !trimmedTagSearch || creatingTag) return
+    if (exactTag) {
+      if (!tagDraft.includes(exactTag.id)) toggleTag(exactTag.id)
+      setTagSearch('')
+      return
+    }
+    setCreatingTag(true)
+    try {
+      const created = await props.onCreateTag(trimmedTagSearch)
+      setCreatedTags((current) => current.some((tag) => tag.id === created.id) ? current : [...current, created])
+      setTagDraft((current) => current.includes(created.id) ? current : [...current, created.id])
+      setTagSearch('')
+    } catch {
+      // The parent surfaces the create error and the current tag draft remains editable.
+    } finally { setCreatingTag(false) }
+  }
   const visibleMoveLists = props.lists.filter((list) => {
     if (list.contentType !== 'task' && list.contentType !== 'mixed') return false
     return list.name.toLocaleLowerCase().includes(moveSearch.trim().toLocaleLowerCase())
@@ -224,12 +248,13 @@ export default function TaskActionsMenu(props: Props) {
       </FloatingMenu>}
 
       {submenu === 'tags' && tagTrigger.current && <FloatingMenu anchor={tagTrigger.current} treeId={treeId} placement="right-start" className="task-tag-picker" label="设置任务标签" role="dialog" restoreFocus onClose={() => setSubmenu(null)}>
-        <div className="task-tag-search"><Search size={16} aria-hidden="true" />{props.tags.filter((tag) => tagDraft.includes(tag.id)).map((tag) => <span key={tag.id} className="task-tag-selected"><span>{tag.name}</span><button type="button" aria-label={`移除标签：${tag.name}`} onClick={() => removeTag(tag.id)}><X size={13} /></button></span>)}<input value={tagSearch} onChange={(event) => setTagSearch(event.target.value)} placeholder="输入标签" aria-label="搜索标签" /></div>
+        <div className="task-tag-search"><Search size={16} aria-hidden="true" />{availableTags.filter((tag) => tagDraft.includes(tag.id)).map((tag) => <span key={tag.id} className="task-tag-selected"><span>{tag.name}</span><button type="button" aria-label={`移除标签：${tag.name}`} onClick={() => removeTag(tag.id)}><X size={13} /></button></span>)}<input value={tagSearch} onChange={(event) => setTagSearch(event.target.value)} placeholder="输入标签" aria-label="搜索标签" onKeyDown={(event) => { if (event.key === 'Enter' && trimmedTagSearch) { event.preventDefault(); void createTag() } }} /></div>
         <div className="task-tag-options" role="group" aria-label="标签列表">
           {visibleTags.length ? visibleTags.map((tag) => {
             const selected = tagDraft.includes(tag.id)
             return <button key={tag.id} type="button" role="checkbox" aria-checked={selected} onClick={() => toggleTag(tag.id)}><span className="tag-check">{selected && <Check size={13} />}</span><span className="tag-dot" style={{ background: tag.color }} /><span>{tag.name}</span></button>
-          }) : <div className="task-tag-empty"><Tags size={46} strokeWidth={1.35} /><span>{props.tags.length ? '没有匹配的标签' : '没有标签'}</span></div>}
+          }) : <div className="task-tag-empty"><Tags size={46} strokeWidth={1.35} /><span>{availableTags.length ? '没有匹配的标签' : '没有标签'}</span></div>}
+          {props.onCreateTag && trimmedTagSearch && !exactTag && <button type="button" className="task-tag-create" disabled={creatingTag} onClick={() => void createTag()}>{creatingTag ? '新建中…' : `新建标签“${trimmedTagSearch}”`}</button>}
         </div>
         <div className="task-tag-actions"><button type="button" className="primary-button" onClick={saveTags}>保存</button><button type="button" className="secondary-button" onClick={() => setSubmenu(null)}>取消</button></div>
       </FloatingMenu>}

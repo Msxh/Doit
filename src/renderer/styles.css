@@ -1004,6 +1004,8 @@ button.search-result-check:hover { color: var(--primary); }
 .task-tag-options > button[aria-checked="true"] .tag-check { border-color: var(--primary); background: var(--primary); }
 .task-tag-options .tag-dot { width: 8px; height: 8px; flex: 0 0 auto; border-radius: 50%; }
 .task-tag-options > button > span:last-child { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.task-tag-options > .task-tag-create { margin-top: 4px; border-top: 1px solid color-mix(in srgb, var(--border) 62%, transparent); border-radius: 0 0 6px 6px; color: var(--primary); font-weight: 600; }
+.task-tag-options > .task-tag-create:hover, .task-tag-options > .task-tag-create:focus-visible { background: var(--primary-soft); color: var(--primary-ink); }
 .task-tag-empty { min-height: 174px; display: grid; place-content: center; justify-items: center; gap: 9px; color: var(--text-muted); font-size: 12px; }
 .task-tag-actions { padding: 8px 12px 10px; border-top: 1px solid color-mix(in srgb, var(--border) 62%, transparent); display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .task-tag-actions button { min-height: 30px; padding: 0 8px; }
