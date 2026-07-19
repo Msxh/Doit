@@ -1,0 +1,5 @@
+/* TickTick keeps the sidebar list menu deliberately compact. */
+.floating-menu.list-context-menu {
+  width: 168px;
+  border-radius: 10px;
+}
