@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import {
   Ban, CalendarClock, CalendarX, Check, ChevronDown, Circle, FileText, Flag, FolderOpen,
-  Hash, Paperclip, Pin, Plus, RotateCcw, Timer, Trash2, X
+  Hash, MoreHorizontal, Paperclip, Pin, Plus, RotateCcw, Timer, Trash2, X
 } from 'lucide-react'
 import type {
   CheckItemDTO, ListDTO, NoteDTO, NotePatchInput, RelocateTaskInput, RichTextDocument,
@@ -14,6 +14,7 @@ import { currentTaskOccurrenceKey } from '../taskDates'
 import FloatingMenu from './FloatingMenu'
 import ListIcon from './ListIcon'
 import RichTextEditor from './RichTextEditor'
+import TaskActionsMenu from './TaskActionsMenu'
 import TaskSchedulePicker from './TaskSchedulePicker'
 
 interface Props {
@@ -38,7 +39,12 @@ interface Props {
   onRestoreTask: (id: string) => Promise<void>
   onAbandonTask?: (task: TaskDTO) => Promise<void>
   onSkipTaskOccurrence?: (task: TaskDTO, occurrenceKey: string) => Promise<void>
-  onStartFocus?: (task: TaskDTO) => Promise<void>
+  onStartFocus?: (task: TaskDTO, mode: 'pomodoro' | 'stopwatch') => Promise<void>
+  onDuplicateTask?: (task: TaskDTO) => Promise<void>
+  onCopyTaskLink?: (task: TaskDTO) => Promise<void>
+  onOpenTaskStickyNote?: (task: TaskDTO) => Promise<void>
+  onConvertTaskToNote?: (task: TaskDTO) => Promise<void>
+  focusMinutes?: number
   onRestoreNote: (id: string) => Promise<void>
   onRelocateTask?: (task: TaskDTO, patch: Omit<RelocateTaskInput, 'taskId' | 'expectedRevision'>) => Promise<void>
   onCreateChildTask?: (parent: TaskDTO, title: string) => Promise<TaskDTO>
@@ -92,7 +98,7 @@ export default function DetailPanel(props: Props) {
     <aside ref={panelRef} className="detail-panel open" role="dialog" aria-labelledby="detail-dialog-label" onKeyDown={handlePanelKeyDown}>
         <h2 id="detail-dialog-label" className="sr-only">{task ? '任务详情' : '笔记详情'}</h2>
         {task ? (
-          <TaskDetail key={task.id} task={task} childTasks={props.childTasks ?? []} childTasksLoading={props.childTasksLoading ?? false} childTasksError={props.childTasksError ?? false} lists={props.lists} sections={props.sections ?? []} tags={props.tags} weekStartsOn={props.weekStartsOn ?? 0} timeFormat={props.timeFormat ?? 'system'} showTimeZone={props.showTimeZone ?? false} onClose={props.onClose} onUpdate={props.onUpdateTask} onRemove={props.onRemoveTask} onRestore={props.onRestoreTask} onAbandon={props.onAbandonTask ?? (async () => undefined)} onSkipOccurrence={props.onSkipTaskOccurrence ?? (async () => undefined)} onStartFocus={props.onStartFocus ?? (async () => undefined)} onRelocate={props.onRelocateTask ?? (async () => undefined)} onCreateChildTask={props.onCreateChildTask ?? (async () => task)} onToggleChildTask={props.onToggleChildTask ?? (async () => undefined)} onRetryChildTasks={props.onRetryChildTasks ?? (() => undefined)} onOpenTask={props.onOpenTask ?? (() => undefined)} onRelationsChanged={props.onRelationsChanged ?? (async () => undefined)} onError={props.onError ?? (() => undefined)} />
+          <TaskDetail key={task.id} task={task} childTasks={props.childTasks ?? []} childTasksLoading={props.childTasksLoading ?? false} childTasksError={props.childTasksError ?? false} lists={props.lists} sections={props.sections ?? []} tags={props.tags} weekStartsOn={props.weekStartsOn ?? 0} timeFormat={props.timeFormat ?? 'system'} showTimeZone={props.showTimeZone ?? false} focusMinutes={props.focusMinutes} onClose={props.onClose} onUpdate={props.onUpdateTask} onRemove={props.onRemoveTask} onRestore={props.onRestoreTask} onAbandon={props.onAbandonTask ?? (async () => undefined)} onSkipOccurrence={props.onSkipTaskOccurrence ?? (async () => undefined)} onStartFocus={props.onStartFocus ?? (async () => undefined)} onDuplicate={props.onDuplicateTask} onCopyLink={props.onCopyTaskLink} onOpenStickyNote={props.onOpenTaskStickyNote} onConvertToNote={props.onConvertTaskToNote} onRelocate={props.onRelocateTask ?? (async () => undefined)} onCreateChildTask={props.onCreateChildTask ?? (async () => task)} onToggleChildTask={props.onToggleChildTask ?? (async () => undefined)} onRetryChildTasks={props.onRetryChildTasks ?? (() => undefined)} onOpenTask={props.onOpenTask ?? (() => undefined)} onRelationsChanged={props.onRelationsChanged ?? (async () => undefined)} onError={props.onError ?? (() => undefined)} />
         ) : note ? (
           <NoteDetail key={note.id} note={note} lists={props.lists} sections={props.sections ?? []} tags={props.tags} onClose={props.onClose} onUpdate={props.onUpdateNote} onRemove={props.onRemoveNote} onRestore={props.onRestoreNote} />
         ) : (
@@ -102,10 +108,11 @@ export default function DetailPanel(props: Props) {
   )
 }
 
-function TaskDetail({ task, childTasks, childTasksLoading, childTasksError, lists, sections, tags, weekStartsOn, timeFormat, showTimeZone, onClose, onUpdate, onRemove, onRestore, onAbandon, onSkipOccurrence, onStartFocus, onRelocate, onCreateChildTask, onToggleChildTask, onRetryChildTasks, onOpenTask, onRelationsChanged, onError }: {
-  task: TaskDTO; childTasks: TaskDTO[]; childTasksLoading: boolean; childTasksError: boolean; lists: ListDTO[]; sections: SectionDTO[]; tags: TagDTO[]; weekStartsOn: 0 | 1; timeFormat: TimeFormat; showTimeZone: boolean; onClose: () => void
+function TaskDetail({ task, childTasks, childTasksLoading, childTasksError, lists, sections, tags, weekStartsOn, timeFormat, showTimeZone, focusMinutes, onClose, onUpdate, onRemove, onRestore, onAbandon, onSkipOccurrence, onStartFocus, onDuplicate, onCopyLink, onOpenStickyNote, onConvertToNote, onRelocate, onCreateChildTask, onToggleChildTask, onRetryChildTasks, onOpenTask, onRelationsChanged, onError }: {
+  task: TaskDTO; childTasks: TaskDTO[]; childTasksLoading: boolean; childTasksError: boolean; lists: ListDTO[]; sections: SectionDTO[]; tags: TagDTO[]; weekStartsOn: 0 | 1; timeFormat: TimeFormat; showTimeZone: boolean; focusMinutes?: number; onClose: () => void
   onUpdate: (id: string, patch: TaskPatchInput, revision: number) => Promise<TaskDTO>; onRemove: (id: string) => Promise<void>; onRestore: (id: string) => Promise<void>
-  onAbandon: (task: TaskDTO) => Promise<void>; onSkipOccurrence: (task: TaskDTO, occurrenceKey: string) => Promise<void>; onStartFocus: (task: TaskDTO) => Promise<void>
+  onAbandon: (task: TaskDTO) => Promise<void>; onSkipOccurrence: (task: TaskDTO, occurrenceKey: string) => Promise<void>; onStartFocus: (task: TaskDTO, mode: 'pomodoro' | 'stopwatch') => Promise<void>
+  onDuplicate?: (task: TaskDTO) => Promise<void>; onCopyLink?: (task: TaskDTO) => Promise<void>; onOpenStickyNote?: (task: TaskDTO) => Promise<void>; onConvertToNote?: (task: TaskDTO) => Promise<void>
   onRelocate: (task: TaskDTO, patch: Omit<RelocateTaskInput, 'taskId' | 'expectedRevision'>) => Promise<void>
   onCreateChildTask: (parent: TaskDTO, title: string) => Promise<TaskDTO>
   onToggleChildTask: (task: TaskDTO) => Promise<void>
@@ -133,6 +140,8 @@ function TaskDetail({ task, childTasks, childTasksLoading, childTasksError, list
   const queue = useRef(Promise.resolve())
   const editorTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const templateTrigger = useRef<HTMLButtonElement>(null)
+  const actionsTrigger = useRef<HTMLButtonElement>(null)
+  const [actionsOpen, setActionsOpen] = useState(false)
   const occurrenceKey = currentTaskOccurrenceKey(task)
 
   useEffect(() => {
@@ -269,6 +278,7 @@ function TaskDetail({ task, childTasks, childTasksLoading, childTasksError, list
       <header className="detail-header">
         <span className="detail-type"><Circle size={15} />任务</span>
         <span className={`save-status${saving ? ' saving' : ''}`}>{saving ? '保存中…' : '已保存'}</span>
+        <button ref={actionsTrigger} className="detail-more" type="button" aria-label="更多任务操作" aria-haspopup="menu" aria-expanded={actionsOpen} onClick={() => setActionsOpen((open) => !open)}><MoreHorizontal size={18} /></button>
         <button className="detail-close" data-detail-initial onClick={onClose} aria-label="关闭详情"><X size={18} /></button>
       </header>
       <div className="detail-scroll">
@@ -340,9 +350,13 @@ function TaskDetail({ task, childTasks, childTasksLoading, childTasksError, list
         <section className="attachment-section" aria-labelledby="attachment-title"><h3 id="attachment-title">附件 <span>{task.attachments?.length ?? 0}/20</span></h3><div className="attachment-list">{task.attachments?.map((attachment) => <article key={attachment.id}><Paperclip size={15} /><button className="attachment-open" type="button" onClick={() => void openAttachment(attachment.assetId)}><strong>{attachment.name}</strong><span>{formatFileSize(attachment.size)}</span></button>{task.status === 'active' && <button type="button" aria-label={`删除附件：${attachment.name}`} onClick={() => void removeAttachment(attachment.id)}><X size={14} /></button>}</article>)}</div>{task.status === 'active' && <button className="secondary-button" type="button" onClick={() => void importAttachment()}><Paperclip size={15} />添加附件</button>}</section>
       </div>
       <footer className="detail-footer">
-        {task.status === 'deleted' ? <button className="primary-button" onClick={() => void runParentAction(() => onRestore(task.id))}><RotateCcw size={16} />恢复任务</button> : <>{(task.status === 'completed' || task.status === 'abandoned') && <button className="secondary-button" onClick={() => void runParentAction(() => onRestore(task.id))}><RotateCcw size={16} />恢复任务</button>}{task.status === 'active' && <button ref={templateTrigger} className="secondary-button" aria-haspopup="dialog" aria-expanded={templateOpen} onClick={() => { setTemplateName(task.title); setTemplateError(''); setTemplateOpen(true) }}><FileText size={16} />保存模板</button>}{task.status === 'active' && <button className="secondary-button" onClick={() => void runParentAction(() => onStartFocus(task))}><Timer size={16} />开始专注</button>}{task.status === 'active' && occurrenceKey && <button className="secondary-button" onClick={() => void runParentAction(() => onSkipOccurrence(task, occurrenceKey))}><CalendarX size={16} />跳过本次</button>}{task.status === 'active' && <button className="secondary-button" onClick={() => void runParentAction(() => onAbandon(task))}><Ban size={16} />不会做</button>}<button className="danger-button" onClick={() => void runParentAction(() => onRemove(task.id))}><Trash2 size={16} />移至回收站</button></>}
+        {task.status === 'deleted' ? <button className="primary-button" onClick={() => void runParentAction(() => onRestore(task.id))}><RotateCcw size={16} />恢复任务</button> : <>{(task.status === 'completed' || task.status === 'abandoned') && <button className="secondary-button" onClick={() => void runParentAction(() => onRestore(task.id))}><RotateCcw size={16} />恢复任务</button>}{task.status === 'active' && <button ref={templateTrigger} className="secondary-button" aria-haspopup="dialog" aria-expanded={templateOpen} onClick={() => { setTemplateName(task.title); setTemplateError(''); setTemplateOpen(true) }}><FileText size={16} />保存模板</button>}{task.status === 'active' && <button className="secondary-button" onClick={() => void runParentAction(() => onStartFocus(task, 'pomodoro'))}><Timer size={16} />开始专注</button>}{task.status === 'active' && occurrenceKey && <button className="secondary-button" onClick={() => void runParentAction(() => onSkipOccurrence(task, occurrenceKey))}><CalendarX size={16} />跳过本次</button>}{task.status === 'active' && <button className="secondary-button" onClick={() => void runParentAction(() => onAbandon(task))}><Ban size={16} />不会做</button>}<button className="danger-button" onClick={() => void runParentAction(() => onRemove(task.id))}><Trash2 size={16} />移至回收站</button></>}
       </footer>
       {templateOpen && templateTrigger.current && <FloatingMenu anchor={templateTrigger.current} treeId={`task-template-${task.id}`} className="template-save-menu" label="保存任务模板" role="dialog" onClose={() => { if (!templateSaving) { setTemplateOpen(false); setTemplateError('') } }}><form onSubmit={(event) => { event.preventDefault(); void saveTemplate() }}><label htmlFor={`template-name-${task.id}`}>模板名称</label><input id={`template-name-${task.id}`} autoFocus value={templateName} maxLength={500} disabled={templateSaving} onChange={(event) => setTemplateName(event.target.value)} /><div><button type="button" disabled={templateSaving} onClick={() => { setTemplateOpen(false); setTemplateError('') }}>取消</button><button className="primary-button" type="submit" disabled={templateSaving || !templateName.trim()}>{templateSaving ? '保存中…' : '保存'}</button></div>{templateError && <p role="alert">{templateError}</p>}</form></FloatingMenu>}
+      {actionsOpen && actionsTrigger.current && <TaskActionsMenu task={task} anchor={actionsTrigger.current} anchorPoint={null} lists={lists} tags={tags} weekStartsOn={weekStartsOn} timeZone={task.timezone} focusMinutes={focusMinutes} onLoadSections={async (listId) => {
+        if (listId === task.listId) return sections
+        return unwrap(await window.doit.sections.list(listId))
+      }} onClose={() => setActionsOpen(false)} onUpdate={save} onRelocate={(patch) => onRelocate(task, patch)} onComplete={async () => undefined} onAbandon={() => onAbandon(task)} onSkipOccurrence={(key) => onSkipOccurrence(task, key)} onRestore={() => onRestore(task.id)} onRemove={() => onRemove(task.id)} onOpenSubtask={() => { setActionsOpen(false); requestAnimationFrame(() => document.querySelector<HTMLElement>('[data-subtask-focus]')?.focus()) }} onStartFocus={(mode) => onStartFocus(task, mode)} onDuplicate={onDuplicate ? () => onDuplicate(task) : undefined} onCopyLink={onCopyLink ? () => onCopyLink(task) : undefined} onOpenStickyNote={onOpenStickyNote ? () => onOpenStickyNote(task) : undefined} onConvertToNote={onConvertToNote ? () => onConvertToNote(task) : undefined} />}
     </div>
   )
 }

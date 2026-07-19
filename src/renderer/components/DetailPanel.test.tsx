@@ -38,6 +38,20 @@ describe('DetailPanel list compatibility', () => {
     expect(onClose).toHaveBeenCalledOnce()
   })
 
+  it('opens the complete task action menu from the detail header', async () => {
+    const onDuplicateTask = vi.fn(async () => undefined)
+    render(<DetailPanel open task={task} note={null} lists={lists} tags={[]} {...callbacks} onStartFocus={async () => undefined} onDuplicateTask={onDuplicateTask} onCopyTaskLink={async () => undefined} onOpenTaskStickyNote={async () => undefined} onConvertTaskToNote={async () => undefined} />)
+
+    fireEvent.click(screen.getByRole('button', { name: '更多任务操作' }))
+
+    expect(screen.getByRole('menu', { name: '任务操作：任务' })).toBeInTheDocument()
+    for (const name of ['移动到', '标签', '开始专注', '创建副本', '复制链接', '打开便签', '转换为笔记', '删除']) {
+      expect(screen.getByRole('menuitem', { name })).toBeInTheDocument()
+    }
+    fireEvent.click(screen.getByRole('menuitem', { name: '创建副本' }))
+    await waitFor(() => expect(onDuplicateTask).toHaveBeenCalledWith(task))
+  })
+
   it('disables note-only destinations for a task', () => {
     render(<DetailPanel open task={task} note={null} lists={lists} tags={[]} {...callbacks} />)
     fireEvent.click(screen.getByRole('button', { name: '所属清单：收集箱' }))

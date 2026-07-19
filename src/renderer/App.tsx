@@ -1030,10 +1030,15 @@ export default function App() {
         onUpdateNote={updateNote}
         onRemoveTask={removeTask}
         onRemoveNote={removeNote}
+        focusMinutes={settingsQuery.data?.focus?.focusMinutes ?? 25}
         onRestoreTask={restoreTask}
         onAbandonTask={abandonTask}
         onSkipTaskOccurrence={skipTaskOccurrence}
-        onStartFocus={(task) => startTaskFocus(task, 'pomodoro')}
+        onStartFocus={startTaskFocus}
+        onDuplicateTask={duplicateTask}
+        onCopyTaskLink={copyTaskLink}
+        onOpenTaskStickyNote={openTaskStickyNote}
+        onConvertTaskToNote={convertTaskToNote}
         onRestoreNote={restoreNote}
         onRelocateTask={relocateTask}
         onCreateChildTask={createChildTask}
