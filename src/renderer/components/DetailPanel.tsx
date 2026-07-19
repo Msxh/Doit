@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState, type CSSProperties } from 'react'
 import {
   Ban, CalendarClock, CalendarX, Check, ChevronDown, Circle, FileText, Flag, FolderOpen,
   Hash, MoreHorizontal, Paperclip, Pin, Plus, RotateCcw, Timer, Trash2, X
@@ -98,7 +98,7 @@ export default function DetailPanel(props: Props) {
   return (
     <>
       <button type="button" className="detail-scrim" tabIndex={-1} aria-label="点击空白处关闭详情" onClick={props.onClose} />
-      <aside ref={panelRef} className="detail-panel open" role="dialog" aria-labelledby="detail-dialog-label" onKeyDown={handlePanelKeyDown}>
+      <aside ref={panelRef} className="detail-panel open" role="dialog" aria-labelledby="detail-dialog-label" onKeyDown={handlePanelKeyDown} style={{ '--detail-width': '400px' } as CSSProperties}>
         <h2 id="detail-dialog-label" className="sr-only">{task ? '任务详情' : '笔记详情'}</h2>
         {task ? (
           <TaskDetail key={task.id} task={task} childTasks={props.childTasks ?? []} childTasksLoading={props.childTasksLoading ?? false} childTasksError={props.childTasksError ?? false} lists={props.lists} sections={props.sections ?? []} tags={props.tags} weekStartsOn={props.weekStartsOn ?? 0} timeFormat={props.timeFormat ?? 'system'} showTimeZone={props.showTimeZone ?? false} focusMinutes={props.focusMinutes} onClose={props.onClose} onUpdate={props.onUpdateTask} onRemove={props.onRemoveTask} onRestore={props.onRestoreTask} onAbandon={props.onAbandonTask ?? (async () => undefined)} onSkipOccurrence={props.onSkipTaskOccurrence ?? (async () => undefined)} onStartFocus={props.onStartFocus ?? (async () => undefined)} onDuplicate={props.onDuplicateTask} onCopyLink={props.onCopyTaskLink} onOpenStickyNote={props.onOpenTaskStickyNote} onConvertToNote={props.onConvertTaskToNote} onCreateTag={props.onCreateTag} onRelocate={props.onRelocateTask ?? (async () => undefined)} onCreateChildTask={props.onCreateChildTask ?? (async () => task)} onToggleChildTask={props.onToggleChildTask ?? (async () => undefined)} onRetryChildTasks={props.onRetryChildTasks ?? (() => undefined)} onOpenTask={props.onOpenTask ?? (() => undefined)} onRelationsChanged={props.onRelationsChanged ?? (async () => undefined)} onError={props.onError ?? (() => undefined)} />
