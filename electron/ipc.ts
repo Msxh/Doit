@@ -158,7 +158,8 @@ export const settingsPatchSchema = z.object({
   }).partial().optional(),
   focus: z.object({
     focusMinutes: z.number().int().min(1).max(180), shortBreakMinutes: z.number().int().min(1).max(60), longBreakMinutes: z.number().int().min(1).max(120), longBreakEvery: z.number().int().min(1).max(12),
-    autoStartBreak: z.boolean(), autoStartFocus: z.boolean(), notificationSound: z.boolean(), whiteNoise: z.enum(['none', 'white', 'pink', 'brown', 'rain', 'cafe', 'water']), whiteNoiseVolume: z.number().int().min(0).max(100)
+    autoStartBreak: z.boolean(), autoStartFocus: z.boolean(), notificationSound: z.boolean(), whiteNoise: z.enum(['none', 'white', 'pink', 'brown', 'rain', 'cafe', 'water']), whiteNoiseVolume: z.number().int().min(0).max(100),
+    commonFocusPresets: z.array(z.object({ id: idSchema, name: z.string().trim().min(1).max(120), icon: z.string().trim().min(1).max(32), mode: z.enum(['pomodoro', 'stopwatch']), minutes: z.number().int().min(5).max(180).nullable() }).refine((value) => value.mode === 'stopwatch' ? value.minutes === null : value.minutes !== null, { message: '常用专注时长无效' })).max(30)
   }).partial().optional(),
   smartDateParsing: z.boolean().optional(),
   smartDateRemoveText: z.boolean().optional(),

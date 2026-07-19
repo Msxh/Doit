@@ -95,6 +95,15 @@ describe('IPC validation boundaries', () => {
     expect(settingsPatchSchema.safeParse({ notificationDetails: 'everything', notificationVolume: 101 }).success).toBe(false)
   })
 
+  it('validates TickTick-style common focus presets', () => {
+    expect(settingsPatchSchema.safeParse({ focus: { commonFocusPresets: [
+      { id: 'focus-preset-1', name: '深度阅读', icon: '🙂', mode: 'pomodoro', minutes: 25 },
+      { id: 'focus-preset-2', name: '自由专注', icon: '🎯', mode: 'stopwatch', minutes: null }
+    ] } }).success).toBe(true)
+    expect(settingsPatchSchema.safeParse({ focus: { commonFocusPresets: [{ id: 'focus-preset-3', name: '无效时长', icon: '🙂', mode: 'pomodoro', minutes: null }] } }).success).toBe(false)
+    expect(settingsPatchSchema.safeParse({ focus: { commonFocusPresets: [{ id: 'focus-preset-4', name: '无效正计时', icon: '🙂', mode: 'stopwatch', minutes: 25 }] } }).success).toBe(false)
+  })
+
   it('validates advanced task defaults', () => {
     expect(settingsPatchSchema.safeParse({ smartDateParsing: true, smartDateRemoveText: false, smartTagParsing: false, smartTagRemoveText: false, smartUrlParsing: true, defaultDurationMinutes: 45, defaultTimedReminderMinutes: -10, defaultAllDayReminderMinutes: -540, defaultTagIds: ['tag-one'], defaultTaskPosition: 'top' }).success).toBe(true)
     expect(settingsPatchSchema.safeParse({ defaultDurationMinutes: 0, defaultTaskPosition: 'middle' }).success).toBe(false)

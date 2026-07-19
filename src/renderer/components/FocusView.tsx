@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { ChartPie, CirclePause, CirclePlay, Maximize2, Minimize2, MoreHorizontal, Pencil, Plus, RotateCcw, Scan, SlidersHorizontal, Square, Trash2, X } from 'lucide-react'
-import type { CreateFocusRecordInput, FocusPhase, FocusRecordDTO, FocusSettingsDTO, HabitDTO, TaskDTO, TimeFormat } from '../../shared/types'
+import { ChartPie, CirclePause, CirclePlay, Link2, Maximize2, Minimize2, MoreHorizontal, Pencil, Plus, RotateCcw, Scan, SlidersHorizontal, Square, Trash2, X } from 'lucide-react'
+import type { CreateFocusRecordInput, FocusPhase, FocusPresetDTO, FocusRecordDTO, FocusSettingsDTO, HabitDTO, TaskDTO, TimeFormat } from '../../shared/types'
 import { focusElapsedSeconds } from '../../shared/focusTime'
 import { unwrap } from '../api'
 import { trapModalKeyDown } from '../dialogFocus'
@@ -18,9 +18,10 @@ interface FocusViewProps {
   onError: (message: string) => void
   onOpenSettings?: () => void
   onFocusMinutesChange?: (minutes: number) => Promise<void>
+  onFocusSettingsChange?: (patch: Partial<FocusSettingsDTO>) => Promise<void>
 }
 
-export default function FocusView({ tasks, habits, settings, timeFormat = 'system', onError, onOpenSettings, onFocusMinutesChange }: FocusViewProps) {
+export default function FocusView({ tasks, habits, settings, timeFormat = 'system', onError, onOpenSettings, onFocusMinutesChange, onFocusSettingsChange }: FocusViewProps) {
   const queryClient = useQueryClient()
   const [now, setNow] = useState(Date.now())
   const [mode, setMode] = useState<'pomodoro' | 'stopwatch'>('pomodoro')
@@ -28,6 +29,8 @@ export default function FocusView({ tasks, habits, settings, timeFormat = 'syste
   const [link, setLink] = useState('')
   const [note, setNote] = useState('')
   const [manualOpen, setManualOpen] = useState(false)
+  const [commonFocusOpen, setCommonFocusOpen] = useState(false)
+  const [selectedPresetId, setSelectedPresetId] = useState<string | null>(null)
   const [editingRecord, setEditingRecord] = useState<FocusRecordDTO | null>(null)
   const [moreAnchor, setMoreAnchor] = useState<HTMLButtonElement | null>(null)
   const [immersive, setImmersive] = useState(false)
@@ -44,6 +47,10 @@ export default function FocusView({ tasks, habits, settings, timeFormat = 'syste
   const statsQuery = useQuery({ queryKey: ['focus', 'stats', monthStart, monthEnd], queryFn: async () => unwrap(await window.doit.focus.stats(monthStart, monthEnd)) })
   const totalStatsQuery = useQuery({ queryKey: ['focus', 'stats', 'all'], queryFn: async () => unwrap(await window.doit.focus.stats('1970-01-01T00:00:00.000Z', monthEnd)) })
   const session = currentQuery.data ?? null
+  const commonFocusPresets = settings?.commonFocusPresets ?? []
+  const selectedPreset = commonFocusPresets.find((preset) => preset.id === selectedPresetId) ?? null
+  const recentDailyStats = (statsQuery.data?.daily ?? []).slice(-14)
+  const hasRecentFocusStats = recentDailyStats.some((day) => day.seconds > 0)
   const previousSessionRef = useRef<typeof session>(null)
   useEffect(() => { const timer = window.setInterval(() => setNow(Date.now()), 1000); return () => window.clearInterval(timer) }, [])
   useEffect(() => {
@@ -60,7 +67,7 @@ export default function FocusView({ tasks, habits, settings, timeFormat = 'syste
 
   const elapsed = session ? focusElapsedSeconds(session, now) : 0
   const idleTargetSeconds = mode === 'pomodoro'
-    ? (phase === 'focus' ? settings?.focusMinutes ?? 25 : phase === 'long-break' ? settings?.longBreakMinutes ?? 15 : settings?.shortBreakMinutes ?? 5) * 60
+    ? (phase === 'focus' ? selectedPreset?.mode === 'pomodoro' && selectedPreset.minutes ? selectedPreset.minutes : settings?.focusMinutes ?? 25 : phase === 'long-break' ? settings?.longBreakMinutes ?? 15 : settings?.shortBreakMinutes ?? 5) * 60
     : 0
   const remaining = session
     ? session.targetSeconds === null ? elapsed : Math.max(0, session.targetSeconds - elapsed)
@@ -76,7 +83,8 @@ export default function FocusView({ tasks, habits, settings, timeFormat = 'syste
   const run = async (action: () => Promise<unknown>) => { try { await action(); await refresh(); return true } catch (error) { onError(error instanceof Error ? error.message : '专注操作失败'); return false } }
   const start = () => run(async () => {
     const [linkKind, linkId] = link ? link.split(':') as ['task' | 'habit', string] : [undefined, undefined]
-    unwrap(await window.doit.focus.start({ mode, phase: mode === 'pomodoro' ? phase : 'focus', linkKind, linkId, note: note.trim() || undefined }))
+    const targetSeconds = mode === 'pomodoro' && phase === 'focus' && selectedPreset?.mode === 'pomodoro' && selectedPreset.minutes ? selectedPreset.minutes * 60 : undefined
+    unwrap(await window.doit.focus.start({ mode, phase: mode === 'pomodoro' ? phase : 'focus', linkKind, linkId, targetSeconds, note: note.trim() || undefined }))
     setNote('')
   })
   const openDurationEditor = () => {
@@ -90,6 +98,7 @@ export default function FocusView({ tasks, habits, settings, timeFormat = 'syste
     if (!Number.isInteger(minutes) || minutes < 5 || minutes > 180) { setDurationError('请输入 5–180 分钟'); return }
     try {
       await onFocusMinutesChange?.(minutes)
+      setSelectedPresetId(null)
       setDurationEditorOpen(false)
     } catch (error) {
       setDurationError(error instanceof Error ? error.message : '保存专注时长失败')
@@ -99,9 +108,9 @@ export default function FocusView({ tasks, habits, settings, timeFormat = 'syste
   return (
     <section className="focus-view" aria-labelledby="focus-title">
       <header className="module-header focus-header"><h1 id="focus-title">番茄专注</h1><div className="focus-mode-tabs" role="tablist" aria-label="专注模式">
-        <button role="tab" aria-selected={mode === 'pomodoro'} tabIndex={mode === 'pomodoro' ? 0 : -1} className={mode === 'pomodoro' ? 'active' : ''} disabled={Boolean(session)} onClick={() => setMode('pomodoro')}>番茄计时</button>
-        <button role="tab" aria-selected={mode === 'stopwatch'} tabIndex={mode === 'stopwatch' ? 0 : -1} className={mode === 'stopwatch' ? 'active' : ''} disabled={Boolean(session)} onClick={() => setMode('stopwatch')}>正计时</button>
-      </div><div className="focus-header-actions"><button className="focus-header-action" type="button" onClick={() => { setEditingRecord(null); setManualOpen(true) }} aria-label="补录专注"><Plus size={20} /></button><button className="focus-header-action focus-more" type="button" onClick={(event) => setMoreAnchor(moreAnchor ? null : event.currentTarget)} aria-label="更多专注操作" aria-haspopup="menu" aria-expanded={Boolean(moreAnchor)}><MoreHorizontal size={20} /></button></div></header>
+        <button role="tab" aria-selected={mode === 'pomodoro'} tabIndex={mode === 'pomodoro' ? 0 : -1} className={mode === 'pomodoro' ? 'active' : ''} disabled={Boolean(session)} onClick={() => { setMode('pomodoro'); setSelectedPresetId(null) }}>番茄计时</button>
+        <button role="tab" aria-selected={mode === 'stopwatch'} tabIndex={mode === 'stopwatch' ? 0 : -1} className={mode === 'stopwatch' ? 'active' : ''} disabled={Boolean(session)} onClick={() => { setMode('stopwatch'); setSelectedPresetId(null) }}>正计时</button>
+      </div><div className="focus-header-actions"><button className="focus-header-action" type="button" onClick={() => setCommonFocusOpen(true)} aria-label="添加常用专注"><Plus size={20} /></button><button className="focus-header-action focus-more" type="button" onClick={(event) => setMoreAnchor(moreAnchor ? null : event.currentTarget)} aria-label="更多专注操作" aria-haspopup="menu" aria-expanded={Boolean(moreAnchor)}><MoreHorizontal size={20} /></button></div></header>
       {moreAnchor && <FloatingMenu anchor={moreAnchor} treeId="focus-more" className="focus-more-menu" label="专注更多操作" onClose={() => setMoreAnchor(null)}>
         <button type="button" role="menuitem" onClick={() => { setMoreAnchor(null); setImmersive(true) }}><Scan size={16} />沉浸模式</button>
         <button type="button" role="menuitem" onClick={() => { setMoreAnchor(null); setMiniMode(true) }}><Minimize2 size={16} />Mini 模式</button>
@@ -110,10 +119,11 @@ export default function FocusView({ tasks, habits, settings, timeFormat = 'syste
       </FloatingMenu>}
       <div className="focus-layout">
         <div className="focus-timer-card">
-          {!session && <details className="focus-setup-disclosure"><summary>{link ? linkedName(link, tasks, habits) : mode === 'pomodoro' ? phaseLabel(phase) : '专注'} <span>›</span></summary><div className="focus-setup-panel">
-            {mode === 'pomodoro' && <div className="focus-phase-picker" role="group" aria-label="计时阶段">{([['focus', '专注'], ['short-break', '短休息'], ['long-break', '长休息']] as const).map(([value, label]) => <button key={value} className={phase === value ? 'active' : ''} onClick={() => setPhase(value)}>{label}</button>)}</div>}
+          {!session && <details className="focus-setup-disclosure"><summary>{link ? linkedName(link, tasks, habits) : selectedPreset?.name ?? (mode === 'pomodoro' ? phaseLabel(phase) : '专注')} <span>›</span></summary><div className="focus-setup-panel">
+            {mode === 'pomodoro' && <div className="focus-phase-picker" role="group" aria-label="计时阶段">{([['focus', '专注'], ['short-break', '短休息'], ['long-break', '长休息']] as const).map(([value, label]) => <button key={value} className={phase === value ? 'active' : ''} onClick={() => { setPhase(value); setSelectedPresetId(null) }}>{label}</button>)}</div>}
             <div className="focus-setup"><div className="focus-setup-row"><span>关联</span><SettingsSelect className="focus-link-select" ariaLabel="关联任务或习惯" value={link} options={[{ value: '', label: '不关联' }, ...tasks.filter((task) => task.status === 'active').map((task) => ({ value: `task:${task.id}`, label: task.title, group: '任务' })), ...habits.filter((habit) => !habit.archivedAt).map((habit) => ({ value: `habit:${habit.id}`, label: habit.name, group: '习惯' }))]} onChange={setLink} /></div><label><span>专注笔记</span><input value={note} onChange={(event) => setNote(event.target.value)} maxLength={5000} placeholder="这一轮准备完成什么？" /></label></div>
           </div></details>}
+          {!session && commonFocusPresets.length > 0 && <div className="focus-common-presets" role="group" aria-label="常用专注">{commonFocusPresets.map((preset) => <button type="button" key={preset.id} className={`focus-common-preset${selectedPreset?.id === preset.id ? ' active' : ''}`} aria-pressed={selectedPreset?.id === preset.id} onClick={() => { setMode(preset.mode); setPhase('focus'); setSelectedPresetId(preset.id) }}><span>{preset.icon}</span><span>{preset.name}</span>{preset.mode === 'pomodoro' && <small>{preset.minutes} 分钟</small>}</button>)}</div>}
           <div className="focus-clock" style={{ '--focus-progress': `${progress * 360}deg` } as React.CSSProperties}>
             <div>{canEditDuration ? <button ref={durationTriggerRef} className="focus-duration-trigger" type="button" aria-label="调整番茄专注时长" onClick={openDurationEditor}><strong>{formatFocusSeconds(remaining)}</strong></button> : <strong>{formatFocusSeconds(remaining)}</strong>}<span>{session ? phaseLabel(session.phase) : mode === 'pomodoro' ? phaseLabel(phase) : '准备开始'}</span></div>
           </div>
@@ -135,12 +145,17 @@ export default function FocusView({ tasks, habits, settings, timeFormat = 'syste
           <div className="focus-stat-grid"><Stat value={String(todayStats?.sessions ?? 0)} label="今日番茄" /><Stat value={formatCompactDuration(todayStats?.seconds ?? 0)} label="今日专注时长" /><Stat value={String(totalStatsQuery.data?.sessionCount ?? 0)} label="总番茄" /><Stat value={formatCompactDuration(totalStatsQuery.data?.totalSeconds ?? 0)} label="总专注时长" /></div>
           <div className="focus-records-heading"><h3>专注记录</h3><button type="button" aria-label="添加专注记录" onClick={() => { setEditingRecord(null); setManualOpen(true) }}><Plus size={18} /></button></div>
           <div className="focus-records">{(recordsQuery.data ?? []).map((record) => <article key={record.id}><div><strong>{record.linkedTitle ?? '自由专注'}</strong><span>{new Intl.DateTimeFormat('zh-CN', { month: 'numeric', day: 'numeric', ...timeFormatOptions(timeFormat) }).format(new Date(record.startedAt))} · {formatDuration(record.durationSeconds)}{record.mode === 'pomodoro' ? ` · ${record.pomodoroCount} 个番茄` : ''}</span></div><span className="focus-record-actions"><button type="button" aria-label={`编辑专注记录：${record.linkedTitle ?? '自由专注'}`} onClick={() => { setEditingRecord(record); setManualOpen(true) }}><Pencil size={14} /></button><button type="button" aria-label={`删除专注记录：${record.linkedTitle ?? '自由专注'}`} onClick={() => void run(async () => unwrap(await window.doit.focus.removeRecord(record.id)))}><Trash2 size={14} /></button></span></article>)}{recordsQuery.data?.length === 0 && <FocusRecordsEmptyState />}</div>
-          <div className="focus-bars" aria-label="每日专注统计">{(statsQuery.data?.daily ?? []).slice(-14).map((day) => <div key={day.date} title={`${day.date} ${formatDuration(day.seconds)}`}><i style={{ height: `${Math.max(6, Math.min(100, day.seconds / 36))}%` }} /><span>{day.date.slice(8)}</span></div>)}</div>
+          {hasRecentFocusStats && <div className="focus-bars" aria-label="每日专注统计">{recentDailyStats.map((day) => <div key={day.date} title={`${day.date} ${formatDuration(day.seconds)}`}><i style={{ height: `${Math.max(6, Math.min(100, day.seconds / 36))}%` }} /><span>{day.date.slice(8)}</span></div>)}</div>}
         </aside>
       </div>
       {manualOpen && <ManualFocusForm key={editingRecord?.id ?? 'new'} initial={editingRecord} tasks={tasks} habits={habits} onClose={() => { setManualOpen(false); setEditingRecord(null) }} onSave={async (input) => {
         const saved = await run(async () => editingRecord ? unwrap(await window.doit.focus.updateRecord(editingRecord.id, input)) : unwrap(await window.doit.focus.addRecord(input)))
         if (saved) { setManualOpen(false); setEditingRecord(null) }
+      }} />}
+      {commonFocusOpen && <CommonFocusDialog defaultMinutes={settings?.focusMinutes ?? 25} onClose={() => setCommonFocusOpen(false)} onSave={async (preset) => {
+        await onFocusSettingsChange?.({ commonFocusPresets: [...commonFocusPresets, preset] })
+        setSelectedPresetId(preset.id)
+        setCommonFocusOpen(false)
       }} />}
       {immersive && <FocusImmersive time={formatFocusSeconds(remaining)} running={session?.status === 'running'} paused={session?.status === 'paused'} disabled={currentQuery.isLoading || currentQuery.isError} onStart={() => void start()} onPause={() => void run(async () => unwrap(await window.doit.focus.pause()))} onResume={() => void run(async () => unwrap(await window.doit.focus.resume()))} onFinish={() => void run(async () => unwrap(await window.doit.focus.finish()))} onExit={() => setImmersive(false)} />}
       {miniMode && <FocusMini time={formatFocusSeconds(remaining)} running={session?.status === 'running'} paused={session?.status === 'paused'} disabled={currentQuery.isLoading || currentQuery.isError} onStart={() => void start()} onPause={() => void run(async () => unwrap(await window.doit.focus.pause()))} onResume={() => void run(async () => unwrap(await window.doit.focus.resume()))} onExit={() => setMiniMode(false)} />}
@@ -214,6 +229,40 @@ function ManualFocusForm({ initial, tasks, habits, onClose, onSave }: { initial:
     try { await onSave({ mode, linkedKind, linkedId, linkedTitle, startedAt: nextStartedAt, endedAt: nextEndedAt, durationSeconds, pomodoroCount: mode === 'pomodoro' ? pomodoroCount : 0, note: note.trim() }) }
     finally { savingRef.current = false; setSaving(false) }
   }}><h2>{title}</h2><label>专注任务<SettingsSelect className="focus-record-select" ariaLabel="专注任务" value={link} disabled={saving} onChange={setLink} options={linkOptions} /></label><label>开始时间<input type="datetime-local" value={startedAt} disabled={saving} onChange={(event) => setStartedAt(event.target.value)} required /></label><label>结束时间<input type="datetime-local" value={endedAt} disabled={saving} onChange={(event) => setEndedAt(event.target.value)} required /></label><label>类型<SettingsSelect className="focus-record-select" ariaLabel="类型" value={mode} disabled={saving} onChange={(value) => setMode(value as 'pomodoro' | 'stopwatch')} options={[{ value: 'pomodoro', label: `番茄计时 · ${pomodoroCount} 个番茄` }, { value: 'stopwatch', label: '正计时' }]} /></label>{mode === 'pomodoro' && <label>番茄个数<input type="number" min="0" max="10000" step="1" value={pomodoroCount} disabled={saving} onChange={(event) => setPomodoroCount(Number(event.target.value))} /></label>}<label>专注笔记<textarea value={note} disabled={saving} maxLength={5000} onChange={(event) => setNote(event.target.value)} placeholder="记录你的想法…" /></label>{error && <p className="form-error" role="alert">{error}</p>}<footer><button className="primary-button" type="submit" disabled={saving || !startedAt || !endedAt}>{saving ? '保存中…' : '保存'}</button><button type="button" disabled={saving} onClick={close}>取消</button></footer></form></div>
+}
+
+function CommonFocusDialog({ defaultMinutes, onClose, onSave }: { defaultMinutes: number; onClose: () => void; onSave: (preset: FocusPresetDTO) => Promise<void> }) {
+  const [name, setName] = useState('')
+  const [icon, setIcon] = useState('🙂')
+  const [mode, setMode] = useState<FocusPresetDTO['mode']>('pomodoro')
+  const [minutes, setMinutes] = useState(String(defaultMinutes))
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState('')
+  const trimmedName = name.trim()
+  const minuteValue = Number(minutes)
+  const validMinutes = Number.isInteger(minuteValue) && minuteValue >= 5 && minuteValue <= 180
+  const cycleIcon = () => {
+    const icons = ['🙂', '🍅', '🎯', '📚', '💻']
+    setIcon(icons[(icons.indexOf(icon) + 1) % icons.length])
+  }
+  const submit = async (event: React.FormEvent) => {
+    event.preventDefault()
+    if (!trimmedName || (mode === 'pomodoro' && !validMinutes) || saving) return
+    setSaving(true)
+    setError('')
+    try {
+      await onSave({ id: newFocusPresetId(), name: trimmedName, icon, mode, minutes: mode === 'pomodoro' ? minuteValue : null })
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : '保存常用专注失败')
+      setSaving(false)
+    }
+  }
+  return <div className="module-dialog-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !saving) onClose() }}><form className="module-dialog focus-common-dialog" role="dialog" aria-modal="true" aria-label="添加常用专注" aria-busy={saving || undefined} onKeyDown={(event) => trapModalKeyDown(event, onClose)} onSubmit={(event) => void submit(event)}><h2>添加常用专注</h2><div className="focus-common-identity"><button className="focus-common-icon" type="button" aria-label="切换常用专注图标" disabled={saving} onClick={cycleIcon}><span>{icon}</span><Pencil aria-hidden="true" /></button><label className="focus-common-name-wrap"><span className="sr-only">名称</span><input className="focus-common-name" autoFocus aria-label="名称" value={name} maxLength={120} disabled={saving} onChange={(event) => setName(event.target.value)} placeholder="名称" /><Link2 size={16} aria-hidden="true" /></label></div><fieldset className="focus-common-mode"><legend>计时模式</legend><div className="focus-common-mode-choice"><label><input type="radio" name="common-focus-mode" checked={mode === 'pomodoro'} disabled={saving} onChange={() => setMode('pomodoro')} />番茄计时</label>{mode === 'pomodoro' && <><input className="focus-common-minutes" type="number" aria-label="番茄计时分钟" min="5" max="180" step="1" value={minutes} disabled={saving} onChange={(event) => setMinutes(event.target.value)} /><span>分钟</span></>}</div><label className="focus-common-mode-choice"><input type="radio" name="common-focus-mode" checked={mode === 'stopwatch'} disabled={saving} onChange={() => setMode('stopwatch')} />正计时</label></fieldset>{error && <p className="form-error" role="alert">{error}</p>}<footer><button className="primary-button" type="submit" disabled={saving || !trimmedName || (mode === 'pomodoro' && !validMinutes)}>{saving ? '保存中…' : '保存'}</button><button type="button" disabled={saving} onClick={onClose}>取消</button></footer></form></div>
+}
+
+function newFocusPresetId(): string {
+  if (typeof globalThis.crypto?.randomUUID === 'function') return globalThis.crypto.randomUUID()
+  return `focus-preset-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
 }
 
 function Stat({ value, label }: { value: string; label: string }) { return <div><strong>{value}</strong><span>{label}</span></div> }

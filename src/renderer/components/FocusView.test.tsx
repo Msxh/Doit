@@ -127,7 +127,7 @@ describe('FocusView', () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     render(<QueryClientProvider client={client}><FocusView tasks={[]} habits={[]} onError={vi.fn()} onOpenSettings={onOpenSettings} /></QueryClientProvider>)
 
-    expect(screen.getByRole('button', { name: '补录专注' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '添加常用专注' })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: '更多专注操作' }))
     expect(await screen.findByRole('menu', { name: '专注更多操作' })).toBeInTheDocument()
     expect(screen.getByRole('menuitem', { name: '沉浸模式' })).toBeInTheDocument()
@@ -224,7 +224,7 @@ describe('FocusView', () => {
   it('associates a manually added focus record with a task', async () => {
     window.doit.focus.addRecord = vi.fn().mockResolvedValue({ ok: true, data: { ...record, id: 'record-2', linkedKind: 'task', linkedId: task.id, linkedTitle: task.title } })
     renderView(vi.fn(), [task], [habit])
-    fireEvent.click(screen.getByRole('button', { name: '补录专注' }))
+    fireEvent.click(screen.getByRole('button', { name: '添加专注记录' }))
     const dialog = screen.getByRole('dialog', { name: '添加专注记录' })
     expect(within(dialog).getByLabelText('开始时间')).toHaveValue('')
     expect(within(dialog).getByLabelText('结束时间')).toHaveValue('')
@@ -241,10 +241,32 @@ describe('FocusView', () => {
     })))
   })
 
+  it('creates a TickTick-style common focus from the header action', async () => {
+    const onFocusSettingsChange = vi.fn().mockResolvedValue(undefined)
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(<QueryClientProvider client={client}><FocusView tasks={[]} habits={[]} settings={{
+      focusMinutes: 25, shortBreakMinutes: 5, longBreakMinutes: 15, longBreakEvery: 4,
+      autoStartBreak: false, autoStartFocus: false, notificationSound: true,
+      whiteNoise: 'none', whiteNoiseVolume: 35, commonFocusPresets: []
+    }} onError={vi.fn()} onFocusSettingsChange={onFocusSettingsChange} /></QueryClientProvider>)
+
+    fireEvent.click(screen.getByRole('button', { name: '添加常用专注' }))
+    const dialog = await screen.findByRole('dialog', { name: '添加常用专注' })
+    expect(within(dialog).getByRole('button', { name: '保存' })).toBeDisabled()
+    fireEvent.change(within(dialog).getByLabelText('名称'), { target: { value: '深度阅读' } })
+    fireEvent.change(within(dialog).getByLabelText('番茄计时分钟'), { target: { value: '40' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: '保存' }))
+
+    await waitFor(() => expect(onFocusSettingsChange).toHaveBeenCalledWith(expect.objectContaining({
+      commonFocusPresets: [expect.objectContaining({ name: '深度阅读', icon: '🙂', mode: 'pomodoro', minutes: 40 })]
+    })))
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: '添加常用专注' })).not.toBeInTheDocument())
+  })
+
   it('stores the manual pomodoro count shown by TickTick', async () => {
     window.doit.focus.addRecord = vi.fn().mockResolvedValue({ ok: true, data: { ...record, id: 'record-3', pomodoroCount: 3 } })
     renderView()
-    fireEvent.click(screen.getByRole('button', { name: '补录专注' }))
+    fireEvent.click(screen.getByRole('button', { name: '添加专注记录' }))
     const dialog = screen.getByRole('dialog', { name: '添加专注记录' })
     fireEvent.change(within(dialog).getByLabelText('开始时间'), { target: { value: '2026-07-16T09:00' } })
     fireEvent.change(within(dialog).getByLabelText('结束时间'), { target: { value: '2026-07-16T10:15' } })
@@ -260,7 +282,7 @@ describe('FocusView', () => {
     let resolveAdd!: (value: { ok: true; data: FocusRecordDTO }) => void
     window.doit.focus.addRecord = vi.fn(() => new Promise<{ ok: true; data: FocusRecordDTO }>((resolve) => { resolveAdd = resolve }))
     renderView()
-    fireEvent.click(screen.getByRole('button', { name: '补录专注' }))
+    fireEvent.click(screen.getByRole('button', { name: '添加专注记录' }))
     const dialog = screen.getByRole('dialog', { name: '添加专注记录' })
     fireEvent.change(within(dialog).getByLabelText('开始时间'), { target: { value: '2026-07-16T09:00' } })
     fireEvent.change(within(dialog).getByLabelText('结束时间'), { target: { value: '2026-07-16T09:25' } })

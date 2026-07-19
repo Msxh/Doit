@@ -1,0 +1,46 @@
+/* TickTick's frequently used focuses live beside the idle timer and stay compact until created. */
+.focus-common-presets {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin: -4px auto 14px;
+  max-width: 410px;
+}
+
+.focus-common-preset {
+  min-height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--surface);
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.focus-common-preset:hover,
+.focus-common-preset.active {
+  border-color: color-mix(in srgb, var(--primary) 42%, var(--border));
+  background: color-mix(in srgb, var(--primary) 8%, var(--surface));
+  color: var(--text);
+}
+
+.focus-common-dialog { width: 440px; max-width: calc(100vw - 32px); gap: 0; }
+.focus-common-dialog h2 { margin: 0 0 21px; font-size: 17px; font-weight: 650; }
+.focus-common-identity { display: flex; align-items: center; gap: 11px; }
+.focus-common-icon { width: 40px; height: 40px; padding: 0; border: 0; border-radius: 50%; display: grid; place-items: center; position: relative; background: #a6e490; font-size: 23px; }
+.focus-common-icon svg { position: absolute; right: -2px; bottom: -2px; width: 15px; height: 15px; padding: 2px; border-radius: 50%; background: var(--surface); color: var(--text-secondary); box-shadow: 0 1px 3px rgb(0 0 0 / 18%); }
+.focus-common-name { min-width: 0; flex: 1; height: 36px; padding: 0 34px 0 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--text); }
+.focus-common-name-wrap { min-width: 0; flex: 1; position: relative; }
+.focus-common-name-wrap > svg { position: absolute; right: 10px; top: 10px; color: var(--text-muted); pointer-events: none; }
+.focus-common-mode { margin-top: 30px; border: 0; padding: 0; }
+.focus-common-mode > legend { margin-bottom: 12px; color: var(--text-secondary); font-size: 13px; }
+.focus-common-mode > label, .focus-common-mode-choice { min-height: 37px; display: flex; align-items: center; gap: 8px; color: var(--text); font-size: 13px; }
+.focus-common-mode-choice > label { min-height: 0; display: inline-flex; align-items: center; gap: 8px; }
+.focus-common-mode input[type="radio"] { accent-color: var(--primary); }
+.focus-common-minutes { width: 48px; height: 28px; margin-left: 2px; padding: 0 7px; border: 0; border-radius: 5px; background: var(--surface-muted); text-align: center; }
+.focus-common-dialog footer { margin-top: 28px; display: flex; justify-content: flex-end; gap: 16px; }
+.focus-common-dialog footer button { min-width: 120px; min-height: 31px; height: 31px; padding: 0 16px; font-size: 13px; }

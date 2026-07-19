@@ -354,6 +354,14 @@ export type FocusMode = 'pomodoro' | 'stopwatch'
 export type FocusPhase = 'focus' | 'short-break' | 'long-break'
 export type FocusLinkKind = 'task' | 'habit'
 
+export interface FocusPresetDTO {
+  id: ID
+  name: string
+  icon: string
+  mode: FocusMode
+  minutes: number | null
+}
+
 export interface FocusSettingsDTO {
   focusMinutes: number
   shortBreakMinutes: number
@@ -364,6 +372,7 @@ export interface FocusSettingsDTO {
   notificationSound: boolean
   whiteNoise: 'none' | 'white' | 'pink' | 'brown' | 'rain' | 'cafe' | 'water'
   whiteNoiseVolume: number
+  commonFocusPresets?: FocusPresetDTO[]
 }
 
 export interface FocusSessionDTO {

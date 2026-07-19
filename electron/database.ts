@@ -126,7 +126,7 @@ const DEFAULT_SETTINGS: SettingsDTO = {
   },
   focus: {
     focusMinutes: 25, shortBreakMinutes: 5, longBreakMinutes: 15, longBreakEvery: 4,
-    autoStartBreak: false, autoStartFocus: false, notificationSound: true, whiteNoise: 'none', whiteNoiseVolume: 35
+    autoStartBreak: false, autoStartFocus: false, notificationSound: true, whiteNoise: 'none', whiteNoiseVolume: 35, commonFocusPresets: []
   },
   smartDateParsing: true,
   smartDateRemoveText: true,
