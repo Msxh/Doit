@@ -1,0 +1,33 @@
+/* Task focus estimates use the same compact outlined picker as TickTick. */
+.task-estimate-editor > .settings-select.task-estimate-select {
+  width: 100%;
+  min-width: 0;
+}
+
+.task-estimate-editor > .settings-select.task-estimate-select > button {
+  min-height: 32px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  justify-content: space-between;
+  background: var(--surface);
+  color: var(--text);
+  text-align: left;
+}
+
+.task-estimate-editor > .settings-select.task-estimate-select > button > span {
+  flex: 1;
+  text-align: left;
+}
+
+.task-estimate-editor > .settings-select.task-estimate-select.open > button,
+.task-estimate-editor > .settings-select.task-estimate-select > button:hover,
+.task-estimate-editor > .settings-select.task-estimate-select > button:focus-visible {
+  border-color: var(--primary);
+  background: var(--surface);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 13%, transparent);
+}
+
+body:has(.task-estimate-editor) .floating-menu.settings-select-menu {
+  z-index: calc(var(--z-modal) + 1);
+}

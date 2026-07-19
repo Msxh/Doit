@@ -9,6 +9,7 @@ import { addCalendarDays, dateKeyInTimeZone } from '../../shared/zonedDate'
 import { buildAllDayPatch, buildDateShortcutPatch, clearTaskDatePatch, currentTaskOccurrenceKey } from '../taskDates'
 import FloatingMenu, { type FloatingMenuCloseReason } from './FloatingMenu'
 import ListIcon from './ListIcon'
+import SettingsSelect from './SettingsSelect'
 
 interface Props {
   task: TaskDTO
@@ -268,7 +269,7 @@ export default function TaskActionsMenu(props: Props) {
       </FloatingMenu>}
 
       {submenu === 'estimate' && focusTrigger.current && <FloatingMenu anchor={focusTrigger.current} treeId={treeId} placement="right-start" className="task-estimate-editor" label="设置预计专注" role="dialog" restoreFocus onClose={() => setSubmenu('focus')}>
-        <select value={estimateMode} onChange={(event) => changeEstimateMode(event.target.value as 'pomodoro' | 'duration')} aria-label="预计专注类型"><option value="pomodoro">预计番茄</option><option value="duration">预计时长</option></select>
+        <SettingsSelect className="task-estimate-select" ariaLabel="预计专注类型" value={estimateMode} parentTreeId={treeId} onChange={(value) => changeEstimateMode(value as 'pomodoro' | 'duration')} options={[{ value: 'pomodoro', label: '预计番茄' }, { value: 'duration', label: '预计时长' }]} />
         <label><input type="number" min="0" max={estimateMode === 'pomodoro' ? Math.floor(525600 / focusMinutes) : 525600} step="1" value={estimateValue} onChange={(event) => setEstimateValue(event.target.value)} aria-label={estimateMode === 'pomodoro' ? '预计番茄数量' : '预计时长分钟'} /><span>{estimateMode === 'pomodoro' ? '个番茄' : '分钟'}</span></label>
         <div><button type="button" className="primary-button" disabled={!estimateValid} onClick={saveEstimate}>确定</button><button type="button" className="secondary-button" onClick={() => setSubmenu('focus')}>取消</button></div>
       </FloatingMenu>}
