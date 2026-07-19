@@ -228,10 +228,11 @@ describe('FocusView', () => {
     const dialog = screen.getByRole('dialog', { name: '添加专注记录' })
     expect(within(dialog).getByLabelText('开始时间')).toHaveValue('')
     expect(within(dialog).getByLabelText('结束时间')).toHaveValue('')
-    expect(within(dialog).getByLabelText('类型')).toHaveValue('pomodoro')
+    expect(within(dialog).getByRole('combobox', { name: '类型' })).toHaveTextContent('番茄计时 · 0 个番茄')
     expect(within(dialog).getByLabelText('番茄个数')).toHaveValue(0)
     expect(within(dialog).getByRole('button', { name: '保存' })).toBeDisabled()
-    fireEvent.change(within(dialog).getByLabelText('专注任务'), { target: { value: `task:${task.id}` } })
+    fireEvent.click(within(dialog).getByRole('combobox', { name: '专注任务' }))
+    fireEvent.click(screen.getByRole('option', { name: task.title }))
     fireEvent.change(within(dialog).getByLabelText('开始时间'), { target: { value: '2026-07-16T09:00' } })
     fireEvent.change(within(dialog).getByLabelText('结束时间'), { target: { value: '2026-07-16T09:25' } })
     fireEvent.click(within(dialog).getByRole('button', { name: '保存' }))
@@ -284,7 +285,7 @@ describe('FocusView', () => {
     renderView()
     fireEvent.click(await screen.findByRole('button', { name: '编辑专注记录：已完成旧任务' }))
     const dialog = screen.getByRole('dialog', { name: '编辑专注记录' })
-    expect(within(dialog).getByLabelText('专注任务')).toHaveValue('task:completed-task')
+    expect(within(dialog).getByRole('combobox', { name: '专注任务' })).toHaveTextContent('已完成旧任务（历史）')
     fireEvent.click(within(dialog).getByRole('button', { name: '保存' }))
     await waitFor(() => expect(window.doit.focus.updateRecord).toHaveBeenCalledWith('record-1', expect.objectContaining({
       linkedKind: 'task', linkedId: 'completed-task', linkedTitle: '已完成旧任务'

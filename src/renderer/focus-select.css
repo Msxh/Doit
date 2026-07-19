@@ -35,3 +35,35 @@
   background: var(--surface);
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 13%, transparent);
 }
+
+.focus-record-dialog .settings-select.focus-record-select {
+  width: 100%;
+  min-width: 0;
+}
+
+.focus-record-dialog .settings-select.focus-record-select > button {
+  min-height: 36px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  justify-content: space-between;
+  background: var(--surface);
+  color: var(--text);
+  text-align: left;
+}
+
+.focus-record-dialog .settings-select.focus-record-select > button > span {
+  flex: 1;
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.focus-record-dialog .settings-select.focus-record-select.open > button,
+.focus-record-dialog .settings-select.focus-record-select > button:hover,
+.focus-record-dialog .settings-select.focus-record-select > button:focus-visible {
+  border-color: var(--primary);
+  background: var(--surface);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 13%, transparent);
+}
