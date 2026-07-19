@@ -134,16 +134,19 @@ export default function HabitsView({ onError }: HabitsViewProps) {
 }
 
 export function habitDetailCheckInRange(yearStart: string, yearEnd: string, today: string): { start: string; end: string } {
-  const weekStart = addCalendarDays(today, -6)
+  const weekStart = habitWeekStart(today)
   const tomorrow = addCalendarDays(today, 1)
   return { start: weekStart < yearStart ? weekStart : yearStart, end: tomorrow > yearEnd ? tomorrow : yearEnd }
 }
 
-function TickTickHabitEmpty({ today, selectedDate, onSelectDate }: { today: string; selectedDate: string; onSelectDate: (date: string) => void }) {
+function habitWeekStart(today: string) {
   const current = new Date(`${today}T00:00:00`)
-  const weekStart = new Date(current)
-  weekStart.setDate(current.getDate() - current.getDay())
-  const weekdays = ['周日', '周一', '周二', '周三', '周四', '周五', '周六']
+  return addCalendarDays(today, -((current.getDay() + 6) % 7))
+}
+
+function TickTickHabitEmpty({ today, selectedDate, onSelectDate }: { today: string; selectedDate: string; onSelectDate: (date: string) => void }) {
+  const weekStart = new Date(`${habitWeekStart(today)}T00:00:00`)
+  const weekdays = ['周一', '周二', '周三', '周四', '周五', '周六', '周日']
   const days = Array.from({ length: 7 }, (_, index) => {
     const date = new Date(weekStart)
     date.setDate(weekStart.getDate() + index)
@@ -174,15 +177,15 @@ function TickTickHabitArtwork() {
 }
 
 function HabitWeekStrip({ habit, checkIns, today, onSelectDate }: { habit: HabitDTO; checkIns: HabitCheckInDTO[]; today: string; onSelectDate: (date: string) => void }) {
-  const todayDate = new Date(`${today}T00:00:00`)
   const byDate = new Map(checkIns.map((item) => [item.localDate, item]))
-  const weekdays = ['周日', '周一', '周二', '周三', '周四', '周五', '周六']
+  const weekStart = new Date(`${habitWeekStart(today)}T00:00:00`)
+  const weekdays = ['周一', '周二', '周三', '周四', '周五', '周六', '周日']
   const days = Array.from({ length: 7 }, (_, index) => {
-    const date = new Date(todayDate)
-    date.setDate(todayDate.getDate() - 6 + index)
+    const date = new Date(weekStart)
+    date.setDate(weekStart.getDate() + index)
     const key = localDateKey(date)
     const checkIn = byDate.get(key)
-    return { key, day: date.getDate(), weekday: weekdays[date.getDay()], completed: Boolean(checkIn?.completed), enabled: isHabitScheduledOn(habit.frequency, key) && !habit.archivedAt }
+    return { key, day: date.getDate(), weekday: weekdays[index], completed: Boolean(checkIn?.completed), enabled: isHabitScheduledOn(habit.frequency, key) && !habit.archivedAt }
   })
   return <div className="habit-week-strip" aria-label="习惯本周打卡">{days.map((day) => <button key={day.key} type="button" disabled={!day.enabled} className={`${day.key === today ? ' today' : ''}${day.completed ? ' completed' : ''}`} aria-label={`本周打卡日期 ${day.key}`} aria-pressed={day.completed} onClick={() => onSelectDate(day.key)}><span>{day.weekday}</span><strong>{day.day}</strong><i aria-hidden="true">{day.completed ? <Check size={14} strokeWidth={2.5} /> : ''}</i></button>)}</div>
 }

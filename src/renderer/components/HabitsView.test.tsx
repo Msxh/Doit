@@ -43,8 +43,8 @@ beforeEach(() => {
 })
 
 describe('HabitsView', () => {
-  it('keeps the recent-week check-in range intact across a new year', () => {
-    expect(habitDetailCheckInRange('2026-01-01', '2027-01-01', '2026-01-03')).toEqual({ start: '2025-12-28', end: '2027-01-01' })
+  it('keeps the natural-week check-in range intact across a new year', () => {
+    expect(habitDetailCheckInRange('2026-01-01', '2027-01-01', '2026-01-03')).toEqual({ start: '2025-12-29', end: '2027-01-01' })
     expect(habitDetailCheckInRange('2025-01-01', '2026-01-01', '2026-01-03')).toEqual({ start: '2025-01-01', end: '2026-01-04' })
   })
 
@@ -77,12 +77,12 @@ describe('HabitsView', () => {
 
     expect(await screen.findByTestId('ticktick-habit-empty')).toBeInTheDocument()
     expect(screen.getByText('你这一天没有习惯')).toBeInTheDocument()
-    expect(screen.getByLabelText('习惯周视图')).toHaveTextContent('周日')
+    expect(screen.getByLabelText('习惯周视图')).toHaveTextContent('周一')
     const current = new Date()
-    const sunday = new Date(current)
-    sunday.setDate(current.getDate() - current.getDay())
-    fireEvent.click(screen.getByRole('button', { name: `周日 ${sunday.getDate()}日` }))
-    expect(screen.getByTestId('ticktick-habit-empty')).toHaveTextContent(`${sunday.getMonth() + 1}月${sunday.getDate()}日`)
+    const monday = new Date(current)
+    monday.setDate(current.getDate() - ((current.getDay() + 6) % 7))
+    fireEvent.click(screen.getByRole('button', { name: `周一 ${monday.getDate()}日` }))
+    expect(screen.getByTestId('ticktick-habit-empty')).toHaveTextContent(`${monday.getMonth() + 1}月${monday.getDate()}日`)
     expect(screen.queryByText('今日习惯')).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: '新习惯' }))
     expect(screen.getByRole('dialog', { name: '添加习惯' })).toBeInTheDocument()
