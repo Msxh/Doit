@@ -70,4 +70,15 @@ describe('CalendarSidePanel', () => {
     expect(screen.getAllByRole('columnheader').map((element) => element.textContent)).toEqual(['一', '二', '三', '四', '五', '六', '日'])
     expect(screen.getAllByRole('gridcell')[0]).toHaveAccessibleName('2026年6月29日')
   })
+
+  it('shows child tags as nested calendar sources', () => {
+    const nestedTags: TagDTO[] = [
+      { id: 'work', name: '工作', color: '#3974F6', parentTagId: null, position: 0, pinned: false },
+      { id: 'urgent', name: '紧急', color: '#F97316', parentTagId: 'work', position: 0, pinned: false }
+    ]
+    render(<CalendarSidePanel anchorDate={new Date(2026, 6, 18)} lists={lists} tags={nestedTags} selectedListIds={new Set()} selectedTagIds={new Set()} onAnchorDateChange={vi.fn()} onToggleListSelection={vi.fn()} onToggleTagSelection={vi.fn()} onShowAllSources={vi.fn()} />)
+
+    expect(screen.getByRole('checkbox', { name: '工作' })).not.toHaveStyle({ paddingLeft: '29px' })
+    expect(screen.getByRole('checkbox', { name: '紧急' })).toHaveStyle({ paddingLeft: '29px' })
+  })
 })

@@ -91,9 +91,9 @@ export default function CalendarSidePanel({ anchorDate, lists, tags = [], weekSt
         </section>
         {tags.length > 0 && <section aria-labelledby="calendar-side-tags">
           <h3 id="calendar-side-tags">标签</h3>
-          {tags.filter((tag) => !tag.parentTagId).map((tag) => {
+          {tags.map((tag) => {
             const selected = selectedTagIds.has(tag.id)
-            return <button key={tag.id} type="button" role="checkbox" aria-checked={selected} className="calendar-side-tag" onClick={() => onToggleTagSelection(tag.id)}><Tag size={15} /><span>{tag.name}</span><i className={selected ? 'checked' : ''} aria-hidden="true">{selected ? <Check size={13} /> : <b style={{ background: tag.color }} />}</i></button>
+            return <button key={tag.id} type="button" role="checkbox" aria-checked={selected} className="calendar-side-tag" style={tag.parentTagId ? { paddingLeft: 29 } : undefined} onClick={() => onToggleTagSelection(tag.id)}><Tag size={15} /><span>{tag.name}</span><i className={selected ? 'checked' : ''} aria-hidden="true">{selected ? <Check size={13} /> : <b style={{ background: tag.color }} />}</i></button>
           })}
         </section>}
       </div>
