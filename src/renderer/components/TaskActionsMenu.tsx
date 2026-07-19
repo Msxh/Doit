@@ -204,6 +204,7 @@ export default function TaskActionsMenu(props: Props) {
         )}
 
         <div className="task-menu-section task-menu-actions">
+          {props.task.status === 'active' && <button role="menuitem" onClick={() => void run(props.onComplete)}><Check size={16} />完成</button>}
           {props.task.status === 'active' && <button role="menuitem" onClick={() => { props.anchor.focus(); props.onOpenSubtask(); closeTree() }}><ListPlus size={16} />添加子任务</button>}
           {props.task.status === 'active' && props.task.parentTaskId && <button role="menuitem" onClick={() => void run(() => props.onRelocate ? props.onRelocate({ parentTaskId: null }) : Promise.resolve())}><CornerUpLeft size={16} />移出父任务</button>}
           {props.task.status === 'active' && <button role="menuitem" onClick={() => void update({ pinned: !props.task.pinned })}>{props.task.pinned ? <PinOff size={16} /> : <Pin size={16} />}{props.task.pinned ? '取消置顶' : '置顶'}</button>}

@@ -59,7 +59,7 @@ describe('DetailPanel list compatibility', () => {
     fireEvent.click(screen.getByRole('button', { name: '更多任务操作' }))
 
     expect(screen.getByRole('menu', { name: '任务操作：任务' })).toBeInTheDocument()
-    for (const name of ['移动到', '标签', '开始专注', '创建副本', '复制链接', '打开便签', '转换为笔记', '删除']) {
+    for (const name of ['完成', '移动到', '标签', '开始专注', '创建副本', '复制链接', '打开便签', '转换为笔记', '删除']) {
       expect(screen.getByRole('menuitem', { name })).toBeInTheDocument()
     }
     fireEvent.click(screen.getByRole('menuitem', { name: '创建副本' }))
@@ -131,6 +131,18 @@ describe('DetailPanel list compatibility', () => {
     expect(screen.getByText('已置顶')).toBeInTheDocument()
   })
 
+  it('toggles task completion from the detail header and action menu', async () => {
+    const onToggleTask = vi.fn(async () => undefined)
+    render(<DetailPanel open task={task} note={null} lists={lists} tags={[]} {...callbacks} onToggleTask={onToggleTask} />)
+
+    fireEvent.click(screen.getByRole('button', { name: '完成任务' }))
+    await waitFor(() => expect(onToggleTask).toHaveBeenCalledWith(task))
+
+    fireEvent.click(screen.getByRole('button', { name: '更多任务操作' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: '完成' }))
+    await waitFor(() => expect(onToggleTask).toHaveBeenCalledTimes(2))
+  })
+
   it('creates and attaches a tag from the detail property menu', async () => {
     const created = { id: 'tag-new', name: '待跟进', color: '#3974F6', parentTagId: null, position: 0, pinned: false }
     const onCreateTag = vi.fn(async () => created)
@@ -144,6 +156,20 @@ describe('DetailPanel list compatibility', () => {
     await waitFor(() => expect(onCreateTag).toHaveBeenCalledWith('待跟进'))
     await waitFor(() => expect(onUpdateTask).toHaveBeenCalledWith('task', { tags: ['tag-new'] }, 1))
     expect(screen.getByRole('menuitemcheckbox', { name: '待跟进' })).toHaveAttribute('aria-checked', 'true')
+  })
+
+  it('creates and attaches a tag from a note detail', async () => {
+    const created = { id: 'tag-note', name: '资料', color: '#3974F6', parentTagId: null, position: 0, pinned: false }
+    const onCreateTag = vi.fn(async () => created)
+    const onUpdateNote = vi.fn(async (_id, patch, revision) => ({ ...note, ...patch, revision: revision + 1 }))
+    render(<DetailPanel open task={null} note={note} lists={lists} tags={[]} {...callbacks} onCreateTag={onCreateTag} onUpdateNote={onUpdateNote} />)
+
+    fireEvent.click(screen.getByRole('button', { name: '标签：无' }))
+    fireEvent.change(screen.getByRole('textbox', { name: '新建标签名称' }), { target: { value: '资料' } })
+    fireEvent.click(screen.getByRole('button', { name: '新建' }))
+
+    await waitFor(() => expect(onCreateTag).toHaveBeenCalledWith('资料'))
+    await waitFor(() => expect(onUpdateNote).toHaveBeenCalledWith('note', { tags: ['tag-note'] }, 1))
   })
 
   it('enforces completed and deleted task action matrices', () => {
@@ -327,6 +353,15 @@ describe('DetailPanel list compatibility', () => {
     expect(screen.getByRole('button', { name: '核对发布版本' })).toBeInTheDocument()
     expect(update).toHaveBeenCalledOnce()
     expect(onClose).not.toHaveBeenCalled()
+  })
+
+  it('keeps checklist rows to TickTick-style completion and text controls', () => {
+    const checkItem = { id: 'check-scheduled', taskId: 'task', title: '核对版本', completed: false, position: 0, dueAt: '2026-07-20T09:00:00.000Z', reminderAt: '2026-07-20T08:30:00.000Z' }
+    render(<DetailPanel open task={{ ...task, checkItems: [checkItem] }} note={null} lists={lists} tags={[]} {...callbacks} />)
+
+    expect(screen.getByRole('checkbox', { name: '核对版本' })).toBeInTheDocument()
+    expect(screen.queryByLabelText('检查事项日期：核对版本')).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('检查事项提醒：核对版本')).not.toBeInTheDocument()
   })
 
   it('rolls an inline check-item rename back after a service failure', async () => {

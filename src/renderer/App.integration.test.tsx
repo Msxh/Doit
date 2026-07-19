@@ -11,6 +11,7 @@ const appTestState = vi.hoisted(() => ({
     createdAt: '2026-07-14', updatedAt: '2026-07-14', completedAt: null as string | null, deletedAt: null, tags: [], checkItems: [], reminders: []
   }],
   tags: [{ id: 'tag-low', name: '低重要', color: '#4699F5', parentTagId: null, position: 0, pinned: false }],
+  detailSections: [] as Array<{ id: string; listId: string; name: string; position: number }>,
   habits: [] as any[],
   habitCheckIns: [] as any[],
   habitsEnabled: true,
@@ -33,7 +34,8 @@ vi.mock('@tanstack/react-query', () => ({
     const key = queryKey[0]
     const data = key === 'lists' ? { folders: [], lists: [], smartCounts: { inbox: 0, today: 0, tomorrow: 0, next7: 0, all: 0, completed: 0, abandoned: 0, trash: 0 } }
       : key === 'tags' ? appTestState.tags
-        : key === 'filters' || key === 'sections' ? []
+        : key === 'filters' ? []
+          : key === 'sections' ? queryKey[1] === 'detail' ? appTestState.detailSections : []
         : key === 'samples' ? { available: true, installed: false, promptPending: false }
           : key === 'view-preference' ? appTestState.preference
         : key === 'settings' ? { theme: 'light', globalShortcut: 'Ctrl+Shift+A', launchAtLogin: false, notificationsEnabled: true, defaultListId: 'inbox', weekStartsOn: 1, quadrantRules: createDefaultQuadrantRules(), features: appTestState.features, appearance: appTestState.appearance }
@@ -59,7 +61,7 @@ vi.mock('./components/TitleBar', () => ({ default: ({ onSearch, showNavigationTo
 vi.mock('./components/ActivityRail', () => ({ default: ({ onTasks, onQuadrant, onCalendar, onSettings }: any) => <nav><button onClick={onTasks}>任务模块</button><button onClick={onQuadrant}>四象限模块</button><button onClick={onCalendar}>日历模块</button><button onClick={onSettings}>设置入口</button></nav> }))
 vi.mock('./components/Sidebar', () => ({ default: ({ onAddList, onCreateFilter, onEditFilter, onNavigate, onNavigateScope, smartCounts }: any) => <aside className="sidebar"><button aria-current="page" onClick={() => onNavigate('today')}>今天导航</button><button onClick={() => onNavigateScope({ kind: 'tag', tagId: 'tag-low' })}>低重要导航</button><span>今天计数：{smartCounts?.today ?? 0}</span><button onClick={onAddList}>添加清单</button><button onClick={onCreateFilter}>新建过滤器</button><button onClick={() => onEditFilter({ id: 'filter-one', name: '本周重点', expression: { kind: 'condition', field: 'keyword', operator: 'contains', value: '重点' }, position: 0, createdAt: '', updatedAt: '' })}>编辑过滤器</button></aside> }))
 vi.mock('./components/ListPane', () => ({ default: ({ tasks, habitEntries = [], onSelect, onToggleCompletion, onCreateTask }: any) => <div>列表视图<button onClick={() => void onCreateTask({ title: '标签中新建任务' })}>标签页新增任务</button>{tasks.map((task: any) => <span key={task.id}><button onClick={() => onSelect({ kind: 'task', id: task.id })}>{task.title}</button><button aria-label={`切换完成：${task.title}`} onClick={() => onToggleCompletion(task)}>切换</button></span>)}{habitEntries.map((entry: any) => <span key={entry.id}>智能习惯：{entry.habit.name}</span>)}</div> }))
-vi.mock('./components/DetailPanel', () => ({ default: ({ open }: { open: boolean }) => open ? <div role="dialog" aria-label="任务详情">详情</div> : null }))
+vi.mock('./components/DetailPanel', () => ({ default: ({ open, sections = [] }: { open: boolean; sections?: Array<{ id: string; name: string }> }) => open ? <div role="dialog" aria-label="任务详情">详情{sections.map((section) => <span key={section.id}>{section.name}</span>)}</div> : null }))
 vi.mock('./components/CalendarView', () => ({ default: ({ onModalOpenChange }: { onModalOpenChange: (open: boolean) => void }) => <><aside aria-label="日历导航">日历筛选</aside><button onClick={() => onModalOpenChange(true)}>打开日历模态</button></> }))
 vi.mock('./components/SearchDialog', () => ({ default: ({ open, commands = [] }: { open: boolean; commands?: Array<{ id: string; label: string; run: () => void }> }) => open ? <div role="dialog" aria-label="搜索">搜索{commands.map((command) => <button key={command.id} onClick={command.run}>{command.label}</button>)}</div> : null }))
 vi.mock('./components/SettingsDialog', () => ({ default: ({ open }: { open: boolean }) => open ? <div role="dialog" aria-label="设置">设置</div> : null }))
@@ -80,6 +82,7 @@ beforeEach(() => {
     createdAt: '2026-07-14', updatedAt: '2026-07-14', completedAt: null, deletedAt: null, tags: [], checkItems: [], reminders: []
   }]
   appTestState.tags = [{ id: 'tag-low', name: '低重要', color: '#4699F5', parentTagId: null, position: 0, pinned: false }]
+  appTestState.detailSections = []
   appTestState.habits = []
   appTestState.habitCheckIns = []
   appTestState.habitsEnabled = true
@@ -301,6 +304,15 @@ describe('App overlay coordination', () => {
 
     expect(screen.getByRole('complementary', { name: '日历导航' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: '今天导航' })).not.toBeInTheDocument()
+  })
+
+  it('loads the selected task list sections for a detail opened from a smart list', async () => {
+    appTestState.detailSections = [{ id: 'inbox-section', listId: 'inbox', name: '收集箱分组', position: 1 }]
+    render(<App />)
+
+    fireEvent.click(screen.getByRole('button', { name: '任务' }))
+
+    await waitFor(() => expect(screen.getByRole('dialog', { name: '任务详情' })).toHaveTextContent('收集箱分组'))
   })
 
   it('closes the drawer when its selected entity disappears', async () => {

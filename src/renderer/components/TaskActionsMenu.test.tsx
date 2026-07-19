@@ -92,6 +92,15 @@ describe('TaskActionsMenu', () => {
     await waitFor(() => expect(value.onUpdate).toHaveBeenCalledWith({ tags: ['tag-1', 'tag-2'] }))
   })
 
+  it('completes an active task from the action group', async () => {
+    const value = props()
+    render(<TaskActionsMenu {...value} />)
+
+    fireEvent.click(screen.getByRole('menuitem', { name: '完成' }))
+
+    await waitFor(() => expect(value.onComplete).toHaveBeenCalledOnce())
+  })
+
   it('creates and selects a missing tag from the picker before saving the task', async () => {
     const value = props()
     const created = { id: 'tag-3', name: '临时', color: '#3974F6', parentTagId: null, position: 2, pinned: false }
@@ -246,7 +255,7 @@ describe('TaskActionsMenu', () => {
     const value = props()
     const confirm = vi.spyOn(window, 'confirm')
     render(<TaskActionsMenu {...value} />)
-    for (const name of ['添加子任务', '置顶', '放弃', '移动到', '标签', '开始专注', '创建副本', '复制链接', '打开便签', '转换为笔记', '删除']) {
+    for (const name of ['完成', '添加子任务', '置顶', '放弃', '移动到', '标签', '开始专注', '创建副本', '复制链接', '打开便签', '转换为笔记', '删除']) {
       expect(screen.getByRole('menuitem', { name: new RegExp(name) })).toBeInTheDocument()
     }
     fireEvent.click(screen.getByRole('menuitem', { name: /开始专注/ }))

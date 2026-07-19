@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type CSSProperties } from 'react'
 import {
-  Ban, CalendarClock, CalendarX, Check, ChevronDown, Circle, FileText, Flag, FolderOpen,
+  Ban, CalendarClock, CalendarX, Check, ChevronDown, FileText, Flag, FolderOpen,
   Hash, MoreHorizontal, Paperclip, Pin, Plus, RotateCcw, Timer, Trash2, X
 } from 'lucide-react'
 import type {
@@ -49,6 +49,7 @@ interface Props {
   onRestoreNote: (id: string) => Promise<void>
   onRelocateTask?: (task: TaskDTO, patch: Omit<RelocateTaskInput, 'taskId' | 'expectedRevision'>) => Promise<void>
   onCreateChildTask?: (parent: TaskDTO, title: string) => Promise<TaskDTO>
+  onToggleTask?: (task: TaskDTO) => Promise<void>
   onToggleChildTask?: (task: TaskDTO) => Promise<void>
   onRetryChildTasks?: () => void
   onOpenTask?: (id: string) => void
@@ -101,9 +102,9 @@ export default function DetailPanel(props: Props) {
       <aside ref={panelRef} className="detail-panel open" role="dialog" aria-labelledby="detail-dialog-label" onKeyDown={handlePanelKeyDown} style={{ '--detail-width': '440px' } as CSSProperties}>
         <h2 id="detail-dialog-label" className="sr-only">{task ? '任务详情' : '笔记详情'}</h2>
         {task ? (
-          <TaskDetail key={task.id} task={task} childTasks={props.childTasks ?? []} childTasksLoading={props.childTasksLoading ?? false} childTasksError={props.childTasksError ?? false} lists={props.lists} sections={props.sections ?? []} tags={props.tags} weekStartsOn={props.weekStartsOn ?? 0} timeFormat={props.timeFormat ?? 'system'} showTimeZone={props.showTimeZone ?? false} focusMinutes={props.focusMinutes} onClose={props.onClose} onUpdate={props.onUpdateTask} onRemove={props.onRemoveTask} onRestore={props.onRestoreTask} onAbandon={props.onAbandonTask ?? (async () => undefined)} onSkipOccurrence={props.onSkipTaskOccurrence ?? (async () => undefined)} onStartFocus={props.onStartFocus ?? (async () => undefined)} onDuplicate={props.onDuplicateTask} onCopyLink={props.onCopyTaskLink} onOpenStickyNote={props.onOpenTaskStickyNote} onConvertToNote={props.onConvertTaskToNote} onCreateTag={props.onCreateTag} onRelocate={props.onRelocateTask ?? (async () => undefined)} onCreateChildTask={props.onCreateChildTask ?? (async () => task)} onToggleChildTask={props.onToggleChildTask ?? (async () => undefined)} onRetryChildTasks={props.onRetryChildTasks ?? (() => undefined)} onOpenTask={props.onOpenTask ?? (() => undefined)} onRelationsChanged={props.onRelationsChanged ?? (async () => undefined)} onError={props.onError ?? (() => undefined)} />
+          <TaskDetail key={task.id} task={task} childTasks={props.childTasks ?? []} childTasksLoading={props.childTasksLoading ?? false} childTasksError={props.childTasksError ?? false} lists={props.lists} sections={props.sections ?? []} tags={props.tags} weekStartsOn={props.weekStartsOn ?? 0} timeFormat={props.timeFormat ?? 'system'} showTimeZone={props.showTimeZone ?? false} focusMinutes={props.focusMinutes} onClose={props.onClose} onUpdate={props.onUpdateTask} onRemove={props.onRemoveTask} onRestore={props.onRestoreTask} onAbandon={props.onAbandonTask ?? (async () => undefined)} onSkipOccurrence={props.onSkipTaskOccurrence ?? (async () => undefined)} onStartFocus={props.onStartFocus ?? (async () => undefined)} onDuplicate={props.onDuplicateTask} onCopyLink={props.onCopyTaskLink} onOpenStickyNote={props.onOpenTaskStickyNote} onConvertToNote={props.onConvertTaskToNote} onCreateTag={props.onCreateTag} onRelocate={props.onRelocateTask ?? (async () => undefined)} onCreateChildTask={props.onCreateChildTask ?? (async () => task)} onToggleTask={props.onToggleTask ?? (async () => undefined)} onToggleChildTask={props.onToggleChildTask ?? (async () => undefined)} onRetryChildTasks={props.onRetryChildTasks ?? (() => undefined)} onOpenTask={props.onOpenTask ?? (() => undefined)} onRelationsChanged={props.onRelationsChanged ?? (async () => undefined)} onError={props.onError ?? (() => undefined)} />
         ) : note ? (
-          <NoteDetail key={note.id} note={note} lists={props.lists} sections={props.sections ?? []} tags={props.tags} onClose={props.onClose} onUpdate={props.onUpdateNote} onRemove={props.onRemoveNote} onRestore={props.onRestoreNote} />
+          <NoteDetail key={note.id} note={note} lists={props.lists} sections={props.sections ?? []} tags={props.tags} onClose={props.onClose} onUpdate={props.onUpdateNote} onRemove={props.onRemoveNote} onRestore={props.onRestoreNote} onCreateTag={props.onCreateTag} />
         ) : (
           <div className="detail-empty"><span><FileText size={24} /></span><p>选择一项查看详情</p></div>
         )}
@@ -112,7 +113,7 @@ export default function DetailPanel(props: Props) {
   )
 }
 
-function TaskDetail({ task, childTasks, childTasksLoading, childTasksError, lists, sections, tags, weekStartsOn, timeFormat, showTimeZone, focusMinutes, onClose, onUpdate, onRemove, onRestore, onAbandon, onSkipOccurrence, onStartFocus, onDuplicate, onCopyLink, onOpenStickyNote, onConvertToNote, onCreateTag, onRelocate, onCreateChildTask, onToggleChildTask, onRetryChildTasks, onOpenTask, onRelationsChanged, onError }: {
+function TaskDetail({ task, childTasks, childTasksLoading, childTasksError, lists, sections, tags, weekStartsOn, timeFormat, showTimeZone, focusMinutes, onClose, onUpdate, onRemove, onRestore, onAbandon, onSkipOccurrence, onStartFocus, onDuplicate, onCopyLink, onOpenStickyNote, onConvertToNote, onCreateTag, onRelocate, onCreateChildTask, onToggleTask, onToggleChildTask, onRetryChildTasks, onOpenTask, onRelationsChanged, onError }: {
   task: TaskDTO; childTasks: TaskDTO[]; childTasksLoading: boolean; childTasksError: boolean; lists: ListDTO[]; sections: SectionDTO[]; tags: TagDTO[]; weekStartsOn: 0 | 1; timeFormat: TimeFormat; showTimeZone: boolean; focusMinutes?: number; onClose: () => void
   onUpdate: (id: string, patch: TaskPatchInput, revision: number) => Promise<TaskDTO>; onRemove: (id: string) => Promise<void>; onRestore: (id: string) => Promise<void>
   onAbandon: (task: TaskDTO) => Promise<void>; onSkipOccurrence: (task: TaskDTO, occurrenceKey: string) => Promise<void>; onStartFocus: (task: TaskDTO, mode: 'pomodoro' | 'stopwatch') => Promise<void>
@@ -120,6 +121,7 @@ function TaskDetail({ task, childTasks, childTasksLoading, childTasksError, list
   onCreateTag?: (name: string) => Promise<TagDTO>
   onRelocate: (task: TaskDTO, patch: Omit<RelocateTaskInput, 'taskId' | 'expectedRevision'>) => Promise<void>
   onCreateChildTask: (parent: TaskDTO, title: string) => Promise<TaskDTO>
+  onToggleTask: (task: TaskDTO) => Promise<void>
   onToggleChildTask: (task: TaskDTO) => Promise<void>
   onRetryChildTasks: () => void
   onOpenTask: (id: string) => void
@@ -241,14 +243,6 @@ function TaskDetail({ task, childTasks, childTasksLoading, childTasksError, list
       await onRelationsChanged()
     } catch (error) { setCheckItems(task.checkItems); onError(operationError('重排检查事项', error)) }
   }
-  const scheduleCheckItem = async (item: CheckItemDTO, field: 'dueAt' | 'reminderAt', value: string) => {
-    try {
-      const updated = unwrap(await window.doit.checkItems.update(item.id, { [field]: value ? new Date(value).toISOString() : null }))
-      setCheckItems((current) => current.map((entry) => entry.id === item.id ? updated : entry))
-      await onRelationsChanged()
-    } catch (error) { setCheckItems(task.checkItems); onError(operationError('安排检查事项', error)) }
-  }
-
   const importAttachment = async () => {
     try { unwrap(await window.doit.assets.importTaskAttachment(task.id)); await onRelationsChanged() }
     catch (error) { onError(operationError('添加附件', error)) }
@@ -284,7 +278,12 @@ function TaskDetail({ task, childTasks, childTasksLoading, childTasksError, list
   return (
     <div className="detail-inner">
       <header className="detail-header">
-        <span className="detail-type"><Circle size={15} />任务</span>
+        <span className="detail-type">
+          {task.status === 'active'
+            ? <button type="button" className="task-check status-active" style={{ width: 18, height: 28, flex: '0 0 18px' }} aria-label="完成任务" onClick={() => void runParentAction(() => onToggleTask(task))}><span className="task-check-mark" /></button>
+            : <Check size={15} />}
+          任务
+        </span>
         <span className={`save-status${saving ? ' saving' : ''}`}>{saving ? '保存中…' : '已保存'}</span>
         <button ref={actionsTrigger} className="detail-more" type="button" aria-label="更多任务操作" aria-haspopup="menu" aria-expanded={actionsOpen} onClick={() => setActionsOpen((open) => !open)}><MoreHorizontal size={18} /></button>
         <button className="detail-close" data-detail-initial onClick={onClose} aria-label="关闭详情"><X size={18} /></button>
@@ -347,7 +346,7 @@ function TaskDetail({ task, childTasks, childTasksLoading, childTasksError, list
 
         <section className="subtask-section" aria-labelledby="check-item-title">
           <h3 id="check-item-title">检查事项 <span>{checkItems.filter((item) => item.completed).length}/{checkItems.length}</span></h3>
-          {checkItems.map((item, index) => <div className="subtask-row check-item-row" key={item.id}><input type="checkbox" aria-label={item.title} disabled={task.status !== 'active'} checked={item.completed} onChange={() => void toggleCheckItem(item)} />{editingCheckItemId === item.id ? <input className="check-item-title-input" autoFocus aria-label={`编辑检查事项：${item.title}`} value={checkItemDraft} onChange={(event) => setCheckItemDraft(event.target.value)} onBlur={() => void renameCheckItem(item, checkItemDraft)} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); event.stopPropagation(); void renameCheckItem(item, checkItemDraft) } else if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); setEditingCheckItemId(null); setCheckItemDraft('') } }} /> : <button type="button" className="check-item-title" disabled={task.status !== 'active'} onClick={() => { setEditingCheckItemId(item.id); setCheckItemDraft(item.title) }}>{item.title}</button>}{task.status === 'active' && <span className="check-item-schedule"><input className="check-item-date" type="datetime-local" aria-label={`检查事项日期：${item.title}`} value={toLocalDateTimeInput(item.dueAt)} onChange={(event) => void scheduleCheckItem(item, 'dueAt', event.target.value)} /><input className="check-item-date" type="datetime-local" aria-label={`检查事项提醒：${item.title}`} value={toLocalDateTimeInput(item.reminderAt)} onChange={(event) => void scheduleCheckItem(item, 'reminderAt', event.target.value)} /></span>}{task.status === 'active' && <span className="check-item-actions"><button disabled={index === 0} onClick={() => void moveCheckItem(index, index - 1)} aria-label={`上移检查事项：${item.title}`}>↑</button><button disabled={index === checkItems.length - 1} onClick={() => void moveCheckItem(index, index + 1)} aria-label={`下移检查事项：${item.title}`}>↓</button><button onClick={() => void removeCheckItem(item)} aria-label={`删除检查事项：${item.title}`}><X size={13} /></button></span>}</div>)}
+          {checkItems.map((item, index) => <div className="subtask-row check-item-row" key={item.id}><input type="checkbox" aria-label={item.title} disabled={task.status !== 'active'} checked={item.completed} onChange={() => void toggleCheckItem(item)} />{editingCheckItemId === item.id ? <input className="check-item-title-input" autoFocus aria-label={`编辑检查事项：${item.title}`} value={checkItemDraft} onChange={(event) => setCheckItemDraft(event.target.value)} onBlur={() => void renameCheckItem(item, checkItemDraft)} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); event.stopPropagation(); void renameCheckItem(item, checkItemDraft) } else if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); setEditingCheckItemId(null); setCheckItemDraft('') } }} /> : <button type="button" className="check-item-title" disabled={task.status !== 'active'} onClick={() => { setEditingCheckItemId(item.id); setCheckItemDraft(item.title) }}>{item.title}</button>}{task.status === 'active' && <span className="check-item-actions"><button disabled={index === 0} onClick={() => void moveCheckItem(index, index - 1)} aria-label={`上移检查事项：${item.title}`}>↑</button><button disabled={index === checkItems.length - 1} onClick={() => void moveCheckItem(index, index + 1)} aria-label={`下移检查事项：${item.title}`}>↓</button><button onClick={() => void removeCheckItem(item)} aria-label={`删除检查事项：${item.title}`}><X size={13} /></button></span>}</div>)}
           {task.status === 'active' && <div className="subtask-add"><Plus size={16} /><input data-check-item-focus value={newCheckItem} onChange={(event) => setNewCheckItem(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') void addCheckItem() }} placeholder="添加检查事项" aria-label="新检查事项标题" /></div>}
         </section>
 
@@ -364,14 +363,15 @@ function TaskDetail({ task, childTasks, childTasksLoading, childTasksError, list
       {actionsOpen && actionsTrigger.current && <TaskActionsMenu task={task} anchor={actionsTrigger.current} anchorPoint={null} lists={lists} tags={tags} weekStartsOn={weekStartsOn} timeZone={task.timezone} focusMinutes={focusMinutes} onLoadSections={async (listId) => {
         if (listId === task.listId) return sections
         return unwrap(await window.doit.sections.list(listId))
-      }} onClose={() => setActionsOpen(false)} onUpdate={(patch) => save(patch, { reportError: true, rethrow: true })} onRelocate={(patch) => onRelocate(task, patch)} onComplete={async () => undefined} onAbandon={() => onAbandon(task)} onSkipOccurrence={(key) => onSkipOccurrence(task, key)} onRestore={() => onRestore(task.id)} onRemove={() => onRemove(task.id)} onOpenSubtask={() => { setActionsOpen(false); requestAnimationFrame(() => document.querySelector<HTMLElement>('[data-subtask-focus]')?.focus()) }} onStartFocus={(mode) => onStartFocus(task, mode)} onDuplicate={onDuplicate ? () => onDuplicate(task) : undefined} onCopyLink={onCopyLink ? () => onCopyLink(task) : undefined} onOpenStickyNote={onOpenStickyNote ? () => onOpenStickyNote(task) : undefined} onConvertToNote={onConvertToNote ? () => onConvertToNote(task) : undefined} onCreateTag={onCreateTag} />}
+      }} onClose={() => setActionsOpen(false)} onUpdate={(patch) => save(patch, { reportError: true, rethrow: true })} onRelocate={(patch) => onRelocate(task, patch)} onComplete={() => onToggleTask(task)} onAbandon={() => onAbandon(task)} onSkipOccurrence={(key) => onSkipOccurrence(task, key)} onRestore={() => onRestore(task.id)} onRemove={() => onRemove(task.id)} onOpenSubtask={() => { setActionsOpen(false); requestAnimationFrame(() => document.querySelector<HTMLElement>('[data-subtask-focus]')?.focus()) }} onStartFocus={(mode) => onStartFocus(task, mode)} onDuplicate={onDuplicate ? () => onDuplicate(task) : undefined} onCopyLink={onCopyLink ? () => onCopyLink(task) : undefined} onOpenStickyNote={onOpenStickyNote ? () => onOpenStickyNote(task) : undefined} onConvertToNote={onConvertToNote ? () => onConvertToNote(task) : undefined} onCreateTag={onCreateTag} />}
     </div>
   )
 }
 
-function NoteDetail({ note, lists, sections, tags, onClose, onUpdate, onRemove, onRestore }: {
+function NoteDetail({ note, lists, sections, tags, onClose, onUpdate, onRemove, onRestore, onCreateTag }: {
   note: NoteDTO; lists: ListDTO[]; sections: SectionDTO[]; tags: TagDTO[]; onClose: () => void
   onUpdate: (id: string, patch: NotePatchInput, revision: number) => Promise<NoteDTO>; onRemove: (id: string) => Promise<void>; onRestore: (id: string) => Promise<void>
+  onCreateTag?: (name: string) => Promise<TagDTO>
 }) {
   const [title, setTitle] = useState(note.title)
   const [saving, setSaving] = useState(false)
@@ -425,7 +425,7 @@ function NoteDetail({ note, lists, sections, tags, onClose, onUpdate, onRemove, 
             selectedValue={note.sectionId ?? ''}
             onSelect={(sectionId) => save({ sectionId: sectionId || null })}
           />
-          <TagProperty selectedTagIds={selectedTagIds} tags={tags} disabled={note.status === 'deleted'} onToggle={toggleTag} />
+          <TagProperty selectedTagIds={selectedTagIds} tags={tags} disabled={note.status === 'deleted'} onToggle={toggleTag} onCreateTag={onCreateTag} />
         </div>
         <section className="description-section note-editor-section"><RichTextEditor key={`note-content-${note.id}-${resetVersion}`} content={note.content ?? EMPTY_DOCUMENT} label="笔记正文" readOnly={note.status === 'deleted'} onChange={saveEditor} /></section>
       </div>
@@ -584,13 +584,6 @@ function DateEditor({ task, weekStartsOn, timeFormat, showTimeZone, save, readOn
       <TaskSchedulePicker value={task} weekStartsOn={weekStartsOn} timeFormat={timeFormat} showTimeZone={showTimeZone} disabled={readOnly} onApply={save} />
     </div>
   )
-}
-
-function toLocalDateTimeInput(value?: string | null): string {
-  if (!value) return ''
-  const date = new Date(value)
-  if (!Number.isFinite(date.getTime())) return ''
-  return new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 16)
 }
 
 function formatFileSize(bytes: number): string {

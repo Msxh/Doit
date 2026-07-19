@@ -204,6 +204,14 @@ export default function App({ initialScope }: { initialScope?: TaskScope }) {
     const tasks = view === 'search' ? searchResultsQuery.data?.tasks : view === 'quadrant' ? quadrantTasksQuery.data : tasksQuery.data
     return tasks?.find((task) => task.id === selection.id) ?? null
   }, [selection, tasksQuery.data, quadrantTasksQuery.data, searchResultsQuery.data, selectedCalendarTaskQuery.data, view])
+  const selectedNote = useMemo(() => selection?.kind === 'note' ? notesQuery.data?.find((note) => note.id === selection.id) ?? null : null, [selection, notesQuery.data])
+  const detailListId = selectedTask?.listId ?? selectedNote?.listId ?? null
+  const detailSectionsQuery = useQuery({
+    queryKey: ['sections', 'detail', detailListId],
+    queryFn: async () => unwrap(await window.doit.sections.list(detailListId!)),
+    enabled: databaseHealthy && detailOpen && Boolean(detailListId) && detailListId !== listId
+  })
+  const detailSections = detailListId === listId ? sectionsQuery.data ?? [] : detailSectionsQuery.data ?? []
   const selectedTaskChildrenQuery = useQuery({
     queryKey: ['tasks', 'children', selectedTask?.listId, selectedTask?.id],
     queryFn: async () => {
@@ -213,8 +221,6 @@ export default function App({ initialScope }: { initialScope?: TaskScope }) {
     },
     enabled: databaseHealthy && detailOpen && Boolean(selectedTask)
   })
-  const selectedNote = useMemo(() => selection?.kind === 'note' ? notesQuery.data?.find((note) => note.id === selection.id) ?? null : null, [selection, notesQuery.data])
-
   const invalidate = async () => {
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: ['tasks'] }),
@@ -1071,7 +1077,7 @@ export default function App({ initialScope }: { initialScope?: TaskScope }) {
         childTasksError={selectedTaskChildrenQuery.isError}
         lists={lists}
         tags={tagsQuery.data ?? []}
-        sections={sectionsQuery.data ?? []}
+        sections={detailSections}
         weekStartsOn={settingsQuery.data?.weekStartsOn ?? 0}
         timeFormat={settingsQuery.data?.timeFormat ?? 'system'}
         showTimeZone={settingsQuery.data?.showTimeZone ?? false}
@@ -1094,6 +1100,7 @@ export default function App({ initialScope }: { initialScope?: TaskScope }) {
         onRestoreNote={restoreNote}
         onRelocateTask={relocateTask}
         onCreateChildTask={createChildTask}
+        onToggleTask={toggleTaskCompletion}
         onToggleChildTask={toggleTaskCompletion}
         onRetryChildTasks={() => { void selectedTaskChildrenQuery.refetch() }}
         onOpenTask={(id) => { void openEntity({ kind: 'task', id }) }}
