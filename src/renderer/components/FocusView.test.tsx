@@ -159,6 +159,23 @@ describe('FocusView', () => {
     expect(onOpenSettings).toHaveBeenCalledOnce()
   })
 
+  it('shows the available daily trend and linked-entity ranking in statistics', async () => {
+    vi.mocked(window.doit.focus.stats).mockResolvedValue({ ok: true, data: {
+      totalSeconds: 10_800, sessionCount: 6, focusedDays: 3,
+      daily: [{ date: '2026-07-14', seconds: 1_500, sessions: 1 }, { date: '2026-07-15', seconds: 3_600, sessions: 2 }],
+      byEntity: [{ kind: 'task', id: 'task-1', title: '撰写报告', seconds: 5_100 }, { kind: 'habit', id: 'habit-1', title: '喝水', seconds: 1_800 }]
+    } })
+    renderView()
+
+    fireEvent.click(screen.getByRole('button', { name: '更多专注操作' }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: '统计' }))
+
+    const statistics = await screen.findByRole('dialog', { name: '专注统计' })
+    expect(within(statistics).getByRole('list', { name: '本月每日专注趋势' })).toHaveTextContent('14')
+    expect(within(statistics).getByRole('list', { name: '专注关联排行' })).toHaveTextContent('撰写报告')
+    expect(within(statistics).getByRole('list', { name: '专注关联排行' })).toHaveTextContent('喝水')
+  })
+
   it('shows TickTick’s empty focus-record copy', async () => {
     window.doit.focus.records = vi.fn().mockResolvedValue({ ok: true, data: [] })
     renderView()
