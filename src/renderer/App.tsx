@@ -853,6 +853,7 @@ export default function App({ initialScope }: { initialScope?: TaskScope }) {
   // TickTick keeps the task list interactive while the details drawer is open.
   const shellModalOpen = rulesOpen || Boolean(listDialog) || Boolean(filterDialogTarget) || searchOpen || settingsOpen
   const features = settingsQuery.data?.features
+  const showTaskWorkspaceHint = showTaskNavigation && !detailOpen && !folderNeedsTaskList && activeListView === 'list'
   const searchCommands: SearchCommand[] = [
     { id: 'new-task', label: '新建任务', description: '在收集箱快速添加任务', keywords: ['添加', '收集箱'], shortcut: 'N', run: () => { setView('inbox'); focusQuickAdd() } },
     { id: 'new-list', label: '新建清单', description: '创建任务或笔记清单', keywords: ['添加', '列表'], run: () => { setListError(null); setListDialog({ mode: 'create', list: null, defaultFolderId: null }) } },
@@ -1041,6 +1042,7 @@ export default function App({ initialScope }: { initialScope?: TaskScope }) {
               onEmptyTrash={async () => { unwrap(await window.doit.trash.empty()); closeDetail(); await invalidate() }}
             />
           )}
+          {showTaskWorkspaceHint && <TaskWorkspaceEmptyDetail />}
           </main>
         </div>
       </div>
@@ -1117,6 +1119,23 @@ function resolveListView(list: ListDTO | null): ListViewType {
       return exhaustive
     }
   }
+}
+
+function TaskWorkspaceEmptyDetail() {
+  return <div aria-hidden="true" style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 'min(470px, 100%)', display: 'grid', placeItems: 'center', pointerEvents: 'none', color: 'color-mix(in srgb, var(--text-muted) 16%, transparent)' }}>
+    <svg width="310" height="244" viewBox="0 0 310 244" fill="none" xmlns="http://www.w3.org/2000/svg">
+      <g stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M77 61 171 38l24 98-94 23z" />
+        <path d="m91 73 75-18M98 93l50-12M105 114l34-8" />
+        <path d="M54 150c0-24 20-44 44-44s44 20 44 44-20 44-44 44-44-20-44-44Z" />
+        <path d="M98 126v26l18 12" />
+        <path d="m65 109-12-13M133 109l12-13M51 166l-16 8M145 166l16 8" />
+        <path d="M202 91h50a10 10 0 0 1 10 10v72a10 10 0 0 1-10 10h-50a10 10 0 0 1-10-10v-72a10 10 0 0 1 10-10Z" />
+        <path d="M215 111h24M215 128h31M215 145h18" />
+        <path d="m244 66 3 6 6 3-6 3-3 6-3-6-6-3 6-3 3-6ZM173 181l2 4 4 2-4 2-2 4-2-4-4-2 4-2 2-4Z" />
+      </g>
+    </svg>
+  </div>
 }
 
 function ViewPreferenceBar({ preference, scope, contentType, onChange }: {
