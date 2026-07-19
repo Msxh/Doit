@@ -38,6 +38,14 @@ describe('DetailPanel list compatibility', () => {
     expect(onClose).toHaveBeenCalledOnce()
   })
 
+  it('closes the detail drawer when its transparent scrim is clicked', () => {
+    const onClose = vi.fn()
+    render(<DetailPanel open task={task} note={null} lists={lists} tags={[]} {...callbacks} onClose={onClose} />)
+
+    fireEvent.click(screen.getByRole('button', { name: '点击空白处关闭详情' }))
+    expect(onClose).toHaveBeenCalledOnce()
+  })
+
   it('opens the complete task action menu from the detail header', async () => {
     const onDuplicateTask = vi.fn(async () => undefined)
     render(<DetailPanel open task={task} note={null} lists={lists} tags={[]} {...callbacks} onStartFocus={async () => undefined} onDuplicateTask={onDuplicateTask} onCopyTaskLink={async () => undefined} onOpenTaskStickyNote={async () => undefined} onConvertTaskToNote={async () => undefined} />)
@@ -50,6 +58,18 @@ describe('DetailPanel list compatibility', () => {
     }
     fireEvent.click(screen.getByRole('menuitem', { name: '创建副本' }))
     await waitFor(() => expect(onDuplicateTask).toHaveBeenCalledWith(task))
+  })
+
+  it('keeps the detail action menu open and reports an error when an update is rejected', async () => {
+    const onError = vi.fn()
+    const onUpdateTask = vi.fn().mockRejectedValue(new Error('版本冲突'))
+    render(<DetailPanel open task={task} note={null} lists={lists} tags={[]} {...callbacks} onUpdateTask={onUpdateTask} onError={onError} />)
+
+    fireEvent.click(screen.getByRole('button', { name: '更多任务操作' }))
+    fireEvent.click(screen.getByRole('menuitemradio', { name: '高优先级' }))
+
+    await waitFor(() => expect(onError).toHaveBeenCalledWith('更新任务失败：版本冲突'))
+    expect(screen.getByRole('menu', { name: '任务操作：任务' })).toBeInTheDocument()
   })
 
   it('disables note-only destinations for a task', () => {

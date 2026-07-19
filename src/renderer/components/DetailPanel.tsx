@@ -96,7 +96,9 @@ export default function DetailPanel(props: Props) {
   }
 
   return (
-    <aside ref={panelRef} className="detail-panel open" role="dialog" aria-labelledby="detail-dialog-label" onKeyDown={handlePanelKeyDown}>
+    <>
+      <button type="button" className="detail-scrim" tabIndex={-1} aria-label="点击空白处关闭详情" onClick={props.onClose} />
+      <aside ref={panelRef} className="detail-panel open" role="dialog" aria-labelledby="detail-dialog-label" onKeyDown={handlePanelKeyDown}>
         <h2 id="detail-dialog-label" className="sr-only">{task ? '任务详情' : '笔记详情'}</h2>
         {task ? (
           <TaskDetail key={task.id} task={task} childTasks={props.childTasks ?? []} childTasksLoading={props.childTasksLoading ?? false} childTasksError={props.childTasksError ?? false} lists={props.lists} sections={props.sections ?? []} tags={props.tags} weekStartsOn={props.weekStartsOn ?? 0} timeFormat={props.timeFormat ?? 'system'} showTimeZone={props.showTimeZone ?? false} focusMinutes={props.focusMinutes} onClose={props.onClose} onUpdate={props.onUpdateTask} onRemove={props.onRemoveTask} onRestore={props.onRestoreTask} onAbandon={props.onAbandonTask ?? (async () => undefined)} onSkipOccurrence={props.onSkipTaskOccurrence ?? (async () => undefined)} onStartFocus={props.onStartFocus ?? (async () => undefined)} onDuplicate={props.onDuplicateTask} onCopyLink={props.onCopyTaskLink} onOpenStickyNote={props.onOpenTaskStickyNote} onConvertToNote={props.onConvertTaskToNote} onCreateTag={props.onCreateTag} onRelocate={props.onRelocateTask ?? (async () => undefined)} onCreateChildTask={props.onCreateChildTask ?? (async () => task)} onToggleChildTask={props.onToggleChildTask ?? (async () => undefined)} onRetryChildTasks={props.onRetryChildTasks ?? (() => undefined)} onOpenTask={props.onOpenTask ?? (() => undefined)} onRelationsChanged={props.onRelationsChanged ?? (async () => undefined)} onError={props.onError ?? (() => undefined)} />
@@ -105,7 +107,8 @@ export default function DetailPanel(props: Props) {
         ) : (
           <div className="detail-empty"><span><FileText size={24} /></span><p>选择一项查看详情</p></div>
         )}
-    </aside>
+      </aside>
+    </>
   )
 }
 
@@ -154,12 +157,13 @@ function TaskDetail({ task, childTasks, childTasksLoading, childTasksError, list
     setEstimatedFocus(task.estimatedFocusMinutes?.toString() ?? '')
   }, [task.revision, task.title, task.checkItems, task.tags, task.estimatedFocusMinutes])
 
-  const save = (patch: TaskPatchInput) => {
+  const save = (patch: TaskPatchInput, options: { reportError?: boolean; rethrow?: boolean } = {}) => {
     setSaving(true)
-    queue.current = queue.current.then(async () => {
+    const attempt = queue.current.then(async () => {
       const updated = await onUpdate(task.id, patch, revision.current)
       revision.current = updated.revision
-    }).catch(() => {
+    })
+    const settled = attempt.catch((error) => {
       revision.current = task.revision
       setTitle(task.title)
       setCheckItems(task.checkItems)
@@ -167,8 +171,10 @@ function TaskDetail({ task, childTasks, childTasksLoading, childTasksError, list
       setEstimatedFocus(task.estimatedFocusMinutes?.toString() ?? '')
       setNewSubtask('')
       setResetVersion((version) => version + 1)
-    }).finally(() => setSaving(false))
-    return queue.current
+      if (options.reportError) onError(operationError('更新任务', error))
+    })
+    queue.current = settled.finally(() => setSaving(false))
+    return options.rethrow ? attempt : queue.current
   }
 
   const saveEditor = (document: RichTextDocument, text: string) => {
@@ -358,7 +364,7 @@ function TaskDetail({ task, childTasks, childTasksLoading, childTasksError, list
       {actionsOpen && actionsTrigger.current && <TaskActionsMenu task={task} anchor={actionsTrigger.current} anchorPoint={null} lists={lists} tags={tags} weekStartsOn={weekStartsOn} timeZone={task.timezone} focusMinutes={focusMinutes} onLoadSections={async (listId) => {
         if (listId === task.listId) return sections
         return unwrap(await window.doit.sections.list(listId))
-      }} onClose={() => setActionsOpen(false)} onUpdate={save} onRelocate={(patch) => onRelocate(task, patch)} onComplete={async () => undefined} onAbandon={() => onAbandon(task)} onSkipOccurrence={(key) => onSkipOccurrence(task, key)} onRestore={() => onRestore(task.id)} onRemove={() => onRemove(task.id)} onOpenSubtask={() => { setActionsOpen(false); requestAnimationFrame(() => document.querySelector<HTMLElement>('[data-subtask-focus]')?.focus()) }} onStartFocus={(mode) => onStartFocus(task, mode)} onDuplicate={onDuplicate ? () => onDuplicate(task) : undefined} onCopyLink={onCopyLink ? () => onCopyLink(task) : undefined} onOpenStickyNote={onOpenStickyNote ? () => onOpenStickyNote(task) : undefined} onConvertToNote={onConvertToNote ? () => onConvertToNote(task) : undefined} onCreateTag={onCreateTag} />}
+      }} onClose={() => setActionsOpen(false)} onUpdate={(patch) => save(patch, { reportError: true, rethrow: true })} onRelocate={(patch) => onRelocate(task, patch)} onComplete={async () => undefined} onAbandon={() => onAbandon(task)} onSkipOccurrence={(key) => onSkipOccurrence(task, key)} onRestore={() => onRestore(task.id)} onRemove={() => onRemove(task.id)} onOpenSubtask={() => { setActionsOpen(false); requestAnimationFrame(() => document.querySelector<HTMLElement>('[data-subtask-focus]')?.focus()) }} onStartFocus={(mode) => onStartFocus(task, mode)} onDuplicate={onDuplicate ? () => onDuplicate(task) : undefined} onCopyLink={onCopyLink ? () => onCopyLink(task) : undefined} onOpenStickyNote={onOpenStickyNote ? () => onOpenStickyNote(task) : undefined} onConvertToNote={onConvertToNote ? () => onConvertToNote(task) : undefined} onCreateTag={onCreateTag} />}
     </div>
   )
 }

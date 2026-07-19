@@ -119,4 +119,21 @@ describe('FloatingMenu', () => {
     expect(onClose).toHaveBeenCalledWith('tab')
     anchor.remove()
   })
+
+  it('returns from a right-side dialog with ArrowLeft without hijacking text inputs', async () => {
+    const anchor = document.createElement('button')
+    document.body.append(anchor)
+    const onClose = vi.fn()
+    render(<FloatingMenu anchor={anchor} placement="right-start" treeId="dialog-submenu" label="子操作" role="dialog" onClose={onClose}><input aria-label="搜索" /><button>确定</button></FloatingMenu>)
+
+    const dialog = await screen.findByRole('dialog', { name: '子操作' })
+    fireEvent.keyDown(screen.getByLabelText('搜索'), { key: 'ArrowLeft' })
+    expect(onClose).not.toHaveBeenCalled()
+
+    fireEvent.keyDown(screen.getByRole('button', { name: '确定' }), { key: 'ArrowLeft' })
+    expect(onClose).toHaveBeenCalledWith('escape')
+    await waitFor(() => expect(anchor).toHaveFocus())
+    expect(dialog).toBeInTheDocument()
+    anchor.remove()
+  })
 })

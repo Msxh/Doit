@@ -3373,7 +3373,7 @@ select:focus-visible,
 :root {
   --activity-width: 50px;
   --sidebar-width: 244px;
-  --detail-width: 376px;
+  --detail-width: 340px;
   --activity-rail-background: #fff;
   --activity-rail-border: #ededed;
   --sidebar-background: #fafafa;
@@ -3504,7 +3504,7 @@ select:focus-visible,
 .quick-properties-choice > button i { width: 9px; height: 9px; border-radius: 50%; }.quick-properties-choice > button > svg:last-child { margin-left: auto; color: var(--primary); }.quick-properties-choice p { margin: 8px 10px; color: var(--text-muted); font-size: 12px; }
 .quick-input-settings label { min-height: 42px; padding: 0 10px; display: flex; align-items: center; justify-content: space-between; color: var(--text); font-size: 13px; }.quick-input-settings input { accent-color: var(--primary); }
 
-.detail-scrim { pointer-events: none; background: transparent; }
+.detail-scrim { pointer-events: auto; background: transparent; }
 .detail-panel { box-shadow: none; }
 .detail-header { padding-right: calc(var(--window-controls-width) + 10px); }
 .detail-header .detail-close { width: 32px; height: 32px; align-self: center; flex: 0 0 auto; -webkit-app-region: no-drag; }

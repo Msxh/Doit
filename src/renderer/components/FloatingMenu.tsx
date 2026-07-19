@@ -91,6 +91,21 @@ export default function FloatingMenu({ anchor, anchorPoint = null, anchorPointPl
     return () => window.removeEventListener('keydown', escape, true)
   }, [anchor, restoreFocus])
 
+  useLayoutEffect(() => {
+    if (placement !== 'right-start') return
+    const returnToParent = (event: KeyboardEvent) => {
+      if (event.key !== 'ArrowLeft' || !menuRef.current || isTextEditingTarget(event.target)) return
+      if (!(event.target instanceof Node) || !menuRef.current.contains(event.target)) return
+      event.preventDefault()
+      event.stopPropagation()
+      event.stopImmediatePropagation()
+      onCloseRef.current('escape')
+      if (restoreFocus) requestAnimationFrame(() => anchor?.isConnected && anchor.focus())
+    }
+    window.addEventListener('keydown', returnToParent, true)
+    return () => window.removeEventListener('keydown', returnToParent, true)
+  }, [anchor, placement, restoreFocus])
+
   const close = (reason: FloatingMenuCloseReason) => {
     onCloseRef.current(reason)
     if (restoreFocus && (reason === 'escape' || reason === 'action')) requestAnimationFrame(() => anchor?.isConnected && anchor.focus())
@@ -120,7 +135,7 @@ export default function FloatingMenu({ anchor, anchorPoint = null, anchorPointPl
     } else if (role === 'menu' && event.key === 'ArrowRight') {
       const current = document.activeElement as HTMLElement | null
       if (current?.dataset.submenuTrigger === 'true') { event.preventDefault(); current.click() }
-    } else if (role === 'menu' && event.key === 'ArrowLeft' && placement === 'right-start') {
+    } else if (event.key === 'ArrowLeft' && placement === 'right-start' && !isTextEditingTarget(event.target)) {
       event.preventDefault(); event.stopPropagation(); close('escape')
     }
   }
@@ -146,4 +161,9 @@ export default function FloatingMenu({ anchor, anchorPoint = null, anchorPointPl
 function menuItems(root: ParentNode | null): HTMLElement[] {
   if (!root) return []
   return [...root.querySelectorAll<HTMLElement>('button:not([disabled]), [role="menuitem"]:not([disabled]), [role="menuitemradio"]:not([disabled]), [role="menuitemcheckbox"]:not([disabled]), [role="option"]:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])')]
+}
+
+function isTextEditingTarget(target: EventTarget | null): boolean {
+  const element = target instanceof HTMLElement ? target : null
+  return Boolean(element?.closest('input:not([type="checkbox"]):not([type="radio"]), textarea, select, [contenteditable="true"]'))
 }
