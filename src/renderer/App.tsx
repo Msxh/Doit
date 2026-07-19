@@ -59,7 +59,7 @@ export default function App() {
 
   const healthQuery = useQuery({ queryKey: ['database-health'], queryFn: async () => unwrap(await window.doit.backup.health()), retry: false })
   const databaseHealthy = healthQuery.data === true
-  const listsQuery = useQuery({ queryKey: ['lists'], queryFn: async () => unwrap(await window.doit.lists.all()), enabled: databaseHealthy })
+  const listsQuery = useQuery({ queryKey: ['lists'], queryFn: async () => unwrap(await window.doit.lists.all(true)), enabled: databaseHealthy })
   const tagsQuery = useQuery({ queryKey: ['tags'], queryFn: async () => unwrap(await window.doit.tags.all()), enabled: databaseHealthy })
   const filtersQuery = useQuery({ queryKey: ['filters'], queryFn: async () => unwrap(await window.doit.filters.list()), enabled: databaseHealthy })
   const samplesQuery = useQuery({ queryKey: ['samples'], queryFn: async () => unwrap(await window.doit.samples.status()), enabled: databaseHealthy })
@@ -111,7 +111,9 @@ export default function App() {
   const [listSaving, setListSaving] = useState(false)
   const [listError, setListError] = useState<string | null>(null)
   const [completedCollapsedByScope, setCompletedCollapsedByScope] = useState<Record<string, boolean>>({})
-  const lists = listsQuery.data?.lists ?? []
+  const allLists = listsQuery.data?.lists ?? []
+  const lists = allLists.filter((list) => !list.archivedAt)
+  const archivedLists = allLists.filter((list) => Boolean(list.archivedAt))
   const quadrantRules = useMemo(() => settingsQuery.data?.quadrantRules ?? createDefaultQuadrantRules(), [settingsQuery.data?.quadrantRules])
   const activeList = listId ? lists.find((list) => list.id === listId) ?? null : null
   const activeContentType: ListContentType = activeList?.contentType ?? (view === 'inbox' || view === 'trash' ? 'mixed' : 'task')
@@ -864,6 +866,7 @@ export default function App() {
               scope={scope}
               folders={listsQuery.data?.folders ?? []}
               lists={lists}
+              archivedLists={archivedLists}
               tags={tagsQuery.data ?? []}
               filters={filtersQuery.data ?? []}
               smartLists={settingsQuery.data?.smartLists}
@@ -884,6 +887,10 @@ export default function App() {
               onAddList={(folderId) => openListDialog('create', null, folderId ?? null)}
               onEditList={(list) => openListDialog('edit', list)}
               onRemoveList={(list) => { void removeList(list) }}
+              onPinList={async (list, pinned) => { unwrap(await window.doit.lists.pin(list.id, pinned)); await invalidate() }}
+              onDuplicateList={async (list) => { const duplicate = unwrap(await window.doit.lists.duplicate(list.id)); await invalidate(); setView('all', duplicate.id); showToast({ message: `已创建“${duplicate.name}”` }) }}
+              onArchiveList={async (list) => { unwrap(await window.doit.lists.archive(list.id)); if (scope.kind === 'list' && scope.listId === list.id) setView('all'); await invalidate(); showToast({ message: `已归档“${list.name}”` }) }}
+              onRestoreList={async (list) => { unwrap(await window.doit.lists.restore(list.id)); await invalidate(); showToast({ message: `已恢复“${list.name}”` }) }}
               onCreateFolder={async (name) => { unwrap(await window.doit.folders.create(name)); await invalidate() }}
               onUpdateFolder={async (folder, name) => { unwrap(await window.doit.folders.update(folder.id, { name })); await invalidate() }}
               onDissolveFolder={async (folder) => { unwrap(await window.doit.folders.dissolve(folder.id)); if (scope.kind === 'folder' && scope.folderId === folder.id) setView('all'); await invalidate() }}

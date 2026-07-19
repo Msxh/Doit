@@ -16,6 +16,7 @@ interface Props {
   scope?: TaskScope
   folders: FolderDTO[]
   lists: ListDTO[]
+  archivedLists?: ListDTO[]
   tags?: TagDTO[]
   filters?: FilterDTO[]
   onNavigate: (view: ViewId, listId?: string | null) => void
@@ -28,11 +29,12 @@ interface Props {
   onDissolveFolder?: (folder: FolderDTO) => Promise<void>
   onReorderFolders?: (ids: string[]) => Promise<void>
   onMoveList?: (list: ListDTO, folderId: string | null, before?: ListDTO) => Promise<void>
-  onPinList?: (list: ListDTO) => Promise<void> | void
+  onPinList?: (list: ListDTO, pinned: boolean) => Promise<void> | void
   onDuplicateList?: (list: ListDTO) => Promise<void> | void
   onShareList?: (list: ListDTO) => Promise<void> | void
   onOpenListWindow?: (list: ListDTO) => Promise<void> | void
   onArchiveList?: (list: ListDTO) => Promise<void> | void
+  onRestoreList?: (list: ListDTO) => Promise<void> | void
   onCreateFolderFromLists?: (source: ListDTO, target: ListDTO, name: string) => Promise<void>
   smartLists?: SmartListSettingsDTO
   smartCounts?: SmartListCountsDTO
@@ -64,6 +66,7 @@ export default function Sidebar(props: Props) {
   const navigateScope = props.onNavigateScope ?? ((next: TaskScope) => props.onNavigate(next.kind === 'smart' ? next.view : 'all', next.kind === 'list' ? next.listId : null))
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({})
   const [sectionCollapsed, setSectionCollapsed] = useState<Record<'lists' | 'tags' | 'filters', boolean>>({ lists: false, tags: false, filters: false })
+  const [archivedListsCollapsed, setArchivedListsCollapsed] = useState(true)
   const [hoveredHeading, setHoveredHeading] = useState<'lists' | 'tags' | 'filters' | null>(null)
   const [creatingTagParentId, setCreatingTagParentId] = useState<string | null | undefined>(undefined)
   const [editingTag, setEditingTag] = useState<TagDTO | null>(null)
@@ -92,7 +95,8 @@ export default function Sidebar(props: Props) {
     return mode === 'show' || (mode === 'nonempty' && (smartCounts[key] > 0 || (scope.kind === 'smart' && scope.view === key)))
   }
   const navCount = (key: SmartListKey) => countMode === 'hidden' ? undefined : smartCount(key)
-  const customLists = props.lists.filter((list) => !list.system)
+  const customLists = props.lists.filter((list) => !list.system && !list.archivedAt)
+  const archivedLists = (props.archivedLists ?? []).filter((list) => !list.system && list.archivedAt)
   const ungrouped = customLists.filter((list) => !list.folderId)
   const folders = useMemo(() => props.folders.map((folder) => ({ ...folder, lists: customLists.filter((list) => list.folderId === folder.id) })), [props.folders, customLists])
 
@@ -217,6 +221,10 @@ export default function Sidebar(props: Props) {
           </div>
         ))}
         </>}
+        {archivedLists.length > 0 && <div className="sidebar-archived-lists">
+          <button type="button" className="sidebar-archived-heading" aria-label={`已归档清单（${archivedLists.length}）`} aria-expanded={!archivedListsCollapsed} onClick={() => setArchivedListsCollapsed((value) => !value)}>{archivedListsCollapsed ? <ChevronRight size={14} /> : <ChevronDown size={14} />}<span>已归档清单（{archivedLists.length}）</span></button>
+          {!archivedListsCollapsed && archivedLists.map((list) => <ListNavRow key={list.id} {...listRowProps(list, false, true)} />)}
+        </div>}
 
         {props.showTags !== false && <>
           <div className="sidebar-heading sidebar-section-heading" role="group" aria-label="标签" data-sidebar-menu data-hovered={hoveredHeading === 'tags' || menuId?.startsWith('heading:tags:') ? 'true' : undefined} onPointerEnter={() => setHoveredHeading('tags')} onPointerLeave={() => setHoveredHeading((value) => value === 'tags' ? null : value)}>
@@ -244,24 +252,25 @@ export default function Sidebar(props: Props) {
     </aside>
   )
 
-  function listRowProps(list: ListDTO, inset: boolean) {
+  function listRowProps(list: ListDTO, inset: boolean, archived = false) {
     return {
-      list: { ...list, itemCount: countMode === 'hidden' ? 0 : countMode === 'tasks' ? list.taskCount ?? (list.contentType === 'note' ? 0 : list.itemCount) : list.itemCount }, inset, active: scope.kind === 'list' && scope.listId === list.id,
+      list: { ...list, itemCount: countMode === 'hidden' ? 0 : countMode === 'tasks' ? list.taskCount ?? (list.contentType === 'note' ? 0 : list.itemCount) : list.itemCount }, inset, archived, active: !archived && scope.kind === 'list' && scope.listId === list.id,
       showListColors: props.showListColors !== false,
       menuOpen: menuId === list.id,
       contextPoint: listContextPoint?.listId === list.id ? { x: listContextPoint.x, y: listContextPoint.y } : null,
       triggerRef: (node: HTMLButtonElement | null) => { menuTriggers.current[list.id] = node },
-      onNavigate: () => navigateScope({ kind: 'list', listId: list.id }),
+      onNavigate: () => { if (!archived) navigateScope({ kind: 'list', listId: list.id }) },
       onToggleMenu: () => { setListContextPoint(null); setMenuId((value) => value === list.id ? null : list.id) },
       onOpenContextMenu: (point: { x: number; y: number }) => { setListContextPoint({ listId: list.id, ...point }); setMenuId(list.id) },
       onCloseMenu: () => { setMenuId(null); setListContextPoint(null); requestAnimationFrame(() => menuTriggers.current[list.id]?.focus()) },
       onEdit: () => { setMenuId(null); props.onEditList(list) },
       onRemove: () => { setMenuId(null); props.onRemoveList(list) },
-      onPin: props.onPinList ? () => props.onPinList!(list) : undefined,
-      onDuplicate: props.onDuplicateList ? () => props.onDuplicateList!(list) : undefined,
+      onPin: !archived && props.onPinList ? () => props.onPinList!(list, !list.pinned) : undefined,
+      onDuplicate: !archived && props.onDuplicateList ? () => props.onDuplicateList!(list) : undefined,
       onShare: props.onShareList ? () => props.onShareList!(list) : undefined,
       onOpenWindow: props.onOpenListWindow ? () => props.onOpenListWindow!(list) : undefined,
-      onArchive: props.onArchiveList ? () => props.onArchiveList!(list) : undefined,
+      onArchive: !archived && props.onArchiveList ? () => props.onArchiveList!(list) : undefined,
+      onRestore: archived && props.onRestoreList ? () => props.onRestoreList!(list) : undefined,
       onDragStart: (event: React.DragEvent) => { event.dataTransfer.effectAllowed = 'move'; event.dataTransfer.setData('application/x-doit-list', list.id) },
       onDrop: (event: React.DragEvent) => {
         event.preventDefault(); event.stopPropagation()
@@ -290,24 +299,25 @@ function TickTickSmartListGlyph({ name }: { name: 'today' | 'tomorrow' | 'next7'
   )
 }
 
-function ListNavRow({ list, active, inset, menuOpen, contextPoint, showListColors, triggerRef, onNavigate, onToggleMenu, onOpenContextMenu, onCloseMenu, onEdit, onRemove, onPin, onDuplicate, onShare, onOpenWindow, onArchive, onDragStart, onDrop }: {
-  list: ListDTO; active: boolean; inset: boolean; menuOpen: boolean; contextPoint: { x: number; y: number } | null; showListColors: boolean; triggerRef: (node: HTMLButtonElement | null) => void; onNavigate: () => void; onToggleMenu: () => void; onOpenContextMenu: (point: { x: number; y: number }) => void; onCloseMenu: () => void; onEdit: () => void; onRemove: () => void; onPin?: () => void | Promise<void>; onDuplicate?: () => void | Promise<void>; onShare?: () => void | Promise<void>; onOpenWindow?: () => void | Promise<void>; onArchive?: () => void | Promise<void>; onDragStart: (event: React.DragEvent) => void; onDrop: (event: React.DragEvent) => void
+function ListNavRow({ list, active, inset, archived, menuOpen, contextPoint, showListColors, triggerRef, onNavigate, onToggleMenu, onOpenContextMenu, onCloseMenu, onEdit, onRemove, onPin, onDuplicate, onShare, onOpenWindow, onArchive, onRestore, onDragStart, onDrop }: {
+  list: ListDTO; active: boolean; inset: boolean; archived: boolean; menuOpen: boolean; contextPoint: { x: number; y: number } | null; showListColors: boolean; triggerRef: (node: HTMLButtonElement | null) => void; onNavigate: () => void; onToggleMenu: () => void; onOpenContextMenu: (point: { x: number; y: number }) => void; onCloseMenu: () => void; onEdit: () => void; onRemove: () => void; onPin?: () => void | Promise<void>; onDuplicate?: () => void | Promise<void>; onShare?: () => void | Promise<void>; onOpenWindow?: () => void | Promise<void>; onArchive?: () => void | Promise<void>; onRestore?: () => void | Promise<void>; onDragStart: (event: React.DragEvent) => void; onDrop: (event: React.DragEvent) => void
 }) {
   const menuTriggerRef = useRef<HTMLButtonElement>(null)
   const run = (action?: () => void | Promise<void>) => {
     if (!action) return
     void Promise.resolve(action()).finally(onCloseMenu)
   }
-  return <div className={`list-nav-row${active ? ' active' : ''}${inset ? ' inset' : ''}`} draggable onContextMenu={(event) => { event.preventDefault(); onOpenContextMenu({ x: event.clientX, y: event.clientY }) }} onDragStart={onDragStart} onDragOver={(event) => event.preventDefault()} onDrop={onDrop} data-sidebar-menu>
-    <button className="list-nav-main" onClick={onNavigate} aria-current={active ? 'page' : undefined}><ListIcon icon={list.icon} color={showListColors ? list.color : undefined} className={showListColors ? '' : 'list-color-hidden'} decorative /><span className="nav-label">{list.name}</span>{list.itemCount > 0 && <span className="nav-count">{list.itemCount}</span>}</button>
+  return <div className={`list-nav-row${active ? ' active' : ''}${inset ? ' inset' : ''}${archived ? ' archived' : ''}`} draggable={!archived} onContextMenu={(event) => { event.preventDefault(); onOpenContextMenu({ x: event.clientX, y: event.clientY }) }} onDragStart={onDragStart} onDragOver={(event) => event.preventDefault()} onDrop={onDrop} data-sidebar-menu>
+    <button className="list-nav-main" onClick={onNavigate} disabled={archived} aria-current={active ? 'page' : undefined}><ListIcon icon={list.icon} color={showListColors ? list.color : undefined} className={showListColors ? '' : 'list-color-hidden'} decorative /><span className="nav-label">{list.name}</span>{list.itemCount > 0 && <span className="nav-count">{list.itemCount}</span>}</button>
     <button ref={(node) => { menuTriggerRef.current = node; triggerRef(node) }} className="list-more" onClick={onToggleMenu} aria-label={`管理清单：${list.name}`} aria-haspopup="menu" aria-expanded={menuOpen}><MoreHorizontal size={16} /></button>
     {menuOpen && <FloatingMenu anchor={menuTriggerRef.current} anchorPoint={contextPoint} anchorPointPlacement="below-point" treeId={`sidebar-list:${list.id}`} className="list-menu sidebar-list-menu list-context-menu" label={`清单菜单：${list.name}`} onClose={onCloseMenu}>
-      <button role="menuitem" onClick={onEdit}><Pencil size={16} />编辑</button>
-      <button role="menuitem" disabled={!onPin} onClick={() => run(onPin)}><Pin size={16} />置顶</button>
+      {!archived && <><button role="menuitem" onClick={onEdit}><Pencil size={16} />编辑</button>
+      <button role="menuitem" disabled={!onPin} onClick={() => run(onPin)}><Pin size={16} />{list.pinned ? '取消置顶' : '置顶'}</button>
       <button role="menuitem" disabled={!onDuplicate} onClick={() => run(onDuplicate)}><Copy size={16} />复制</button>
       <button role="menuitem" disabled={!onShare} onClick={() => run(onShare)}><Share2 size={16} />共享</button>
       <button role="menuitem" disabled={!onOpenWindow} onClick={() => run(onOpenWindow)}><ExternalLink size={16} />打开新窗口</button>
-      <button role="menuitem" disabled={!onArchive} onClick={() => run(onArchive)}><Archive size={16} />归档</button>
+      <button role="menuitem" disabled={!onArchive} onClick={() => run(onArchive)}><Archive size={16} />归档</button></>}
+      {archived && <button role="menuitem" disabled={!onRestore} onClick={() => run(onRestore)}><Archive size={16} />恢复</button>}
       <button role="menuitem" className="danger" onClick={onRemove}><Trash2 size={16} />删除</button>
     </FloatingMenu>}
   </div>

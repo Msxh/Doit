@@ -25,9 +25,13 @@ const api: DoitAPI = {
     restore: (id) => ipcRenderer.invoke('doit:notes:restore', id)
   },
   lists: {
-    all: () => ipcRenderer.invoke('doit:lists:all'),
+    all: (includeArchived) => ipcRenderer.invoke('doit:lists:all', includeArchived),
     create: (input) => ipcRenderer.invoke('doit:lists:create', copyForIpc(input)),
     update: (id, patch) => ipcRenderer.invoke('doit:lists:update', id, copyForIpc(patch)),
+    pin: (id, pinned) => ipcRenderer.invoke('doit:lists:pin', id, pinned),
+    duplicate: (id) => ipcRenderer.invoke('doit:lists:duplicate', id),
+    archive: (id) => ipcRenderer.invoke('doit:lists:archive', id),
+    restore: (id) => ipcRenderer.invoke('doit:lists:restore', id),
     remove: (id) => ipcRenderer.invoke('doit:lists:remove', id)
   },
   folders: {

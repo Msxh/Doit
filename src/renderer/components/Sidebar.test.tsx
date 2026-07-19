@@ -205,6 +205,37 @@ describe('Sidebar', () => {
     await waitFor(() => expect(trigger).toHaveFocus())
   })
 
+  it('enables persistent list actions and exposes archived lists for recovery', async () => {
+    const active = { id: 'work', folderId: null, name: '工作任务', color: '#FF5D5D', icon: 'work' as const, system: false, position: 1, itemCount: 0, viewType: 'list' as const, contentType: 'task' as const, smartVisibility: 'all' as const, pinned: true, archivedAt: null }
+    const archived = { ...active, id: 'archive', name: '旧项目', pinned: false, archivedAt: '2026-07-19T10:00:00.000Z' }
+    const onPinList = vi.fn(async () => undefined)
+    const onDuplicateList = vi.fn(async () => undefined)
+    const onArchiveList = vi.fn(async () => undefined)
+    const onRestoreList = vi.fn(async () => undefined)
+    render(<Sidebar {...baseProps} lists={[...baseProps.lists, active]} archivedLists={[archived]} onPinList={onPinList} onDuplicateList={onDuplicateList} onArchiveList={onArchiveList} onRestoreList={onRestoreList} />)
+
+    fireEvent.click(screen.getByRole('button', { name: '管理清单：工作任务' }))
+    expect(screen.getByRole('menuitem', { name: '取消置顶' })).toBeEnabled()
+    expect(screen.getByRole('menuitem', { name: '复制' })).toBeEnabled()
+    expect(screen.getByRole('menuitem', { name: '归档' })).toBeEnabled()
+    fireEvent.click(screen.getByRole('menuitem', { name: '取消置顶' }))
+    await waitFor(() => expect(onPinList).toHaveBeenCalledWith(active, false))
+
+    fireEvent.click(screen.getByRole('button', { name: '管理清单：工作任务' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: '复制' }))
+    await waitFor(() => expect(onDuplicateList).toHaveBeenCalledWith(active))
+
+    fireEvent.click(screen.getByRole('button', { name: '管理清单：工作任务' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: '归档' }))
+    await waitFor(() => expect(onArchiveList).toHaveBeenCalledWith(active))
+
+    expect(screen.getByRole('button', { name: '已归档清单（1）' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '已归档清单（1）' }))
+    fireEvent.click(screen.getByRole('button', { name: '管理清单：旧项目' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: '恢复' }))
+    await waitFor(() => expect(onRestoreList).toHaveBeenCalledWith(archived))
+  })
+
   it('renames folders inline and keeps failed names available for retry', async () => {
     const folder = { id: 'folder-1', name: '旧文件夹', position: 0 }
     const onUpdateFolder = vi.fn().mockRejectedValueOnce(new Error('写入失败')).mockResolvedValueOnce(undefined)

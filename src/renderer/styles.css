@@ -535,6 +535,11 @@ button.search-result-check:hover { color: var(--primary); }
 .list-nav-row:hover { background: var(--surface-hover); color: var(--text); }
 .list-nav-row.active { background: color-mix(in srgb, var(--primary-soft) 72%, var(--surface)); color: var(--primary-ink); }
 .list-nav-row.inset { margin-left: 18px; }
+.sidebar-archived-lists { margin: 7px 0 3px; }
+.sidebar-archived-heading { width: 100%; min-height: 32px; padding: 0 12px; border: 0; display: flex; align-items: center; gap: 4px; background: transparent; color: var(--text-muted); font-size: 12px; text-align: left; }
+.sidebar-archived-heading:hover { color: var(--text); background: var(--surface-hover); }
+.list-nav-row.archived { opacity: .72; }
+.list-nav-row.archived .list-nav-main:disabled { cursor: default; color: inherit; opacity: 1; }
 .list-nav-main { min-width: 0; height: 100%; flex: 1; padding: 0 4px 0 10px; border: 0; border-radius: inherit; display: flex; align-items: center; gap: 10px; background: transparent; color: inherit; text-align: left; }
 .list-nav-row.active .list-nav-main { font-weight: 600; }
 .list-more { width: 30px; height: 30px; flex: 0 0 auto; margin-right: 3px; border: 0; border-radius: 7px; display: grid; place-items: center; background: transparent; color: transparent; }
@@ -3259,7 +3264,7 @@ select:focus-visible,
 .detail-scrim { pointer-events: none; background: transparent; }
 .detail-panel { box-shadow: none; }
 .detail-header { padding-right: calc(var(--window-controls-width) + 10px); }
-.detail-header .detail-close { width: 46px; height: auto; align-self: stretch; -webkit-app-region: no-drag; }
+.detail-header .detail-close { width: 32px; height: 32px; align-self: center; flex: 0 0 auto; -webkit-app-region: no-drag; }
 .detail-scroll {
   overflow-x: hidden;
   overflow-y: scroll;

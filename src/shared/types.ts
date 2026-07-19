@@ -207,6 +207,10 @@ export interface ListDTO {
   icon: ListIconKey
   system: boolean
   position: number
+  /** Pinned lists sort before ordinary lists within the sidebar. */
+  pinned?: boolean
+  /** Archived lists are excluded from active smart views but remain recoverable. */
+  archivedAt?: string | null
   itemCount: number
   taskCount?: number
   noteCount?: number
@@ -703,9 +707,13 @@ export interface DoitAPI {
     restore(id: ID): Promise<Result<NoteDTO>>
   }
   lists: {
-    all(): Promise<Result<{ folders: FolderDTO[]; lists: ListDTO[]; smartCounts: SmartListCountsDTO }>>
+    all(includeArchived?: boolean): Promise<Result<{ folders: FolderDTO[]; lists: ListDTO[]; smartCounts: SmartListCountsDTO }>>
     create(input: CreateListInput): Promise<Result<ListDTO>>
     update(id: ID, patch: UpdateListInput): Promise<Result<ListDTO>>
+    pin(id: ID, pinned: boolean): Promise<Result<ListDTO>>
+    duplicate(id: ID): Promise<Result<ListDTO>>
+    archive(id: ID): Promise<Result<ListDTO>>
+    restore(id: ID): Promise<Result<ListDTO>>
     remove(id: ID): Promise<Result<void>>
   }
   folders: {

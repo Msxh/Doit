@@ -104,7 +104,7 @@ describe('DoitDatabase', () => {
     expect(database.getLists().lists.find((list) => list.id === 'inbox')).toBeTruthy()
     expect(database.listTasks({ scope: { kind: 'smart', view: 'all' } }).length).toBeGreaterThan(0)
     expect(database.getLists().folders.some((folder) => folder.name === '示例工作区')).toBe(true)
-    expect(database.schemaVersion()).toBe(9)
+    expect(database.schemaVersion()).toBe(10)
     expect(database.getLists().lists.find((list) => list.id === 'inbox')).toMatchObject({ contentType: 'mixed', viewType: 'list', smartVisibility: 'all' })
     database.close()
   })
@@ -239,7 +239,7 @@ describe('DoitDatabase', () => {
     expect(lists['notes-only'].contentType).toBe('note')
     expect(lists.mixed.contentType).toBe('mixed')
     expect(lists.empty.contentType).toBe('task')
-    expect(database.schemaVersion()).toBe(9)
+    expect(database.schemaVersion()).toBe(10)
     database.close()
   })
 
@@ -289,7 +289,7 @@ describe('DoitDatabase', () => {
     const raw = new Database(file)
     raw.exec(`
       CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL);
-      INSERT INTO schema_migrations(version, applied_at) VALUES (9, '2026-07-17T00:00:00.000Z');
+      INSERT INTO schema_migrations(version, applied_at) VALUES (11, '2026-07-17T00:00:00.000Z');
       CREATE TABLE future_marker (value TEXT NOT NULL);
       INSERT INTO future_marker(value) VALUES ('preserve-me');
     `)
@@ -334,7 +334,7 @@ describe('DoitDatabase', () => {
     raw.close()
 
     const migrated = new DoitDatabase(file)
-    expect(migrated.schemaVersion()).toBe(9)
+    expect(migrated.schemaVersion()).toBe(10)
     expect(migrated.listFocusRecords().map((record) => ({ id: record.id, pomodoroCount: record.pomodoroCount }))).toEqual([
       { id: 'old-stopwatch', pomodoroCount: 0 },
       { id: 'old-pomodoro', pomodoroCount: 1 }
@@ -368,7 +368,7 @@ describe('DoitDatabase', () => {
     const target = join(directory, 'doit.db')
     copyFileSync(source, target)
     const database = new DoitDatabase(target)
-    expect(database.schemaVersion()).toBe(9)
+    expect(database.schemaVersion()).toBe(10)
     expect(database.getLists().lists.find((list) => list.id === 'inbox')?.contentType).toBe('mixed')
     database.close()
   })
@@ -390,7 +390,7 @@ describe('DoitDatabase', () => {
     expect(database.getTask('legacy-task').checkItems).toEqual([
       { id: 'legacy-check', taskId: 'legacy-task', title: '旧检查事项', completed: true, position: 7, dueAt: null, reminderAt: null }
     ])
-    expect(database.schemaVersion()).toBe(9)
+    expect(database.schemaVersion()).toBe(10)
     database.close()
 
     const inspected = new Database(file, { readonly: true })
@@ -482,6 +482,26 @@ describe('DoitDatabase', () => {
     const inspected = new Database(file, { readonly: true })
     expect((inspected.prepare('SELECT icon FROM lists WHERE id = ?').get(list.id) as { icon: string }).icon).toBe('list')
     inspected.close()
+  })
+
+  it('persists list pinning, duplication, and archive lifecycle without leaking archived tasks into smart views', () => {
+    const database = createDatabase()
+    const list = createList(database, '发布计划')
+    const task = database.createTask({ title: '上线检查', listId: list.id, localDate: new Date().toLocaleDateString('sv-SE'), allDay: true })
+
+    expect(database.pinList(list.id, true)).toMatchObject({ pinned: true })
+    const duplicate = database.duplicateList(list.id)
+    expect(duplicate).toMatchObject({ name: '发布计划 副本', pinned: false, archivedAt: null })
+    expect(duplicate.id).not.toBe(list.id)
+
+    expect(database.archiveList(list.id)).toMatchObject({ archivedAt: expect.any(String) })
+    expect(database.getLists().lists.map((item) => item.id)).not.toContain(list.id)
+    expect(database.getLists(true).lists.find((item) => item.id === list.id)).toMatchObject({ archivedAt: expect.any(String) })
+    expect(database.listTasks({ scope: { kind: 'smart', view: 'today' } }).map((item) => item.id)).not.toContain(task.id)
+
+    expect(database.restoreList(list.id)).toMatchObject({ archivedAt: null, pinned: true })
+    expect(database.getLists().lists.map((item) => item.id)).toContain(list.id)
+    database.close()
   })
 
   it('protects inbox and rejects invalid database-level custom icons', () => {
@@ -1008,7 +1028,7 @@ describe('DoitDatabase', () => {
     const database = new DoitDatabase(file, true, false)
     expect(database.schemaVersion()).toBe(1)
     database.migrateToLatest()
-    expect(database.schemaVersion()).toBe(8)
+    expect(database.schemaVersion()).toBe(10)
     database.close()
   })
 

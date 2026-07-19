@@ -66,7 +66,7 @@ import { AppException } from './errors'
 type Sqlite = Database.Database
 type Row = Record<string, unknown>
 
-export const LATEST_SCHEMA_VERSION = 9
+export const LATEST_SCHEMA_VERSION = 10
 
 export interface ReminderCandidate {
   kind: 'task' | 'check-item'
@@ -544,6 +544,13 @@ export class DoitDatabase {
       this.db.exec('ALTER TABLE tags ADD COLUMN icon TEXT')
       this.db.prepare('INSERT INTO schema_migrations(version, applied_at) VALUES (9, ?)').run(new Date().toISOString())
     })()
+    if (this.schemaVersion() < 10) this.db.transaction(() => {
+      this.db.exec(`
+        ALTER TABLE lists ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0 CHECK(pinned IN (0, 1));
+        ALTER TABLE lists ADD COLUMN archived_at TEXT;
+      `)
+      this.db.prepare('INSERT INTO schema_migrations(version, applied_at) VALUES (10, ?)').run(new Date().toISOString())
+    })()
   }
 
   private ensureCurrentColumns(): void {
@@ -557,6 +564,7 @@ export class DoitDatabase {
     if (this.schemaVersion() < 3) return
     this.db.exec(`
       CREATE INDEX IF NOT EXISTS idx_lists_folder_position ON lists(folder_id, position);
+      CREATE INDEX IF NOT EXISTS idx_lists_archived_pinned_position ON lists(archived_at, pinned DESC, position);
       CREATE INDEX IF NOT EXISTS idx_tasks_parent_position ON tasks(parent_task_id, position);
       CREATE INDEX IF NOT EXISTS idx_tasks_section_status ON tasks(section_id, status, position);
       CREATE INDEX IF NOT EXISTS idx_tasks_list_section_status ON tasks(list_id, section_id, status, position);
@@ -596,10 +604,10 @@ export class DoitDatabase {
     this.db.close()
   }
 
-  getLists(): { folders: FolderDTO[]; lists: ListDTO[]; smartCounts: SmartListCountsDTO } {
+  getLists(includeArchived = false): { folders: FolderDTO[]; lists: ListDTO[]; smartCounts: SmartListCountsDTO } {
     const folders = this.db.prepare('SELECT id, name, position FROM folders ORDER BY position').all() as FolderDTO[]
     const rows = this.db.prepare(`
-      SELECT l.id, l.folder_id, l.name, l.color, l.icon, l.system, l.position,
+      SELECT l.id, l.folder_id, l.name, l.color, l.icon, l.system, l.position, l.pinned, l.archived_at,
              l.view_type, l.content_type, l.smart_visibility,
              (SELECT COUNT(*) FROM tasks t WHERE t.list_id = l.id AND t.status = 'active') AS task_count,
              (SELECT COUNT(*) FROM notes n WHERE n.list_id = l.id AND n.status = 'active') AS note_count,
@@ -609,15 +617,16 @@ export class DoitDatabase {
                ELSE (SELECT COUNT(*) FROM tasks t WHERE t.list_id = l.id AND t.status = 'active')
                   + (SELECT COUNT(*) FROM notes n WHERE n.list_id = l.id AND n.status = 'active')
              END AS item_count
-      FROM lists l ORDER BY l.position
+      FROM lists l ${includeArchived ? '' : 'WHERE l.archived_at IS NULL'}
+      ORDER BY l.pinned DESC, l.position
     `).all() as Row[]
     const lists = rows.map(hydrateList)
     const counts = this.db.prepare(`
       SELECT
-        (SELECT COUNT(*) FROM tasks t WHERE t.status = 'active' AND EXISTS (SELECT 1 FROM lists l WHERE l.id = t.list_id AND l.smart_visibility = 'all')) AS all_count,
-        (SELECT COUNT(*) FROM tasks t WHERE t.status = 'active' AND COALESCE(t.local_date, date(t.due_at, 'localtime'), date(t.start_at, 'localtime')) <= date('now', 'localtime') AND EXISTS (SELECT 1 FROM lists l WHERE l.id = t.list_id AND l.smart_visibility = 'all')) AS today_count,
-        (SELECT COUNT(*) FROM tasks t WHERE t.status = 'active' AND COALESCE(t.local_date, date(t.due_at, 'localtime'), date(t.start_at, 'localtime')) = date('now', '+1 day', 'localtime') AND EXISTS (SELECT 1 FROM lists l WHERE l.id = t.list_id AND l.smart_visibility = 'all')) AS tomorrow_count,
-        (SELECT COUNT(*) FROM tasks t WHERE t.status = 'active' AND COALESCE(t.local_date, date(t.due_at, 'localtime'), date(t.start_at, 'localtime')) < date('now', '+7 days', 'localtime') AND EXISTS (SELECT 1 FROM lists l WHERE l.id = t.list_id AND l.smart_visibility = 'all')) AS next7_count,
+        (SELECT COUNT(*) FROM tasks t WHERE t.status = 'active' AND EXISTS (SELECT 1 FROM lists l WHERE l.id = t.list_id AND l.archived_at IS NULL AND l.smart_visibility = 'all')) AS all_count,
+        (SELECT COUNT(*) FROM tasks t WHERE t.status = 'active' AND COALESCE(t.local_date, date(t.due_at, 'localtime'), date(t.start_at, 'localtime')) <= date('now', 'localtime') AND EXISTS (SELECT 1 FROM lists l WHERE l.id = t.list_id AND l.archived_at IS NULL AND l.smart_visibility = 'all')) AS today_count,
+        (SELECT COUNT(*) FROM tasks t WHERE t.status = 'active' AND COALESCE(t.local_date, date(t.due_at, 'localtime'), date(t.start_at, 'localtime')) = date('now', '+1 day', 'localtime') AND EXISTS (SELECT 1 FROM lists l WHERE l.id = t.list_id AND l.archived_at IS NULL AND l.smart_visibility = 'all')) AS tomorrow_count,
+        (SELECT COUNT(*) FROM tasks t WHERE t.status = 'active' AND COALESCE(t.local_date, date(t.due_at, 'localtime'), date(t.start_at, 'localtime')) < date('now', '+7 days', 'localtime') AND EXISTS (SELECT 1 FROM lists l WHERE l.id = t.list_id AND l.archived_at IS NULL AND l.smart_visibility = 'all')) AS next7_count,
         (SELECT COUNT(*) FROM tasks t WHERE t.status = 'completed' AND t.abandoned_at IS NULL) AS completed_count,
         (SELECT COUNT(*) FROM tasks t WHERE t.status = 'completed' AND t.abandoned_at IS NOT NULL) AS abandoned_count,
         (SELECT COUNT(*) FROM tasks t WHERE t.status = 'deleted') + (SELECT COUNT(*) FROM notes n WHERE n.status = 'deleted') AS trash_count
@@ -683,9 +692,46 @@ export class DoitDatabase {
     return this.getList(id)
   }
 
+  pinList(id: string, pinned: boolean): ListDTO {
+    const list = this.getList(id)
+    if (list.system) throw new AppException('VALIDATION_ERROR', '系统清单不能置顶')
+    if (list.archivedAt) throw new AppException('VALIDATION_ERROR', '已归档清单不能置顶')
+    this.db.prepare('UPDATE lists SET pinned = ? WHERE id = ?').run(pinned ? 1 : 0, id)
+    return this.getList(id)
+  }
+
+  duplicateList(id: string): ListDTO {
+    const source = this.getList(id)
+    if (source.system) throw new AppException('VALIDATION_ERROR', '系统清单不能复制')
+    if (source.archivedAt) throw new AppException('VALIDATION_ERROR', '已归档清单不能复制')
+    return this.createList({
+      name: `${source.name} 副本`,
+      folderId: source.folderId,
+      color: source.color,
+      icon: isCustomListIcon(source.icon) ? source.icon : 'list',
+      viewType: source.viewType,
+      contentType: source.contentType === 'mixed' ? 'task' : source.contentType,
+      smartVisibility: source.smartVisibility
+    })
+  }
+
+  archiveList(id: string): ListDTO {
+    const list = this.getList(id)
+    if (list.system) throw new AppException('VALIDATION_ERROR', '系统清单不能归档')
+    if (!list.archivedAt) this.db.prepare('UPDATE lists SET archived_at = ? WHERE id = ?').run(new Date().toISOString(), id)
+    return this.getList(id)
+  }
+
+  restoreList(id: string): ListDTO {
+    const list = this.getList(id)
+    if (list.system) throw new AppException('VALIDATION_ERROR', '系统清单不能恢复')
+    this.db.prepare('UPDATE lists SET archived_at = NULL WHERE id = ?').run(id)
+    return this.getList(id)
+  }
+
   private getList(id: string): ListDTO {
     const row = this.db.prepare(`
-      SELECT l.id, l.folder_id, l.name, l.color, l.icon, l.system, l.position,
+      SELECT l.id, l.folder_id, l.name, l.color, l.icon, l.system, l.position, l.pinned, l.archived_at,
              l.view_type, l.content_type, l.smart_visibility,
              CASE l.content_type
                WHEN 'task' THEN (SELECT COUNT(*) FROM tasks t WHERE t.list_id = l.id AND t.status = 'active')
@@ -941,7 +987,7 @@ export class DoitDatabase {
     if (view === 'tomorrow') where.push(`COALESCE(t.local_date, date(t.due_at, 'localtime'), date(t.start_at, 'localtime')) = date('now', '+1 day', 'localtime')`)
     if (view === 'next7') where.push(`COALESCE(t.local_date, date(t.due_at, 'localtime'), date(t.start_at, 'localtime')) < date('now', '+7 days', 'localtime')`)
     if (scope.kind === 'smart' && ['all', 'today', 'tomorrow', 'next7', 'quadrant', 'calendar'].includes(view)) {
-      where.push(`EXISTS (SELECT 1 FROM lists l WHERE l.id = t.list_id AND l.smart_visibility = 'all')`)
+      where.push(`EXISTS (SELECT 1 FROM lists l WHERE l.id = t.list_id AND l.archived_at IS NULL AND l.smart_visibility = 'all')`)
     }
     if (scope.kind === 'list') { where.push('t.list_id = ?'); params.push(scope.listId) }
     if (scope.kind === 'folder') { where.push('EXISTS (SELECT 1 FROM lists l WHERE l.id = t.list_id AND l.folder_id = ?)'); params.push(scope.folderId) }
@@ -1488,7 +1534,7 @@ export class DoitDatabase {
     if (query.kind === 'list') {
       if (!text) return { tasks: [], lists: [] }
       const rows = this.db.prepare(`
-        SELECT l.id, l.folder_id, l.name, l.color, l.icon, l.system, l.position,
+      SELECT l.id, l.folder_id, l.name, l.color, l.icon, l.system, l.position, l.pinned, l.archived_at,
                l.view_type, l.content_type, l.smart_visibility,
                CASE l.content_type
                  WHEN 'task' THEN (SELECT COUNT(*) FROM tasks t WHERE t.list_id = l.id AND t.status = 'active')
@@ -1497,8 +1543,8 @@ export class DoitDatabase {
                     + (SELECT COUNT(*) FROM notes n WHERE n.list_id = l.id AND n.status = 'active')
                END AS item_count
         FROM lists l
-        WHERE l.name LIKE ? COLLATE NOCASE
-        ORDER BY l.system DESC, l.position
+        WHERE l.name LIKE ? COLLATE NOCASE AND l.archived_at IS NULL
+        ORDER BY l.system DESC, l.pinned DESC, l.position
         LIMIT 100
       `).all(`%${text}%`) as Row[]
       return {
@@ -1718,7 +1764,7 @@ export class DoitDatabase {
     const rows = this.db.prepare(`
       SELECT t.*, l.color AS list_color FROM tasks t
       JOIN lists l ON l.id = t.list_id
-      WHERE t.status IN ('active', 'completed') AND l.smart_visibility = 'all' AND (
+      WHERE t.status IN ('active', 'completed') AND l.archived_at IS NULL AND l.smart_visibility = 'all' AND (
         t.repeat_rule IS NOT NULL
         OR (t.start_at IS NOT NULL AND t.due_at IS NOT NULL AND t.start_at < ? AND t.due_at > ?)
         OR (t.start_at IS NOT NULL AND t.due_at IS NULL AND t.start_at >= ? AND t.start_at < ?)
@@ -2619,6 +2665,8 @@ function hydrateList(row: Row): ListDTO {
     icon: normalizeListIcon(row.icon, Boolean(row.system)),
     system: Boolean(row.system),
     position: Number(row.position),
+    pinned: Boolean(row.pinned),
+    archivedAt: nullableString(row.archived_at),
     itemCount: Number(row.item_count),
     taskCount: Number(row.task_count ?? 0),
     noteCount: Number(row.note_count ?? 0),

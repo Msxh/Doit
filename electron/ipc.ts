@@ -312,9 +312,13 @@ export function registerIpc(options: IpcOptions): void {
   handle('doit:notes:remove', (id) => { const parsedId = idSchema.parse(id); database.removeNote(parsedId); onDataChanged({ entity: 'note', id: parsedId }); })
   handle('doit:notes:restore', (id) => { const note = database.restoreNote(idSchema.parse(id)); onDataChanged({ entity: 'note', id: note.id }); return note })
 
-  handle('doit:lists:all', () => database.getLists())
+  handle('doit:lists:all', (includeArchived) => database.getLists(z.boolean().optional().parse(includeArchived)))
   handle('doit:lists:create', (input) => { const list = database.createList(createListSchema.parse(input)); onDataChanged({ entity: 'list', id: list.id }); return list })
   handle('doit:lists:update', (id, patch) => { const list = database.updateList(idSchema.parse(id), updateListSchema.parse(patch)); onDataChanged({ entity: 'list', id: list.id }); return list })
+  handle('doit:lists:pin', (id, pinned) => { const list = database.pinList(idSchema.parse(id), z.boolean().parse(pinned)); onDataChanged({ entity: 'list', id: list.id }); return list })
+  handle('doit:lists:duplicate', (id) => { const list = database.duplicateList(idSchema.parse(id)); onDataChanged({ entity: 'list', id: list.id, action: 'created' }); return list })
+  handle('doit:lists:archive', (id) => { const list = database.archiveList(idSchema.parse(id)); onDataChanged({ entity: 'list', id: list.id, action: 'updated' }); return list })
+  handle('doit:lists:restore', (id) => { const list = database.restoreList(idSchema.parse(id)); onDataChanged({ entity: 'list', id: list.id, action: 'updated' }); return list })
   handle('doit:lists:remove', (id) => { const parsedId = idSchema.parse(id); database.removeList(parsedId); onDataChanged({ entity: 'list', id: parsedId }); })
 
   handle('doit:folders:create', (name) => { const folder = database.createFolder(titleSchema.parse(name)); onDataChanged({ entity: 'folder', id: folder.id }); return folder })
