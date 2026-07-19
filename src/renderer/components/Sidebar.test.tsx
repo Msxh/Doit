@@ -155,6 +155,22 @@ describe('Sidebar', () => {
     await waitFor(() => expect(onUpdateTag).toHaveBeenCalledWith(tag, { name: '重要', color: '#FFA62F', icon: null, parentTagId: null }))
   })
 
+  it('selects a destination before merging a tag from its sidebar menu', async () => {
+    const source = { id: 'source', name: '待合并', color: '#EF4444', parentTagId: null, position: 0, pinned: false }
+    const target = { id: 'target', name: '目标标签', color: '#3974F6', parentTagId: null, position: 1, pinned: false }
+    const onMergeTag = vi.fn(async () => undefined)
+    render(<Sidebar {...baseProps} tags={[source, target]} onMergeTag={onMergeTag} />)
+
+    const row = screen.getByRole('button', { name: '待合并' }).closest('.tag-nav-row')!
+    fireEvent.pointerEnter(row)
+    fireEvent.click(screen.getByRole('button', { name: '管理标签：待合并' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: '合并标签到...' }))
+    expect(screen.getByRole('dialog', { name: '合并标签' })).toBeInTheDocument()
+    fireEvent.change(screen.getByRole('combobox', { name: '合并目标标签' }), { target: { value: 'target' } })
+    fireEvent.click(screen.getByRole('button', { name: '合并标签' }))
+    await waitFor(() => expect(onMergeTag).toHaveBeenCalledWith(source, target))
+  })
+
   it('can exclude note counts without hiding task counts', () => {
     const mixedInbox = { ...baseProps.lists[0], itemCount: 3, taskCount: 1, noteCount: 2 }
     const noteList = { id: 'notes', folderId: null, name: '笔记清单', color: '#16A085', icon: 'list' as const, system: false, position: 1, itemCount: 4, taskCount: 0, noteCount: 4, viewType: 'list' as const, contentType: 'note' as const, smartVisibility: 'all' as const }

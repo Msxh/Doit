@@ -745,6 +745,7 @@ export interface DoitAPI {
     all(): Promise<Result<TagDTO[]>>
     create(name: string, color?: string, parentTagId?: ID | null, icon?: string | null): Promise<Result<TagDTO>>
     update(id: ID, patch: Partial<Pick<TagDTO, 'name' | 'color' | 'icon' | 'parentTagId' | 'position' | 'pinned'>>): Promise<Result<TagDTO>>
+    merge(sourceId: ID, targetId: ID): Promise<Result<TagDTO>>
     remove(id: ID): Promise<Result<void>>
     reorder(parentTagId: ID | null, ids: ID[]): Promise<Result<TagDTO[]>>
   }

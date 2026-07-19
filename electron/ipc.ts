@@ -345,6 +345,7 @@ export function registerIpc(options: IpcOptions): void {
   handle('doit:tags:all', () => database.getTags())
   handle('doit:tags:create', (name, color, parentTagId, icon) => { const tag = database.createTag(titleSchema.parse(name), colorSchema.optional().parse(color), idSchema.nullable().optional().parse(parentTagId), z.string().min(1).max(100).nullable().optional().parse(icon)); onDataChanged({ entity: 'tag', id: tag.id }); return tag })
   handle('doit:tags:update', (id, patch) => { const tag = database.updateTag(idSchema.parse(id), tagPatchSchema.parse(patch)); onDataChanged({ entity: 'tag', id: tag.id }); return tag })
+  handle('doit:tags:merge', (sourceId, targetId) => { const tag = database.mergeTags(idSchema.parse(sourceId), idSchema.parse(targetId)); onDataChanged({ entity: 'tag', id: tag.id, action: 'updated' }); return tag })
   handle('doit:tags:remove', (id) => { const parsedId = idSchema.parse(id); database.removeTag(parsedId); onDataChanged({ entity: 'tag', id: parsedId }); })
   handle('doit:tags:reorder', (parentTagId, ids) => { const tags = database.reorderTags(idSchema.nullable().parse(parentTagId), orderedIdsSchema.parse(ids)); onDataChanged({ entity: 'tag' }); return tags })
 

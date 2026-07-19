@@ -17,6 +17,7 @@ import type {
   CreateNoteInput,
   CreateTaskInput,
   FilterDTO,
+  FilterCondition,
   FilterExpression,
   FocusMode,
   FocusRecordDTO,
@@ -940,6 +941,36 @@ export class DoitDatabase {
       this.db.prepare('UPDATE tags SET parent_tag_id = NULL WHERE parent_tag_id = ?').run(id)
       this.db.prepare('DELETE FROM tags WHERE id = ?').run(id)
     })()
+  }
+
+  mergeTags(sourceId: string, targetId: string): TagDTO {
+    if (sourceId === targetId) throw new AppException('VALIDATION_ERROR', '请选择不同的目标标签')
+    const source = this.getTag(sourceId)
+    const target = this.getTag(targetId)
+    this.db.transaction(() => {
+      const filters = this.getFilters()
+      const targetWasChild = target.parentTagId === source.id
+      if (targetWasChild) this.db.prepare('UPDATE tags SET parent_tag_id = ? WHERE id = ?').run(source.parentTagId, target.id)
+      const childParentId = targetWasChild || !target.parentTagId ? target.id : target.parentTagId
+      this.db.prepare('UPDATE tags SET parent_tag_id = ? WHERE parent_tag_id = ? AND id <> ?').run(childParentId, source.id, target.id)
+
+      this.db.prepare('INSERT OR IGNORE INTO task_tags(task_id, tag_id, position) SELECT task_id, ?, position FROM task_tags WHERE tag_id = ?').run(target.id, source.id)
+      this.db.prepare('DELETE FROM task_tags WHERE tag_id = ?').run(source.id)
+      this.db.prepare('INSERT OR IGNORE INTO note_tags(note_id, tag_id) SELECT note_id, ? FROM note_tags WHERE tag_id = ?').run(target.id, source.id)
+      this.db.prepare('DELETE FROM note_tags WHERE tag_id = ?').run(source.id)
+
+      const settings = this.getSettings()
+      const defaultTagIds = [...new Set((settings.defaultTagIds ?? []).map((id) => id === source.id ? target.id : id))]
+      this.db.prepare(`INSERT INTO settings(key, value) VALUES ('defaultTagIds', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`).run(JSON.stringify(defaultTagIds))
+      const updateFilter = this.db.prepare('UPDATE filters SET expression_json = ?, updated_at = ? WHERE id = ?')
+      for (const filter of filters) {
+        const expression = replaceTagInFilterExpression(filter.expression, source.id, target.id)
+        if (expression !== filter.expression) updateFilter.run(JSON.stringify(expression), new Date().toISOString(), filter.id)
+      }
+      this.db.prepare("DELETE FROM view_preferences WHERE scope_type = 'tag' AND scope_id = ?").run(source.id)
+      this.db.prepare('DELETE FROM tags WHERE id = ?').run(source.id)
+    })()
+    return this.getTag(target.id)
   }
 
   reorderTags(parentTagId: string | null, ids: string[]): TagDTO[] {
@@ -2689,6 +2720,20 @@ function hydrateTag(row: Row): TagDTO {
     parentTagId: nullableString(row.parent_tag_id),
     position: Number(row.position),
     pinned: Boolean(row.pinned)
+  }
+}
+
+function replaceTagInFilterExpression(expression: FilterExpression, sourceId: string, targetId: string): FilterExpression {
+  const replaceCondition = (condition: FilterCondition): FilterCondition => {
+    if (condition.field !== 'tag' || !condition.value.includes(sourceId)) return condition
+    return { ...condition, value: [...new Set(condition.value.map((id) => id === sourceId ? targetId : id))] }
+  }
+  if (expression.kind === 'condition') return replaceCondition(expression)
+  return {
+    ...expression,
+    children: expression.children.map((child) => child.kind === 'condition'
+      ? replaceCondition(child)
+      : { ...child, children: child.children.map(replaceCondition) })
   }
 }
 

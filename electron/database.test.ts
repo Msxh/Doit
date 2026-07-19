@@ -504,6 +504,26 @@ describe('DoitDatabase', () => {
     database.close()
   })
 
+  it('merges tag assignments, defaults, filters, and child placement into the selected tag', () => {
+    const database = createDatabase()
+    const source = database.createTag('待合并', '#F43F5E')
+    const target = database.createTag('目标标签', '#3974F6')
+    const child = database.createTag('子标签', '#22C55E', source.id)
+    const task = database.createTask({ title: '保留标签任务', tags: [source.id, target.id] })
+    const note = database.createNote({ title: '保留标签笔记', tags: [source.id] })
+    const filter = database.createFilter('待合并筛选', { kind: 'condition', field: 'tag', operator: 'any', value: [source.id] })
+    database.updateSettings({ defaultTagIds: [source.id, target.id] })
+
+    expect(database.mergeTags(source.id, target.id)).toMatchObject({ id: target.id })
+    expect(database.getTags().map((tag) => tag.id)).not.toContain(source.id)
+    expect(database.getTask(task.id).tags.map((tag) => tag.id)).toEqual([target.id])
+    expect(database.getNote(note.id).tags.map((tag) => tag.id)).toEqual([target.id])
+    expect(database.getTags().find((tag) => tag.id === child.id)?.parentTagId).toBe(target.id)
+    expect(database.getFilters().find((item) => item.id === filter.id)?.expression).toMatchObject({ value: [target.id] })
+    expect(database.getSettings().defaultTagIds).toEqual([target.id])
+    database.close()
+  })
+
   it('protects inbox and rejects invalid database-level custom icons', () => {
     const database = createDatabase()
     expect(database.getLists().lists.find((list) => list.id === 'inbox')?.icon).toBe('inbox')

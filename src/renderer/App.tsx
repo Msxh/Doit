@@ -878,6 +878,7 @@ export default function App() {
               showFilters={settingsQuery.data?.sidebarSections?.filters}
               onCreateTag={async ({ name, color, icon, parentTagId }) => { unwrap(await window.doit.tags.create(name, color, parentTagId, icon)); await invalidate() }}
               onUpdateTag={async (tag, { name, color, icon, parentTagId }) => { unwrap(await window.doit.tags.update(tag.id, { name, color, icon, parentTagId })); await invalidate() }}
+              onMergeTag={async (source, target) => { unwrap(await window.doit.tags.merge(source.id, target.id)); if (scope.kind === 'tag' && scope.tagId === source.id) setView('all'); await invalidate(); showToast({ message: `已将“${source.name}”合并到“${target.name}”` }) }}
               onToggleTagPinned={async (tag, pinned) => { unwrap(await window.doit.tags.update(tag.id, { pinned })); await invalidate() }}
               onRemoveTag={async (tag) => { unwrap(await window.doit.tags.remove(tag.id)); await invalidate() }}
               onOpenTagManagement={() => openSettingsModal('more')}

@@ -540,6 +540,13 @@ button.search-result-check:hover { color: var(--primary); }
 .sidebar-archived-heading:hover { color: var(--text); background: var(--surface-hover); }
 .list-nav-row.archived { opacity: .72; }
 .list-nav-row.archived .list-nav-main:disabled { cursor: default; color: inherit; opacity: 1; }
+.tag-merge-layer { position: fixed; z-index: var(--z-modal); inset: 0; padding: 24px; display: grid; place-items: center; background: rgb(23 30 48 / 12%); }
+.tag-merge-dialog { width: min(390px, calc(100vw - 48px)); padding: 22px 24px 18px; border-radius: 16px; background: var(--surface); color: var(--text); box-shadow: 0 18px 42px rgb(20 26 38 / 24%); }
+.tag-merge-dialog h2 { margin: 0; font-size: 18px; }
+.tag-merge-dialog > p { margin: 9px 0 18px; color: var(--text-secondary); font-size: 13px; line-height: 1.55; }
+.tag-merge-dialog label { display: grid; gap: 7px; color: var(--text-secondary); font-size: 13px; }
+.tag-merge-dialog select { min-height: 34px; padding: 0 9px; border: 1px solid var(--border); border-radius: 7px; background: var(--surface-muted); color: var(--text); }
+.tag-merge-dialog footer { margin-top: 20px; display: flex; justify-content: flex-end; gap: 8px; }
 .list-nav-main { min-width: 0; height: 100%; flex: 1; padding: 0 4px 0 10px; border: 0; border-radius: inherit; display: flex; align-items: center; gap: 10px; background: transparent; color: inherit; text-align: left; }
 .list-nav-row.active .list-nav-main { font-weight: 600; }
 .list-more { width: 30px; height: 30px; flex: 0 0 auto; margin-right: 3px; border: 0; border-radius: 7px; display: grid; place-items: center; background: transparent; color: transparent; }
