@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArchiveRestore, Bell, CalendarDays, ChevronRight, Download, Filter, Focus, FolderOpen, Image, Keyboard, Laptop, LayoutGrid, Monitor, Palette, Puzzle, RotateCcw, Settings2, SlidersHorizontal, Sun, Timer, Type, Upload, X } from 'lucide-react'
+import { ArchiveRestore, Bell, CalendarDays, ChevronRight, Clock3, Download, Filter, Focus, FolderOpen, Image, Keyboard, Laptop, LayoutGrid, Monitor, Palette, Plug, RotateCcw, Settings2, SlidersHorizontal, Sun, Timer, Type, Upload, X } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
 import type { AppearanceSettingsDTO, FocusSettingsDTO, SettingsDTO, SettingsPatchDTO } from '../../shared/types'
 import { APPEARANCE_BACKGROUND_PRESETS } from '../../shared/appearancePresets'
@@ -130,12 +130,12 @@ export default function SettingsDialog({ open, settings, initialTab = 'appearanc
           <button type="button" className={tab === 'features' ? 'active' : ''} onClick={() => setTab('features')}><LayoutGrid size={17} />功能模块</button>
           <button type="button" className={tab === 'smartLists' ? 'active' : ''} onClick={() => setTab('smartLists')}><Filter size={17} />智能清单</button>
           <button type="button" className={tab === 'reminders' ? 'active' : ''} onClick={() => setTab('reminders')}><Bell size={17} />提醒与通知</button>
-          <button type="button" className={tab === 'dateTime' ? 'active' : ''} onClick={() => setTab('dateTime')}><CalendarDays size={17} />日期与时间</button>
+          <button type="button" className={tab === 'dateTime' ? 'active' : ''} onClick={() => setTab('dateTime')}><Clock3 size={17} />日期与时间</button>
           <button type="button" className={tab === 'appearance' ? 'active' : ''} onClick={() => setTab('appearance')}><Monitor size={17} />外观</button>
           <button type="button" className={tab === 'more' ? 'active' : ''} onClick={() => setTab('more')}><Settings2 size={17} />更多设置</button>
           <div role="separator" aria-hidden="true" style={{ height: 1, margin: '8px 12px', background: 'var(--border)' }} />
           <button type="button" className={tab === 'focus' ? 'active' : ''} onClick={() => setTab('focus')}><Timer size={17} />专注</button>
-          <button type="button" className={tab === 'backup' ? 'active' : ''} onClick={() => setTab('backup')}><Puzzle size={17} />关联与导入</button>
+          <button type="button" className={tab === 'backup' ? 'active' : ''} onClick={() => setTab('backup')}><Plug size={17} />关联与导入</button>
           <button type="button" className={tab === 'shortcuts' ? 'active' : ''} onClick={() => setTab('shortcuts')}><Keyboard size={17} />快捷键</button>
         </aside>
         <section className="settings-content">
