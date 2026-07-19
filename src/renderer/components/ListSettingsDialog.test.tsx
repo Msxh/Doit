@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
-import type { CreateListInput, ListDTO, UpdateListInput } from '../../shared/types'
+import type { CreateListInput, FolderDTO, ListDTO, UpdateListInput } from '../../shared/types'
 import ListSettingsDialog from './ListSettingsDialog'
 
 const mixedList: ListDTO = {
@@ -48,6 +48,24 @@ describe('ListSettingsDialog', () => {
     fireEvent.click(screen.getByRole('button', { name: '吉他' }))
     fireEvent.click(screen.getByRole('button', { name: '添加' }))
     await waitFor(() => expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ icon: 'guitar' })))
+  })
+
+  it('creates a folder from the folder picker and selects it for the list', async () => {
+    const onSubmit = vi.fn(async (_input: CreateListInput | UpdateListInput) => undefined)
+    const createdFolder: FolderDTO = { id: 'new-folder', name: '新文件夹', position: 4 }
+    const onCreateFolder = vi.fn(async () => createdFolder)
+    render(<ListSettingsDialog open mode="create" list={null} folders={[]} saving={false} error={null} onClose={vi.fn()} onSubmit={onSubmit} onCreateFolder={onCreateFolder} />)
+
+    fireEvent.click(screen.getByRole('combobox', { name: '文件夹' }))
+    fireEvent.click(screen.getByRole('option', { name: '添加文件夹' }))
+    fireEvent.change(screen.getByLabelText('文件夹名称'), { target: { value: '新文件夹' } })
+    fireEvent.click(screen.getByRole('button', { name: '保存' }))
+
+    await waitFor(() => expect(onCreateFolder).toHaveBeenCalledWith('新文件夹'))
+    expect(screen.getByRole('combobox', { name: '文件夹' })).toHaveTextContent('新文件夹')
+    fireEvent.change(screen.getByLabelText('清单名称'), { target: { value: '归档项目' } })
+    fireEvent.click(screen.getByRole('button', { name: '添加' }))
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ folderId: 'new-folder' })))
   })
 
   it('keeps mixed compatibility without submitting contentType', async () => {

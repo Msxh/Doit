@@ -10,6 +10,7 @@ interface Props {
   treeId: string
   id?: string
   placement?: 'bottom-end' | 'bottom-start' | 'right-start'
+  matchAnchorWidth?: boolean
   className?: string
   label: string
   role?: 'menu' | 'dialog' | 'listbox'
@@ -22,11 +23,11 @@ interface Props {
 
 const SAFE_AREA = 8
 
-export default function FloatingMenu({ anchor, anchorPoint = null, anchorPointPlacement = 'at-point', treeId, id, placement = 'bottom-end', className = '', label, role = 'menu', ariaMultiselectable, autoFocus = true, restoreFocus = true, onClose, children }: Props) {
+export default function FloatingMenu({ anchor, anchorPoint = null, anchorPointPlacement = 'at-point', treeId, id, placement = 'bottom-end', matchAnchorWidth = false, className = '', label, role = 'menu', ariaMultiselectable, autoFocus = true, restoreFocus = true, onClose, children }: Props) {
   const menuRef = useRef<HTMLDivElement>(null)
   const onCloseRef = useRef(onClose)
   onCloseRef.current = onClose
-  const [position, setPosition] = useState({ top: SAFE_AREA, left: SAFE_AREA, maxHeight: 320, ready: false })
+  const [position, setPosition] = useState({ top: SAFE_AREA, left: SAFE_AREA, maxHeight: 320, minWidth: 0, ready: false })
 
   useLayoutEffect(() => {
     if (!anchor?.isConnected) { onCloseRef.current('anchor'); return }
@@ -46,7 +47,7 @@ export default function FloatingMenu({ anchor, anchorPoint = null, anchorPointPl
       if (placement === 'right-start' && left + bounds.width > window.innerWidth - SAFE_AREA) left = trigger.left - bounds.width - 5
       top = Math.min(Math.max(SAFE_AREA, top), Math.max(SAFE_AREA, window.innerHeight - Math.min(bounds.height, maxHeight) - SAFE_AREA))
       left = Math.min(Math.max(SAFE_AREA, left), Math.max(SAFE_AREA, window.innerWidth - bounds.width - SAFE_AREA))
-      setPosition({ top, left, maxHeight, ready: true })
+      setPosition({ top, left, maxHeight, minWidth: matchAnchorWidth && !anchorPoint ? trigger.width : 0, ready: true })
     }
     update()
     const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(update)
@@ -57,7 +58,7 @@ export default function FloatingMenu({ anchor, anchorPoint = null, anchorPointPl
     window.addEventListener('resize', update)
     window.addEventListener('scroll', update, true)
     return () => { observer?.disconnect(); anchorObserver.disconnect(); window.removeEventListener('resize', update); window.removeEventListener('scroll', update, true) }
-  }, [anchor, anchorPoint, anchorPointPlacement, placement])
+  }, [anchor, anchorPoint, anchorPointPlacement, matchAnchorWidth, placement])
 
   useLayoutEffect(() => {
     if (!autoFocus) return
@@ -149,7 +150,7 @@ export default function FloatingMenu({ anchor, anchorPoint = null, anchorPointPl
       aria-multiselectable={ariaMultiselectable || undefined}
       data-floating-tree={treeId}
       className={`floating-menu ${className}`}
-      style={{ position: 'fixed', top: position.top, left: position.left, maxHeight: position.maxHeight, visibility: position.ready ? 'visible' : 'hidden' }}
+      style={{ position: 'fixed', top: position.top, left: position.left, minWidth: position.minWidth || undefined, maxHeight: position.maxHeight, visibility: position.ready ? 'visible' : 'hidden' }}
       onKeyDown={onKeyDown}
     >
       {children}

@@ -1,11 +1,12 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import { Columns3, GanttChartSquare, ListTree, RotateCcw, Search, Shuffle } from 'lucide-react'
+import { Columns3, Folder, GanttChartSquare, ListTree, Plus, RotateCcw, Search, Shuffle } from 'lucide-react'
 import { CUSTOM_LIST_ICON_KEYS, findListIcons, LIST_ICON_CATEGORIES, LIST_ICON_META, type CustomListIconKey, type ListIconCategoryId } from '../../shared/listIcons'
 import type { CreateListInput, FolderDTO, ListContentType, ListDTO, ListViewType, SmartVisibility, UpdateListInput } from '../../shared/types'
 import FloatingMenu from './FloatingMenu'
 import ListIcon from './ListIcon'
 import SettingsSelect from './SettingsSelect'
 import ColorPalettePicker from './ColorPalettePicker'
+import { trapModalKeyDown } from '../dialogFocus'
 
 interface Props {
   open: boolean
@@ -17,12 +18,13 @@ interface Props {
   error: string | null
   onClose: () => void
   onSubmit: (input: CreateListInput | UpdateListInput) => Promise<void>
+  onCreateFolder?: (name: string) => Promise<FolderDTO>
 }
 
 const DEFAULT_COLOR = '#3974F6'
 const COLORS = ['#FF5D5D', '#FFA12B', '#FFC928', '#D8DF31', '#35C97A', '#42A5F5', '#6976F2']
 
-export default function ListSettingsDialog({ open, mode, list, defaultFolderId = null, folders, saving, error, onClose, onSubmit }: Props) {
+export default function ListSettingsDialog({ open, mode, list, defaultFolderId = null, folders, saving, error, onClose, onSubmit, onCreateFolder }: Props) {
   const [name, setName] = useState('')
   const [color, setColor] = useState('#3974F6')
   const [icon, setIcon] = useState<CustomListIconKey>('list')
@@ -33,9 +35,15 @@ export default function ListSettingsDialog({ open, mode, list, defaultFolderId =
   const [iconPickerOpen, setIconPickerOpen] = useState(false)
   const [iconQuery, setIconQuery] = useState('')
   const [iconCategory, setIconCategory] = useState<ListIconCategoryId>('all')
+  const [folderCreateOpen, setFolderCreateOpen] = useState(false)
+  const [folderCreateName, setFolderCreateName] = useState('')
+  const [folderCreateError, setFolderCreateError] = useState<string | null>(null)
+  const [folderCreating, setFolderCreating] = useState(false)
+  const [createdFolder, setCreatedFolder] = useState<FolderDTO | null>(null)
   const nameRef = useRef<HTMLInputElement>(null)
   const iconPickerTriggerRef = useRef<HTMLButtonElement>(null)
   const iconSearchRef = useRef<HTMLInputElement>(null)
+  const folderCreateNameRef = useRef<HTMLInputElement>(null)
   const iconPickerId = useId()
 
   useEffect(() => {
@@ -50,6 +58,11 @@ export default function ListSettingsDialog({ open, mode, list, defaultFolderId =
     setIconPickerOpen(false)
     setIconQuery('')
     setIconCategory('all')
+    setFolderCreateOpen(false)
+    setFolderCreateName('')
+    setFolderCreateError(null)
+    setFolderCreating(false)
+    setCreatedFolder(null)
   }, [defaultFolderId, open, list])
 
   useEffect(() => {
@@ -58,6 +71,12 @@ export default function ListSettingsDialog({ open, mode, list, defaultFolderId =
     requestAnimationFrame(() => nameRef.current?.focus())
     return () => trigger?.focus()
   }, [open])
+
+  useEffect(() => {
+    if (!folderCreateOpen) return
+    const frame = requestAnimationFrame(() => folderCreateNameRef.current?.focus())
+    return () => cancelAnimationFrame(frame)
+  }, [folderCreateOpen])
 
   if (!open) return null
 
@@ -87,6 +106,35 @@ export default function ListSettingsDialog({ open, mode, list, defaultFolderId =
     setIcon(next)
   }
 
+  const closeFolderCreate = () => {
+    if (folderCreating) return
+    setFolderCreateOpen(false)
+    setFolderCreateName('')
+    setFolderCreateError(null)
+  }
+
+  const createFolder = async () => {
+    const nextName = folderCreateName.trim()
+    if (!nextName) {
+      setFolderCreateError('文件夹名称不能为空')
+      return
+    }
+    if (!onCreateFolder || folderCreating) return
+    setFolderCreating(true)
+    setFolderCreateError(null)
+    try {
+      const folder = await onCreateFolder(nextName)
+      setCreatedFolder(folder)
+      setFolderId(folder.id)
+      setFolderCreateOpen(false)
+      setFolderCreateName('')
+    } catch {
+      setFolderCreateError('创建文件夹失败，请重试')
+    } finally {
+      setFolderCreating(false)
+    }
+  }
+
   const submit = async () => {
     if (!name.trim() || !/^#[0-9A-Fa-f]{6}$/.test(color)) return
     const values = { name: name.trim(), folderId, color, icon, viewType, smartVisibility }
@@ -109,6 +157,13 @@ export default function ListSettingsDialog({ open, mode, list, defaultFolderId =
     if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus() }
     else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus() }
   }
+
+  const selectableFolders = createdFolder && !folders.some((folder) => folder.id === createdFolder.id) ? [...folders, createdFolder] : folders
+  const folderOptions = [
+    { value: '', label: '无' },
+    ...selectableFolders.map((folder) => ({ value: folder.id, label: folder.name })),
+    ...(onCreateFolder ? [{ value: '__create-folder__', label: '添加文件夹', icon: <Plus size={16} />, dividerBefore: true, action: () => { setFolderCreateName(''); setFolderCreateError(null); setFolderCreateOpen(true) } }] : [])
+  ]
 
   return (
     <div className="modal-layer list-settings-layer" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose() }}>
@@ -155,7 +210,7 @@ export default function ListSettingsDialog({ open, mode, list, defaultFolderId =
             </div>
           </fieldset>
 
-          <div className="list-setting-row select-setting"><span>文件夹</span><SettingsSelect ariaLabel="文件夹" className="list-settings-select" value={folderId ?? ''} disabled={saving} options={[{ value: '', label: '无' }, ...folders.map((folder) => ({ value: folder.id, label: folder.name }))]} onChange={(value) => setFolderId(value || null)} /></div>
+          <div className="list-setting-row select-setting"><span>文件夹</span><SettingsSelect ariaLabel="文件夹" className="list-settings-select" value={folderId ?? ''} disabled={saving} options={folderOptions} onChange={(value) => setFolderId(value || null)} /></div>
 
           <div className="list-setting-row select-setting"><span>类型</span><SettingsSelect ariaLabel="类型" className="list-settings-select" value={contentType} disabled={saving} options={[
             ...(mode === 'edit' && list?.contentType === 'mixed' ? [{ value: 'mixed', label: '兼容混合（保留）' }] : []),
@@ -168,6 +223,14 @@ export default function ListSettingsDialog({ open, mode, list, defaultFolderId =
           <div className="list-settings-actions"><button type="submit" className="primary-button" disabled={saving || !name.trim()}>{saving ? '保存中…' : mode === 'create' ? '添加' : '保存'}</button><button type="button" className="secondary-button" onClick={onClose}>取消</button></div>
         </form>
         <ListPreview viewType={viewType} color={color} icon={icon} contentType={contentType} />
+        {folderCreateOpen && <div role="dialog" aria-modal="true" aria-labelledby="folder-create-title" onMouseDown={(event) => event.stopPropagation()} onKeyDown={(event) => { event.stopPropagation(); if (!folderCreating) trapModalKeyDown(event, closeFolderCreate) }} style={{ position: 'absolute', zIndex: 10, left: '50%', top: '50%', width: 'min(360px, calc(100% - 64px))', transform: 'translate(-50%, -50%)', padding: '20px', border: '1px solid color-mix(in srgb, var(--border) 75%, transparent)', borderRadius: 15, background: 'var(--surface-raised)', boxShadow: '0 12px 30px rgb(15 23 42 / 20%)' }}>
+          <form onSubmit={(event) => { event.preventDefault(); void createFolder() }}>
+            <h3 id="folder-create-title" style={{ margin: '0 0 16px', fontSize: 17, lineHeight: 1.25 }}>添加文件夹</h3>
+            <label style={{ minHeight: 38, display: 'flex', alignItems: 'center', gap: 9, padding: '0 11px', border: '1px solid var(--primary)', borderRadius: 8, color: 'var(--text-muted)', boxShadow: '0 0 0 2px color-mix(in srgb, var(--primary) 13%, transparent)' }}><Folder size={17} aria-hidden="true" /><input ref={folderCreateNameRef} value={folderCreateName} maxLength={500} disabled={folderCreating} onChange={(event) => { setFolderCreateName(event.target.value); setFolderCreateError(null) }} placeholder="名称" aria-label="文件夹名称" style={{ minWidth: 0, flex: 1, border: 0, outline: 0, background: 'transparent', color: 'var(--text)', font: 'inherit' }} /></label>
+            {folderCreateError && <p role="alert" style={{ margin: '8px 0 0', color: 'var(--danger)', fontSize: 12 }}>{folderCreateError}</p>}
+            <div style={{ marginTop: 16, display: 'flex', justifyContent: 'flex-end', gap: 14 }}><button type="submit" className="primary-button" disabled={folderCreating || !folderCreateName.trim()} style={{ minWidth: 108 }}>{folderCreating ? '保存中…' : '保存'}</button><button type="button" className="secondary-button" disabled={folderCreating} onClick={closeFolderCreate} style={{ minWidth: 108 }}>取消</button></div>
+          </form>
+        </div>}
       </div>
     </div>
   )

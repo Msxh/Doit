@@ -8,6 +8,8 @@ export interface SettingsSelectOption {
   disabled?: boolean
   group?: string
   icon?: React.ReactNode
+  action?: () => void
+  dividerBefore?: boolean
 }
 
 interface SettingsSelectProps {
@@ -28,6 +30,10 @@ export default function SettingsSelect({ ariaLabel, value, options, onChange, di
   const choose = (option: SettingsSelectOption) => {
     if (option.disabled) return
     setOpen(false)
+    if (option.action) {
+      option.action()
+      return
+    }
     if (option.value !== value) onChange(option.value)
     requestAnimationFrame(() => triggerRef.current?.focus())
   }
@@ -51,11 +57,12 @@ export default function SettingsSelect({ ariaLabel, value, options, onChange, di
     <button ref={triggerRef} type="button" role="combobox" aria-label={ariaLabel} aria-controls={listboxId} aria-expanded={open} disabled={disabled} onClick={() => setOpen((current) => !current)} onKeyDown={handleKeyDown}>
       <span>{selected?.label ?? '未选择'}</span><ChevronDown size={15} aria-hidden="true" />
     </button>
-    {open && triggerRef.current && <FloatingMenu anchor={triggerRef.current} treeId={`settings-select-${listboxId}`} id={listboxId} className="settings-select-menu" label={`${ariaLabel}选项`} role="listbox" onClose={() => setOpen(false)}>
+    {open && triggerRef.current && <FloatingMenu anchor={triggerRef.current} matchAnchorWidth treeId={`settings-select-${listboxId}`} id={listboxId} className="settings-select-menu" label={`${ariaLabel}选项`} role="listbox" onClose={() => setOpen(false)}>
       {options.map((option) => {
         const group = option.group && option.group !== lastGroup ? option.group : null
         lastGroup = option.group
         return <div key={option.value}>
+          {option.dividerBefore && <div aria-hidden="true" style={{ height: 1, margin: '4px 6px', background: 'color-mix(in srgb, var(--border) 60%, transparent)' }} />}
           {group && <p className="settings-select-group">{group}</p>}
           <button type="button" role="option" aria-selected={option.value === value} disabled={option.disabled} onClick={() => choose(option)}>{option.icon && <i aria-hidden="true">{option.icon}</i>}<span>{option.label}</span>{option.value === value && <Check size={16} aria-hidden="true" />}</button>
         </div>
@@ -80,7 +87,7 @@ export function SettingsMultiSelect({ ariaLabel, values, options, onChange, disa
 
   return <div className={`settings-select settings-select-multi${open ? ' open' : ''}`}>
     <button ref={triggerRef} type="button" role="combobox" aria-label={ariaLabel} aria-controls={listboxId} aria-expanded={open} disabled={disabled} onClick={() => setOpen((current) => !current)}><span>{label}</span><ChevronDown size={15} aria-hidden="true" /></button>
-    {open && triggerRef.current && <FloatingMenu anchor={triggerRef.current} treeId={`settings-multi-${listboxId}`} id={listboxId} className="settings-select-menu" label={`${ariaLabel}选项`} role="listbox" ariaMultiselectable onClose={() => setOpen(false)}>
+    {open && triggerRef.current && <FloatingMenu anchor={triggerRef.current} matchAnchorWidth treeId={`settings-multi-${listboxId}`} id={listboxId} className="settings-select-menu" label={`${ariaLabel}选项`} role="listbox" ariaMultiselectable onClose={() => setOpen(false)}>
       {options.map((option) => {
       const selected = values.includes(option.value)
       return <button key={option.value} type="button" role="option" aria-selected={selected} disabled={option.disabled} onClick={() => onChange(selected ? values.filter((value) => value !== option.value) : [...values, option.value])}>{option.icon && <i aria-hidden="true">{option.icon}</i>}<span>{option.label}</span>{selected && <Check size={16} aria-hidden="true" />}</button>
