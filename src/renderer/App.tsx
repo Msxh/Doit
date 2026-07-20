@@ -643,6 +643,8 @@ export default function App({ initialScope }: { initialScope?: TaskScope }) {
     const imageTokens = imageTheme ?? (themeSource === 'image' && appearance.backgroundAssetId ? CUSTOM_IMAGE_THEME : null)
     const accentColor = imageTokens?.accentColor ?? appearance.accentColor
     const defaultWhiteTheme = themeSource === 'color' && appearance.colorTheme === 'blue'
+    const defaultWhiteRailSurface = '#F9F9F9'
+    const defaultWhiteWorkSurface = '#FFFFFF'
     root.dataset.interface = appearance.interfaceStyle
     root.dataset.themeSource = themeSource
     if (themeSource === 'color') root.dataset.colorTheme = appearance.colorTheme
@@ -677,8 +679,8 @@ export default function App({ initialScope }: { initialScope?: TaskScope }) {
     root.style.setProperty('--image-detail-surface', `color-mix(in srgb, ${imageContentTint} ${imageDetailOpacity}%, transparent)`)
     root.style.setProperty('--image-content-text', imageContentText)
     root.style.setProperty('--image-content-muted', imageContentMuted)
-    root.style.setProperty('--color-content-surface', `color-mix(in srgb, ${colorSurfaceTint} 90%, transparent)`)
-    root.style.setProperty('--color-detail-surface', `color-mix(in srgb, ${colorSurfaceTint} 90%, transparent)`)
+    root.style.setProperty('--color-content-surface', defaultWhiteTheme ? defaultWhiteWorkSurface : `color-mix(in srgb, ${colorSurfaceTint} 90%, transparent)`)
+    root.style.setProperty('--color-detail-surface', defaultWhiteTheme ? defaultWhiteWorkSurface : `color-mix(in srgb, ${colorSurfaceTint} 90%, transparent)`)
     root.style.setProperty('--image-sidebar-blur', `${sidebarBlur}px`)
     root.style.setProperty('--image-content-blur', `${contentBlur}px`)
     root.style.setProperty('--image-detail-blur', `${detailBlur}px`)
@@ -688,11 +690,11 @@ export default function App({ initialScope }: { initialScope?: TaskScope }) {
     root.style.setProperty('--primary-soft', `color-mix(in srgb, ${accentColor} 13%, var(--surface))`)
     root.style.setProperty('--primary-hover', `color-mix(in srgb, ${accentColor} 86%, #000)`)
     root.style.setProperty('--primary-ink', `color-mix(in srgb, ${accentColor} 78%, var(--text))`)
-    root.style.setProperty('--activity-rail-background', defaultWhiteTheme ? 'var(--surface)' : accentColor)
+    root.style.setProperty('--activity-rail-background', defaultWhiteTheme ? defaultWhiteRailSurface : accentColor)
     root.style.setProperty('--activity-rail-border', defaultWhiteTheme ? 'var(--border)' : accentColor)
-    root.style.setProperty('--sidebar-background', defaultWhiteTheme ? 'var(--surface)' : `color-mix(in srgb, ${accentColor} 14%, var(--surface))`)
+    root.style.setProperty('--sidebar-background', defaultWhiteTheme ? defaultWhiteWorkSurface : `color-mix(in srgb, ${accentColor} 14%, var(--surface))`)
     root.style.setProperty('--sidebar-border', defaultWhiteTheme ? 'var(--border)' : `color-mix(in srgb, ${accentColor} 12%, var(--surface))`)
-    root.style.setProperty('--sidebar-footer-background', defaultWhiteTheme ? 'var(--surface)' : `color-mix(in srgb, ${accentColor} 14%, var(--surface))`)
+    root.style.setProperty('--sidebar-footer-background', defaultWhiteTheme ? defaultWhiteWorkSurface : `color-mix(in srgb, ${accentColor} 14%, var(--surface))`)
     root.style.setProperty('--sidebar-hover-background', defaultWhiteTheme ? 'color-mix(in srgb, var(--text) 5%, var(--surface))' : `color-mix(in srgb, ${accentColor} 19%, var(--surface))`)
     root.style.setProperty('--sidebar-active-background', defaultWhiteTheme ? `color-mix(in srgb, ${accentColor} 10%, var(--surface))` : `color-mix(in srgb, ${accentColor} 27%, var(--surface))`)
     root.style.setProperty('--sidebar-active-color', defaultWhiteTheme ? 'var(--text)' : `color-mix(in srgb, ${accentColor} 13%, var(--text))`)

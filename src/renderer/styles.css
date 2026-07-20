@@ -3159,7 +3159,7 @@ body:has(.calendar-display-backdrop) .settings-select-menu button[aria-selected=
   border-width: 1px;
   border-radius: 4px;
 }
-.calendar-event-copy strong { font-size: 11px; font-weight: 500; }
+.calendar-event-copy strong { font-size: 12px; font-weight: 500; }
 .calendar-event-copy small { font-size: 9px; }
 .calendar-arrange-panel { grid-template-rows: 70px 36px 30px minmax(0, 1fr); background: #f8f9ff; }
 
@@ -4458,7 +4458,9 @@ body { font-size: var(--app-font-size); }
 :root .activity-button.activity-tasks .activity-button-icon,
 :root .activity-button.activity-tasks.active .activity-button-icon {
   background: transparent;
-  color: var(--primary);
+  color: inherit;
+  --task-glyph-fill: currentColor;
+  --task-glyph-check: #fff;
 }
 :root[data-color-theme] .activity-button,
 :root[data-color-theme] .quadrant-mode .activity-button { color: rgb(255 255 255 / 60%); }
@@ -4554,14 +4556,12 @@ body { font-size: var(--app-font-size); }
 .organization-card .filter-builder-actions label .settings-select > button { min-height: 28px; padding: 0 5px; font-size: 12px; }
 @media (max-width: 660px) { .settings-select { width: min(180px, 46vw); } .task-defaults-surface .settings-select { width: min(150px, 46vw); } }
 
-/* The native matrix starts directly beneath the frameless window controls. */
-.quadrant-mode .main-content { padding: 12px; }
-.quadrant-header { height: 0; padding: 0; overflow: visible; }
-.quadrant-header h1 { width: 1px; height: 1px; position: absolute; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.quadrant-more { top: 6px; right: 6px; opacity: 0; }
-.quadrant-more:focus-visible, .quadrant-more[aria-expanded="true"] { opacity: 1; }
-.quadrant-menu { top: 34px; right: 6px; }
-.quadrant-grid { height: 100%; }
+/* Keep the TickTick title and four-card matrix below the frameless controls. */
+.quadrant-mode .main-content { padding: 0 12px 16px 14px; }
+.quadrant-header { height: 53px; padding: 0 150px 0 7px; overflow: visible; }
+.quadrant-more { top: 11px; right: 0; }
+.quadrant-menu { top: 45px; right: 0; }
+.quadrant-grid { height: calc(100% - 53px); gap: 8px; }
 
 /* Keep each surface continuous to the top, but inset its controls below the frameless title strip. */
 .workspace {
@@ -4640,7 +4640,8 @@ body { font-size: var(--app-font-size); }
 :root[data-theme-source="image"] .sidebar { --text: var(--image-sidebar-text); --text-secondary: var(--image-sidebar-text); --text-muted: color-mix(in srgb, var(--image-sidebar-text) 70%, transparent); --surface-hover: var(--image-sidebar-active); --primary-soft: var(--image-sidebar-active); }
 :root[data-theme-source="image"] .sidebar .nav-item.active,
 :root[data-theme-source="image"] .sidebar .list-nav-row.active,
-:root[data-theme-source="image"] .sidebar .tag-nav-row.active { background: var(--image-sidebar-active); color: var(--image-sidebar-text); }
+:root[data-theme-source="image"] .sidebar .tag-nav-row.active,
+:root[data-theme-source="image"] .sidebar .folder-heading.active { background: var(--image-sidebar-active); color: var(--image-sidebar-text); }
 :root[data-theme-source="image"] .sidebar .nav-item:hover,
 :root[data-theme-source="image"] .sidebar .list-nav-row:hover,
 :root[data-theme-source="image"] .sidebar .tag-nav-row:hover { background: color-mix(in srgb, var(--image-sidebar-active) 74%, transparent); }
@@ -4855,8 +4856,28 @@ body:has(.settings-layer) .titlebar:not(.titlebar-immersive) .window-controls {
   background: transparent;
 }
 
+/* Colour themes tint surfaces and accents, while light-mode copy keeps a
+ * stable dark hierarchy for readable navigation, tasks, and calendar data. */
+:root[data-theme="light"][data-theme-source="color"][data-color-theme] {
+  --text: #24262a;
+  --text-secondary: #3c414a;
+  --text-muted: #8f959f;
+  --text-faint: #c7cbd2;
+}
+:root[data-theme="light"][data-theme-source="color"][data-color-theme] .calendar-content .fc .fc-event,
+:root[data-theme="light"][data-theme-source="color"][data-color-theme] .calendar-stream-event,
+:root[data-theme="light"][data-theme-source="color"][data-color-theme] .calendar-agenda-event {
+  --fc-event-text-color: var(--text);
+  color: var(--text);
+}
+:root[data-theme="light"][data-theme-source="color"][data-color-theme] .calendar-event-copy small,
+:root[data-theme="light"][data-theme-source="color"][data-color-theme] .calendar-event-copy em,
+:root[data-theme="light"][data-theme-source="color"][data-color-theme] .calendar-agenda-event small {
+  color: var(--text-secondary);
+}
+
 /* TickTick's default white theme keeps the navigation quiet: neutral glyphs
- * and labels on white, with blue reserved for the active module. */
+ * and labels on a pale-gray rail, with blue reserved for the active module. */
 :root[data-theme-source="color"][data-color-theme="blue"] .activity-button,
 :root[data-theme-source="color"][data-color-theme="blue"] .quadrant-mode .activity-button {
   color: #888e97;
@@ -4873,8 +4894,60 @@ body:has(.settings-layer) .titlebar:not(.titlebar-immersive) .window-controls {
   color: #fff;
 }
 :root[data-theme-source="color"][data-color-theme="blue"] .activity-button.activity-tasks.active .activity-button-icon {
-  --task-glyph-fill: #fff;
-  --task-glyph-check: var(--primary);
+  background: transparent;
+  color: var(--primary);
+  --task-glyph-fill: currentColor;
+  --task-glyph-check: #fff;
+}
+:root[data-theme-source="color"][data-color-theme="blue"] .quadrant-mode {
+  --color-content-surface: #FAFAFA;
+}
+:root[data-theme-source="color"][data-color-theme="blue"] .focus-view .focus-timer-card,
+:root[data-theme-source="color"][data-color-theme="blue"] .focus-view .focus-stats-card,
+:root[data-theme-source="color"][data-color-theme="blue"] .focus-view .focus-clock::before,
+:root[data-theme-source="color"][data-color-theme="blue"] .focus-view,
+:root[data-theme-source="color"][data-color-theme="blue"] .habits-layout,
+:root[data-theme-source="color"][data-color-theme="blue"] .habit-list-card,
+:root[data-theme-source="color"][data-color-theme="blue"] .habit-detail-card {
+  background: #FAFAFA;
+}
+:root[data-theme-source="color"][data-color-theme="blue"] .focus-view .focus-header h1,
+:root[data-theme-source="color"][data-color-theme="blue"] .focus-view .focus-header .focus-mode-tabs,
+:root[data-theme-source="color"][data-color-theme="blue"] .focus-view .focus-header-actions {
+  transform: translateY(14px);
+}
+:root[data-theme-source="color"][data-color-theme="blue"] .focus-view .focus-header .focus-mode-tabs {
+  padding: 2px;
+  border-radius: 17px;
+  background: #F1F1F1;
+}
+:root[data-theme-source="color"][data-color-theme="blue"] .focus-view .focus-header .focus-mode-tabs button {
+  min-height: 30px;
+  padding: 0 20px;
+  border-radius: 15px;
+  font-size: 14px;
+}
+:root[data-theme-source="color"][data-color-theme="blue"] .focus-view .focus-header .focus-mode-tabs button.active {
+  background: #FFFFFF;
+  color: var(--text-secondary);
+  box-shadow: 0 1px 5px rgb(18 27 37 / 10%);
+}
+:root[data-theme-source="color"][data-color-theme="blue"] .focus-view .focus-layout {
+  border-top: 0;
+}
+:root[data-theme-source="color"][data-color-theme="blue"] .calendar-content .fc,
+:root[data-theme-source="color"][data-color-theme="blue"] .calendar-content .fc .fc-scrollgrid,
+:root[data-theme-source="color"][data-color-theme="blue"] .calendar-content .fc .fc-scrollgrid-section > td,
+:root[data-theme-source="color"][data-color-theme="blue"] .calendar-content .fc .fc-col-header-cell,
+:root[data-theme-source="color"][data-color-theme="blue"] .calendar-month-stream,
+:root[data-theme-source="color"][data-color-theme="blue"] .calendar-stream-month,
+:root[data-theme-source="color"][data-color-theme="blue"] .calendar-stream-month > header,
+:root[data-theme-source="color"][data-color-theme="blue"] .calendar-stream-day {
+  background: #FAFAFA;
+}
+:root[data-theme-source="color"][data-color-theme="blue"] .calendar-content .fc {
+  --fc-page-bg-color: #FAFAFA;
+  --fc-neutral-bg-color: #FAFAFA;
 }
 
 @media (max-width: 959px) { .settings-dialog { width: calc(100vw - 24px); height: calc(100vh - 24px); grid-template-columns: 190px minmax(0, 1fr); } .image-theme-grid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); } }

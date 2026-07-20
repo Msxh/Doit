@@ -121,6 +121,24 @@ describe('desktop layer and semantic color contracts', () => {
     expect(focusSetupDisclosures.at(-1)?.[1]).toMatch(/margin-top:\s*92px/)
   })
 
+  it('keeps the default white focus chrome continuous and matches TickTick’s mode switcher', () => {
+    const whiteThemeFocusTabs = [...css.matchAll(/:root\[data-theme-source="color"\]\[data-color-theme="blue"\]\s+\.focus-view\s+\.focus-header\s+\.focus-mode-tabs\s*\{([^}]*)\}/gs)]
+    const whiteThemeFocusTabButtons = [...css.matchAll(/:root\[data-theme-source="color"\]\[data-color-theme="blue"\]\s+\.focus-view\s+\.focus-header\s+\.focus-mode-tabs\s+button\s*\{([^}]*)\}/gs)]
+    const whiteThemeActiveFocusTabs = [...css.matchAll(/:root\[data-theme-source="color"\]\[data-color-theme="blue"\]\s+\.focus-view\s+\.focus-header\s+\.focus-mode-tabs\s+button\.active\s*\{([^}]*)\}/gs)]
+    const whiteThemeFocusLayouts = [...css.matchAll(/:root\[data-theme-source="color"\]\[data-color-theme="blue"\]\s+\.focus-view\s+\.focus-layout\s*\{([^}]*)\}/gs)]
+    const whiteThemeFocusOffsets = [...css.matchAll(/:root\[data-theme-source="color"\]\[data-color-theme="blue"\]\s+\.focus-view\s+\.focus-header\s+h1,[\s\S]*?\{([^}]*)\}/gs)]
+
+    expect(css).toMatch(/:root\[data-theme-source="color"\]\[data-color-theme="blue"\]\s+\.focus-view,\s*:root\[data-theme-source="color"\]\[data-color-theme="blue"\]\s+\.habits-layout[\s\S]*?\{\s*background:\s*#FAFAFA/s)
+    expect(whiteThemeFocusOffsets.at(-1)?.[1]).toMatch(/transform:\s*translateY\(14px\)/)
+    expect(whiteThemeFocusTabs.at(-1)?.[1]).toMatch(/border-radius:\s*17px/)
+    expect(whiteThemeFocusTabs.at(-1)?.[1]).toMatch(/background:\s*#F1F1F1/i)
+    expect(whiteThemeFocusTabButtons.at(-1)?.[1]).toMatch(/padding:\s*0\s+20px/)
+    expect(whiteThemeFocusTabButtons.at(-1)?.[1]).toMatch(/font-size:\s*14px/)
+    expect(whiteThemeActiveFocusTabs.at(-1)?.[1]).toMatch(/background:\s*#FFFFFF/i)
+    expect(whiteThemeActiveFocusTabs.at(-1)?.[1]).toMatch(/color:\s*var\(--text-secondary\)/)
+    expect(whiteThemeFocusLayouts.at(-1)?.[1]).toMatch(/border-top:\s*0/)
+  })
+
   it('keeps the focus title inset from the 50px activity rail', () => {
     const focusTitles = [...css.matchAll(/\.focus-view \.focus-header h1\s*\{([^}]*)\}/gs)]
     expect(focusTitles.at(-1)?.[1] ?? '').toMatch(/margin-left:\s*22px/)
@@ -310,6 +328,7 @@ describe('desktop layer and semantic color contracts', () => {
     expect(imageGrid).toMatch(/min-width:\s*0/)
     expect(css).toMatch(/:root\[data-theme-source="color"\]\[data-color-theme\]\s+\.activity-button/)
     expect(css).toMatch(/:root\[data-theme-source="image"\]\s+\.sidebar/)
+    expect(css).toMatch(/:root\[data-theme-source="image"\]\s+\.sidebar\s+\.folder-heading\.active\s*\{[^}]*background:\s*var\(--image-sidebar-active\)/s)
   })
 
   it('keeps image themes visible below transparent title chrome while preserving a readable light content canvas', () => {
@@ -390,27 +409,59 @@ describe('desktop layer and semantic color contracts', () => {
     const themedTaskIconRules = [...css.matchAll(/:root\[data-color-theme\]\s+\.activity-button\.activity-tasks\.active\s+\.activity-button-icon\s*\{([^}]*)\}/gs)]
     const themedGlyphRules = [...css.matchAll(/:root\[data-color-theme\]\s+\.activity-button,\s*:root\[data-color-theme\]\s+\.quadrant-mode\s+\.activity-button\s*\{([^}]*)\}/gs)]
     const themedHoverRules = [...css.matchAll(/:root\[data-color-theme\]\s+\.activity-button:hover\s*\{([^}]*)\}/gs)]
+    const iconBoxRules = [...css.matchAll(/\.activity-button-icon\s*\{([^}]*)\}/gs)]
+    const iconSvgRules = [...css.matchAll(/\.activity-button-icon\s*>\s*svg\s*\{([^}]*)\}/gs)]
+    const fixedIconBox = iconBoxRules.find((rule) => /width:\s*22px/.test(rule[1]))?.[1] ?? ''
 
     expect(themedGlyphRules.at(-1)?.[1]).toMatch(/color:\s*rgb\(255\s+255\s+255\s*\/\s*60%\)/)
     expect(themedActiveRules.at(-1)?.[1]).toMatch(/color:\s*#fff/i)
     expect(baseTaskIconRules.at(-1)?.[1]).toMatch(/background:\s*transparent/i)
-    expect(baseTaskIconRules.at(-1)?.[1]).toMatch(/color:\s*var\(--primary\)/i)
+    expect(baseTaskIconRules.at(-1)?.[1]).toMatch(/color:\s*inherit/i)
+    expect(baseTaskIconRules.at(-1)?.[1]).toMatch(/--task-glyph-fill:\s*currentColor/i)
     expect(themedTaskIconRules.at(-1)?.[1]).toMatch(/color:\s*#fff/i)
     expect(themedTaskIconRules.at(-1)?.[1]).toMatch(/--task-glyph-fill:\s*#fff/i)
     expect(themedTaskIconRules.at(-1)?.[1]).toMatch(/--task-glyph-check:\s*var\(--activity-rail-background\)/)
     expect(themedHoverRules.at(-1)?.[1]).toMatch(/background:\s*rgb\(255\s+255\s+255\s*\/\s*15%\)/)
+    expect(fixedIconBox).toMatch(/width:\s*22px/)
+    expect(fixedIconBox).toMatch(/height:\s*22px/)
+    expect(iconSvgRules.at(-1)?.[1]).toMatch(/width:\s*21px/)
+    expect(iconSvgRules.at(-1)?.[1]).toMatch(/height:\s*21px/)
   })
 
   it('does not override list colours with the global appearance palette', () => {
     expect(css).not.toMatch(/:root\[data-color-theme\]\s+\.calendar-content \.fc \.fc-event\.calendar-task\s*\{/)
   })
 
-  it('uses dark rail glyphs and text for the default white colour theme', () => {
+  it('uses dark text and event copy across every light colour theme', () => {
+    const lightTextRules = [...css.matchAll(/:root\[data-theme="light"\]\[data-theme-source="color"\]\[data-color-theme\]\s*\{([^}]*)\}/gs)]
+    const lightEventRules = [...css.matchAll(/:root\[data-theme="light"\]\[data-theme-source="color"\]\[data-color-theme\]\s+\.calendar-content\s+\.fc\s+\.fc-event,[\s\S]*?\{([^}]*)\}/gs)]
+    const lightEventMetaRules = [...css.matchAll(/:root\[data-theme="light"\]\[data-theme-source="color"\]\[data-color-theme\]\s+\.calendar-event-copy\s+small,[\s\S]*?\{([^}]*)\}/gs)]
+    const eventTitleRules = [...css.matchAll(/\.calendar-event-copy\s+strong\s*\{([^}]*)\}/gs)]
+
+    expect(lightTextRules.at(-1)?.[1]).toMatch(/--text:\s*#24262a/i)
+    expect(lightTextRules.at(-1)?.[1]).toMatch(/--text-secondary:\s*#3c414a/i)
+    expect(lightTextRules.at(-1)?.[1]).toMatch(/--text-muted:\s*#8f959f/i)
+    expect(lightTextRules.at(-1)?.[1]).toMatch(/--text-faint:\s*#c7cbd2/i)
+    expect(lightEventRules.at(-1)?.[1]).toMatch(/--fc-event-text-color:\s*var\(--text\)/)
+    expect(lightEventRules.at(-1)?.[1]).toMatch(/color:\s*var\(--text\)/)
+    expect(lightEventMetaRules.at(-1)?.[1]).toMatch(/color:\s*var\(--text-secondary\)/)
+    expect(eventTitleRules.at(-1)?.[1]).toMatch(/font-size:\s*12px/)
+  })
+
+  it('uses dark rail glyphs for the default white colour theme', () => {
     const defaultGlyphRules = [...css.matchAll(/:root\[data-theme-source="color"\]\[data-color-theme="blue"\]\s+\.activity-button,\s*:root\[data-theme-source="color"\]\[data-color-theme="blue"\]\s+\.quadrant-mode\s+\.activity-button\s*\{([^}]*)\}/gs)]
     const defaultActiveRules = [...css.matchAll(/:root\[data-theme-source="color"\]\[data-color-theme="blue"\]\s+\.activity-button\.active\s*\{([^}]*)\}/gs)]
+    const defaultTaskActiveRules = [...css.matchAll(/:root\[data-theme-source="color"\]\[data-color-theme="blue"\]\s+\.activity-button\.activity-tasks\.active\s+\.activity-button-icon\s*\{([^}]*)\}/gs)]
 
     expect(defaultGlyphRules.at(-1)?.[1]).toMatch(/color:\s*#888e97/i)
     expect(defaultActiveRules.at(-1)?.[1]).toMatch(/color:\s*var\(--primary\)/)
+    expect(defaultTaskActiveRules.at(-1)?.[1]).toMatch(/background:\s*transparent/)
+    expect(defaultTaskActiveRules.at(-1)?.[1]).toMatch(/color:\s*var\(--primary\)/)
+    expect(defaultTaskActiveRules.at(-1)?.[1]).toMatch(/--task-glyph-fill:\s*currentColor/i)
+    expect(defaultTaskActiveRules.at(-1)?.[1]).toMatch(/--task-glyph-check:\s*#fff/i)
+    expect(css).toMatch(/:root\[data-theme-source="color"\]\[data-color-theme="blue"\]\s+\.focus-view\s+\.focus-timer-card,[\s\S]*?background:\s*#FAFAFA/i)
+    expect(css).toMatch(/:root\[data-theme-source="color"\]\[data-color-theme="blue"\]\s+\.habits-layout,[\s\S]*?background:\s*#FAFAFA/i)
+    expect(css).toMatch(/:root\[data-theme-source="color"\]\[data-color-theme="blue"\]\s+\.calendar-content\s+\.fc,[\s\S]*?--fc-page-bg-color:\s*#FAFAFA/i)
   })
 
   it('styles the calendar display-settings subdialogs and their classic preview mode', () => {
@@ -461,13 +512,23 @@ describe('desktop layer and semantic color contracts', () => {
     expect(css).toMatch(/\.floating-menu\.filter-option-menu\s*\{[^}]*z-index:\s*calc\(var\(--z-modal\)\s*\+\s*1\)/s)
   })
 
-  it('starts the Eisenhower matrix at the TickTick workspace baseline', () => {
+  it('keeps the Eisenhower matrix in TickTick’s titled four-card layout', () => {
+    const quadrantMainRules = [...css.matchAll(/\.quadrant-mode\s+\.main-content\s*\{([^}]*)\}/gs)]
     const quadrantHeaders = [...css.matchAll(/\.quadrant-header\s*\{([^}]*)\}/gs)]
     const quadrantGrids = [...css.matchAll(/\.quadrant-grid\s*\{([^}]*)\}/gs)]
+    const quadrantColumns = [...css.matchAll(/\.quadrant-column\s*\{([^}]*)\}/gs)]
+    const main = quadrantMainRules.at(-1)?.[1] ?? ''
     const header = quadrantHeaders.at(-1)?.[1] ?? ''
     const grid = quadrantGrids.at(-1)?.[1] ?? ''
+    const column = quadrantColumns.at(-1)?.[1] ?? ''
 
-    expect(header).toMatch(/height:\s*0/)
-    expect(grid).toMatch(/height:\s*100%/)
+    expect(main).toMatch(/padding:\s*0\s+12px\s+16px\s+14px/)
+    expect(header).toMatch(/height:\s*53px/)
+    expect(header).toMatch(/padding:\s*0\s+150px\s+0\s+7px/)
+    expect(grid).toMatch(/height:\s*calc\(100%\s*-\s*53px\)/)
+    expect(grid).toMatch(/gap:\s*8px/)
+    expect(column).toMatch(/border-radius:\s*10px/)
+    expect(column).toMatch(/background:\s*#fff/)
+    expect(css).toMatch(/:root\[data-theme-source="color"\]\[data-color-theme="blue"\]\s+\.quadrant-mode\s*\{[^}]*--color-content-surface:\s*#FAFAFA/is)
   })
 })
