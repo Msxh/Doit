@@ -273,6 +273,16 @@ describe('desktop layer and semantic color contracts', () => {
     expect(swatchRules.at(-1)?.[1]).toMatch(/height:\s*53px/)
   })
 
+  it('uses the compact TickTick palette geometry for custom theme colours', () => {
+    const menuRules = [...css.matchAll(/\.floating-menu\.full-color-picker-menu\.theme-color-picker-menu\s*\{([^}]*)\}/gs)]
+    const customSwatchRules = [...css.matchAll(/\.floating-menu\.full-color-picker-menu\.theme-color-picker-menu section > div > button,\s*\.floating-menu\.full-color-picker-menu\.theme-color-picker-menu \.full-color-custom label,\s*\.floating-menu\.full-color-picker-menu\.theme-color-picker-menu \.full-color-saved\s*\{([^}]*)\}/gs)]
+
+    expect(menuRules.at(-1)?.[1]).toMatch(/width:\s*246px/)
+    expect(menuRules.at(-1)?.[1]).toMatch(/border-radius:\s*12px/)
+    expect(customSwatchRules.at(-1)?.[1]).toMatch(/width:\s*18px/)
+    expect(customSwatchRules.at(-1)?.[1]).toMatch(/height:\s*18px/)
+  })
+
   it('keeps TickTick display choices compact with restrained borders', () => {
     const displayCards = [...css.matchAll(/\.appearance-settings-page \.display-option-grid > button\s*\{([^}]*)\}/gs)]
     const displayLabels = [...css.matchAll(/\.appearance-settings-page \.display-option-grid > button strong\s*\{([^}]*)\}/gs)]
@@ -426,6 +436,20 @@ describe('desktop layer and semantic color contracts', () => {
     expect(fixedIconBox).toMatch(/height:\s*22px/)
     expect(iconSvgRules.at(-1)?.[1]).toMatch(/width:\s*21px/)
     expect(iconSvgRules.at(-1)?.[1]).toMatch(/height:\s*21px/)
+  })
+
+  it('keeps every activity-rail button on the same fixed track across modules', () => {
+    const railTopRules = [...css.matchAll(/\.activity-rail,\s*\.quadrant-mode \.activity-rail\s*\{([^}]*)\}/gs)]
+    const railGroupRules = [...css.matchAll(/\.activity-primary,\s*\.activity-secondary,\s*\.quadrant-mode \.activity-primary,\s*\.quadrant-mode \.activity-secondary\s*\{([^}]*)\}/gs)]
+    const railButtonRules = [...css.matchAll(/\.activity-button,\s*\.quadrant-mode \.activity-button\s*\{([^}]*)\}/gs)]
+
+    expect(railTopRules.at(-1)?.[1]).toMatch(/padding-top:\s*18px/)
+    expect(railGroupRules.at(-1)?.[1]).toMatch(/grid-auto-rows:\s*38px/)
+    expect(railButtonRules.at(-1)?.[1]).toMatch(/width:\s*38px/)
+    expect(railButtonRules.at(-1)?.[1]).toMatch(/height:\s*38px/)
+    expect(railButtonRules.at(-1)?.[1]).toMatch(/min-width:\s*38px/)
+    expect(railButtonRules.at(-1)?.[1]).toMatch(/max-height:\s*38px/)
+    expect(railButtonRules.at(-1)?.[1]).toMatch(/padding:\s*0/)
   })
 
   it('does not override list colours with the global appearance palette', () => {

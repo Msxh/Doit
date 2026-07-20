@@ -473,6 +473,7 @@ export interface AppearanceSettingsDTO {
   themeSource: AppearanceThemeSource
   colorTheme: ColorTheme
   accentColor: string
+  customThemeColors?: string[]
   appIcon: AppearanceAppIcon
   backgroundAssetId: ID | null
   backgroundPreset?: AppearanceBackgroundPreset | null

@@ -1,5 +1,5 @@
-import { useId, useRef, useState } from 'react'
-import { Plus } from 'lucide-react'
+import { type ReactNode, useEffect, useId, useRef, useState } from 'react'
+import { Plus, X } from 'lucide-react'
 import FloatingMenu from './FloatingMenu'
 
 export const PRIMARY_COLORS = ['#FF6368', '#FFA62F', '#FFD12D', '#E6E93D', '#2FD071', '#4699F5', '#6C70E9', '#F28D94'] as const
@@ -15,25 +15,44 @@ const PALETTES = [
 interface Props {
   color: string
   onChange: (color: string) => void
+  customColors?: readonly string[]
+  onAddCustomColor?: (color: string) => void
+  onRemoveCustomColor?: (color: string) => void
   disabled?: boolean
   ariaLabel: string
   className?: string
+  menuClassName?: string
+  active?: boolean
+  triggerContent?: ReactNode
 }
 
-export default function ColorPalettePicker({ color, onChange, disabled = false, ariaLabel, className = '' }: Props) {
+export default function ColorPalettePicker({ color, onChange, customColors = [], onAddCustomColor, onRemoveCustomColor, disabled = false, ariaLabel, className = '', menuClassName = '', active, triggerContent }: Props) {
   const [open, setOpen] = useState(false)
   const triggerRef = useRef<HTMLButtonElement>(null)
+  const customInputRef = useRef<HTMLInputElement>(null)
   const id = useId()
   const select = (value: string) => {
     onChange(value.toUpperCase())
     setOpen(false)
   }
+  useEffect(() => {
+    if (!open || !customInputRef.current) return
+    const input = customInputRef.current
+    input.value = color
+    const commit = () => {
+      const normalized = input.value.toUpperCase()
+      if (onAddCustomColor) onAddCustomColor(normalized)
+      else onChange(normalized)
+    }
+    input.addEventListener('change', commit)
+    return () => input.removeEventListener('change', commit)
+  }, [color, onAddCustomColor, onChange, open])
 
   return <>
-    <button ref={triggerRef} type="button" className={`full-color-picker-trigger${open ? ' open' : ''}${className ? ` ${className}` : ''}`} style={{ '--full-color': color } as React.CSSProperties} aria-label={ariaLabel} aria-expanded={open} aria-controls={id} disabled={disabled} onClick={() => setOpen((value) => !value)}><i aria-hidden="true" /></button>
-    {open && triggerRef.current && <FloatingMenu anchor={triggerRef.current} treeId={`full-color-picker-${id}`} id={id} className="full-color-picker-menu" role="dialog" autoFocus={false} label={`${ariaLabel}色系`} onClose={() => setOpen(false)}>
+    <button ref={triggerRef} type="button" className={`full-color-picker-trigger${open ? ' open' : ''}${active ? ' active' : ''}${className ? ` ${className}` : ''}`} style={{ '--full-color': color } as React.CSSProperties} aria-label={ariaLabel} aria-pressed={active} aria-expanded={open} aria-controls={id} disabled={disabled} onClick={() => setOpen((value) => !value)}>{triggerContent ?? <i aria-hidden="true" />}</button>
+    {open && triggerRef.current && <FloatingMenu anchor={triggerRef.current} treeId={`full-color-picker-${id}`} id={id} className={`full-color-picker-menu${menuClassName ? ` ${menuClassName}` : ''}`} role="dialog" autoFocus={false} label={`${ariaLabel}色系`} onClose={() => setOpen(false)}>
       {PALETTES.map((palette) => <section key={palette.name}><h3>{palette.name}</h3><div>{palette.colors.map((value) => <button key={value} type="button" className={color.toLowerCase() === value.toLowerCase() ? 'selected' : ''} style={{ '--palette-color': value } as React.CSSProperties} aria-label={`选择颜色 ${value}`} aria-pressed={color.toLowerCase() === value.toLowerCase()} onClick={() => select(value)} />)}</div></section>)}
-      <section className="full-color-custom"><h3>自定义颜色</h3><label><input type="color" value={color} aria-label={`自定义${ariaLabel}`} onChange={(event) => onChange(event.target.value.toUpperCase())} /><Plus size={16} aria-hidden="true" /></label></section>
+      <section className="full-color-custom"><h3>自定义颜色</h3><div>{customColors.map((value) => <span className="full-color-saved" key={value}><button type="button" className={`full-color-saved-swatch${color.toLowerCase() === value.toLowerCase() ? ' selected' : ''}`} style={{ '--palette-color': value } as React.CSSProperties} aria-label={`选择颜色 ${value}`} aria-pressed={color.toLowerCase() === value.toLowerCase()} onClick={() => select(value)} />{onRemoveCustomColor && <button type="button" className="full-color-saved-remove" aria-label={`删除自定义颜色 ${value}`} onClick={() => onRemoveCustomColor(value)}><X size={9} aria-hidden="true" /></button>}</span>)}<label><input ref={customInputRef} type="color" defaultValue={color} aria-label={`添加${ariaLabel}颜色`} /><Plus size={16} aria-hidden="true" /></label></div></section>
     </FloatingMenu>}
   </>
 }

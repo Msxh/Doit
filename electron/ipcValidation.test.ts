@@ -54,11 +54,12 @@ describe('IPC validation boundaries', () => {
   })
 
   it('accepts tri-state smart lists, appearance icons, expanded color themes, and sidebar count modes while keeping legacy booleans compatible', () => {
-    expect(settingsPatchSchema.safeParse({ smartLists: { abandoned: 'nonempty', tomorrow: 'hide', today: true }, sidebarSections: { tags: false }, appearance: { colorTheme: 'teal', accentColor: '#6AAEB3', appIcon: 'rose', sidebarCountMode: 'tasks', showListColors: false } }).success).toBe(true)
+    expect(settingsPatchSchema.safeParse({ smartLists: { abandoned: 'nonempty', tomorrow: 'hide', today: true }, sidebarSections: { tags: false }, appearance: { colorTheme: 'teal', accentColor: '#6AAEB3', customThemeColors: ['#123456'], appIcon: 'rose', sidebarCountMode: 'tasks', showListColors: false } }).success).toBe(true)
     expect(settingsPatchSchema.safeParse({ smartLists: { abandoned: 'sometimes' } }).success).toBe(false)
     expect(settingsPatchSchema.safeParse({ sidebarSections: { filters: 'sometimes' } }).success).toBe(false)
     expect(settingsPatchSchema.safeParse({ appearance: { sidebarCountMode: 'notes' } }).success).toBe(false)
     expect(settingsPatchSchema.safeParse({ appearance: { colorTheme: 'proprietary-season' } }).success).toBe(false)
+    expect(settingsPatchSchema.safeParse({ appearance: { customThemeColors: Array.from({ length: 9 }, () => '#123456') } }).success).toBe(false)
     expect(settingsPatchSchema.safeParse({ appearance: { appIcon: 'proprietary-season' } }).success).toBe(false)
   })
 

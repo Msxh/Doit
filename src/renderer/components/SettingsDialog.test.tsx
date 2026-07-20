@@ -264,6 +264,36 @@ describe('SettingsDialog', () => {
     await waitFor(() => expect(update).toHaveBeenCalledWith({ appearance: { themeSource: 'color', colorTheme: 'custom', accentColor: '#25304C' } }))
   })
 
+  it('opens the theme palette, applies its colours, and saves custom colours', async () => {
+    const update = vi.fn(async () => ({ ok: true as const, data: settings }))
+    Object.defineProperty(window, 'doit', { configurable: true, value: { settings: { update } } })
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(<QueryClientProvider client={queryClient}><SettingsDialog open settings={settings} onClose={vi.fn()} onChanged={vi.fn()} /></QueryClientProvider>)
+
+    fireEvent.click(screen.getByRole('button', { name: '自定义主题' }))
+    const paletteDialog = screen.getByRole('dialog', { name: '自定义主题色系' })
+    expect(within(paletteDialog).getByRole('heading', { name: '马卡龙色系' })).toBeVisible()
+    expect(within(paletteDialog).getByRole('heading', { name: '孟菲斯色系' })).toBeVisible()
+    fireEvent.click(within(paletteDialog).getByRole('button', { name: '选择颜色 #F58B8A' }))
+    await waitFor(() => expect(update).toHaveBeenCalledWith({ appearance: { themeSource: 'color', colorTheme: 'custom', accentColor: '#F58B8A' } }))
+
+    fireEvent.click(screen.getByRole('button', { name: '自定义主题' }))
+    const customInput = screen.getByLabelText('添加自定义主题颜色')
+    const callsBeforeConfirmation = update.mock.calls.length
+    fireEvent.input(customInput, { target: { value: '#304A45' } })
+    fireEvent.input(customInput, { target: { value: '#536C3C' } })
+    expect(update).toHaveBeenCalledTimes(callsBeforeConfirmation)
+    fireEvent.change(customInput, { target: { value: '#123456' } })
+    await waitFor(() => expect(update).toHaveBeenCalledWith({ appearance: { themeSource: 'color', colorTheme: 'custom', accentColor: '#123456', customThemeColors: ['#123456'] } }))
+
+    fireEvent.click(screen.getByRole('button', { name: '选择颜色 #123456' }))
+    await waitFor(() => expect(update).toHaveBeenLastCalledWith({ appearance: { themeSource: 'color', colorTheme: 'custom', accentColor: '#123456' } }))
+
+    fireEvent.click(screen.getByRole('button', { name: '自定义主题' }))
+    fireEvent.click(screen.getByRole('button', { name: '删除自定义颜色 #123456' }))
+    await waitFor(() => expect(update).toHaveBeenLastCalledWith({ appearance: { customThemeColors: [] } }))
+  })
+
   it('keeps image themes in a separate source browser and activates only the selected picture', async () => {
     const update = vi.fn(async () => ({ ok: true as const, data: settings }))
     Object.defineProperty(window, 'doit', { configurable: true, value: { settings: { update } } })

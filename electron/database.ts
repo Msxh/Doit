@@ -120,7 +120,7 @@ const DEFAULT_SETTINGS: SettingsDTO = {
   quadrantRules: createDefaultQuadrantRules(),
   features: { quadrant: true, calendar: true, focus: true, habits: true, search: true },
   appearance: {
-    interfaceStyle: 'classic', themeSource: 'color', colorTheme: 'blue', accentColor: '#3974F6', appIcon: 'default', backgroundAssetId: null, backgroundPreset: null,
+    interfaceStyle: 'classic', themeSource: 'color', colorTheme: 'blue', accentColor: '#3974F6', customThemeColors: [], appIcon: 'default', backgroundAssetId: null, backgroundPreset: null,
     backgroundBrightness: 100, backgroundBlur: 0, surfaceOpacity: 100, density: 'comfortable',
     fontFamily: 'Segoe UI Variable, Microsoft YaHei UI, sans-serif', fontAssetId: null, fontSize: 13, showListColors: true, showSidebarCounts: true, completedTaskStyle: 'line-through'
   },
