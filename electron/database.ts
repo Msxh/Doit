@@ -316,6 +316,13 @@ export class DoitDatabase {
         if (migratedSmartLists !== existingSmartLists) {
           this.db.prepare("UPDATE settings SET value = ? WHERE key = 'smartLists'").run(JSON.stringify(migratedSmartLists))
         }
+        if (!this.getInternalSetting('calendar_theme_color_migrated')) {
+          const calendarColorModeRow = this.db.prepare("SELECT value FROM settings WHERE key = 'calendarColorMode'").get() as { value: string } | undefined
+          if (calendarColorModeRow && safeJson<SettingsDTO['calendarColorMode']>(calendarColorModeRow.value, undefined) === 'list') {
+            this.db.prepare("UPDATE settings SET value = ? WHERE key = 'calendarColorMode'").run(JSON.stringify('theme'))
+          }
+          this.setInternalSetting('calendar_theme_color_migrated', true)
+        }
         if (this.isNewDatabase && !this.getInternalSetting('sample_workspace_ids')) this.addSampleWorkspace()
         else if (!this.isNewDatabase && !this.getInternalSetting('sample_workspace_ids') && !this.getInternalSetting('sample_prompt_seen')) this.setInternalSetting('sample_prompt_pending', true)
       })()

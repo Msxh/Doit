@@ -1,9 +1,10 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Filter, Plus, Trash2, X } from 'lucide-react'
+import { CalendarDays, Check, ChevronDown, Circle, Filter, ListTodo, Plus, Tag as TagIcon, Trash2, X } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
-import type { FilterCondition, FilterDTO, FilterExpression, FilterRelativeDate, ListDTO, Priority, TagDTO } from '../../shared/types'
+import type { FilterCondition, FilterDTO, FilterExpression, FilterRelativeDate, ListDTO, Priority, TagDTO, TaskDTO } from '../../shared/types'
 import { unwrap } from '../api'
+import FloatingMenu from './FloatingMenu'
 import SettingsSelect from './SettingsSelect'
 import { trapModalKeyDown } from '../dialogFocus'
 
@@ -34,6 +35,7 @@ export default function FilterCreateDialog({ lists, tags, filter = null, onCreat
   const [groupOperators, setGroupOperators] = useState<Record<'A' | 'B', 'and' | 'or'>>(loaded?.groupOperators ?? { A: 'and', B: 'and' })
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [previewOpen, setPreviewOpen] = useState(false)
   const nameRef = useRef<HTMLInputElement>(null)
   const dialogId = useId()
 
@@ -54,8 +56,7 @@ export default function FilterCreateDialog({ lists, tags, filter = null, onCreat
     retry: false
   })
 
-  const submit = async (event: React.FormEvent) => {
-    event.preventDefault()
+  const save = async () => {
     if (!name.trim() || !expression || saving) return
     setSaving(true)
     setError(null)
@@ -71,10 +72,28 @@ export default function FilterCreateDialog({ lists, tags, filter = null, onCreat
     }
   }
 
+  const submit = (event: React.FormEvent) => {
+    event.preventDefault()
+    void save()
+  }
+
   const updateSimple = (patch: Partial<SimpleDraft>) => {
     setSimple((current) => ({ ...current, ...patch }))
     setError(null)
   }
+
+  if (previewOpen) return <FilterPreviewDialog
+    expression={expression}
+    tasks={preview.data}
+    lists={lists}
+    loading={preview.isFetching}
+    failed={preview.isError}
+    saving={saving}
+    canSave={Boolean(name.trim() && expression)}
+    error={error}
+    onBack={() => setPreviewOpen(false)}
+    onSave={() => { void save() }}
+  />
 
   return createPortal(<div className="filter-create-layer" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !saving) onClose() }}>
     <form className="filter-create-dialog" role="dialog" aria-modal="true" aria-labelledby="filter-create-title" onSubmit={submit} onKeyDown={(event) => trapModalKeyDown(event, () => { if (!saving) onClose() })}>
@@ -88,7 +107,8 @@ export default function FilterCreateDialog({ lists, tags, filter = null, onCreat
 
       {mode === 'simple' ? <SimpleConditions lists={lists} tags={tags} value={simple} disabled={saving} onChange={updateSimple} /> : <AdvancedConditions lists={lists} tags={tags} drafts={drafts} rootOperator={rootOperator} groupOperators={groupOperators} disabled={saving} onChange={setDrafts} onRootOperator={setRootOperator} onGroupOperators={setGroupOperators} />}
       <footer>
-        <span className="filter-create-preview" aria-live="polite">{preview.isFetching ? '预览中…' : preview.isError ? '预览失败' : expression ? `预览 ${preview.data?.length ?? 0} 项` : '请至少设置一个条件'}</span>
+        <button type="button" className="filter-create-preview" onClick={() => setPreviewOpen(true)}>预览</button>
+        <span className="filter-create-preview-count" aria-live="polite">{preview.isFetching ? '预览中…' : preview.isError ? '预览失败' : expression ? `${preview.data?.length ?? 0} 项` : '请至少设置一个条件'}</span>
         {error && <span className="filter-create-error" role="alert">{error}</span>}
         <span />
         <button type="submit" className="filter-create-save" disabled={saving || !name.trim() || !expression}>{saving ? '保存中…' : '保存'}</button>
@@ -98,16 +118,48 @@ export default function FilterCreateDialog({ lists, tags, filter = null, onCreat
   </div>, document.body)
 }
 
+function FilterPreviewDialog({ expression, tasks, lists, loading, failed, saving, canSave, error, onBack, onSave }: { expression: FilterExpression | null; tasks: TaskDTO[] | undefined; lists: ListDTO[]; loading: boolean; failed: boolean; saving: boolean; canSave: boolean; error: string | null; onBack: () => void; onSave: () => void }) {
+  const listNames = new Map(lists.map((list) => [list.id, list.name]))
+  const groups = groupPreviewTasks(tasks ?? [], listNames)
+  return createPortal(<div className="filter-create-layer filter-preview-layer" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !saving) onBack() }}>
+    <section className="filter-preview-dialog" role="dialog" aria-modal="true" aria-label="过滤器预览" onKeyDown={(event) => trapModalKeyDown(event, () => { if (!saving) onBack() })}>
+      <header><h2>预览</h2><button type="button" className="filter-preview-close" aria-label="关闭预览" onClick={onBack}><X size={18} /></button></header>
+      <div className="filter-preview-content">
+        {!expression ? <p className="filter-preview-empty">请至少设置一个条件</p>
+          : loading ? <p className="filter-preview-empty">正在加载预览…</p>
+            : failed ? <p className="filter-preview-empty">预览加载失败，请返回编辑后重试</p>
+              : groups.length === 0 ? <p className="filter-preview-empty">没有匹配的任务</p>
+                : groups.map((group) => <section className="filter-preview-group" key={group.listId}><h3><ListTodo size={17} aria-hidden="true" />{group.listName}<span>{group.tasks.length}</span></h3>{group.tasks.map((task) => <div className="filter-preview-task" key={task.id}><Circle size={17} aria-hidden="true" /><span className="filter-preview-task-title">{task.title}</span><span className="filter-preview-task-meta">{task.localDate ?? task.dueAt?.slice(0, 10) ?? group.listName}</span></div>)}</section>)}
+      </div>
+      <footer>
+        {error && <span className="filter-create-error" role="alert">{error}</span>}
+        <button type="button" className="filter-preview-save" disabled={saving || !canSave} onClick={onSave}>{saving ? '保存中…' : '保存'}</button>
+        <button type="button" className="filter-preview-back" onClick={onBack} disabled={saving}>返回编辑</button>
+      </footer>
+    </section>
+  </div>, document.body)
+}
+
+function groupPreviewTasks(tasks: TaskDTO[], listNames: Map<string, string>) {
+  const groups = new Map<string, { listId: string; listName: string; tasks: TaskDTO[] }>()
+  for (const task of tasks) {
+    const current = groups.get(task.listId) ?? { listId: task.listId, listName: listNames.get(task.listId) ?? '未分类清单', tasks: [] }
+    current.tasks.push(task)
+    groups.set(task.listId, current)
+  }
+  return [...groups.values()]
+}
+
 function SimpleConditions({ lists, tags, value, disabled, onChange }: { lists: ListDTO[]; tags: TagDTO[]; value: SimpleDraft; disabled: boolean; onChange: (patch: Partial<SimpleDraft>) => void }) {
   const priorityOptions: Array<[Priority, string]> = [['high', '高'], ['medium', '中'], ['low', '低'], ['none', '无']]
   const togglePriority = (priority: Priority) => onChange({ priorities: value.priorities.includes(priority) ? value.priorities.filter((item) => item !== priority) : [...value.priorities, priority] })
   return <div className="filter-create-conditions">
-    <ConditionLabel label="清单"><SettingsSelect ariaLabel="筛选清单" className="filter-create-select" value={value.listId} disabled={disabled} options={[{ value: '', label: '所有' }, ...lists.filter((list) => list.contentType !== 'note').map((list) => ({ value: list.id, label: list.name }))]} onChange={(listId) => onChange({ listId })} /></ConditionLabel>
-    <ConditionLabel label="标签"><SettingsSelect ariaLabel="筛选标签" className="filter-create-select" value={value.tagId} disabled={disabled} options={[{ value: '', label: '所有' }, ...tags.map((tag) => ({ value: tag.id, label: tag.name }))]} onChange={(tagId) => onChange({ tagId })} /></ConditionLabel>
-    <ConditionLabel label="日期"><SettingsSelect ariaLabel="筛选日期" className="filter-create-select" value={value.date} disabled={disabled} options={dateOptions(true)} onChange={(date) => onChange({ date })} /></ConditionLabel>
+    <ConditionLabel label="清单"><FilterOptionPicker ariaLabel="筛选清单" value={value.listId} disabled={disabled} icon={<ListTodo size={17} />} options={[{ value: '', label: '所有' }, ...lists.filter((list) => list.contentType !== 'note').map((list) => ({ value: list.id, label: list.name }))]} onChange={(listId) => onChange({ listId })} /></ConditionLabel>
+    <ConditionLabel label="标签"><FilterOptionPicker ariaLabel="筛选标签" value={value.tagId} disabled={disabled} icon={<TagIcon size={17} />} options={[{ value: '', label: '所有' }, ...tags.map((tag) => ({ value: tag.id, label: tag.name }))]} onChange={(tagId) => onChange({ tagId })} /></ConditionLabel>
+    <ConditionLabel label="日期"><FilterOptionPicker ariaLabel="筛选日期" value={value.date} disabled={disabled} icon={<CalendarDays size={17} />} options={dateOptions(true).map((option) => ({ ...option, icon: <CalendarDays size={17} /> }))} onChange={(date) => onChange({ date })} /></ConditionLabel>
     <div className="filter-create-row"><span>优先级</span><div className="filter-create-priorities" role="group" aria-label="筛选优先级"><button type="button" disabled={disabled} className={value.priorities.length === 0 ? 'active' : ''} aria-pressed={value.priorities.length === 0} onClick={() => onChange({ priorities: [] })}>所有</button>{priorityOptions.map(([priority, label]) => <button key={priority} type="button" disabled={disabled} className={value.priorities.includes(priority) ? 'active' : ''} aria-pressed={value.priorities.includes(priority)} onClick={() => togglePriority(priority)}>{label}</button>)}</div></div>
     <ConditionLabel label="内容包含"><input value={value.keyword} disabled={disabled} onChange={(event) => onChange({ keyword: event.target.value })} placeholder="输入任务关键词" aria-label="筛选关键词" /></ConditionLabel>
-    <ConditionLabel label="任务状态"><SettingsSelect ariaLabel="筛选任务状态" className="filter-create-select" value={value.status} disabled={disabled} options={[{ value: 'all', label: '所有' }, { value: 'active', label: '未完成' }, { value: 'completed', label: '已完成' }, { value: 'abandoned', label: '不会做' }]} onChange={(status) => onChange({ status })} /></ConditionLabel>
+    <ConditionLabel label="任务状态"><FilterOptionPicker ariaLabel="筛选任务状态" value={value.status} disabled={disabled} icon={<Circle size={16} />} options={[{ value: 'all', label: '所有' }, { value: 'active', label: '未完成' }, { value: 'completed', label: '已完成' }, { value: 'abandoned', label: '不会做' }]} onChange={(status) => onChange({ status })} /></ConditionLabel>
   </div>
 }
 
@@ -120,7 +172,36 @@ function AdvancedConditions({ lists, tags, drafts, rootOperator, groupOperators,
   </div>
 }
 
-function ConditionLabel({ label, children }: { label: string; children: React.ReactNode }) { return <label className="filter-create-row"><span>{label}</span>{children}</label> }
+type FilterOption = { value: string; label: string; icon?: React.ReactNode; disabled?: boolean }
+
+function FilterOptionPicker({ ariaLabel, value, options, icon, disabled, onChange }: { ariaLabel: string; value: string; options: FilterOption[]; icon: React.ReactNode; disabled: boolean; onChange: (value: string) => void }) {
+  const triggerRef = useRef<HTMLButtonElement>(null)
+  const pickerId = useId()
+  const [open, setOpen] = useState(false)
+  const [pending, setPending] = useState(value)
+  const selected = options.find((option) => option.value === value) ?? options[0]
+  const close = () => setOpen(false)
+  const confirm = () => {
+    if (options.some((option) => option.value === pending && !option.disabled)) onChange(pending)
+    close()
+    requestAnimationFrame(() => triggerRef.current?.focus())
+  }
+  return <div className="filter-option-picker">
+    <button ref={triggerRef} type="button" aria-label={ariaLabel} aria-haspopup="dialog" aria-expanded={open} aria-controls={`filter-option-${pickerId}`} disabled={disabled} onClick={() => { if (!open) setPending(value); setOpen(!open) }}>
+      <span>{selected?.label ?? '所有'}</span><ChevronDown size={17} aria-hidden="true" />
+    </button>
+    {open && <FloatingMenu anchor={triggerRef.current} treeId={`filter-option-${pickerId}`} id={`filter-option-${pickerId}`} placement="bottom-start" className="filter-option-menu" label={`${ariaLabel}选项`} role="dialog" autoFocus={false} onClose={close}>
+      <div className="filter-option-list" role="radiogroup" aria-label={ariaLabel}>
+        {options.map((option) => <button key={option.value} type="button" role="radio" aria-checked={pending === option.value} disabled={option.disabled} className={pending === option.value ? 'selected' : ''} onClick={() => setPending(option.value)}>
+          <span className="filter-option-icon">{option.icon ?? icon}</span><span>{option.label}</span>{pending === option.value && <Check size={17} className="filter-option-check" aria-hidden="true" />}
+        </button>)}
+      </div>
+      <div className="filter-option-actions"><button type="button" className="filter-option-confirm" onClick={confirm}>确定</button><button type="button" className="filter-option-cancel" onClick={() => { close(); requestAnimationFrame(() => triggerRef.current?.focus()) }}>取消</button></div>
+    </FloatingMenu>}
+  </div>
+}
+
+function ConditionLabel({ label, children }: { label: string; children: React.ReactNode }) { return <div className="filter-create-row"><span>{label}</span>{children}</div> }
 function fieldOptions() { return [{ value: 'keyword', label: '关键词' }, { value: 'list', label: '清单' }, { value: 'tag', label: '标签' }, { value: 'date', label: '日期' }, { value: 'priority', label: '优先级' }, { value: 'status', label: '状态' }] }
 function dateOptions(includeAll = false) { return [...(includeAll ? [{ value: '', label: '所有' }] : []), { value: 'overdue', label: '已逾期' }, { value: 'today', label: '今天' }, { value: 'tomorrow', label: '明天' }, { value: 'next7', label: '未来 7 天' }, { value: 'this-week', label: '本周' }, { value: 'next-week', label: '下周' }, { value: 'this-month', label: '本月' }, { value: 'future', label: '将来' }, { value: 'no-date', label: '无日期' }] }
 

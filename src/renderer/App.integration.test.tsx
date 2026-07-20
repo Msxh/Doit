@@ -234,6 +234,17 @@ describe('App overlay coordination', () => {
     expect(document.documentElement.style.getPropertyValue('--color-detail-surface')).toBe('color-mix(in srgb, color-mix(in srgb, #E88491 6%, var(--surface)) 90%, transparent)')
   })
 
+  it('uses neutral navigation surfaces for the default white colour theme', async () => {
+    appTestState.appearance = { colorTheme: 'blue', accentColor: '#3974F6', interfaceStyle: 'classic', density: 'comfortable', completedTaskStyle: 'line-through' }
+    render(<App />)
+
+    await waitFor(() => expect(document.documentElement).toHaveAttribute('data-color-theme', 'blue'))
+    expect(document.documentElement.style.getPropertyValue('--activity-rail-background')).toBe('var(--surface)')
+    expect(document.documentElement.style.getPropertyValue('--activity-rail-border')).toBe('var(--border)')
+    expect(document.documentElement.style.getPropertyValue('--sidebar-background')).toBe('var(--surface)')
+    expect(document.documentElement.style.getPropertyValue('--sidebar-active-color')).toBe('var(--text)')
+  })
+
   it('uses image theme tokens instead of the saved colour palette', async () => {
     appTestState.appearance = { colorTheme: 'mint', accentColor: '#36C5AA', interfaceStyle: 'classic', density: 'comfortable', completedTaskStyle: 'line-through', themeSource: 'image', backgroundPreset: 'city-tokyo' }
     render(<App />)

@@ -170,6 +170,28 @@ describe('DoitDatabase', () => {
     database.close()
   })
 
+  it('migrates the previous calendar list-colour default to the theme until the user selects a display mode', () => {
+    const directory = mkdtempSync(join(tmpdir(), 'doit-calendar-theme-migration-'))
+    directories.push(directory)
+    const databasePath = join(directory, 'doit.db')
+    let database = new DoitDatabase(databasePath)
+    database.close()
+
+    const raw = new Database(databasePath)
+    raw.prepare("UPDATE settings SET value = '\"list\"' WHERE key = 'calendarColorMode'").run()
+    raw.prepare("DELETE FROM settings WHERE key = 'calendar_theme_color_migrated'").run()
+    raw.close()
+
+    database = new DoitDatabase(databasePath)
+    expect(database.getSettings().calendarColorMode).toBe('theme')
+    database.updateSettings({ calendarColorMode: 'list' })
+    database.close()
+
+    database = new DoitDatabase(databasePath)
+    expect(database.getSettings().calendarColorMode).toBe('list')
+    database.close()
+  })
+
   it('defaults the sidebar to TickTick’s three primary smart lists', () => {
     const database = createDatabase()
     expect(database.getSettings().smartLists).toMatchObject({

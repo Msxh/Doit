@@ -405,6 +405,14 @@ describe('desktop layer and semantic color contracts', () => {
     expect(css).not.toMatch(/:root\[data-color-theme\]\s+\.calendar-content \.fc \.fc-event\.calendar-task\s*\{/)
   })
 
+  it('uses dark rail glyphs and text for the default white colour theme', () => {
+    const defaultGlyphRules = [...css.matchAll(/:root\[data-theme-source="color"\]\[data-color-theme="blue"\]\s+\.activity-button,\s*:root\[data-theme-source="color"\]\[data-color-theme="blue"\]\s+\.quadrant-mode\s+\.activity-button\s*\{([^}]*)\}/gs)]
+    const defaultActiveRules = [...css.matchAll(/:root\[data-theme-source="color"\]\[data-color-theme="blue"\]\s+\.activity-button\.active\s*\{([^}]*)\}/gs)]
+
+    expect(defaultGlyphRules.at(-1)?.[1]).toMatch(/color:\s*#888e97/i)
+    expect(defaultActiveRules.at(-1)?.[1]).toMatch(/color:\s*var\(--primary\)/)
+  })
+
   it('styles the calendar display-settings subdialogs and their classic preview mode', () => {
     const displayOptions = [...css.matchAll(/\.calendar-display-options\s*\{([^}]*)\}/gs)].at(-1)?.[1] ?? ''
     const classicEvents = [...css.matchAll(/\.calendar-content-style-classic\s+\.calendar-content\s+\.fc\s+\.fc-event\s*\{([^}]*)\}/gs)].at(-1)?.[1] ?? ''
@@ -441,15 +449,16 @@ describe('desktop layer and semantic color contracts', () => {
     const rows = [...css.matchAll(/\.filter-create-row\s*\{([^}]*)\}/gs)]
     const layer = layers.find((rule) => /position:\s*fixed/.test(rule[1]))?.[1] ?? ''
     const dialog = dialogs.find((rule) => /width:\s*min\(600px/.test(rule[1]))?.[1] ?? ''
-    const row = rows.find((rule) => /grid-template-columns:\s*106px/.test(rule[1]))?.[1] ?? ''
+    const row = rows.find((rule) => /grid-template-columns:\s*88px/.test(rule[1]))?.[1] ?? ''
 
     expect(layer).toMatch(/position:\s*fixed/)
     expect(layer).toMatch(/z-index:\s*var\(--z-modal\)/)
     expect(layer).toMatch(/place-items:\s*center/)
     expect(dialog).toMatch(/width:\s*min\(600px,\s*100%\)/)
-    expect(dialog).toMatch(/border-radius:\s*22px/)
-    expect(row).toMatch(/grid-template-columns:\s*106px\s+minmax\(0,\s*1fr\)/)
+    expect(dialog).toMatch(/border-radius:\s*18px/)
+    expect(row).toMatch(/grid-template-columns:\s*88px\s+minmax\(0,\s*1fr\)/)
     expect(css).toMatch(/body:has\(\.filter-create-layer\)\s+\.floating-menu\.settings-select-menu\s*\{[^}]*z-index:\s*calc\(var\(--z-modal\)\s*\+\s*1\)/s)
+    expect(css).toMatch(/\.floating-menu\.filter-option-menu\s*\{[^}]*z-index:\s*calc\(var\(--z-modal\)\s*\+\s*1\)/s)
   })
 
   it('starts the Eisenhower matrix at the TickTick workspace baseline', () => {
