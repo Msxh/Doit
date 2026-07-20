@@ -25,6 +25,7 @@ describe('resource and backup path security', () => {
 
   it('accepts generated asset paths and rejects absolute, nested, and traversal paths', () => {
     expect(() => validateAssetRelativePath('attachment/6f5d23ef.pdf')).not.toThrow()
+    expect(() => validateAssetRelativePath('avatar/profile.webp')).not.toThrow()
     for (const value of ['../outside', 'attachment/../outside', 'C:/outside.txt', '/outside.txt', 'attachment//file.txt', 'attachment/nested/file.txt', 'attachment/file.txt:stream', 'attachment/CON.txt', 'unknown/file.txt', 'font\\file.ttf']) {
       expect(() => validateAssetRelativePath(value), value).toThrow('资源路径无效')
     }
@@ -47,9 +48,36 @@ describe('resource and backup path security', () => {
       size: payload.byteLength,
       sha256: createHash('sha256').update(payload).digest('hex')
     })
+    expect(inspectAssetFile(png, 'avatar')).toMatchObject({ extension: '.png', mimeType: 'image/png', size: payload.byteLength })
     const disguised = join(root, 'background.jpg')
     writeFileSync(disguised, payload)
     expect(() => inspectAssetFile(disguised, 'background')).toThrow('扩展名与文件内容不一致')
+    expect(inspectAssetFile(disguised, 'avatar')).toMatchObject({ extension: '.png', mimeType: 'image/png' })
+    const jpegNamedPng = join(root, 'avatar-mislabeled.png')
+    writeFileSync(jpegNamedPng, Buffer.from([0xFF, 0xD8, 0xFF, 0xE0]))
+    expect(inspectAssetFile(jpegNamedPng, 'avatar')).toMatchObject({ extension: '.jpg', mimeType: 'image/jpeg' })
+    const fakeImage = join(root, 'fake.png')
+    writeFileSync(fakeImage, Buffer.from('not an image'))
+    expect(() => inspectAssetFile(fakeImage, 'avatar')).toThrow('仅支持 PNG、JPEG、WebP、BMP')
+    const animatedPng = join(root, 'animated.png')
+    const animationChunk = Buffer.alloc(20)
+    animationChunk.writeUInt32BE(8, 0)
+    animationChunk.write('acTL', 4, 'ascii')
+    writeFileSync(animatedPng, Buffer.concat([payload.subarray(0, 8), animationChunk]))
+    expect(() => inspectAssetFile(animatedPng, 'avatar')).toThrow('仅支持静态图片')
+    const animatedWebp = join(root, 'animated.webp')
+    const webpPayload = Buffer.alloc(30)
+    webpPayload.write('RIFF', 0, 'ascii')
+    webpPayload.writeUInt32LE(22, 4)
+    webpPayload.write('WEBP', 8, 'ascii')
+    webpPayload.write('VP8X', 12, 'ascii')
+    webpPayload.writeUInt32LE(10, 16)
+    webpPayload[20] = 0x02
+    writeFileSync(animatedWebp, webpPayload)
+    expect(() => inspectAssetFile(animatedWebp, 'avatar')).toThrow('仅支持静态图片')
+    const oversizedAvatar = join(root, 'avatar.png')
+    writeFileSync(oversizedAvatar, Buffer.alloc(10 * 1024 * 1024 + 1))
+    expect(() => inspectAssetFile(oversizedAvatar, 'avatar')).toThrow('10 MB')
   })
 
   it('lists and restores only ordinary backup files from the backup directory', async () => {

@@ -99,12 +99,24 @@ afterEach(() => {
 })
 
 describe('DoitDatabase', () => {
+  it('seeds the three default importance tags with their TickTick colours', () => {
+    const database = createDatabase()
+    const tags = new Map(database.getTags().map((tag) => [tag.name, tag.color]))
+
+    expect(tags.get('重要')).toBe('#EF4444')
+    expect(tags.get('一般')).toBe('#FFA62F')
+    expect(tags.get('不重要')).toBe('#4699F5')
+    const defaultNames = new Set(['重要', '一般', '不重要'])
+    expect(database.getTags().filter((tag) => defaultNames.has(tag.name)).map((tag) => tag.name)).toEqual(['重要', '一般', '不重要'])
+    database.close()
+  })
+
   it('creates the system inbox and the sample workspace for a fresh database', () => {
     const database = createDatabase(true)
     expect(database.getLists().lists.find((list) => list.id === 'inbox')).toBeTruthy()
     expect(database.listTasks({ scope: { kind: 'smart', view: 'all' } }).length).toBeGreaterThan(0)
     expect(database.getLists().folders.some((folder) => folder.name === '示例工作区')).toBe(true)
-    expect(database.schemaVersion()).toBe(10)
+    expect(database.schemaVersion()).toBe(12)
     expect(database.getLists().lists.find((list) => list.id === 'inbox')).toMatchObject({ contentType: 'mixed', viewType: 'list', smartVisibility: 'all' })
     database.close()
   })
@@ -160,6 +172,36 @@ describe('DoitDatabase', () => {
     database.updateSettings({ sidebarSections: { tags: false, filters: true } })
     expect(database.getSettings().sidebarSections).toEqual({ tags: false, filters: true })
     database.close()
+  })
+
+  it('merges local profile defaults and persists personal information', () => {
+    const database = createDatabase()
+    expect(database.getSettings().profile).toEqual({ nickname: '', gender: 'unset', phone: '', email: '', signature: '', avatarAssetId: null })
+
+    database.updateSettings({ profile: { nickname: '小明', signature: '保持专注' } as any })
+    expect(database.getSettings().profile).toEqual({ nickname: '小明', gender: 'unset', phone: '', email: '', signature: '保持专注', avatarAssetId: null })
+    const databasePath = database.filePath
+    database.close()
+    const reopened = new DoitDatabase(databasePath)
+    expect(reopened.getSettings().profile).toMatchObject({ nickname: '小明', signature: '保持专注' })
+    reopened.close()
+  })
+
+  it('fills legacy activity orders and persists a custom complete order', () => {
+    const database = createDatabase()
+    const defaultOrder = ['tasks', 'quadrant', 'focus', 'habits', 'calendar', 'search']
+    expect(database.getSettings().features?.order).toEqual(defaultOrder)
+
+    database.updateSettings({ features: { quadrant: false } as any })
+    expect(database.getSettings().features).toMatchObject({ quadrant: false, order: defaultOrder })
+    const customOrder = ['habits', 'tasks', 'quadrant', 'focus', 'calendar', 'search'] as const
+    database.updateSettings({ features: { ...database.getSettings().features!, order: [...customOrder] } })
+    const databasePath = database.filePath
+    database.close()
+
+    const reopened = new DoitDatabase(databasePath)
+    expect(reopened.getSettings().features?.order).toEqual(customOrder)
+    reopened.close()
   })
 
   it('derives image mode for a legacy appearance setting that contains a background', () => {
@@ -261,7 +303,7 @@ describe('DoitDatabase', () => {
     expect(lists['notes-only'].contentType).toBe('note')
     expect(lists.mixed.contentType).toBe('mixed')
     expect(lists.empty.contentType).toBe('task')
-    expect(database.schemaVersion()).toBe(10)
+    expect(database.schemaVersion()).toBe(12)
     database.close()
   })
 
@@ -311,7 +353,7 @@ describe('DoitDatabase', () => {
     const raw = new Database(file)
     raw.exec(`
       CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL);
-      INSERT INTO schema_migrations(version, applied_at) VALUES (11, '2026-07-17T00:00:00.000Z');
+      INSERT INTO schema_migrations(version, applied_at) VALUES (13, '2026-07-17T00:00:00.000Z');
       CREATE TABLE future_marker (value TEXT NOT NULL);
       INSERT INTO future_marker(value) VALUES ('preserve-me');
     `)
@@ -356,7 +398,7 @@ describe('DoitDatabase', () => {
     raw.close()
 
     const migrated = new DoitDatabase(file)
-    expect(migrated.schemaVersion()).toBe(10)
+    expect(migrated.schemaVersion()).toBe(12)
     expect(migrated.listFocusRecords().map((record) => ({ id: record.id, pomodoroCount: record.pomodoroCount }))).toEqual([
       { id: 'old-stopwatch', pomodoroCount: 0 },
       { id: 'old-pomodoro', pomodoroCount: 1 }
@@ -390,7 +432,7 @@ describe('DoitDatabase', () => {
     const target = join(directory, 'doit.db')
     copyFileSync(source, target)
     const database = new DoitDatabase(target)
-    expect(database.schemaVersion()).toBe(10)
+    expect(database.schemaVersion()).toBe(12)
     expect(database.getLists().lists.find((list) => list.id === 'inbox')?.contentType).toBe('mixed')
     database.close()
   })
@@ -412,7 +454,7 @@ describe('DoitDatabase', () => {
     expect(database.getTask('legacy-task').checkItems).toEqual([
       { id: 'legacy-check', taskId: 'legacy-task', title: '旧检查事项', completed: true, position: 7, dueAt: null, reminderAt: null }
     ])
-    expect(database.schemaVersion()).toBe(10)
+    expect(database.schemaVersion()).toBe(12)
     database.close()
 
     const inspected = new Database(file, { readonly: true })
@@ -1070,7 +1112,7 @@ describe('DoitDatabase', () => {
     const database = new DoitDatabase(file, true, false)
     expect(database.schemaVersion()).toBe(1)
     database.migrateToLatest()
-    expect(database.schemaVersion()).toBe(10)
+    expect(database.schemaVersion()).toBe(12)
     database.close()
   })
 

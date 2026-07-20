@@ -34,6 +34,11 @@ interface StoredAppearance {
   [key: string]: unknown
 }
 
+interface StoredProfile {
+  avatarAssetId?: string | null
+  [key: string]: unknown
+}
+
 export class BackupManager {
   private readonly backupDir: string
   private readonly assetDir: string
@@ -339,7 +344,7 @@ function validateInstalledData(databasePath: string, assetsPath: string): boolea
     if ((candidate.pragma('foreign_key_check') as unknown[]).length) return false
     const hasAssets = candidate.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'assets'").get()
     if (hasAssets) {
-      const rows = candidate.prepare('SELECT kind, relative_path, mime_type, size, sha256 FROM assets').all() as Array<{ kind: 'attachment' | 'font' | 'background'; relative_path: string; mime_type: string; size: number; sha256: string }>
+      const rows = candidate.prepare('SELECT kind, relative_path, mime_type, size, sha256 FROM assets').all() as Array<{ kind: 'attachment' | 'font' | 'background' | 'avatar'; relative_path: string; mime_type: string; size: number; sha256: string }>
       for (const row of rows) {
         validateAssetRelativePath(row.relative_path)
         if (!row.relative_path.startsWith(`${row.kind}/`)) return false
@@ -362,12 +367,12 @@ function readSchemaVersion(databasePath: string): number {
   } finally { candidate.close() }
 }
 
-function snapshotAssets(databasePath: string): Array<{ kind: 'attachment' | 'font' | 'background'; relativePath: string; mimeType: string; size: number; sha256: string }> {
+function snapshotAssets(databasePath: string): Array<{ kind: 'attachment' | 'font' | 'background' | 'avatar'; relativePath: string; mimeType: string; size: number; sha256: string }> {
   const candidate = new Database(databasePath, { readonly: true, fileMustExist: true })
   try {
     const hasAssets = candidate.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'assets'").get()
     if (!hasAssets) return []
-    const rows = candidate.prepare('SELECT kind, relative_path, mime_type, size, sha256 FROM assets ORDER BY relative_path').all() as Array<{ kind: 'attachment' | 'font' | 'background'; relative_path: string; mime_type: string; size: number; sha256: string }>
+    const rows = candidate.prepare('SELECT kind, relative_path, mime_type, size, sha256 FROM assets ORDER BY relative_path').all() as Array<{ kind: 'attachment' | 'font' | 'background' | 'avatar'; relative_path: string; mime_type: string; size: number; sha256: string }>
     for (const row of rows) {
       validateAssetRelativePath(row.relative_path)
       validatePayloadPath(`assets/${row.relative_path}`)
@@ -388,13 +393,16 @@ function repairMissingAssetReferences(databasePath: string, assetsPath: string):
     if (!missing.length) return
     candidate.transaction(() => {
       const appearance = readAppearanceSetting(candidate)
+      const profile = readProfileSetting(candidate)
       for (const row of missing) {
         candidate.prepare('DELETE FROM task_attachments WHERE asset_id = ?').run(row.id)
         if (appearance.backgroundAssetId === row.id) appearance.backgroundAssetId = null
         if (appearance.fontAssetId === row.id) { appearance.fontAssetId = null; appearance.fontFamily = 'Segoe UI Variable, Microsoft YaHei UI, sans-serif' }
+        if (profile.avatarAssetId === row.id) profile.avatarAssetId = null
         candidate.prepare('DELETE FROM assets WHERE id = ?').run(row.id)
       }
       writeAppearanceSetting(candidate, appearance)
+      writeProfileSetting(candidate, profile)
     })()
   } finally { candidate.close() }
 }
@@ -406,12 +414,14 @@ function cleanupUnreferencedAssets(databasePath: string, assetsPath: string): vo
     const hasAssets = candidate.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'assets'").get()
     if (!hasAssets) return
     const appearance = readAppearanceSetting(candidate)
+    const profile = readProfileSetting(candidate)
     const rows = candidate.prepare('SELECT id, kind, relative_path FROM assets').all() as Array<{ id: string; kind: string; relative_path: string }>
     candidate.transaction(() => {
       for (const row of rows) {
         const attached = row.kind === 'attachment' && candidate.prepare('SELECT 1 FROM task_attachments WHERE asset_id = ? LIMIT 1').get(row.id)
         const usedByAppearance = appearance.backgroundAssetId === row.id || appearance.fontAssetId === row.id
-        if (row.kind === 'font' || attached || usedByAppearance) continue
+        const usedByProfile = profile.avatarAssetId === row.id
+        if (row.kind === 'font' || attached || usedByAppearance || usedByProfile) continue
         candidate.prepare('DELETE FROM task_attachments WHERE asset_id = ?').run(row.id)
         candidate.prepare('DELETE FROM assets WHERE id = ?').run(row.id)
         removedPaths.push(row.relative_path)
@@ -431,6 +441,16 @@ function readAppearanceSetting(database: Database.Database): StoredAppearance {
 
 function writeAppearanceSetting(database: Database.Database, appearance: StoredAppearance): void {
   database.prepare("INSERT INTO settings(key, value) VALUES ('appearance', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(JSON.stringify(appearance))
+}
+
+function readProfileSetting(database: Database.Database): StoredProfile {
+  const row = database.prepare("SELECT value FROM settings WHERE key = 'profile'").get() as { value?: string } | undefined
+  try { return row?.value ? JSON.parse(row.value) as StoredProfile : {} }
+  catch { return {} }
+}
+
+function writeProfileSetting(database: Database.Database, profile: StoredProfile): void {
+  database.prepare("INSERT INTO settings(key, value) VALUES ('profile', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(JSON.stringify(profile))
 }
 
 function rollbackRestore(state: RestoreState): void {

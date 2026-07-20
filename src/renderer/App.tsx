@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { AlignJustify, ArrowDownUp, Check, ChevronDown, ChevronRight, Columns3, Eye, EyeOff, GanttChartSquare, MoreHorizontal, Printer, SlidersHorizontal } from 'lucide-react'
-import type { CreateListInput, CreateTaskInput, EntityKind, FilterCondition, FilterDTO, FilterExpression, GroupMode, HabitCheckInDTO, ListContentType, ListDTO, ListViewType, NotePatchInput, QuadrantId, QuadrantRulesDTO, RelocateTaskInput, SortDirection, SortMode, TaskDTO, TaskPatchInput, TaskScope, TaskSearchQuery, UpdateListInput, ViewId, ViewPreferenceDTO } from '../shared/types'
+import type { ActivityRailItem, CreateListInput, CreateTaskInput, EntityKind, FilterCondition, FilterDTO, FilterExpression, GroupMode, HabitCheckInDTO, ListContentType, ListDTO, ListViewType, NotePatchInput, QuadrantId, QuadrantRulesDTO, RelocateTaskInput, SettingsDTO, SortDirection, SortMode, TaskDTO, TaskPatchInput, TaskScope, TaskSearchQuery, UpdateListInput, ViewId, ViewPreferenceDTO } from '../shared/types'
 import { assignTaskToQuadrant, createDefaultQuadrantRules, quadrantPatch } from '../shared/quadrant'
 import { unwrap } from './api'
 import { taskListQueryKey } from './completedSection'
@@ -62,11 +62,13 @@ export default function App({ initialScope }: { initialScope?: TaskScope }) {
   const [navigationOpen, setNavigationOpen] = useState(false)
   const [detailIntent, setDetailIntent] = useState<'default' | 'subtask'>('default')
   const [quadrantRefreshing, setQuadrantRefreshing] = useState(false)
+  const [activityOrderSaving, setActivityOrderSaving] = useState(false)
   const [rulesOpen, setRulesOpen] = useState(false)
   const [settingsTab, setSettingsTab] = useState<SettingsTab>('appearance')
   const [calendarModalOpen, setCalendarModalOpen] = useState(false)
   const [filterDialogTarget, setFilterDialogTarget] = useState<FilterDTO | 'create' | null>(null)
   const quadrantRefreshInFlight = useRef(false)
+  const activityOrderSavingRef = useRef(false)
   const detailReturnFocus = useRef<HTMLElement | null>(null)
   const rulesReturnFocus = useRef<HTMLElement | null>(null)
   const navigationToggleRef = useRef<HTMLButtonElement>(null)
@@ -337,6 +339,25 @@ export default function App({ initialScope }: { initialScope?: TaskScope }) {
   const saveQuadrantRules = async (rules: QuadrantRulesDTO) => {
     const settings = unwrap(await window.doit.settings.update({ quadrantRules: rules }))
     queryClient.setQueryData(['settings'], settings)
+  }
+
+  const saveActivityRailOrder = async (order: ActivityRailItem[]) => {
+    if (activityOrderSavingRef.current) return
+    const previous = queryClient.getQueryData<SettingsDTO>(['settings'])
+    if (!previous?.features) return
+    activityOrderSavingRef.current = true
+    setActivityOrderSaving(true)
+    queryClient.setQueryData<SettingsDTO>(['settings'], { ...previous, features: { ...previous.features, order } })
+    try {
+      const settings = unwrap(await window.doit.settings.update({ features: { order } }))
+      queryClient.setQueryData(['settings'], settings)
+    } catch (error) {
+      queryClient.setQueryData(['settings'], previous)
+      showToast({ message: `功能排序保存失败：${error instanceof Error ? error.message : '请重试'}` })
+    } finally {
+      activityOrderSavingRef.current = false
+      setActivityOrderSaving(false)
+    }
   }
 
   const assignQuadrantTask = async (taskId: string, target: QuadrantId) => {
@@ -890,7 +911,7 @@ export default function App({ initialScope }: { initialScope?: TaskScope }) {
     ...(features?.quadrant === false ? [] : [{ id: 'quadrant', label: '打开四象限', description: '按重要和紧急程度决策', keywords: ['矩阵'], run: () => setView('quadrant') }]),
     ...(features?.focus === false ? [] : [{ id: 'focus', label: '打开专注', description: '开始番茄或正向计时', keywords: ['番茄', '计时'], run: () => setView('focus') }]),
     ...(features?.habits === false ? [] : [{ id: 'habits', label: '打开习惯', description: '打卡并查看连续记录', keywords: ['打卡'], run: () => setView('habits') }]),
-    { id: 'settings', label: '打开设置', description: '调整外观、任务默认值和备份', keywords: ['偏好', '字体', '主题'], shortcut: 'Ctrl ,', run: openSettingsModal }
+    { id: 'settings', label: '打开设置', description: '调整外观、任务默认值和备份', keywords: ['偏好', '字体', '主题'], shortcut: 'Ctrl ,', run: () => openSettingsModal() }
   ]
 
   return (
@@ -910,10 +931,13 @@ export default function App({ initialScope }: { initialScope?: TaskScope }) {
             onSearch={openSearchModal}
             onRefresh={() => { void refreshQuadrant() }}
             refreshing={quadrantRefreshing}
-            onSettings={openSettingsModal}
+            onSettings={() => openSettingsModal('profile')}
             onShowRules={openRules}
+            onOrderChange={saveActivityRailOrder}
+            sortingDisabled={activityOrderSaving}
             features={settingsQuery.data?.features}
             appIcon={settingsQuery.data?.appearance?.appIcon}
+            profile={settingsQuery.data?.profile}
           />
           {showWorkspaceNavigation && (!narrowNavigation || navigationOpen) && (
             <Sidebar

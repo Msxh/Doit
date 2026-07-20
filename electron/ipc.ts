@@ -2,6 +2,7 @@ import { app, BrowserWindow, ipcMain, type IpcMainEvent, type IpcMainInvokeEvent
 import rrule from 'rrule'
 import { z } from 'zod'
 import type { AppError, EntityChangedEvent, FilterExpression, Result, SettingsDTO, SettingsPatchDTO } from '../src/shared/types'
+import { ACTIVITY_RAIL_ITEMS } from '../src/shared/types'
 import { AppException } from './errors'
 import { BackupManager } from './backup'
 import { AssetManager } from './assets'
@@ -118,6 +119,16 @@ const quadrantRulesSchema = z.object({
   })
 })
 const smartListVisibilitySchema = z.union([z.boolean(), z.enum(['show', 'hide', 'nonempty'])])
+const profileNicknameSchema = z.string().transform((value) => value.trim()).pipe(z.string().max(50).regex(/^[^\x00-\x1f\x7f]*$/, '昵称包含无效字符'))
+const profilePhoneSchema = z.string().transform((value) => value.trim()).pipe(z.string().max(32).refine((value) => {
+  if (!value) return true
+  const digitCount = value.match(/\d/g)?.length ?? 0
+  return /^\+?[\d()\s-]+$/.test(value) && digitCount >= 7 && digitCount <= 20
+}, '手机号格式无效'))
+const profileEmailSchema = z.string().transform((value) => value.trim()).pipe(z.string().max(254).refine((value) => !value || z.email().safeParse(value).success, '邮箱格式无效'))
+const profileSignatureSchema = z.string().transform((value) => value.replace(/\r\n?/g, '\n').trim()).pipe(z.string().max(200).regex(/^[^\x00-\x09\x0b-\x1f\x7f]*$/, '个性签名包含无效字符'))
+const activityRailOrderSchema = z.array(z.enum(ACTIVITY_RAIL_ITEMS)).length(ACTIVITY_RAIL_ITEMS.length)
+  .refine((value) => new Set(value).size === ACTIVITY_RAIL_ITEMS.length, '功能导航排序不能重复')
 export const settingsPatchSchema = z.object({
   theme: z.enum(['system', 'light', 'dark']).optional(),
   globalShortcut: z.string().min(1).max(128).optional(),
@@ -147,7 +158,7 @@ export const settingsPatchSchema = z.object({
   calendarShowHeatmap: z.boolean().optional(),
   calendarShowTypeIcons: z.boolean().optional(),
   quadrantRules: quadrantRulesSchema.optional(),
-  features: z.object({ quadrant: z.boolean(), calendar: z.boolean(), focus: z.boolean(), habits: z.boolean(), search: z.boolean() }).partial().optional(),
+  features: z.object({ quadrant: z.boolean(), calendar: z.boolean(), focus: z.boolean(), habits: z.boolean(), search: z.boolean(), order: activityRailOrderSchema }).partial().optional(),
   appearance: z.object({
     interfaceStyle: z.enum(['classic', 'card']), themeSource: z.enum(['color', 'image']), colorTheme: z.enum(['blue', 'sky', 'mint', 'teal', 'reed', 'amber', 'rose', 'purple', 'brown', 'navy', 'gray', 'custom']), accentColor: colorSchema,
     customThemeColors: z.array(colorSchema).max(8), appIcon: z.enum(['default', 'rose', 'sky', 'mint', 'amber', 'purple', 'navy', 'night']),
@@ -155,6 +166,14 @@ export const settingsPatchSchema = z.object({
     backgroundAssetId: idSchema.nullable(), backgroundBrightness: z.number().min(0).max(100), backgroundBlur: z.number().min(0).max(40), surfaceOpacity: z.number().min(20).max(100),
     density: z.enum(['compact', 'comfortable', 'spacious']), fontFamily: z.string().min(1).max(300).regex(/^[^\x00-\x1f;{}<>]+$/, '字体名称无效'), fontAssetId: idSchema.nullable(), fontSize: z.number().int().min(11).max(20), showListColors: z.boolean(),
     showSidebarCounts: z.boolean(), sidebarCountMode: z.enum(['all', 'tasks', 'hidden']), completedTaskStyle: z.enum(['line-through', 'fade', 'plain'])
+  }).partial().optional(),
+  profile: z.object({
+    nickname: profileNicknameSchema,
+    gender: z.enum(['unset', 'male', 'female', 'other', 'prefer-not-to-say']),
+    phone: profilePhoneSchema,
+    email: profileEmailSchema,
+    signature: profileSignatureSchema,
+    avatarAssetId: idSchema.nullable()
   }).partial().optional(),
   focus: z.object({
     focusMinutes: z.number().int().min(1).max(180), shortBreakMinutes: z.number().int().min(1).max(60), longBreakMinutes: z.number().int().min(1).max(120), longBreakEvery: z.number().int().min(1).max(12),
@@ -413,6 +432,7 @@ export function registerIpc(options: IpcOptions): void {
   handle('doit:assets:task-attachments', (taskId) => assets.taskAttachments(idSchema.parse(taskId)))
   handle('doit:assets:import-task-attachment', async (taskId) => { const attachment = await assets.importTaskAttachment(idSchema.parse(taskId)); if (attachment) onDataChanged({ entity: 'asset', id: attachment.assetId, action: 'created' }); return attachment })
   handle('doit:assets:import-background', async () => { const asset = await assets.importBackground(); if (asset) onDataChanged({ entity: 'asset', id: asset.id, action: 'created' }); return asset })
+  handle('doit:assets:import-avatar', async () => { const asset = await assets.importAvatar(); if (asset) onDataChanged({ entity: 'asset', id: asset.id, action: 'created' }); return asset })
   handle('doit:assets:open', (id) => assets.open(idSchema.parse(id)))
   handle('doit:assets:remove-task-attachment', (id) => { const taskId = assets.removeTaskAttachment(idSchema.parse(id)); onDataChanged({ entity: 'task', id: taskId, action: 'updated' }) })
   handle('doit:assets:remove', (id) => { const parsedId = idSchema.parse(id); assets.remove(parsedId); onDataChanged({ entity: 'asset', id: parsedId, action: 'deleted' }) })
@@ -451,10 +471,14 @@ export function registerIpc(options: IpcOptions): void {
     if (parsed.appearance?.fontAssetId) {
       if (database.getAsset(parsed.appearance.fontAssetId).kind !== 'font') throw new AppException('VALIDATION_ERROR', '字体资源类型无效')
     }
+    if (parsed.profile?.avatarAssetId) {
+      if (database.getAsset(parsed.profile.avatarAssetId).kind !== 'avatar') throw new AppException('VALIDATION_ERROR', '头像资源类型无效')
+    }
     const settings = database.updateSettings({
       ...parsed,
       features: parsed.features ? { ...current.features!, ...parsed.features } : undefined,
       appearance: parsed.appearance ? { ...current.appearance!, ...parsed.appearance } : undefined,
+      profile: parsed.profile ? { ...current.profile!, ...parsed.profile } : undefined,
       focus: parsed.focus ? { ...current.focus!, ...parsed.focus } : undefined,
       smartLists: parsed.smartLists ? { ...current.smartLists!, ...parsed.smartLists } : undefined,
       sidebarSections: parsed.sidebarSections ? { ...current.sidebarSections!, ...parsed.sidebarSections } : undefined

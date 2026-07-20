@@ -72,6 +72,24 @@ describe('IPC validation boundaries', () => {
     expect(settingsPatchSchema.safeParse({ appearance: { themeSource: 'gradient' } }).success).toBe(false)
   })
 
+  it('normalizes and validates local personal information', () => {
+    const result = settingsPatchSchema.safeParse({ profile: { nickname: '  小明  ', gender: 'prefer-not-to-say', phone: '+86 138-0013-8000', email: ' name@example.com ', signature: '  保持专注\r\n持续前进  ', avatarAssetId: 'avatar-one' } })
+    expect(result.success).toBe(true)
+    if (result.success) expect(result.data.profile).toEqual({ nickname: '小明', gender: 'prefer-not-to-say', phone: '+86 138-0013-8000', email: 'name@example.com', signature: '保持专注\n持续前进', avatarAssetId: 'avatar-one' })
+    expect(settingsPatchSchema.safeParse({ profile: { phone: '123' } }).success).toBe(false)
+    expect(settingsPatchSchema.safeParse({ profile: { email: 'not-an-email' } }).success).toBe(false)
+    expect(settingsPatchSchema.safeParse({ profile: { signature: 'x'.repeat(201) } }).success).toBe(false)
+    expect(settingsPatchSchema.safeParse({ profile: { gender: 'unknown' } }).success).toBe(false)
+  })
+
+  it('requires a complete and unique activity rail order', () => {
+    const order = ['habits', 'tasks', 'quadrant', 'focus', 'calendar', 'search']
+    expect(settingsPatchSchema.safeParse({ features: { order } }).success).toBe(true)
+    expect(settingsPatchSchema.safeParse({ features: { order: order.slice(0, 5) } }).success).toBe(false)
+    expect(settingsPatchSchema.safeParse({ features: { order: ['tasks', 'tasks', 'quadrant', 'focus', 'calendar', 'search'] } }).success).toBe(false)
+    expect(settingsPatchSchema.safeParse({ features: { order: ['tasks', 'quadrant', 'focus', 'habits', 'calendar', 'unknown'] } }).success).toBe(false)
+  })
+
   it('validates date and time display settings', () => {
     expect(settingsPatchSchema.safeParse({ timeFormat: '12h', showLunar: false, showWeekNumbers: true, showHolidays: false, showTimeZone: true }).success).toBe(true)
     expect(settingsPatchSchema.safeParse({ timeFormat: 'military' }).success).toBe(false)

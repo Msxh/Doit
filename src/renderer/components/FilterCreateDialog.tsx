@@ -1,6 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { CalendarDays, Check, ChevronDown, Circle, Filter, ListTodo, Plus, Tag as TagIcon, Trash2, X } from 'lucide-react'
+import { CalendarDays, Check, ChevronDown, Circle, Filter, ListTodo, Tag as TagIcon, Trash2, X } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
 import type { FilterCondition, FilterDTO, FilterExpression, FilterRelativeDate, ListDTO, Priority, TagDTO, TaskDTO } from '../../shared/types'
 import { unwrap } from '../api'
@@ -96,7 +96,7 @@ export default function FilterCreateDialog({ lists, tags, filter = null, onCreat
   />
 
   return createPortal(<div className="filter-create-layer" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !saving) onClose() }}>
-    <form className="filter-create-dialog" role="dialog" aria-modal="true" aria-labelledby="filter-create-title" onSubmit={submit} onKeyDown={(event) => trapModalKeyDown(event, () => { if (!saving) onClose() })}>
+    <form className={`filter-create-dialog${mode === 'advanced' ? ' filter-create-dialog-advanced' : ''}`} role="dialog" aria-modal="true" aria-labelledby="filter-create-title" onSubmit={submit} onKeyDown={(event) => trapModalKeyDown(event, () => { if (!saving) onClose() })}>
       <button className="filter-create-close" type="button" aria-label={editing ? '取消编辑过滤器' : '取消添加过滤器'} disabled={saving} onClick={onClose}><X size={18} /></button>
       <h2 id="filter-create-title">{editing ? '编辑过滤器' : '添加过滤器'}</h2>
       <div className="filter-create-mode" role="tablist" aria-label="过滤器模式">
@@ -165,10 +165,15 @@ function SimpleConditions({ lists, tags, value, disabled, onChange }: { lists: L
 
 function AdvancedConditions({ lists, tags, drafts, rootOperator, groupOperators, disabled, onChange, onRootOperator, onGroupOperators }: { lists: ListDTO[]; tags: TagDTO[]; drafts: Draft[]; rootOperator: 'and' | 'or'; groupOperators: Record<'A' | 'B', 'and' | 'or'>; disabled: boolean; onChange: (drafts: Draft[]) => void; onRootOperator: (operator: 'and' | 'or') => void; onGroupOperators: (operators: Record<'A' | 'B', 'and' | 'or'>) => void }) {
   const update = (id: string, patch: Partial<Draft>) => onChange(drafts.map((draft) => draft.id === id ? { ...draft, ...patch } : draft))
+  const usedGroups = (['A', 'B'] as const).filter((group) => drafts.some((draft) => draft.group === group))
+  const onlyGroup = usedGroups.length === 1 ? usedGroups[0] : null
+  const logic = onlyGroup ? groupOperators[onlyGroup] : rootOperator
+  const updateLogic = (operator: 'and' | 'or') => onlyGroup ? onGroupOperators({ ...groupOperators, [onlyGroup]: operator }) : onRootOperator(operator)
+  const nestedGroups = usedGroups.length > 1 ? usedGroups.filter((group) => drafts.filter((draft) => draft.group === group).length > 1) : []
   return <div className="filter-create-advanced">
-    <label>组间关系 <SettingsSelect ariaLabel="高级组间关系" value={rootOperator} disabled={disabled} onChange={(operator) => onRootOperator(operator as 'and' | 'or')} options={[{ value: 'and', label: '且' }, { value: 'or', label: '或' }]} /></label>
+    <div className="filter-create-advanced-toolbar"><span>筛选条件</span><SettingsSelect className="filter-create-advanced-logic" ariaLabel="高级组间关系" value={logic} disabled={disabled} onChange={(operator) => updateLogic(operator as 'and' | 'or')} options={[{ value: 'and', label: '且' }, { value: 'or', label: '或' }]} /><button type="button" disabled={disabled} onClick={() => onChange([...drafts, createDraft(drafts.at(-1)?.group ?? 'A')])}>更多条件</button></div>
     <div className="filter-create-advanced-list">{drafts.map((draft) => <div className="filter-create-advanced-row" key={draft.id}><SettingsSelect ariaLabel="高级条件分组" value={draft.group} disabled={disabled} onChange={(group) => update(draft.id, { group: group as 'A' | 'B' })} options={[{ value: 'A', label: 'A' }, { value: 'B', label: 'B' }]} /><SettingsSelect ariaLabel="高级条件字段" value={draft.field} disabled={disabled} onChange={(field) => update(draft.id, { field: field as Field, operator: defaultOperator(field as Field), value: '' })} options={fieldOptions()} /><AdvancedOperator draft={draft} disabled={disabled} onChange={(operator) => update(draft.id, { operator })} /><AdvancedValue draft={draft} tags={tags} lists={lists} disabled={disabled} onChange={(value) => update(draft.id, { value })} /><button type="button" disabled={disabled || drafts.length === 1} aria-label="移除高级条件" onClick={() => onChange(drafts.filter((item) => item.id !== draft.id))}><Trash2 size={14} /></button></div>)}</div>
-    <div className="filter-create-advanced-actions"><button type="button" disabled={disabled} onClick={() => onChange([...drafts, createDraft(drafts.some((draft) => draft.group === 'A') ? 'B' : 'A')])}><Plus size={14} />条件</button>{(['A', 'B'] as const).map((group) => <label key={group}>组 {group}<SettingsSelect ariaLabel={`高级组 ${group} 内关系`} value={groupOperators[group]} disabled={disabled} onChange={(operator) => onGroupOperators({ ...groupOperators, [group]: operator as 'and' | 'or' })} options={[{ value: 'and', label: '且' }, { value: 'or', label: '或' }]} /></label>)}</div>
+    {nestedGroups.length > 0 && <div className="filter-create-advanced-actions">{nestedGroups.map((group) => <label key={group}>组 {group}<SettingsSelect ariaLabel={`高级组 ${group} 内关系`} value={groupOperators[group]} disabled={disabled} onChange={(operator) => onGroupOperators({ ...groupOperators, [group]: operator as 'and' | 'or' })} options={[{ value: 'and', label: '且' }, { value: 'or', label: '或' }]} /></label>)}</div>}
   </div>
 }
 

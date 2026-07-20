@@ -15,7 +15,7 @@ const appTestState = vi.hoisted(() => ({
   habits: [] as any[],
   habitCheckIns: [] as any[],
   habitsEnabled: true,
-  features: { quadrant: true, calendar: true, focus: true, habits: true, search: true },
+  features: { quadrant: true, calendar: true, focus: true, habits: true, search: true, order: ['tasks', 'quadrant', 'focus', 'habits', 'calendar', 'search'] },
   appearance: undefined as any,
   databaseHealthy: true,
   databaseHealthError: false,
@@ -23,6 +23,7 @@ const appTestState = vi.hoisted(() => ({
   openSettingsListener: null as null | (() => void),
   preference: { scope: { kind: 'smart' as const, view: 'today' as 'today' | 'next7' }, layout: 'list' as 'list' | 'board' | 'timeline', groupMode: 'none' as const, sortMode: 'manual' as const, sortDirection: 'asc' as const, showCompleted: true, showDetails: true, showCheckItems: true },
   updateViewPreference: vi.fn(async (_scope: unknown, patch: { layout?: 'list' | 'board' | 'timeline' }) => ({ ok: true as const, data: { ...appTestState.preference, ...patch } })),
+  settingsUpdate: vi.fn(),
   invalidateQueries: vi.fn(async () => undefined),
   setQueryData: vi.fn((key: any[], value: any) => {
     if (key[0] === 'view-preference' && typeof value === 'object' && value !== null) appTestState.preference = value as typeof appTestState.preference
@@ -52,19 +53,19 @@ vi.mock('@tanstack/react-query', () => ({
   useQueryClient: () => ({
     invalidateQueries: appTestState.invalidateQueries,
     fetchQuery: vi.fn(),
-    getQueryData: vi.fn((key: unknown[]) => key[0] === 'view-preference' ? appTestState.preference : undefined),
+    getQueryData: vi.fn((key: unknown[]) => key[0] === 'view-preference' ? appTestState.preference : key[0] === 'settings' ? { theme: 'light', globalShortcut: 'Ctrl+Shift+A', launchAtLogin: false, notificationsEnabled: true, defaultListId: 'inbox', weekStartsOn: 1, features: appTestState.features } : undefined),
     setQueryData: appTestState.setQueryData
   })
 }))
 
 vi.mock('./components/TitleBar', () => ({ default: ({ onSearch, showNavigationToggle, navigationOpen, navigationButtonRef, onToggleNavigation }: any) => <div data-testid="titlebar"><button onClick={onSearch}>顶栏搜索</button>{showNavigationToggle && <button ref={navigationButtonRef} aria-label={navigationOpen ? '收起任务导航' : '展开任务导航'} onClick={onToggleNavigation}>导航</button>}</div> }))
-vi.mock('./components/ActivityRail', () => ({ default: ({ onTasks, onQuadrant, onCalendar, onSettings }: any) => <nav><button onClick={onTasks}>任务模块</button><button onClick={onQuadrant}>四象限模块</button><button onClick={onCalendar}>日历模块</button><button onClick={onSettings}>设置入口</button></nav> }))
+vi.mock('./components/ActivityRail', () => ({ default: ({ onTasks, onQuadrant, onCalendar, onSettings, onOrderChange, sortingDisabled }: any) => <nav><button onClick={onTasks}>任务模块</button><button onClick={onQuadrant}>四象限模块</button><button onClick={onCalendar}>日历模块</button><button onClick={onSettings}>设置入口</button><button disabled={sortingDisabled} onClick={() => void onOrderChange(['habits', 'tasks', 'quadrant', 'focus', 'calendar', 'search'])}>调整功能排序</button></nav> }))
 vi.mock('./components/Sidebar', () => ({ default: ({ onAddList, onCreateFilter, onEditFilter, onNavigate, onNavigateScope, smartCounts }: any) => <aside className="sidebar"><button aria-current="page" onClick={() => onNavigate('today')}>今天导航</button><button onClick={() => onNavigateScope({ kind: 'tag', tagId: 'tag-low' })}>低重要导航</button><span>今天计数：{smartCounts?.today ?? 0}</span><button onClick={onAddList}>添加清单</button><button onClick={onCreateFilter}>新建过滤器</button><button onClick={() => onEditFilter({ id: 'filter-one', name: '本周重点', expression: { kind: 'condition', field: 'keyword', operator: 'contains', value: '重点' }, position: 0, createdAt: '', updatedAt: '' })}>编辑过滤器</button></aside> }))
 vi.mock('./components/ListPane', () => ({ default: ({ tasks, habitEntries = [], onSelect, onToggleCompletion, onCreateTask }: any) => <div>列表视图<button onClick={() => void onCreateTask({ title: '标签中新建任务' })}>标签页新增任务</button>{tasks.map((task: any) => <span key={task.id}><button onClick={() => onSelect({ kind: 'task', id: task.id })}>{task.title}</button><button aria-label={`切换完成：${task.title}`} onClick={() => onToggleCompletion(task)}>切换</button></span>)}{habitEntries.map((entry: any) => <span key={entry.id}>智能习惯：{entry.habit.name}</span>)}</div> }))
 vi.mock('./components/DetailPanel', () => ({ default: ({ open, sections = [] }: { open: boolean; sections?: Array<{ id: string; name: string }> }) => open ? <div role="dialog" aria-label="任务详情">详情{sections.map((section) => <span key={section.id}>{section.name}</span>)}</div> : null }))
 vi.mock('./components/CalendarView', () => ({ default: ({ onModalOpenChange }: { onModalOpenChange: (open: boolean) => void }) => <><aside aria-label="日历导航">日历筛选</aside><button onClick={() => onModalOpenChange(true)}>打开日历模态</button></> }))
 vi.mock('./components/SearchDialog', () => ({ default: ({ open, commands = [] }: { open: boolean; commands?: Array<{ id: string; label: string; run: () => void }> }) => open ? <div role="dialog" aria-label="搜索">搜索{commands.map((command) => <button key={command.id} onClick={command.run}>{command.label}</button>)}</div> : null }))
-vi.mock('./components/SettingsDialog', () => ({ default: ({ open }: { open: boolean }) => open ? <div role="dialog" aria-label="设置">设置</div> : null }))
+vi.mock('./components/SettingsDialog', () => ({ default: ({ open, initialTab }: { open: boolean; initialTab?: string }) => open ? <div role="dialog" aria-label="设置">设置<span>{initialTab}</span></div> : null }))
 vi.mock('./components/ListSettingsDialog', () => ({ default: ({ open }: { open: boolean }) => open ? <div role="dialog" aria-label="清单设置">清单设置</div> : null }))
 vi.mock('./components/FilterCreateDialog', () => ({ default: ({ filter, onClose }: { filter?: { name: string } | null; onClose: () => void }) => <div role="dialog" aria-label={filter ? '编辑过滤器' : '添加过滤器'}>{filter?.name}<button onClick={onClose}>关闭过滤器</button></div> }))
 vi.mock('./components/QuadrantView', () => ({ default: () => <div>四象限视图</div> }))
@@ -86,7 +87,7 @@ beforeEach(() => {
   appTestState.habits = []
   appTestState.habitCheckIns = []
   appTestState.habitsEnabled = true
-  appTestState.features = { quadrant: true, calendar: true, focus: true, habits: true, search: true }
+  appTestState.features = { quadrant: true, calendar: true, focus: true, habits: true, search: true, order: ['tasks', 'quadrant', 'focus', 'habits', 'calendar', 'search'] }
   appTestState.appearance = undefined
   delete document.documentElement.dataset.colorTheme
   appTestState.entityChangedListener = null
@@ -97,11 +98,13 @@ beforeEach(() => {
   appTestState.invalidateQueries.mockClear()
   appTestState.updateViewPreference.mockReset()
   appTestState.updateViewPreference.mockResolvedValue({ ok: true, data: appTestState.preference })
+  appTestState.settingsUpdate.mockReset()
+  appTestState.settingsUpdate.mockImplementation(async (patch: any) => ({ ok: true, data: { theme: 'light', globalShortcut: 'Ctrl+Shift+A', launchAtLogin: false, notificationsEnabled: true, defaultListId: 'inbox', weekStartsOn: 1, features: { ...appTestState.features, ...patch.features } } }))
   appTestState.setQueryData.mockReset()
   appTestState.setQueryData.mockImplementation((key: any[], value: any) => {
     if (key[0] === 'view-preference' && typeof value === 'object' && value !== null) appTestState.preference = value as typeof appTestState.preference
   })
-  useAppStore.setState({ view: 'today', listId: null, scope: { kind: 'smart', view: 'today' }, selection: null, detailOpen: false, searchOpen: false, settingsOpen: false, searchQuery: { kind: 'task', text: '' } })
+  useAppStore.setState({ view: 'today', listId: null, scope: { kind: 'smart', view: 'today' }, selection: null, detailOpen: false, searchOpen: false, settingsOpen: false, searchQuery: { kind: 'task', text: '' }, toast: null })
   setViewport(1280)
   Object.defineProperty(window, 'doit', { configurable: true, value: { tasks: {
     list: vi.fn(async () => ({ ok: true, data: appTestState.tasks })),
@@ -111,7 +114,7 @@ beforeEach(() => {
   }, viewPreferences: {
     get: vi.fn(async () => ({ ok: true, data: appTestState.preference })),
     update: appTestState.updateViewPreference
-  }, events: {
+  }, settings: { update: appTestState.settingsUpdate }, events: {
     rendererReady: vi.fn(), onEntityChanged: vi.fn((listener: (event: { entity: string; id: string }) => void) => { appTestState.entityChangedListener = listener; return vi.fn() }), onQuickAdd: vi.fn(() => vi.fn()), onOpenTask: vi.fn(() => vi.fn()),
     onOpenSettings: vi.fn((listener: () => void) => { appTestState.openSettingsListener = listener; return vi.fn() })
   } } })
@@ -187,6 +190,48 @@ describe('App overlay coordination', () => {
     render(<App />)
     fireEvent.keyDown(window, { key: ',', ctrlKey: true })
     expect(screen.getByRole('dialog', { name: '设置' })).toBeInTheDocument()
+  })
+
+  it('opens personal information directly from the activity avatar entry', () => {
+    render(<App />)
+    fireEvent.click(screen.getByRole('button', { name: '设置入口' }))
+    expect(screen.getByRole('dialog', { name: '设置' })).toHaveTextContent('profile')
+  })
+
+  it('optimistically applies and persists a custom activity rail order', async () => {
+    render(<App />)
+    fireEvent.click(screen.getByRole('button', { name: '调整功能排序' }))
+
+    expect(appTestState.setQueryData).toHaveBeenCalledWith(['settings'], expect.objectContaining({
+      features: expect.objectContaining({ order: ['habits', 'tasks', 'quadrant', 'focus', 'calendar', 'search'] })
+    }))
+    await waitFor(() => expect(appTestState.settingsUpdate).toHaveBeenCalledWith({ features: { order: ['habits', 'tasks', 'quadrant', 'focus', 'calendar', 'search'] } }))
+  })
+
+  it('rolls back the optimistic activity order when persistence fails', async () => {
+    appTestState.settingsUpdate.mockResolvedValueOnce({ ok: false, error: { code: 'DATABASE_ERROR', message: '无法保存' } })
+    render(<App />)
+    fireEvent.click(screen.getByRole('button', { name: '调整功能排序' }))
+
+    await waitFor(() => expect(appTestState.setQueryData).toHaveBeenLastCalledWith(['settings'], expect.objectContaining({
+      features: expect.objectContaining({ order: ['tasks', 'quadrant', 'focus', 'habits', 'calendar', 'search'] })
+    })))
+    expect(useAppStore.getState().toast?.message).toBe('功能排序保存失败：无法保存')
+  })
+
+  it('blocks another reorder while the first activity order is saving', async () => {
+    let finishSave!: (value: unknown) => void
+    appTestState.settingsUpdate.mockImplementationOnce(() => new Promise((resolve) => { finishSave = resolve }))
+    render(<App />)
+    const reorder = screen.getByRole('button', { name: '调整功能排序' })
+
+    fireEvent.click(reorder)
+    fireEvent.click(reorder)
+    expect(appTestState.settingsUpdate).toHaveBeenCalledOnce()
+    expect(reorder).toBeDisabled()
+
+    await act(async () => finishSave({ ok: true, data: { theme: 'light', globalShortcut: 'Ctrl+Shift+A', launchAtLogin: false, notificationsEnabled: true, defaultListId: 'inbox', weekStartsOn: 1, features: appTestState.features } }))
+    await waitFor(() => expect(reorder).toBeEnabled())
   })
 
   it('turns a rejected global shortcut into a direct shortcut-settings recovery action', () => {

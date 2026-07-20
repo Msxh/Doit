@@ -1,15 +1,17 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArchiveRestore, Bell, CalendarDays, ChevronRight, Clock3, Cloud, Download, Filter, Focus, FolderOpen, Image, Info, Keyboard, Laptop, LayoutGrid, Link2, Mail, MessageCircle, Monitor, Palette, Plug, RotateCcw, Server, Settings2, SlidersHorizontal, Sun, Timer, Type, Upload, X } from 'lucide-react'
+import { ArchiveRestore, ArrowLeft, Bell, CalendarDays, ChevronRight, Clock3, Cloud, Download, Filter, Focus, FolderOpen, Image, Info, Keyboard, Laptop, LayoutGrid, Link2, Mail, MessageCircle, Monitor, Palette, Plug, RotateCcw, Server, Settings2, SlidersHorizontal, Sun, Timer, Type, Upload, UserRound, X } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
-import type { AppearanceSettingsDTO, FocusSettingsDTO, SettingsDTO, SettingsPatchDTO } from '../../shared/types'
+import type { AppearanceSettingsDTO, FocusSettingsDTO, ProfileSettingsDTO, SettingsDTO, SettingsPatchDTO } from '../../shared/types'
+import { DEFAULT_ACTIVITY_RAIL_ORDER, normalizeActivityRailOrder } from '../../shared/types'
 import { APPEARANCE_BACKGROUND_PRESETS } from '../../shared/appearancePresets'
 import { unwrap } from '../api'
 import { resolveAppearanceImageTheme } from '../appearanceThemeAssets'
 import ColorPalettePicker from './ColorPalettePicker'
 import { useConfirmDialog } from './ConfirmDialog'
+import ProfileAvatar from './ProfileAvatar'
 import SettingsSelect, { SettingsMultiSelect, type SettingsSelectOption } from './SettingsSelect'
 
-export type SettingsTab = 'features' | 'smartLists' | 'reminders' | 'dateTime' | 'appearance' | 'more' | 'focus' | 'backup' | 'shortcuts' | 'about'
+export type SettingsTab = 'profile' | 'features' | 'smartLists' | 'reminders' | 'dateTime' | 'appearance' | 'more' | 'focus' | 'backup' | 'shortcuts' | 'about'
 
 interface Props {
   open: boolean
@@ -96,7 +98,7 @@ export default function SettingsDialog({ open, settings, initialTab = 'appearanc
     else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus() }
   }
   const startDragging = (event: React.PointerEvent<HTMLDivElement>) => {
-    if (event.button !== 0 || event.isPrimary === false || !(event.target instanceof Element) || event.target.closest('button, input, select, textarea, a, [role="button"], [role="tab"], [contenteditable="true"]')) return
+    if (event.button !== 0 || event.isPrimary === false || !(event.target instanceof Element) || !event.target.closest('[data-settings-drag-handle]') || event.target.closest('button, input, select, textarea, a, [role="button"], [role="tab"], [contenteditable="true"]')) return
     const dialogBounds = dialogRef.current?.getBoundingClientRect()
     const layerBounds = layerRef.current?.getBoundingClientRect()
     if (!dialogBounds || !layerBounds) return
@@ -127,7 +129,8 @@ export default function SettingsDialog({ open, settings, initialTab = 'appearanc
     <div ref={layerRef} className="modal-layer settings-layer" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose() }}>
       <div ref={dialogRef} className={`settings-dialog${dragging ? ' is-dragging' : ''}${moved ? ' is-positioned' : ''}`} style={moved ? { transform: `translate3d(${dialogOffset.x}px, ${dialogOffset.y}px, 0)` } : undefined} role="dialog" aria-modal="true" aria-labelledby="settings-title" onKeyDown={trapFocus} onPointerDown={startDragging} onPointerMove={drag} onPointerUp={stopDragging} onPointerCancel={stopDragging}>
         <aside className="settings-nav">
-          <h2 id="settings-title">设置</h2>
+          <h2 id="settings-title" data-settings-drag-handle>设置</h2>
+          <button type="button" className={tab === 'profile' ? 'active' : ''} onClick={() => setTab('profile')}><UserRound size={17} />个人信息</button>
           <button type="button" className={tab === 'features' ? 'active' : ''} onClick={() => setTab('features')}><LayoutGrid size={17} />功能模块</button>
           <button type="button" className={tab === 'smartLists' ? 'active' : ''} onClick={() => setTab('smartLists')}><Filter size={17} />智能清单</button>
           <button type="button" className={tab === 'reminders' ? 'active' : ''} onClick={() => setTab('reminders')}><Bell size={17} />提醒与通知</button>
@@ -142,11 +145,12 @@ export default function SettingsDialog({ open, settings, initialTab = 'appearanc
           <button type="button" className={tab === 'about' ? 'active' : ''} onClick={() => setTab('about')}><Info size={17} />关于</button>
         </aside>
         <section className="settings-content">
-          <header className="settings-content-header">
+          <header className="settings-content-header" data-settings-drag-handle>
             <button ref={closeRef} className="modal-close" onClick={onClose} aria-label="关闭设置"><X size={18} /></button>
           </header>
           <div className={`settings-scroll${tab === 'appearance' ? ' settings-scroll-appearance' : ''}`}>
             {error && <div className="settings-error" role="alert">{error}</div>}
+            {tab === 'profile' && <ProfileSettings settings={settings} update={update} onError={setError} />}
             {tab === 'appearance' && <Appearance settings={settings} update={update} onError={setError} />}
             {tab === 'features' && <div className="settings-page"><header><h3>功能模块</h3><p>选择显示在主导航中的本地功能。</p></header><FeatureSettings settings={settings} update={update} /></div>}
             {tab === 'smartLists' && <div className="settings-page"><header><h3>智能清单</h3><p>分别控制智能清单与侧栏分区的显示方式。</p></header><SmartListSettings settings={settings} update={update} /></div>}
@@ -198,6 +202,119 @@ export default function SettingsDialog({ open, settings, initialTab = 'appearanc
       {confirmDialog}
     </div>
   )
+}
+
+const EMPTY_PROFILE: ProfileSettingsDTO = { nickname: '', gender: 'unset', phone: '', email: '', signature: '', avatarAssetId: null }
+type ProfileDraft = Omit<ProfileSettingsDTO, 'avatarAssetId'>
+type ProfileField = keyof ProfileDraft
+
+function ProfileSettings({ settings, update, onError }: { settings: SettingsDTO; update: (patch: SettingsPatchDTO) => Promise<boolean>; onError: (message: string | null) => void }) {
+  const profile = settings.profile ?? EMPTY_PROFILE
+  const [editing, setEditing] = useState(false)
+  const [draft, setDraft] = useState<ProfileDraft>(() => profileDraft(profile))
+  const [touched, setTouched] = useState<Partial<Record<ProfileField, boolean>>>({})
+  const [saving, setSaving] = useState(false)
+  const [resourceBusy, setResourceBusy] = useState(false)
+  const resourceBusyRef = useRef(false)
+  useEffect(() => { setDraft(profileDraft(profile)); setTouched({}) }, [profile.nickname, profile.gender, profile.phone, profile.email, profile.signature])
+
+  const validation = validateProfileDraft(draft)
+  const changed = (Object.keys(draft) as ProfileField[]).some((key) => validation.value[key] !== profile[key])
+  const change = <K extends ProfileField>(key: K, value: ProfileDraft[K]) => setDraft((current) => ({ ...current, [key]: value }))
+  const touch = (key: ProfileField) => setTouched((current) => ({ ...current, [key]: true }))
+  const reset = () => { setDraft(profileDraft(profile)); setTouched({}); onError(null) }
+  const beginEditing = () => { reset(); setEditing(true) }
+  const cancelEditing = () => { reset(); setEditing(false) }
+  const save = async () => {
+    setTouched({ nickname: true, gender: true, phone: true, email: true, signature: true })
+    if (Object.keys(validation.errors).length || saving || !changed) return
+    setSaving(true)
+    if (await update({ profile: validation.value })) { setDraft(validation.value); setEditing(false) }
+    setSaving(false)
+  }
+  const removeAssetQuietly = async (id: string) => { try { unwrap(await window.doit.assets.remove(id)) } catch { /* Keep the active avatar even if orphan cleanup fails. */ } }
+  const runAvatarAction = async (label: string, action: () => Promise<void>) => {
+    if (resourceBusyRef.current) return
+    resourceBusyRef.current = true
+    setResourceBusy(true)
+    onError(null)
+    try { await action() }
+    catch (reason) { onError(`${label}失败：${reason instanceof Error ? reason.message : '请重试'}`) }
+    finally { resourceBusyRef.current = false; setResourceBusy(false) }
+  }
+  const chooseAvatar = () => runAvatarAction('修改头像', async () => {
+    const asset = unwrap(await window.doit.assets.importAvatar())
+    if (!asset) return
+    const previous = profile.avatarAssetId
+    const applied = await update({ profile: { avatarAssetId: asset.id } })
+    if (applied && previous && previous !== asset.id) await removeAssetQuietly(previous)
+    if (!applied) await removeAssetQuietly(asset.id)
+  })
+  const restoreAvatar = () => runAvatarAction('恢复默认头像', async () => {
+    const previous = profile.avatarAssetId
+    if (previous && await update({ profile: { avatarAssetId: null } })) await removeAssetQuietly(previous)
+  })
+
+  if (!editing) return <div className="settings-page profile-settings-page profile-overview-page">
+    <section className="profile-overview" aria-label="个人信息概览">
+      <div className="profile-overview-avatar" aria-label="头像"><ProfileAvatar assetId={profile.avatarAssetId} /></div>
+      <h3>{profile.nickname || '未设置昵称'}</h3>
+      <p className={`profile-overview-signature${profile.signature ? '' : ' is-empty'}`}>{profile.signature || '添加一句个性签名'}</p>
+      <dl className="profile-overview-details">
+        {profile.phone && <div><dt>手机号</dt><dd>{maskPhone(profile.phone)}</dd></div>}
+        {profile.email && <div><dt>邮箱</dt><dd>{maskEmail(profile.email)}</dd></div>}
+      </dl>
+      <button type="button" className="primary-button profile-edit-button" onClick={beginEditing}>修改个人信息</button>
+      <small className="profile-local-note">资料仅保存在本机和你的本地备份中</small>
+    </section>
+  </div>
+
+  return <div className="settings-page profile-settings-page profile-edit-page">
+    <header className="profile-edit-header"><button type="button" aria-label="返回个人信息" onClick={cancelEditing}><ArrowLeft size={18} /></button><div><h3>修改个人信息</h3><p>头像会立即应用，其他资料保存后生效。</p></div></header>
+    <section className="profile-avatar-editor" aria-label="头像设置">
+      <div className="profile-avatar-preview" aria-label="头像预览"><ProfileAvatar assetId={profile.avatarAssetId} /></div>
+      <div><strong>个人头像</strong><p>支持 PNG、JPEG、WebP、BMP，最大 10 MB</p><div className="profile-avatar-actions"><button type="button" disabled={resourceBusy} onClick={() => void chooseAvatar()}><Upload size={15} />选择图片</button>{profile.avatarAssetId && <button type="button" disabled={resourceBusy} onClick={() => void restoreAvatar()}><RotateCcw size={15} />恢复默认</button>}</div></div>
+    </section>
+    <section className="profile-form" aria-label="个人资料">
+      <label><span>昵称</span><input aria-label="昵称" value={draft.nickname} maxLength={50} disabled={saving} onChange={(event) => change('nickname', event.target.value)} onBlur={() => touch('nickname')} placeholder="输入昵称" />{touched.nickname && validation.errors.nickname && <small role="alert">{validation.errors.nickname}</small>}</label>
+      <label><span>性别</span><SettingsSelect ariaLabel="性别" value={draft.gender} options={[{ value: 'unset', label: '未设置' }, { value: 'male', label: '男' }, { value: 'female', label: '女' }, { value: 'other', label: '其他' }, { value: 'prefer-not-to-say', label: '不愿透露' }]} onChange={(value) => change('gender', value as ProfileSettingsDTO['gender'])} /></label>
+      <label><span>手机号</span><input aria-label="手机号" type="tel" value={draft.phone} maxLength={32} disabled={saving} onChange={(event) => change('phone', event.target.value)} onBlur={() => touch('phone')} placeholder="可选" />{touched.phone && validation.errors.phone && <small role="alert">{validation.errors.phone}</small>}</label>
+      <label><span>邮箱</span><input aria-label="邮箱" type="email" value={draft.email} maxLength={254} disabled={saving} onChange={(event) => change('email', event.target.value)} onBlur={() => touch('email')} placeholder="可选" />{touched.email && validation.errors.email && <small role="alert">{validation.errors.email}</small>}</label>
+      <label className="profile-signature-field"><span>个性签名 <em>{draft.signature.length}/200</em></span><textarea aria-label="个性签名" value={draft.signature} maxLength={200} disabled={saving} onChange={(event) => change('signature', event.target.value)} onBlur={() => touch('signature')} placeholder="写下你的个性签名" />{touched.signature && validation.errors.signature && <small role="alert">{validation.errors.signature}</small>}</label>
+    </section>
+    <div className="profile-form-actions"><button type="button" onClick={cancelEditing} disabled={saving}>取消</button><button type="button" className="primary-button" onClick={() => void save()} disabled={saving || !changed || Object.keys(validation.errors).length > 0}>{saving ? '保存中…' : '保存'}</button></div>
+  </div>
+}
+
+function maskPhone(phone: string): string {
+  const digitCount = phone.match(/\d/g)?.length ?? 0
+  let index = 0
+  return phone.replace(/\d/g, (digit) => { index += 1; return index > 3 && index <= digitCount - 4 ? '•' : digit })
+}
+
+function maskEmail(email: string): string {
+  const separator = email.lastIndexOf('@')
+  if (separator <= 0) return email
+  const local = email.slice(0, separator)
+  const visibleLocal = local.length === 1 ? local : `${local[0]}•••${local.at(-1)}`
+  return `${visibleLocal}${email.slice(separator)}`
+}
+
+function profileDraft(profile: ProfileSettingsDTO): ProfileDraft {
+  return { nickname: profile.nickname, gender: profile.gender, phone: profile.phone, email: profile.email, signature: profile.signature }
+}
+
+function validateProfileDraft(draft: ProfileDraft): { value: ProfileDraft; errors: Partial<Record<ProfileField, string>> } {
+  const value: ProfileDraft = { ...draft, nickname: draft.nickname.trim(), phone: draft.phone.trim(), email: draft.email.trim(), signature: draft.signature.replace(/\r\n?/g, '\n').trim() }
+  const errors: Partial<Record<ProfileField, string>> = {}
+  if (value.nickname.length > 50 || /[\x00-\x1f\x7f]/.test(value.nickname)) errors.nickname = '昵称最多 50 个字符，且不能包含控制字符'
+  if (value.phone) {
+    const digitCount = value.phone.match(/\d/g)?.length ?? 0
+    if (!/^\+?[\d()\s-]+$/.test(value.phone) || digitCount < 7 || digitCount > 20) errors.phone = '请输入 7–20 位数字组成的有效手机号'
+  }
+  if (value.email && (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.email) || value.email.length > 254)) errors.email = '请输入有效的邮箱地址'
+  if (value.signature.length > 200 || /[\x00-\x09\x0b-\x1f\x7f]/.test(value.signature)) errors.signature = '个性签名最多 200 个字符'
+  return { value, errors }
 }
 
 function Appearance({ settings, update, onError }: { settings: SettingsDTO; update: (patch: SettingsPatchDTO) => Promise<boolean>; onError: (message: string | null) => void }) {
@@ -431,8 +548,10 @@ function RecognitionCheckbox({ checked, onChange, label }: { checked: boolean; o
 }
 
 function FeatureSettings({ settings, update }: { settings: SettingsDTO; update: (patch: SettingsPatchDTO) => Promise<unknown> }) {
-  const features = settings.features ?? { quadrant: true, calendar: true, focus: true, habits: true, search: true }
-  return <div className="settings-section feature-settings-list">{([['calendar', '日历'], ['quadrant', '四象限'], ['focus', '专注'], ['habits', '习惯'], ['search', '搜索']] as const).map(([key, label]) => <SettingRow key={key} icon={<SlidersHorizontal size={18} />} title={label} description="在主导航中显示"><Switch checked={features[key]} onChange={(checked) => update({ features: { [key]: checked } })} label={label} /></SettingRow>)}</div>
+  const features = settings.features ?? { quadrant: true, calendar: true, focus: true, habits: true, search: true, order: [...DEFAULT_ACTIVITY_RAIL_ORDER] }
+  const order = normalizeActivityRailOrder(features.order)
+  const defaultOrder = order.every((item, index) => item === DEFAULT_ACTIVITY_RAIL_ORDER[index])
+  return <div className="settings-section feature-settings-list"><section className="feature-order-reset"><div><strong>主导航排序</strong><p>在左侧功能栏直接拖动图标调整顺序。</p></div><button type="button" className="secondary-button" disabled={defaultOrder} onClick={() => void update({ features: { order: [...DEFAULT_ACTIVITY_RAIL_ORDER] } })}><RotateCcw size={15} />恢复默认排序</button></section>{([['calendar', '日历'], ['quadrant', '四象限'], ['focus', '专注'], ['habits', '习惯'], ['search', '搜索']] as const).map(([key, label]) => <SettingRow key={key} icon={<SlidersHorizontal size={18} />} title={label} description="在主导航中显示"><Switch checked={features[key]} onChange={(checked) => update({ features: { [key]: checked } })} label={label} /></SettingRow>)}</div>
 }
 
 function SmartListSettings({ settings, update }: { settings: SettingsDTO; update: (patch: SettingsPatchDTO) => Promise<unknown> }) {

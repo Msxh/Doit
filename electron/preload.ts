@@ -126,6 +126,7 @@ const api: DoitAPI = {
     taskAttachments: (taskId) => ipcRenderer.invoke('doit:assets:task-attachments', taskId),
     importTaskAttachment: (taskId) => ipcRenderer.invoke('doit:assets:import-task-attachment', taskId),
     importBackground: () => ipcRenderer.invoke('doit:assets:import-background'),
+    importAvatar: () => ipcRenderer.invoke('doit:assets:import-avatar'),
     open: (id) => ipcRenderer.invoke('doit:assets:open', id),
     removeTaskAttachment: (id) => ipcRenderer.invoke('doit:assets:remove-task-attachment', id),
     remove: (id) => ipcRenderer.invoke('doit:assets:remove', id)

@@ -27,7 +27,7 @@ afterEach(() => {
 })
 
 describe('BackupManager restore integration', () => {
-  it('round-trips a v2 archive with a referenced background asset', async () => {
+  it('round-trips a v2 archive with referenced background and avatar assets', async () => {
     const dataDir = createDataDir('doit-backup-v2-')
     const databasePath = join(dataDir, 'doit.db')
     const database = new DoitDatabase(databasePath)
@@ -46,11 +46,20 @@ describe('BackupManager restore integration', () => {
     })
     const appearance = database.getSettings().appearance!
     database.updateSettings({ appearance: { ...appearance, backgroundAssetId: asset.id } })
+    const avatarRelativePath = 'avatar/profile-fixture.png'
+    const avatarPath = join(dataDir, 'assets', 'avatar', 'profile-fixture.png')
+    mkdirSync(join(dataDir, 'assets', 'avatar'), { recursive: true })
+    writeFileSync(avatarPath, assetData)
+    const avatar = database.createAsset({
+      kind: 'avatar', relativePath: avatarRelativePath, originalName: 'profile-fixture.png', mimeType: 'image/png', size: assetData.byteLength,
+      sha256: createHash('sha256').update(assetData).digest('hex')
+    })
+    database.updateSettings({ profile: { ...database.getSettings().profile!, nickname: '小明', avatarAssetId: avatar.id } })
 
     const manager = new BackupManager(database, dataDir)
     const archive = await manager.createMigrationProtectionBackup()
     const archiveEntries = new AdmZip(archive).getEntries().map((entry) => entry.entryName)
-    expect(archiveEntries).toEqual(expect.arrayContaining(['doit.db', `assets/${relativePath}`, 'manifest.json']))
+    expect(archiveEntries).toEqual(expect.arrayContaining(['doit.db', `assets/${relativePath}`, `assets/${avatarRelativePath}`, 'manifest.json']))
 
     database.updateTask(original.id, { title: 'v2 已被修改' }, original.revision)
     database.createTask({ title: 'v2 备份后新增', listId: list.id })
@@ -66,8 +75,10 @@ describe('BackupManager restore integration', () => {
       const tasks = restored.listTasks({ scope: { kind: 'list', listId: list.id }, includeCompleted: true })
       expect(tasks.map((task) => task.title)).toEqual(['v2 原始任务'])
       expect(restored.getSettings().appearance?.backgroundAssetId).toBe(asset.id)
+      expect(restored.getSettings().profile).toMatchObject({ nickname: '小明', avatarAssetId: avatar.id })
       expect(restored.getAsset(asset.id)).toMatchObject({ relativePath, sha256: createHash('sha256').update(assetData).digest('hex') })
       expect(existsSync(assetPath)).toBe(true)
+      expect(existsSync(avatarPath)).toBe(true)
     } finally { restored.close() }
   })
 

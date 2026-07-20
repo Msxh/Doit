@@ -22,7 +22,7 @@ afterEach(() => {
 })
 
 describe('AssetManager integration', () => {
-  it('imports, references, opens, and removes synthetic font/background/attachment resources', async () => {
+  it('imports, references, opens, and removes synthetic font/background/avatar/attachment resources', async () => {
     const dataDir = mkdtempSync(join(tmpdir(), 'doit-assets-integration-'))
     directories.push(dataDir)
     const sourceDir = mkdtempSync(join(tmpdir(), 'doit-assets-source-'))
@@ -33,6 +33,8 @@ describe('AssetManager integration', () => {
     writeFileSync(fontSource, fontData)
     const backgroundSource = join(sourceDir, 'acceptance.png')
     writeFileSync(backgroundSource, Buffer.from([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00]))
+    const avatarSource = join(sourceDir, 'avatar.webp')
+    writeFileSync(avatarSource, Buffer.from('RIFF\x00\x00\x00\x00WEBP\x00\x00\x00\x00', 'binary'))
     const attachmentSource = join(sourceDir, 'acceptance.pdf')
     writeFileSync(attachmentSource, Buffer.from('%PDF-1.7\nsynthetic acceptance payload', 'ascii'))
 
@@ -44,36 +46,46 @@ describe('AssetManager integration', () => {
       electronMocks.showOpenDialog
         .mockResolvedValueOnce({ canceled: false, filePaths: [fontSource] })
         .mockResolvedValueOnce({ canceled: false, filePaths: [backgroundSource] })
+        .mockResolvedValueOnce({ canceled: false, filePaths: [avatarSource] })
         .mockResolvedValueOnce({ canceled: false, filePaths: [attachmentSource] })
 
       const font = await manager.importFont()
       const background = await manager.importBackground()
+      const avatar = await manager.importAvatar()
       const attachment = await manager.importTaskAttachment(task.id)
       expect(font).toMatchObject({ kind: 'font', family: 'DoitAcceptance', mimeType: 'font/ttf' })
       expect(background).toMatchObject({ kind: 'background', mimeType: 'image/png' })
+      expect(avatar).toMatchObject({ kind: 'avatar', mimeType: 'image/webp' })
       expect(attachment).toMatchObject({ taskId: task.id, name: 'acceptance.pdf', mimeType: 'application/pdf' })
       expect(manager.importedFonts()).toContainEqual(expect.objectContaining({ id: font!.id, family: 'DoitAcceptance' }))
       expect(manager.taskAttachments(task.id)).toContainEqual(expect.objectContaining({ id: attachment!.id }))
       expect(existsSync(manager.fileForAsset(font!.id))).toBe(true)
       expect(existsSync(manager.fileForAsset(background!.id))).toBe(true)
+      expect(existsSync(manager.fileForAsset(avatar!.id))).toBe(true)
 
       await manager.open(attachment!.assetId)
       expect(electronMocks.openPath).toHaveBeenCalledOnce()
       const settings = database.getSettings()
       database.updateSettings({ appearance: { ...settings.appearance!, fontAssetId: font!.id, fontFamily: font!.family, backgroundAssetId: background!.id } })
+      database.updateSettings({ profile: { ...settings.profile!, avatarAssetId: avatar!.id } })
       expect(() => manager.remove(font!.id)).toThrow('资源正在使用')
       expect(() => manager.remove(background!.id)).toThrow('资源正在使用')
+      expect(() => manager.remove(avatar!.id)).toThrow('头像正在使用')
 
       const attachmentPath = manager.fileForAsset(attachment!.assetId)
       manager.removeTaskAttachment(attachment!.id)
       expect(existsSync(attachmentPath)).toBe(false)
       database.updateSettings({ appearance: { ...database.getSettings().appearance!, fontAssetId: null, backgroundAssetId: null } })
+      database.updateSettings({ profile: { ...database.getSettings().profile!, avatarAssetId: null } })
       const fontPath = manager.fileForAsset(font!.id)
       const backgroundPath = manager.fileForAsset(background!.id)
+      const avatarPath = manager.fileForAsset(avatar!.id)
       manager.remove(font!.id)
       manager.remove(background!.id)
+      manager.remove(avatar!.id)
       expect(existsSync(fontPath)).toBe(false)
       expect(existsSync(backgroundPath)).toBe(false)
+      expect(existsSync(avatarPath)).toBe(false)
 
       const systemFonts = await manager.systemFonts()
       expect(systemFonts).toEqual(expect.arrayContaining(['Segoe UI']))

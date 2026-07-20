@@ -19,6 +19,7 @@ import type {
   FilterDTO,
   FilterCondition,
   FilterExpression,
+  FeatureSettingsDTO,
   FocusMode,
   FocusRecordDTO,
   FocusSessionDTO,
@@ -35,6 +36,7 @@ import type {
   NoteDTO,
   NotePatchInput,
   Priority,
+  ProfileSettingsDTO,
   ReminderDTO,
   RelocateTaskInput,
   RepeatRuleDTO,
@@ -55,7 +57,7 @@ import type {
   UpdateTaskOccurrenceInput,
   ViewPreferenceDTO
 } from '../src/shared/types'
-import { EMPTY_DOCUMENT } from '../src/shared/types'
+import { DEFAULT_ACTIVITY_RAIL_ORDER, EMPTY_DOCUMENT, normalizeActivityRailOrder } from '../src/shared/types'
 import { isCustomListIcon, normalizeListIcon } from '../src/shared/listIcons'
 import { migrateLegacySmartLists, TICKTICK_PRIMARY_SMART_LISTS, TICKTICK_WEEK_STARTS_ON } from '../src/shared/settingsDefaults'
 import { habitStreakSummary, isHabitScheduledOn, validateHabitDateRange } from '../src/shared/habitSchedule'
@@ -67,7 +69,7 @@ import { AppException } from './errors'
 type Sqlite = Database.Database
 type Row = Record<string, unknown>
 
-export const LATEST_SCHEMA_VERSION = 11
+export const LATEST_SCHEMA_VERSION = 12
 
 export interface ReminderCandidate {
   kind: 'task' | 'check-item'
@@ -118,12 +120,13 @@ const DEFAULT_SETTINGS: SettingsDTO = {
   calendarShowHeatmap: true,
   calendarShowTypeIcons: true,
   quadrantRules: createDefaultQuadrantRules(),
-  features: { quadrant: true, calendar: true, focus: true, habits: true, search: true },
+  features: { quadrant: true, calendar: true, focus: true, habits: true, search: true, order: [...DEFAULT_ACTIVITY_RAIL_ORDER] },
   appearance: {
     interfaceStyle: 'classic', themeSource: 'color', colorTheme: 'blue', accentColor: '#3974F6', customThemeColors: [], appIcon: 'default', backgroundAssetId: null, backgroundPreset: null,
     backgroundBrightness: 100, backgroundBlur: 0, surfaceOpacity: 100, density: 'comfortable',
     fontFamily: 'Segoe UI Variable, Microsoft YaHei UI, sans-serif', fontAssetId: null, fontSize: 13, showListColors: true, showSidebarCounts: true, completedTaskStyle: 'line-through'
   },
+  profile: { nickname: '', gender: 'unset', phone: '', email: '', signature: '', avatarAssetId: null },
   focus: {
     focusMinutes: 25, shortBreakMinutes: 5, longBreakMinutes: 15, longBreakEvery: 4,
     autoStartBreak: false, autoStartFocus: false, notificationSound: true, whiteNoise: 'none', whiteNoiseVolume: 35, commonFocusPresets: []
@@ -322,6 +325,16 @@ export class DoitDatabase {
             this.db.prepare("UPDATE settings SET value = ? WHERE key = 'calendarColorMode'").run(JSON.stringify('theme'))
           }
           this.setInternalSetting('calendar_theme_color_migrated', true)
+        }
+        if (!this.getInternalSetting('default_tags_seeded')) {
+          const existingTags = new Set(this.getTags().map((tag) => tag.name.toLocaleLowerCase()))
+          const basePosition = Date.now()
+          const defaultTags = [['重要', '#EF4444'], ['一般', '#FFA62F'], ['不重要', '#4699F5']] as const
+          defaultTags.forEach(([name, color], index) => {
+            const tag = this.createTag(name, color)
+            if (!existingTags.has(name.toLocaleLowerCase())) this.updateTag(tag.id, { position: basePosition + index })
+          })
+          this.setInternalSetting('default_tags_seeded', true)
         }
         if (this.isNewDatabase && !this.getInternalSetting('sample_workspace_ids')) this.addSampleWorkspace()
         else if (!this.isNewDatabase && !this.getInternalSetting('sample_workspace_ids') && !this.getInternalSetting('sample_prompt_seen')) this.setInternalSetting('sample_prompt_pending', true)
@@ -577,6 +590,37 @@ export class DoitDatabase {
       if (!columns.has('show_details')) this.db.exec('ALTER TABLE view_preferences ADD COLUMN show_details INTEGER NOT NULL DEFAULT 1 CHECK(show_details IN (0, 1))')
       if (!columns.has('show_check_items')) this.db.exec('ALTER TABLE view_preferences ADD COLUMN show_check_items INTEGER NOT NULL DEFAULT 1 CHECK(show_check_items IN (0, 1))')
       this.db.prepare('INSERT INTO schema_migrations(version, applied_at) VALUES (11, ?)').run(new Date().toISOString())
+    })()
+    if (this.schemaVersion() < 12) this.db.transaction(() => {
+      this.db.exec(`
+        CREATE TABLE assets_v12 (
+          id TEXT PRIMARY KEY,
+          kind TEXT NOT NULL CHECK(kind IN ('attachment','font','background','avatar')),
+          relative_path TEXT NOT NULL UNIQUE,
+          original_name TEXT NOT NULL,
+          mime_type TEXT NOT NULL,
+          size INTEGER NOT NULL,
+          sha256 TEXT NOT NULL,
+          metadata_json TEXT NOT NULL DEFAULT '{}',
+          created_at TEXT NOT NULL
+        );
+        INSERT INTO assets_v12 SELECT id, kind, relative_path, original_name, mime_type, size, sha256, metadata_json, created_at FROM assets;
+        CREATE TABLE task_attachments_v12 (
+          id TEXT PRIMARY KEY,
+          task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+          asset_id TEXT NOT NULL REFERENCES assets_v12(id) ON DELETE RESTRICT,
+          name TEXT NOT NULL,
+          created_at TEXT NOT NULL
+        );
+        INSERT INTO task_attachments_v12 SELECT id, task_id, asset_id, name, created_at FROM task_attachments;
+        DROP TABLE task_attachments;
+        DROP TABLE assets;
+        ALTER TABLE assets_v12 RENAME TO assets;
+        ALTER TABLE task_attachments_v12 RENAME TO task_attachments;
+        CREATE INDEX idx_task_attachments_task ON task_attachments(task_id, created_at);
+        CREATE INDEX idx_assets_kind ON assets(kind, created_at);
+      `)
+      this.db.prepare('INSERT INTO schema_migrations(version, applied_at) VALUES (12, ?)').run(new Date().toISOString())
     })()
   }
 
@@ -2400,6 +2444,7 @@ export class DoitDatabase {
     const asset = this.getAsset(id)
     const settings = this.getSettings()
     if (settings.appearance?.backgroundAssetId === id || settings.appearance?.fontAssetId === id) throw new AppException('CONFLICT', '资源正在使用，请先从外观设置中移除')
+    if (settings.profile?.avatarAssetId === id) throw new AppException('CONFLICT', '头像正在使用，请先恢复默认头像')
     if (this.db.prepare('SELECT 1 FROM task_attachments WHERE asset_id = ? LIMIT 1').get(id)) throw new AppException('CONFLICT', '附件仍被任务引用，请从任务中移除')
     this.db.prepare('DELETE FROM assets WHERE id = ?').run(id)
     return asset
@@ -2419,11 +2464,19 @@ export class DoitDatabase {
       ...storedAppearance,
       themeSource
     }
+    const profile: ProfileSettingsDTO = { ...DEFAULT_SETTINGS.profile!, ...(result.profile ?? {}) }
+    const storedFeatures: Partial<FeatureSettingsDTO> = result.features ?? {}
+    const features = {
+      ...DEFAULT_SETTINGS.features!,
+      ...storedFeatures,
+      order: normalizeActivityRailOrder(storedFeatures.order)
+    }
     return {
       ...DEFAULT_SETTINGS,
       ...result,
-      features: { ...DEFAULT_SETTINGS.features!, ...(result.features ?? {}) },
+      features,
       appearance,
+      profile,
       focus: { ...DEFAULT_SETTINGS.focus!, ...(result.focus ?? {}) },
       smartLists: { ...DEFAULT_SETTINGS.smartLists!, ...(result.smartLists ?? {}) },
       sidebarSections: { ...DEFAULT_SETTINGS.sidebarSections!, ...(result.sidebarSections ?? {}) }

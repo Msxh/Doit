@@ -13,8 +13,9 @@ const MAX_PAYLOAD_BYTES = 950 * 1024 * 1024
 const MAX_ATTACHMENT_BYTES = 20 * 1024 * 1024
 const MAX_FONT_BYTES = 20 * 1024 * 1024
 const MAX_BACKGROUND_BYTES = 50 * 1024 * 1024
+const MAX_AVATAR_BYTES = 10 * 1024 * 1024
 
-export type ImportKind = 'attachment' | 'font' | 'background'
+export type ImportKind = 'attachment' | 'font' | 'background' | 'avatar'
 
 export interface InspectedFile {
   extension: string
@@ -52,6 +53,16 @@ export class AssetManager {
     const source = result.filePaths[0]
     if (result.canceled || !source) return null
     return this.importFile(source, 'background')
+  }
+
+  async importAvatar(): Promise<AssetDTO | null> {
+    const result = await dialog.showOpenDialog({
+      title: '选择头像图片', properties: ['openFile'],
+      filters: [{ name: '图片', extensions: ['png', 'jpg', 'jpeg', 'webp', 'bmp'] }]
+    })
+    const source = result.filePaths[0]
+    if (result.canceled || !source) return null
+    return this.importFile(source, 'avatar')
   }
 
   async importFont(): Promise<FontAssetDTO | null> {
@@ -178,7 +189,7 @@ export class AssetManager {
 export function validateAssetRelativePath(relativePath: string): void {
   const parts = relativePath.split('/')
   if (!relativePath || /[\x00-\x1f<>:"|?*]/.test(relativePath) || relativePath.includes('\\') || relativePath.startsWith('/') || /^[A-Za-z]:/.test(relativePath)
-    || parts.length !== 2 || !['attachment', 'font', 'background'].includes(parts[0]) || parts.some((part) => !part || part === '.' || part === '..' || /[. ]$/.test(part) || isWindowsReservedPathPart(part))) {
+    || parts.length !== 2 || !['attachment', 'font', 'background', 'avatar'].includes(parts[0]) || parts.some((part) => !part || part === '.' || part === '..' || /[. ]$/.test(part) || isWindowsReservedPathPart(part))) {
     throw new AppException('PERMISSION_ERROR', '资源路径无效')
   }
 }
@@ -192,14 +203,49 @@ function assertRealPathInside(root: string, target: string): void {
 export function inspectAssetFile(file: string, kind: ImportKind, expectedExtension?: string): InspectedFile {
   const stats = statSync(file)
   if (!stats.isFile()) throw new AppException('VALIDATION_ERROR', '请选择普通文件')
-  const max = kind === 'background' ? MAX_BACKGROUND_BYTES : kind === 'font' ? MAX_FONT_BYTES : MAX_ATTACHMENT_BYTES
+  const max = kind === 'background' ? MAX_BACKGROUND_BYTES : kind === 'avatar' ? MAX_AVATAR_BYTES : kind === 'font' ? MAX_FONT_BYTES : MAX_ATTACHMENT_BYTES
   if (stats.size <= 0 || stats.size > max) throw new AppException('VALIDATION_ERROR', `文件大小必须在 1 字节到 ${max / 1024 / 1024} MB 之间`)
   const extension = expectedExtension ?? extname(file).toLowerCase()
   const data = readFileSync(file)
   const header = data.subarray(0, 16)
   const mimeType = detectMime(extension, header, kind)
+  if (kind === 'avatar') assertStaticAvatar(data, mimeType)
   const sha256 = createHash('sha256').update(data).digest('hex')
-  return { extension, mimeType, size: stats.size, sha256 }
+  const storedExtension = kind === 'avatar' ? extensionForRasterMime(mimeType) : extension
+  return { extension: storedExtension, mimeType, size: stats.size, sha256 }
+}
+
+function extensionForRasterMime(mimeType: string): string {
+  if (mimeType === 'image/png') return '.png'
+  if (mimeType === 'image/jpeg') return '.jpg'
+  if (mimeType === 'image/webp') return '.webp'
+  if (mimeType === 'image/bmp') return '.bmp'
+  throw new AppException('VALIDATION_ERROR', '不支持的头像图片格式')
+}
+
+function assertStaticAvatar(data: Buffer, mimeType: string): void {
+  if (mimeType === 'image/png') {
+    for (let offset = 8; offset + 12 <= data.length;) {
+      const length = data.readUInt32BE(offset)
+      const nextOffset = offset + 12 + length
+      if (!Number.isSafeInteger(nextOffset) || nextOffset > data.length) break
+      if (data.toString('ascii', offset + 4, offset + 8) === 'acTL') throw new AppException('VALIDATION_ERROR', '头像仅支持静态图片')
+      offset = nextOffset
+    }
+  }
+  if (mimeType === 'image/webp') {
+    for (let offset = 12; offset + 8 <= data.length;) {
+      const chunk = data.toString('ascii', offset, offset + 4)
+      const length = data.readUInt32LE(offset + 4)
+      const payloadOffset = offset + 8
+      const nextOffset = payloadOffset + length + (length % 2)
+      if (!Number.isSafeInteger(nextOffset) || nextOffset > data.length) break
+      if (chunk === 'ANIM' || chunk === 'ANMF' || (chunk === 'VP8X' && length > 0 && (data[payloadOffset] & 0x02) !== 0)) {
+        throw new AppException('VALIDATION_ERROR', '头像仅支持静态图片')
+      }
+      offset = nextOffset
+    }
+  }
 }
 
 function detectMime(extension: string, header: Buffer, kind: ImportKind): string {
@@ -209,10 +255,14 @@ function detectMime(extension: string, header: Buffer, kind: ImportKind): string
   const isWebp = ascii.startsWith('RIFF') && ascii.slice(8, 12) === 'WEBP'
   const isBmp = ascii.startsWith('BM')
   const imageMime = isPng ? 'image/png' : isJpeg ? 'image/jpeg' : isWebp ? 'image/webp' : isBmp ? 'image/bmp' : null
+  const expectedImageMime = extension === '.png' ? 'image/png' : ['.jpg', '.jpeg'].includes(extension) ? 'image/jpeg' : extension === '.webp' ? 'image/webp' : extension === '.bmp' ? 'image/bmp' : null
+  if (kind === 'avatar') {
+    if (!expectedImageMime || !imageMime) throw new AppException('VALIDATION_ERROR', '头像仅支持 PNG、JPEG、WebP、BMP 图片')
+    return imageMime
+  }
   if (kind === 'background') {
-    const expected = extension === '.png' ? 'image/png' : ['.jpg', '.jpeg'].includes(extension) ? 'image/jpeg' : extension === '.webp' ? 'image/webp' : extension === '.bmp' ? 'image/bmp' : null
-    if (!expected || imageMime !== expected) throw new AppException('VALIDATION_ERROR', '图片扩展名与文件内容不一致')
-    return expected
+    if (!expectedImageMime || imageMime !== expectedImageMime) throw new AppException('VALIDATION_ERROR', '图片扩展名与文件内容不一致')
+    return expectedImageMime
   }
   if (kind === 'font') {
     const mime = extension === '.otf' && ascii.startsWith('OTTO') ? 'font/otf'

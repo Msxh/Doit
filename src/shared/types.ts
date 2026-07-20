@@ -143,7 +143,7 @@ export interface TaskDTO {
   attachments?: AttachmentDTO[]
 }
 
-export type AssetKind = 'attachment' | 'font' | 'background'
+export type AssetKind = 'attachment' | 'font' | 'background' | 'avatar'
 
 export interface AssetDTO {
   id: ID
@@ -490,12 +490,45 @@ export interface AppearanceSettingsDTO {
   completedTaskStyle: CompletedTaskStyle
 }
 
+export type ProfileGender = 'unset' | 'male' | 'female' | 'other' | 'prefer-not-to-say'
+
+export interface ProfileSettingsDTO {
+  nickname: string
+  gender: ProfileGender
+  phone: string
+  email: string
+  signature: string
+  avatarAssetId: ID | null
+}
+
+export const ACTIVITY_RAIL_ITEMS = ['tasks', 'quadrant', 'focus', 'habits', 'calendar', 'search'] as const
+export type ActivityRailItem = (typeof ACTIVITY_RAIL_ITEMS)[number]
+export const DEFAULT_ACTIVITY_RAIL_ORDER: ActivityRailItem[] = [...ACTIVITY_RAIL_ITEMS]
+
+export function normalizeActivityRailOrder(value: unknown): ActivityRailItem[] {
+  const allowed = new Set<string>(ACTIVITY_RAIL_ITEMS)
+  const seen = new Set<ActivityRailItem>()
+  const normalized: ActivityRailItem[] = []
+  if (Array.isArray(value)) {
+    for (const item of value) {
+      if (typeof item !== 'string' || !allowed.has(item) || seen.has(item as ActivityRailItem)) continue
+      seen.add(item as ActivityRailItem)
+      normalized.push(item as ActivityRailItem)
+    }
+  }
+  for (const item of ACTIVITY_RAIL_ITEMS) {
+    if (!seen.has(item)) normalized.push(item)
+  }
+  return normalized
+}
+
 export interface FeatureSettingsDTO {
   quadrant: boolean
   calendar: boolean
   focus: boolean
   habits: boolean
   search: boolean
+  order: ActivityRailItem[]
 }
 
 export interface SidebarSectionSettingsDTO {
@@ -566,6 +599,7 @@ export interface SettingsDTO {
   quadrantRules: QuadrantRulesDTO
   features?: FeatureSettingsDTO
   appearance?: AppearanceSettingsDTO
+  profile?: ProfileSettingsDTO
   focus?: FocusSettingsDTO
   smartDateParsing?: boolean
   smartDateRemoveText?: boolean
@@ -584,11 +618,12 @@ export interface SettingsDTO {
   sidebarSections?: SidebarSectionSettingsDTO
 }
 
-type NestedSettingsKey = 'features' | 'appearance' | 'focus' | 'smartLists' | 'sidebarSections'
+type NestedSettingsKey = 'features' | 'appearance' | 'profile' | 'focus' | 'smartLists' | 'sidebarSections'
 
 export type SettingsPatchDTO = Omit<Partial<SettingsDTO>, NestedSettingsKey> & {
   features?: Partial<FeatureSettingsDTO>
   appearance?: Partial<AppearanceSettingsDTO>
+  profile?: Partial<ProfileSettingsDTO>
   focus?: Partial<FocusSettingsDTO>
   smartLists?: Partial<SmartListSettingsDTO>
   sidebarSections?: Partial<SidebarSectionSettingsDTO>
@@ -828,6 +863,7 @@ export interface DoitAPI {
     taskAttachments(taskId: ID): Promise<Result<AttachmentDTO[]>>
     importTaskAttachment(taskId: ID): Promise<Result<AttachmentDTO | null>>
     importBackground(): Promise<Result<AssetDTO | null>>
+    importAvatar(): Promise<Result<AssetDTO | null>>
     open(id: ID): Promise<Result<void>>
     removeTaskAttachment(id: ID): Promise<Result<void>>
     remove(id: ID): Promise<Result<void>>

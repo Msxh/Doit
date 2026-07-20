@@ -275,12 +275,14 @@ describe('desktop layer and semantic color contracts', () => {
 
   it('uses the compact TickTick palette geometry for custom theme colours', () => {
     const menuRules = [...css.matchAll(/\.floating-menu\.full-color-picker-menu\.theme-color-picker-menu\s*\{([^}]*)\}/gs)]
-    const customSwatchRules = [...css.matchAll(/\.floating-menu\.full-color-picker-menu\.theme-color-picker-menu section > div > button,\s*\.floating-menu\.full-color-picker-menu\.theme-color-picker-menu \.full-color-custom label,\s*\.floating-menu\.full-color-picker-menu\.theme-color-picker-menu \.full-color-saved\s*\{([^}]*)\}/gs)]
+    const customSwatchRules = [...css.matchAll(/\.floating-menu\.full-color-picker-menu\.theme-color-picker-menu section > div > button,\s*\.floating-menu\.full-color-picker-menu\.theme-color-picker-menu \.full-color-custom-add,\s*\.floating-menu\.full-color-picker-menu\.theme-color-picker-menu \.full-color-saved\s*\{([^}]*)\}/gs)]
+    const editorActionRules = [...css.matchAll(/\.custom-color-editor-actions\s*\{([^}]*)\}/gs)]
 
     expect(menuRules.at(-1)?.[1]).toMatch(/width:\s*246px/)
     expect(menuRules.at(-1)?.[1]).toMatch(/border-radius:\s*12px/)
     expect(customSwatchRules.at(-1)?.[1]).toMatch(/width:\s*18px/)
     expect(customSwatchRules.at(-1)?.[1]).toMatch(/height:\s*18px/)
+    expect(editorActionRules.at(-1)?.[1]).toMatch(/grid-template-columns:\s*repeat\(2,/)
   })
 
   it('keeps TickTick display choices compact with restrained borders', () => {
@@ -452,6 +454,16 @@ describe('desktop layer and semantic color contracts', () => {
     expect(railButtonRules.at(-1)?.[1]).toMatch(/padding:\s*0/)
   })
 
+  it('gives sortable activity buttons a stable drag affordance and lifted state', () => {
+    const sortableRules = [...css.matchAll(/\.activity-primary \.activity-sortable\s*\{([^}]*)\}/gs)]
+    const draggingRules = [...css.matchAll(/\.activity-primary \.activity-sortable\.dragging\s*\{([^}]*)\}/gs)]
+
+    expect(sortableRules.at(-1)?.[1]).toMatch(/cursor:\s*grab/)
+    expect(sortableRules.at(-1)?.[1]).toMatch(/touch-action:\s*none/)
+    expect(draggingRules.at(-1)?.[1]).toMatch(/cursor:\s*grabbing/)
+    expect(draggingRules.at(-1)?.[1]).toMatch(/box-shadow:/)
+  })
+
   it('does not override list colours with the global appearance palette', () => {
     expect(css).not.toMatch(/:root\[data-color-theme\]\s+\.calendar-content \.fc \.fc-event\.calendar-task\s*\{/)
   })
@@ -521,6 +533,8 @@ describe('desktop layer and semantic color contracts', () => {
   it('keeps the filter editor in a compact independent modal layer with usable selects', () => {
     const layers = [...css.matchAll(/\.filter-create-layer\s*\{([^}]*)\}/gs)]
     const dialogs = [...css.matchAll(/\.filter-create-dialog\s*\{([^}]*)\}/gs)]
+    const advancedDialogs = [...css.matchAll(/\.filter-create-dialog-advanced\s*\{([^}]*)\}/gs)]
+    const advancedToolbars = [...css.matchAll(/\.filter-create-advanced-toolbar\s*\{([^}]*)\}/gs)]
     const rows = [...css.matchAll(/\.filter-create-row\s*\{([^}]*)\}/gs)]
     const layer = layers.find((rule) => /position:\s*fixed/.test(rule[1]))?.[1] ?? ''
     const dialog = dialogs.find((rule) => /width:\s*min\(600px/.test(rule[1]))?.[1] ?? ''
@@ -531,6 +545,9 @@ describe('desktop layer and semantic color contracts', () => {
     expect(layer).toMatch(/place-items:\s*center/)
     expect(dialog).toMatch(/width:\s*min\(600px,\s*100%\)/)
     expect(dialog).toMatch(/border-radius:\s*18px/)
+    expect(advancedDialogs.at(-1)?.[1]).toMatch(/width:\s*min\(560px,\s*100%\)/)
+    expect(advancedDialogs.at(-1)?.[1]).toMatch(/min-height:\s*454px/)
+    expect(advancedToolbars.at(-1)?.[1]).toMatch(/display:\s*flex/)
     expect(row).toMatch(/grid-template-columns:\s*88px\s+minmax\(0,\s*1fr\)/)
     expect(css).toMatch(/body:has\(\.filter-create-layer\)\s+\.floating-menu\.settings-select-menu\s*\{[^}]*z-index:\s*calc\(var\(--z-modal\)\s*\+\s*1\)/s)
     expect(css).toMatch(/\.floating-menu\.filter-option-menu\s*\{[^}]*z-index:\s*calc\(var\(--z-modal\)\s*\+\s*1\)/s)
@@ -554,5 +571,11 @@ describe('desktop layer and semantic color contracts', () => {
     expect(column).toMatch(/border-radius:\s*10px/)
     expect(column).toMatch(/background:\s*#fff/)
     expect(css).toMatch(/:root\[data-theme-source="color"\]\[data-color-theme="blue"\]\s+\.quadrant-mode\s*\{[^}]*--color-content-surface:\s*#FAFAFA/is)
+  })
+
+  it('center-crops local profile images in both avatar surfaces', () => {
+    expect(css).toMatch(/\.activity-brand,\s*\.quadrant-mode \.activity-brand\s*\{[^}]*padding:\s*0/s)
+    expect(css).toMatch(/\.activity-brand > \[data-profile-avatar\]\s*\{[^}]*aspect-ratio:\s*1[^}]*object-fit:\s*cover[^}]*object-position:\s*50% 50%/s)
+    expect(css).toMatch(/\.profile-avatar-preview > \[data-profile-avatar\]\s*\{[^}]*object-fit:\s*cover[^}]*object-position:\s*center/s)
   })
 })
