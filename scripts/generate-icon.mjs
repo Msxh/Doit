@@ -1,4 +1,4 @@
-import { mkdir, rename, rm, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import sharp from 'sharp'
@@ -6,6 +6,8 @@ import pngToIco from 'png-to-ico'
 
 const projectRoot = fileURLToPath(new URL('..', import.meta.url))
 const resources = join(projectRoot, 'resources')
+const applicationSvg = join(resources, 'icon.svg')
+const applicationColors = join(resources, 'app-icon-colors.json')
 const generated = join(resources, 'generated')
 const generatedStaging = join(resources, '.generated-staging')
 const applicationIco = join(resources, 'icon.ico')
@@ -34,8 +36,10 @@ async function cleanTemporaryOutputs() {
 
 await cleanTemporaryOutputs()
 try {
+  const applicationSvgTemplate = await readFile(applicationSvg, 'utf8')
+  const appIconColors = JSON.parse(await readFile(applicationColors, 'utf8'))
   const applicationIcoBuffer = await createIcoBuffer(
-    join(resources, 'icon.svg'),
+    applicationSvg,
     applicationSizes,
     generatedStaging,
     'icon'
@@ -46,6 +50,19 @@ try {
     join(generatedStaging, 'tray'),
     'tray-icon'
   )
+
+  const appIconDirectory = join(generatedStaging, 'app-icons')
+  await mkdir(appIconDirectory, { recursive: true })
+  for (const [name, color] of Object.entries(appIconColors)) {
+    const variantSvg = Buffer.from(applicationSvgTemplate.replaceAll(appIconColors.default, color))
+    const variantIcoBuffer = await createIcoBuffer(
+      variantSvg,
+      applicationSizes,
+      join(appIconDirectory, 'png', name),
+      `app-icon-${name}`
+    )
+    await writeFile(join(appIconDirectory, `${name}.ico`), variantIcoBuffer)
+  }
 
   await writeFile(applicationIcoTemp, applicationIcoBuffer)
   await writeFile(trayIcoTemp, trayIcoBuffer)

@@ -34,15 +34,18 @@ export type CompletedTaskStyle = 'line-through' | 'fade' | 'plain'
 export type ColorTheme = 'blue' | 'sky' | 'mint' | 'teal' | 'reed' | 'amber' | 'rose' | 'purple' | 'brown' | 'navy' | 'gray' | 'custom'
 export type AppearanceBackgroundPreset = 'spring-lantern' | 'spring-garden' | 'spring-fireworks' | 'city-tokyo' | 'city-newyork' | 'city-guangzhou' | 'city-shenzhen' | 'photo-tower' | 'photo-tide' | 'photo-dune' | 'photo-leaves' | 'photo-birds' | 'photo-night' | 'photo-bloom' | 'photo-snow' | 'photo-meadow' | 'photo-ridge'
 export type AppearanceAppIcon = 'default' | 'rose' | 'sky' | 'mint' | 'amber' | 'purple' | 'navy' | 'night'
-export type SortMode = 'manual' | 'due' | 'priority' | 'title' | 'created'
+export type SortMode = 'manual' | 'due' | 'priority' | 'title' | 'created' | 'updated' | 'tag'
 export type SortDirection = 'asc' | 'desc'
-export type GroupMode = 'none' | 'custom' | 'list' | 'time' | 'priority' | 'tag'
+export type GroupMode = 'none' | 'custom' | 'list' | 'time' | 'created' | 'priority' | 'tag'
+export type DateDisplayMode = 'task-time' | 'countdown'
+export type TaskDetailStyle = 'sidebar' | 'modal'
 export type ViewId = 'inbox' | 'today' | 'tomorrow' | 'next7' | 'all' | 'completed' | 'abandoned' | 'trash' | 'quadrant' | 'calendar' | 'focus' | 'habits' | 'search'
 export type TaskListViewId = 'inbox' | 'today' | 'tomorrow' | 'next7' | 'all' | 'completed' | 'abandoned' | 'trash' | 'quadrant' | 'calendar'
 export type SearchKind = 'task' | 'list'
 export type SearchDateFilter = 'overdue' | 'today' | 'tomorrow' | 'next7' | 'no-date'
 export type SearchTaskStatus = 'active' | 'completed' | 'abandoned' | 'all'
 export type ListViewType = 'list' | 'board' | 'timeline'
+export type TimelineScale = 'day' | 'week'
 export type ListContentType = 'task' | 'note' | 'mixed'
 export type SmartVisibility = 'all' | 'list-only'
 export type QuadrantId = 'important-urgent' | 'important-not-urgent' | 'not-important-urgent' | 'not-important-not-urgent'
@@ -279,6 +282,7 @@ export interface FilterDTO {
   name: string
   expression: FilterExpression
   position: number
+  pinned: boolean
   createdAt: string
   updatedAt: string
 }
@@ -286,12 +290,32 @@ export interface FilterDTO {
 export interface ViewPreferenceDTO {
   scope: TaskScope
   layout: ListViewType
+  timelineScale: TimelineScale
   groupMode: GroupMode
   sortMode: SortMode
   sortDirection: SortDirection
   showCompleted: boolean
   showDetails: boolean
   showCheckItems: boolean
+  dateDisplayMode: DateDisplayMode
+}
+
+export type ListActivityAction = 'created' | 'completed' | 'deleted' | 'restored' | 'abandoned'
+
+export interface ListActivityDTO {
+  id: ID
+  listId: ID
+  taskId: ID
+  taskTitle: string
+  taskExists: boolean
+  actorName: string
+  action: ListActivityAction
+  occurredAt: string
+}
+
+export interface ListActivityPageDTO {
+  items: ListActivityDTO[]
+  nextCursor: string | null
 }
 
 export interface RelocateTaskInput {
@@ -581,6 +605,7 @@ export interface SettingsDTO {
   defaultListId: ID
   weekStartsOn: 0 | 1
   timeFormat?: TimeFormat
+  taskDetailStyle: TaskDetailStyle
   showLunar?: boolean
   showWeekNumbers?: boolean
   showHolidays?: boolean
@@ -739,7 +764,7 @@ export interface UpdateTaskOccurrenceInput {
 }
 
 export interface EntityChangedEvent {
-  entity: EntityKind | 'list' | 'folder' | 'section' | 'tag' | 'filter' | 'view-preference' | 'sample' | 'settings' | 'backup' | 'template' | 'focus' | 'habit' | 'asset'
+  entity: EntityKind | 'list' | 'folder' | 'section' | 'tag' | 'filter' | 'view-preference' | 'sample' | 'settings' | 'backup' | 'template' | 'focus' | 'habit' | 'asset' | 'activity'
   id?: ID
   action?: 'created' | 'updated' | 'deleted' | 'restored'
 }
@@ -758,6 +783,9 @@ export interface DoitAPI {
     skipOccurrence(id: ID, occurrenceKey: string): Promise<Result<void>>
     remove(id: ID): Promise<Result<void>>
     restore(id: ID): Promise<Result<TaskDTO>>
+  }
+  activities: {
+    list(listId: ID, cursor?: string, limit?: number): Promise<Result<ListActivityPageDTO>>
   }
   notes: {
     list(listId?: ID, status?: 'active' | 'deleted'): Promise<Result<NoteDTO[]>>
@@ -787,6 +815,7 @@ export interface DoitAPI {
     list(listId: ID): Promise<Result<SectionDTO[]>>
     create(listId: ID, name: string): Promise<Result<SectionDTO>>
     update(id: ID, patch: Partial<Pick<SectionDTO, 'name' | 'position'>>): Promise<Result<SectionDTO>>
+    move(id: ID, targetListId: ID): Promise<Result<SectionDTO>>
     remove(id: ID): Promise<Result<void>>
     reorder(listId: ID, ids: ID[]): Promise<Result<SectionDTO[]>>
   }
@@ -813,7 +842,7 @@ export interface DoitAPI {
   filters: {
     list(): Promise<Result<FilterDTO[]>>
     create(name: string, expression: FilterExpression): Promise<Result<FilterDTO>>
-    update(id: ID, patch: Partial<Pick<FilterDTO, 'name' | 'expression' | 'position'>>): Promise<Result<FilterDTO>>
+    update(id: ID, patch: Partial<Pick<FilterDTO, 'name' | 'expression' | 'position' | 'pinned'>>): Promise<Result<FilterDTO>>
     remove(id: ID): Promise<Result<void>>
     preview(expression: FilterExpression, limit?: number): Promise<Result<TaskDTO[]>>
   }

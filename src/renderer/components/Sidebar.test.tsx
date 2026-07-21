@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import Sidebar from './Sidebar'
 
@@ -88,7 +88,7 @@ describe('Sidebar', () => {
 
   it('independently hides tag and filter sections from the task navigation', () => {
     const tags = [{ id: 'tag', name: '重点', color: '#EF4444', parentTagId: null, position: 0, pinned: false }]
-    const filters = [{ id: 'filter', name: '本周重点', expression: { kind: 'condition' as const, field: 'tag' as const, operator: 'any' as const, value: ['tag'] }, position: 0, createdAt: '', updatedAt: '' }]
+    const filters = [{ id: 'filter', name: '本周重点', expression: { kind: 'condition' as const, field: 'tag' as const, operator: 'any' as const, value: ['tag'] }, position: 0, pinned: false, createdAt: '', updatedAt: '' }]
     const { rerender } = render(<Sidebar {...baseProps} tags={tags} filters={filters} showTags={false} showFilters={false} />)
     expect(screen.queryByRole('button', { name: '重点' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: '本周重点' })).not.toBeInTheDocument()
@@ -103,7 +103,7 @@ describe('Sidebar', () => {
 
   it('reveals TickTick-style tag and filter toolbars on hover', async () => {
     const tags = [{ id: 'tag', name: '重点', color: '#EF4444', parentTagId: null, position: 0, pinned: false }]
-    const filters = [{ id: 'filter', name: '本周重点', expression: { kind: 'condition' as const, field: 'tag' as const, operator: 'any' as const, value: ['tag'] }, position: 0, createdAt: '', updatedAt: '' }]
+    const filters = [{ id: 'filter', name: '本周重点', expression: { kind: 'condition' as const, field: 'tag' as const, operator: 'any' as const, value: ['tag'] }, position: 0, pinned: false, createdAt: '', updatedAt: '' }]
     const onCreateTag = vi.fn(async () => undefined)
     const onCreateFilter = vi.fn()
     render(<Sidebar {...baseProps} tags={tags} filters={filters} onCreateTag={onCreateTag} onCreateFilter={onCreateFilter} />)
@@ -135,12 +135,18 @@ describe('Sidebar', () => {
   it('reveals a tag-row menu on hover and saves edits through the existing tag dialog', async () => {
     const tag = { id: 'tag', name: '重点', color: '#EF4444', parentTagId: null, position: 0, pinned: false }
     const onUpdateTag = vi.fn(async () => undefined)
-    render(<Sidebar {...baseProps} tags={[tag]} onUpdateTag={onUpdateTag} />)
+    const onToggleTagPinned = vi.fn(async () => undefined)
+    render(<Sidebar {...baseProps} tags={[tag]} onUpdateTag={onUpdateTag} onToggleTagPinned={onToggleTagPinned} />)
 
     const row = screen.getByRole('button', { name: '重点' }).closest('.tag-nav-row')!
     expect(row).not.toHaveAttribute('data-hovered', 'true')
     fireEvent.pointerEnter(row)
     expect(row).toHaveAttribute('data-hovered', 'true')
+    fireEvent.contextMenu(row, { clientX: 240, clientY: 150 })
+    expect(screen.getByRole('menu', { name: '标签菜单：重点' })).toHaveStyle({ top: '155px' })
+    fireEvent.click(screen.getByRole('menuitem', { name: '置顶' }))
+    await waitFor(() => expect(onToggleTagPinned).toHaveBeenCalledWith(tag, true))
+
     fireEvent.click(screen.getByRole('button', { name: '管理标签：重点' }))
     const menu = screen.getByRole('menu', { name: '标签菜单：重点' })
     expect(menu).toBeInTheDocument()
@@ -159,20 +165,75 @@ describe('Sidebar', () => {
   })
 
   it('opens the saved-filter menu so existing filters remain editable and removable', async () => {
-    const filter = { id: 'filter', name: '本周重点', expression: { kind: 'condition' as const, field: 'tag' as const, operator: 'any' as const, value: ['tag'] }, position: 0, createdAt: '', updatedAt: '' }
+    const filter = { id: 'filter', name: '本周重点', expression: { kind: 'condition' as const, field: 'tag' as const, operator: 'any' as const, value: ['tag'] }, position: 0, pinned: false, createdAt: '', updatedAt: '' }
     const onEditFilter = vi.fn()
-    render(<Sidebar {...baseProps} filters={[filter]} onEditFilter={onEditFilter} onRemoveFilter={vi.fn(async () => undefined)} />)
+    const onToggleFilterPinned = vi.fn(async () => undefined)
+    render(<Sidebar {...baseProps} filters={[filter]} onEditFilter={onEditFilter} onToggleFilterPinned={onToggleFilterPinned} onRemoveFilter={vi.fn(async () => undefined)} />)
 
     const row = screen.getByRole('button', { name: '本周重点' }).closest('.filter-nav-row')!
-    fireEvent.pointerEnter(row)
-    fireEvent.click(screen.getByRole('button', { name: '管理过滤器：本周重点' }))
+    fireEvent.contextMenu(row, { clientX: 230, clientY: 170 })
 
     const menu = screen.getByRole('menu', { name: '过滤器菜单：本周重点' })
-    expect(menu).toHaveClass('floating-menu', 'tag-menu')
+    expect(menu).toHaveClass('floating-menu', 'tag-menu', 'list-context-menu')
+    expect(menu).toHaveStyle({ top: '175px' })
+    fireEvent.click(screen.getByRole('menuitem', { name: '置顶' }))
+    await waitFor(() => expect(onToggleFilterPinned).toHaveBeenCalledWith(filter, true))
+
+    fireEvent.pointerEnter(row)
+    fireEvent.click(screen.getByRole('button', { name: '管理过滤器：本周重点' }))
     expect(screen.getByRole('menuitem', { name: '删除' })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('menuitem', { name: '编辑' }))
 
     expect(onEditFilter).toHaveBeenCalledWith(filter)
+  })
+
+  it('renders ordered pinned shortcuts while retaining their source rows and exposes only unpin from a shortcut', async () => {
+    const list = { id: 'work', folderId: null, name: '工作任务', color: '#FF5D5D', icon: 'work' as const, system: false, position: 1, itemCount: 0, viewType: 'list' as const, contentType: 'task' as const, smartVisibility: 'all' as const, pinned: true, archivedAt: null }
+    const tag = { id: 'tag', name: '重点标签', color: '#EF4444', parentTagId: null, position: 0, pinned: true }
+    const filter = { id: 'filter', name: '本周重点', expression: { kind: 'condition' as const, field: 'tag' as const, operator: 'any' as const, value: ['tag'] }, position: 0, pinned: true, createdAt: '', updatedAt: '' }
+    const onNavigateScope = vi.fn()
+    const onPinList = vi.fn(async () => undefined)
+    const onToggleTagPinned = vi.fn(async () => undefined)
+    const onToggleFilterPinned = vi.fn(async () => undefined)
+    render(<Sidebar {...baseProps} scope={{ kind: 'filter', filterId: filter.id }} lists={[...baseProps.lists, list]} tags={[tag]} filters={[filter]} onNavigateScope={onNavigateScope} onPinList={onPinList} onToggleTagPinned={onToggleTagPinned} onToggleFilterPinned={onToggleFilterPinned} />)
+
+    const shortcuts = screen.getByRole('group', { name: '置顶快捷入口' })
+    expect([...shortcuts.querySelectorAll('.pinned-shortcut-label')].map((item) => item.textContent)).toEqual(['工作任务', '重点标签', '本周重点'])
+    expect(screen.getAllByRole('button', { name: '工作任务' })).toHaveLength(2)
+    expect(screen.getAllByRole('button', { name: '重点标签' })).toHaveLength(2)
+    expect(screen.getAllByRole('button', { name: '本周重点' })).toHaveLength(2)
+
+    const shortcutButtons = within(shortcuts)
+    const filterShortcut = shortcutButtons.getByRole('button', { name: '本周重点' })
+    expect(filterShortcut).toHaveAttribute('aria-current', 'page')
+    fireEvent.click(filterShortcut)
+    expect(onNavigateScope).toHaveBeenCalledWith({ kind: 'filter', filterId: filter.id })
+
+    const tagShortcut = shortcutButtons.getByRole('button', { name: '重点标签' })
+    fireEvent.contextMenu(tagShortcut, { clientX: 120, clientY: 60 })
+    const shortcutMenu = screen.getByRole('menu', { name: '置顶项菜单：重点标签' })
+    expect(within(shortcutMenu).getAllByRole('menuitem')).toHaveLength(1)
+    expect(within(shortcutMenu).queryByRole('menuitem', { name: '编辑' })).not.toBeInTheDocument()
+    fireEvent.click(within(shortcutMenu).getByRole('menuitem', { name: '取消置顶' }))
+    await waitFor(() => expect(onToggleTagPinned).toHaveBeenCalledWith(tag, false))
+
+    fireEvent.keyDown(filterShortcut, { key: 'F10', shiftKey: true })
+    const keyboardMenu = screen.getByRole('menu', { name: '置顶项菜单：本周重点' })
+    await waitFor(() => expect(within(keyboardMenu).getByRole('menuitem', { name: '取消置顶' })).toHaveFocus())
+    fireEvent.keyDown(keyboardMenu, { key: 'Escape' })
+    await waitFor(() => expect(filterShortcut).toHaveFocus())
+  })
+
+  it('keeps pinned tag and filter shortcuts visible when their source sections are hidden', () => {
+    const tag = { id: 'tag', name: '重点标签', color: '#EF4444', parentTagId: null, position: 0, pinned: true }
+    const filter = { id: 'filter', name: '本周重点', expression: { kind: 'condition' as const, field: 'tag' as const, operator: 'any' as const, value: ['tag'] }, position: 0, pinned: true, createdAt: '', updatedAt: '' }
+    render(<Sidebar {...baseProps} tags={[tag]} filters={[filter]} showTags={false} showFilters={false} onToggleTagPinned={vi.fn(async () => undefined)} onToggleFilterPinned={vi.fn(async () => undefined)} />)
+
+    const shortcuts = within(screen.getByRole('group', { name: '置顶快捷入口' }))
+    expect(shortcuts.getByRole('button', { name: '重点标签' })).toBeInTheDocument()
+    expect(shortcuts.getByRole('button', { name: '本周重点' })).toBeInTheDocument()
+    expect(screen.queryByRole('group', { name: '标签' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('group', { name: '过滤器' })).not.toBeInTheDocument()
   })
 
   it('selects a destination before merging a tag from its sidebar menu', async () => {
@@ -243,13 +304,14 @@ describe('Sidebar', () => {
 
   it('enables persistent list actions and exposes archived lists for recovery', async () => {
     const active = { id: 'work', folderId: null, name: '工作任务', color: '#FF5D5D', icon: 'work' as const, system: false, position: 1, itemCount: 0, viewType: 'list' as const, contentType: 'task' as const, smartVisibility: 'all' as const, pinned: true, archivedAt: null }
-    const archived = { ...active, id: 'archive', name: '旧项目', pinned: false, archivedAt: '2026-07-19T10:00:00.000Z' }
+    const archived = { ...active, id: 'archive', name: '旧项目', pinned: true, archivedAt: '2026-07-19T10:00:00.000Z' }
     const onPinList = vi.fn(async () => undefined)
     const onDuplicateList = vi.fn(async () => undefined)
     const onArchiveList = vi.fn(async () => undefined)
     const onRestoreList = vi.fn(async () => undefined)
     render(<Sidebar {...baseProps} lists={[...baseProps.lists, active]} archivedLists={[archived]} onPinList={onPinList} onDuplicateList={onDuplicateList} onArchiveList={onArchiveList} onRestoreList={onRestoreList} />)
 
+    expect(screen.queryByRole('button', { name: '旧项目' })).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: '管理清单：工作任务' }))
     expect(screen.getByRole('menuitem', { name: '取消置顶' })).toBeEnabled()
     expect(screen.getByRole('menuitem', { name: '复制' })).toBeEnabled()

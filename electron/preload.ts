@@ -22,6 +22,9 @@ const api: DoitAPI = {
     remove: (id) => ipcRenderer.invoke('doit:tasks:remove', id),
     restore: (id) => ipcRenderer.invoke('doit:tasks:restore', id)
   },
+  activities: {
+    list: (listId, cursor, limit) => ipcRenderer.invoke('doit:activities:list', listId, cursor, limit)
+  },
   notes: {
     list: (listId, status) => ipcRenderer.invoke('doit:notes:list', listId, status),
     get: (id) => ipcRenderer.invoke('doit:notes:get', id),
@@ -50,6 +53,7 @@ const api: DoitAPI = {
     list: (listId) => ipcRenderer.invoke('doit:sections:list', listId),
     create: (listId, name) => ipcRenderer.invoke('doit:sections:create', listId, name),
     update: (id, patch) => ipcRenderer.invoke('doit:sections:update', id, patch),
+    move: (id, targetListId) => ipcRenderer.invoke('doit:sections:move', id, targetListId),
     remove: (id) => ipcRenderer.invoke('doit:sections:remove', id),
     reorder: (listId, ids) => ipcRenderer.invoke('doit:sections:reorder', listId, ids)
   },

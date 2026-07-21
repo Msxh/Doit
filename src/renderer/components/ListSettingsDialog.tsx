@@ -1,5 +1,9 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import { Columns3, Folder, GanttChartSquare, ListTree, Plus, RotateCcw, Search, Shuffle } from 'lucide-react'
+import {
+  BriefcaseBusiness, Clock3, Columns3, Flag, Folder, GanttChartSquare, GraduationCap,
+  ListTree, MapPin, Package, PawPrint, Plus, RotateCcw, Search, Shapes, Shuffle, Smile,
+  Trophy, UserRound, UtensilsCrossed, type LucideIcon
+} from 'lucide-react'
 import { CUSTOM_LIST_ICON_KEYS, findListIcons, LIST_ICON_CATEGORIES, LIST_ICON_META, type CustomListIconKey, type ListIconCategoryId } from '../../shared/listIcons'
 import type { CreateListInput, FolderDTO, ListContentType, ListDTO, ListViewType, SmartVisibility, UpdateListInput } from '../../shared/types'
 import FloatingMenu from './FloatingMenu'
@@ -23,6 +27,20 @@ interface Props {
 
 const DEFAULT_COLOR = '#3974F6'
 const COLORS = ['#FF5D5D', '#FFA12B', '#FFC928', '#D8DF31', '#35C97A', '#42A5F5', '#6976F2']
+const CATEGORY_ICONS: Record<ListIconCategoryId, LucideIcon> = {
+  common: Clock3,
+  study: GraduationCap,
+  work: BriefcaseBusiness,
+  emoji: Smile,
+  people: UserRound,
+  nature: PawPrint,
+  food: UtensilsCrossed,
+  travel: MapPin,
+  activity: Trophy,
+  objects: Package,
+  symbols: Shapes,
+  flags: Flag
+}
 
 export default function ListSettingsDialog({ open, mode, list, defaultFolderId = null, folders, saving, error, onClose, onSubmit, onCreateFolder }: Props) {
   const [name, setName] = useState('')
@@ -34,7 +52,7 @@ export default function ListSettingsDialog({ open, mode, list, defaultFolderId =
   const [smartVisibility, setSmartVisibility] = useState<SmartVisibility>('all')
   const [iconPickerOpen, setIconPickerOpen] = useState(false)
   const [iconQuery, setIconQuery] = useState('')
-  const [iconCategory, setIconCategory] = useState<ListIconCategoryId>('all')
+  const [iconCategory, setIconCategory] = useState<ListIconCategoryId>('common')
   const [folderCreateOpen, setFolderCreateOpen] = useState(false)
   const [folderCreateName, setFolderCreateName] = useState('')
   const [folderCreateError, setFolderCreateError] = useState<string | null>(null)
@@ -57,7 +75,7 @@ export default function ListSettingsDialog({ open, mode, list, defaultFolderId =
     setSmartVisibility(list?.smartVisibility ?? 'all')
     setIconPickerOpen(false)
     setIconQuery('')
-    setIconCategory('all')
+    setIconCategory('common')
     setFolderCreateOpen(false)
     setFolderCreateName('')
     setFolderCreateError(null)
@@ -91,7 +109,7 @@ export default function ListSettingsDialog({ open, mode, list, defaultFolderId =
       const next = !current
       if (next) {
         setIconQuery('')
-        setIconCategory('all')
+        setIconCategory('common')
         requestAnimationFrame(() => iconSearchRef.current?.focus())
       }
       return next
@@ -100,10 +118,44 @@ export default function ListSettingsDialog({ open, mode, list, defaultFolderId =
 
   const visibleIcons = findListIcons(iconQuery, iconCategory)
   const selectedIconCategory = LIST_ICON_CATEGORIES.find((category) => category.id === iconCategory)
+  const gridTabStopIcon = visibleIcons.includes(icon) ? icon : visibleIcons[0]
   const pickRandomIcon = () => {
     const candidates = visibleIcons.filter((item) => item !== icon)
     const next = candidates[Math.floor(Math.random() * candidates.length)] ?? CUSTOM_LIST_ICON_KEYS[0]
     setIcon(next)
+  }
+
+  const selectIcon = (next: CustomListIconKey) => {
+    setIcon(next)
+    setIconPickerOpen(false)
+    requestAnimationFrame(() => iconPickerTriggerRef.current?.focus())
+  }
+
+  const navigateCategories = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
+    const buttons = [...event.currentTarget.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')]
+    const current = buttons.indexOf(document.activeElement as HTMLButtonElement)
+    if (current < 0 || !buttons.length) return
+    event.preventDefault()
+    const next = buttons[(current + (event.key === 'ArrowRight' ? 1 : -1) + buttons.length) % buttons.length]
+    next?.focus()
+    next?.click()
+  }
+
+  const navigateIconGrid = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    const buttons = [...event.currentTarget.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')]
+    const current = buttons.indexOf(document.activeElement as HTMLButtonElement)
+    if (current < 0 || !buttons.length) return
+    let next = current
+    if (event.key === 'ArrowLeft') next = Math.max(0, current - 1)
+    else if (event.key === 'ArrowRight') next = Math.min(buttons.length - 1, current + 1)
+    else if (event.key === 'ArrowUp') next = Math.max(0, current - 9)
+    else if (event.key === 'ArrowDown') next = Math.min(buttons.length - 1, current + 9)
+    else if (event.key === 'Home') next = 0
+    else if (event.key === 'End') next = buttons.length - 1
+    else return
+    event.preventDefault()
+    buttons[next]?.focus()
   }
 
   const closeFolderCreate = () => {
@@ -178,15 +230,23 @@ export default function ListSettingsDialog({ open, mode, list, defaultFolderId =
             </div>
             {iconPickerOpen && iconPickerTriggerRef.current && <FloatingMenu anchor={iconPickerTriggerRef.current} placement="bottom-start" treeId={`list-icon-picker-${iconPickerId}`} id={iconPickerId} className="list-icon-picker" label="清单图标" role="dialog" autoFocus={false} onClose={() => setIconPickerOpen(false)}>
               <label className="list-icon-search"><Search size={18} aria-hidden="true" /><input ref={iconSearchRef} value={iconQuery} disabled={saving} onChange={(event) => setIconQuery(event.target.value)} placeholder="搜索" aria-label="搜索清单图标" /></label>
-              <div className="list-icon-category-row" role="toolbar" aria-label="图标分类">
-                {LIST_ICON_CATEGORIES.map((category) => <button key={category.id} type="button" disabled={saving} className={iconCategory === category.id ? 'active' : ''} onClick={() => setIconCategory(category.id)} aria-label={`图标分类：${category.label}`} aria-pressed={iconCategory === category.id} title={category.label}><span aria-hidden="true">{category.symbol}</span></button>)}
-                <span className="list-icon-category-divider" aria-hidden="true" />
-                <button className="list-icon-category-action" type="button" disabled={saving || visibleIcons.length < 2} onClick={pickRandomIcon} aria-label="随机选择图标" title="随机"><Shuffle size={16} aria-hidden="true" /><span>随机</span></button>
-                <button className="list-icon-category-action" type="button" disabled={saving} onClick={() => { setIcon('list'); setIconQuery(''); setIconCategory('all') }} aria-label="重置图标" title="重置"><RotateCcw size={16} aria-hidden="true" /><span>重置</span></button>
+              <div className="list-icon-category-controls">
+                <div className="list-icon-category-row" role="toolbar" aria-label="图标分类" onKeyDown={navigateCategories}>
+                  {LIST_ICON_CATEGORIES.map((category) => {
+                    const CategoryIcon = CATEGORY_ICONS[category.id]
+                    return <button key={category.id} type="button" disabled={saving} className={iconCategory === category.id ? 'active' : ''} onClick={() => setIconCategory(category.id)} aria-label={`图标分类：${category.label}`} aria-pressed={iconCategory === category.id} title={category.label}><CategoryIcon size={14} strokeWidth={1.7} aria-hidden="true" /></button>
+                  })}
+                </div>
               </div>
-              {iconCategory !== 'all' && <p className="list-icon-category-title">⌄ {selectedIconCategory?.label}</p>}
-              <div className="list-icon-grid" aria-label="清单图标结果">
-                {visibleIcons.map((item) => <button key={item} type="button" disabled={saving} className={icon === item ? 'active' : ''} onClick={() => { setIcon(item); setIconPickerOpen(false) }} aria-label={LIST_ICON_META[item].label} aria-pressed={icon === item} title={LIST_ICON_META[item].label}><ListIcon icon={item} color={color} decorative size={22} /></button>)}
+              <div className="list-icon-category-summary">
+                <p className="list-icon-category-title">⌄ {iconQuery.trim() ? '搜索结果' : selectedIconCategory?.label}</p>
+                <div className="list-icon-category-actions">
+                  <button className="list-icon-category-action" type="button" disabled={saving || visibleIcons.length < 2} onClick={pickRandomIcon} aria-label="随机选择图标" title="随机"><Shuffle size={14} aria-hidden="true" /><span>随机</span></button>
+                  <button className="list-icon-category-action" type="button" disabled={saving} onClick={() => { setIcon('list'); setIconQuery(''); setIconCategory('common') }} aria-label="重置图标" title="重置"><RotateCcw size={14} aria-hidden="true" /><span>重置</span></button>
+                </div>
+              </div>
+              <div className="list-icon-grid" aria-label="清单图标结果" onKeyDown={navigateIconGrid}>
+                {visibleIcons.map((item) => <button key={item} type="button" disabled={saving} tabIndex={gridTabStopIcon === item ? 0 : -1} className={icon === item ? 'active' : ''} onClick={() => selectIcon(item)} aria-label={LIST_ICON_META[item].label} aria-pressed={icon === item} title={LIST_ICON_META[item].label}><ListIcon icon={item} decorative size={18} /></button>)}
                 {visibleIcons.length === 0 && <p>没有匹配的图标</p>}
               </div>
             </FloatingMenu>}

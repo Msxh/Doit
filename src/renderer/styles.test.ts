@@ -5,6 +5,13 @@ import { describe, expect, it } from 'vitest'
 const css = readFileSync(resolve(process.cwd(), 'src/renderer/styles.css'), 'utf8')
 
 describe('desktop layer and semantic color contracts', () => {
+  it('reveals scrollbars only while their scrollable region is hovered', () => {
+    expect(css).toMatch(/\*\s*\{[^}]*scrollbar-color:\s*transparent\s+transparent/)
+    expect(css).toMatch(/\*:hover\s*\{[^}]*scrollbar-color:\s*var\(--border-strong\)\s+transparent/)
+    expect(css).toMatch(/::-webkit-scrollbar-thumb\s*\{[^}]*background:\s*transparent/)
+    expect(css).toMatch(/\*:hover::-webkit-scrollbar-thumb\s*\{[^}]*background:\s*var\(--border-strong\)/)
+  })
+
   it('uses the measured 50px activity rail and 244px TickTick collection sidebar', () => {
     const rootPaletteRules = [...css.matchAll(/:root\s*\{([^}]*)\}/gs)]
     const rootPalette = [...rootPaletteRules].reverse().find((rule) => /--activity-width:/.test(rule[1]))?.[1] ?? ''
@@ -94,6 +101,78 @@ describe('desktop layer and semantic color contracts', () => {
   it('marks the compact view controls as no-drag targets in the frameless shell', () => {
     const preferenceButtons = [...css.matchAll(/\.preference-icon-button\s*\{([^}]*)\}/gs)]
     expect(preferenceButtons.at(-1)?.[1]).toMatch(/-webkit-app-region:\s*no-drag/)
+  })
+
+  it('pins board and timeline controls to the workspace edge while list controls follow the center pane', () => {
+    const taskControls = [...css.matchAll(/\.task-view-controls\s*\{([^}]*)\}/gs)]
+    const desktopControls = taskControls.find((rule) => /right:\s*16px/.test(rule[1]))?.[1] ?? ''
+    const listControls = [...css.matchAll(/\.task-view-controls\.list-layout-controls\s*\{([^}]*)\}/gs)].at(-1)?.[1] ?? ''
+
+    expect(desktopControls).toMatch(/right:\s*16px/)
+    expect(desktopControls).toMatch(/left:\s*auto/)
+    expect(desktopControls).toMatch(/top:\s*28px/)
+    expect(listControls).toMatch(/right:\s*auto/)
+    expect(listControls).toMatch(/left:\s*min\(394px,\s*calc\(100%\s*-\s*76px\)\)/)
+  })
+
+  it('preserves the measured TickTick board card width outside the scrollbar gutter', () => {
+    const columns = [...css.matchAll(/\.board-columns\s*\{([^}]*)\}/gs)].at(-1)?.[1] ?? ''
+    const column = [...css.matchAll(/\.board-column\s*\{([^}]*)\}/gs)].at(-1)?.[1] ?? ''
+    const items = [...css.matchAll(/\.board-items\s*\{([^}]*)\}/gs)].at(-1)?.[1] ?? ''
+    const groups = [...css.matchAll(/\.board-task-group\s*\{([^}]*)\}/gs)].at(-1)?.[1] ?? ''
+
+    expect(columns).toMatch(/gap:\s*12px/)
+    expect(column).toMatch(/width:\s*270px/)
+    expect(items).toMatch(/width:\s*270px/)
+    expect(items).toMatch(/scrollbar-color:\s*transparent\s+transparent/)
+    expect(items).toMatch(/scrollbar-gutter:\s*stable/)
+    expect(groups).toMatch(/width:\s*258px/)
+    expect(css).toMatch(/\.board-items::-webkit-scrollbar\s*\{[^}]*width:\s*6px/s)
+    expect(css).toMatch(/\.board-items:hover::-webkit-scrollbar-thumb\s*\{[^}]*background:\s*color-mix/s)
+  })
+
+  it('does not compress a completed-only board heading as the last button', () => {
+    expect(css).toMatch(/\.board-task-group-header > button \+ button\s*\{[^}]*width:\s*28px/s)
+    expect(css).not.toMatch(/\.board-task-group-header > button:last-child\s*\{[^}]*width:\s*28px/s)
+  })
+
+  it('aligns task navigation and structured surfaces to the measured TickTick top inset', () => {
+    const sidebarScroll = [...css.matchAll(/\.sidebar-scroll\s*\{([^}]*)\}/gs)].at(-1)?.[1] ?? ''
+    const navItem = [...css.matchAll(/\.nav-item\s*\{([^}]*)\}/gs)].at(-1)?.[1] ?? ''
+    const structured = [...css.matchAll(/\.main-content\.structured-view > \.list-pane,\s*\.main-content\.structured-view > \.board-view,\s*\.main-content\.structured-view > \.timeline-view\s*\{([^}]*)\}/gs)].at(-1)?.[1] ?? ''
+
+    expect(sidebarScroll).toMatch(/margin-top:\s*27px/)
+    expect(sidebarScroll).toMatch(/padding-left:\s*9px/)
+    expect(navItem).toMatch(/height:\s*38px/)
+    expect(structured).toMatch(/padding-top:\s*12px/)
+  })
+
+  it('aligns the timeline chrome to the measured 62, 99, and 126px baselines', () => {
+    const headerRules = [...css.matchAll(/\.ticktick-timeline \.timeline-list-header\s*\{([^}]*)\}/gs)]
+    const header = headerRules.at(-1)?.[1] ?? ''
+    const monthRules = [...css.matchAll(/\.timeline-month-strip\s*\{([^}]*)\}/gs)]
+    const dateRules = [...css.matchAll(/\.timeline-date-strip\s*\{([^}]*)\}/gs)]
+    const timelineControls = [...css.matchAll(/\.task-view-controls\.timeline-layout-controls\s*\{([^}]*)\}/gs)]
+    const timelinePopovers = [...css.matchAll(/\.task-view-controls\.timeline-layout-controls \.preference-popover\s*\{([^}]*)\}/gs)]
+
+    expect(header).toMatch(/height:\s*42px/)
+    expect(header).toMatch(/min-height:\s*42px/)
+    expect(header).toMatch(/padding-left:\s*21px/)
+    expect(monthRules.at(-1)?.[1]).toMatch(/height:\s*37px/)
+    expect(dateRules.at(-1)?.[1]).toMatch(/height:\s*27px/)
+    expect(timelineControls.at(-1)?.[1]).toMatch(/top:\s*calc\(var\(--window-content-top-inset\) \+ 8px\)/)
+    expect(timelinePopovers.at(-1)?.[1]).toMatch(/top:\s*28px/)
+  })
+
+  it('keeps week-density task titles readable above the date marker', () => {
+    expect(css).toMatch(/\.timeline-task-pill\s*\{[^}]*position:\s*relative[^}]*z-index:\s*1/s)
+    expect(css).toMatch(/\.ticktick-timeline\[data-timeline-scale="week"\] \.timeline-task-pill\s*\{[^}]*margin-inline:\s*3px[^}]*padding-inline:\s*6px/s)
+    expect(css).toMatch(/\.ticktick-timeline\[data-timeline-scale="week"\] \.timeline-task-pill > span\s*\{[^}]*text-overflow:\s*clip/s)
+  })
+
+  it('renders task sort and more controls as unframed icons', () => {
+    expect(css).toMatch(/\.task-view-controls \.preference-icon-button\s*\{[^}]*border:\s*0[^}]*background:\s*transparent/s)
+    expect(css).toMatch(/\.task-view-controls \.view-preference-options\.is-open > \.preference-icon-button\s*\{\s*background:\s*transparent/s)
   })
 
   it('limits the frameless drag region to the task header copy, leaving view controls clickable', () => {
@@ -210,10 +289,11 @@ describe('desktop layer and semantic color contracts', () => {
     expect(detailClose).toMatch(/-webkit-app-region:\s*no-drag/)
   })
 
-  it('layers grouping and sorting choices as a cascading TickTick-style popover', () => {
+  it('opens grouping and sorting choices below the parent popover', () => {
     expect(css).toMatch(/\.preference-choice-row\s*\{[^}]*min-height:\s*44px/s)
     expect(css).toMatch(/\.preference-submenu\s*\{[^}]*position:\s*absolute/s)
     expect(css).toMatch(/\.preference-submenu\s*\{[^}]*border-radius:\s*16px/s)
+    expect(css).toMatch(/\.direct-sort-popover \.preference-submenu\s*\{[^}]*top:\s*calc\(100%\s*\+\s*6px\)[^}]*right:\s*0/s)
   })
 
   it('keeps task-menu action glyphs left-aligned while reserving the far edge for real submenu chevrons', () => {
@@ -261,6 +341,21 @@ describe('desktop layer and semantic color contracts', () => {
     const workspaceHeadings = [...css.matchAll(/\.list-header h1,\s*\.feature-header h1\s*\{([^}]*)\}/gs)]
 
     expect(workspaceHeadings.at(-1)?.[1]).toMatch(/font-size:\s*20px/)
+  })
+
+  it('keeps every task-list grouping heading on one shared typography scale', () => {
+    const headingRules = [...css.matchAll(/\.task-group-heading,\s*\.completed-section-heading\s*\{([^}]*)\}/gs)]
+    const countRules = [...css.matchAll(/\.task-group-heading small,\s*\.completed-section-heading small\s*\{([^}]*)\}/gs)]
+    const heading = headingRules.at(-1)?.[1] ?? ''
+    const count = countRules.at(-1)?.[1] ?? ''
+
+    expect(heading).toMatch(/color:\s*var\(--text\)/)
+    expect(heading).toMatch(/font-size:\s*14px/)
+    expect(heading).toMatch(/font-weight:\s*700/)
+    expect(count).toMatch(/color:\s*var\(--text-muted\)/)
+    expect(count).toMatch(/font-size:\s*12px/)
+    expect(count).toMatch(/font-weight:\s*400/)
+    expect(css).not.toMatch(/:root\[data-theme="light"\]\[data-theme-source="color"\]\[data-color-theme="blue"\]\s+\.task-group-heading\s*\{/)
   })
 
   it('keeps eight colour theme swatches in each desktop row', () => {
@@ -534,7 +629,7 @@ describe('desktop layer and semantic color contracts', () => {
     const layers = [...css.matchAll(/\.filter-create-layer\s*\{([^}]*)\}/gs)]
     const dialogs = [...css.matchAll(/\.filter-create-dialog\s*\{([^}]*)\}/gs)]
     const advancedDialogs = [...css.matchAll(/\.filter-create-dialog-advanced\s*\{([^}]*)\}/gs)]
-    const advancedToolbars = [...css.matchAll(/\.filter-create-advanced-toolbar\s*\{([^}]*)\}/gs)]
+    const chainLists = [...css.matchAll(/\.filter-chain-list\s*\{([^}]*)\}/gs)]
     const rows = [...css.matchAll(/\.filter-create-row\s*\{([^}]*)\}/gs)]
     const layer = layers.find((rule) => /position:\s*fixed/.test(rule[1]))?.[1] ?? ''
     const dialog = dialogs.find((rule) => /width:\s*min\(600px/.test(rule[1]))?.[1] ?? ''
@@ -547,7 +642,8 @@ describe('desktop layer and semantic color contracts', () => {
     expect(dialog).toMatch(/border-radius:\s*18px/)
     expect(advancedDialogs.at(-1)?.[1]).toMatch(/width:\s*min\(560px,\s*100%\)/)
     expect(advancedDialogs.at(-1)?.[1]).toMatch(/min-height:\s*454px/)
-    expect(advancedToolbars.at(-1)?.[1]).toMatch(/display:\s*flex/)
+    expect(chainLists.at(-1)?.[1]).toMatch(/display:\s*flex/)
+    expect(chainLists.at(-1)?.[1]).toMatch(/flex-wrap:\s*wrap/)
     expect(row).toMatch(/grid-template-columns:\s*88px\s+minmax\(0,\s*1fr\)/)
     expect(css).toMatch(/body:has\(\.filter-create-layer\)\s+\.floating-menu\.settings-select-menu\s*\{[^}]*z-index:\s*calc\(var\(--z-modal\)\s*\+\s*1\)/s)
     expect(css).toMatch(/\.floating-menu\.filter-option-menu\s*\{[^}]*z-index:\s*calc\(var\(--z-modal\)\s*\+\s*1\)/s)

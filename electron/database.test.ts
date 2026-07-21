@@ -116,7 +116,7 @@ describe('DoitDatabase', () => {
     expect(database.getLists().lists.find((list) => list.id === 'inbox')).toBeTruthy()
     expect(database.listTasks({ scope: { kind: 'smart', view: 'all' } }).length).toBeGreaterThan(0)
     expect(database.getLists().folders.some((folder) => folder.name === '示例工作区')).toBe(true)
-    expect(database.schemaVersion()).toBe(12)
+    expect(database.schemaVersion()).toBe(15)
     expect(database.getLists().lists.find((list) => list.id === 'inbox')).toMatchObject({ contentType: 'mixed', viewType: 'list', smartVisibility: 'all' })
     database.close()
   })
@@ -303,7 +303,7 @@ describe('DoitDatabase', () => {
     expect(lists['notes-only'].contentType).toBe('note')
     expect(lists.mixed.contentType).toBe('mixed')
     expect(lists.empty.contentType).toBe('task')
-    expect(database.schemaVersion()).toBe(12)
+    expect(database.schemaVersion()).toBe(15)
     database.close()
   })
 
@@ -353,7 +353,7 @@ describe('DoitDatabase', () => {
     const raw = new Database(file)
     raw.exec(`
       CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL);
-      INSERT INTO schema_migrations(version, applied_at) VALUES (13, '2026-07-17T00:00:00.000Z');
+      INSERT INTO schema_migrations(version, applied_at) VALUES (16, '2026-07-21T00:00:00.000Z');
       CREATE TABLE future_marker (value TEXT NOT NULL);
       INSERT INTO future_marker(value) VALUES ('preserve-me');
     `)
@@ -398,7 +398,7 @@ describe('DoitDatabase', () => {
     raw.close()
 
     const migrated = new DoitDatabase(file)
-    expect(migrated.schemaVersion()).toBe(12)
+    expect(migrated.schemaVersion()).toBe(15)
     expect(migrated.listFocusRecords().map((record) => ({ id: record.id, pomodoroCount: record.pomodoroCount }))).toEqual([
       { id: 'old-stopwatch', pomodoroCount: 0 },
       { id: 'old-pomodoro', pomodoroCount: 1 }
@@ -428,12 +428,19 @@ describe('DoitDatabase', () => {
     const directory = mkdtempSync(join(tmpdir(), 'doit-v1-backup-'))
     directories.push(directory)
     const source = join(directory, 'backup.db')
-    createV1Database(source).close()
+    const legacy = createV1Database(source)
+    legacy.prepare(`
+      INSERT INTO tasks(id, list_id, title, status, timezone, position, created_at, updated_at, completed_at, deleted_at)
+      VALUES ('legacy-activity', 'inbox', '历史任务', 'deleted', 'Asia/Shanghai', 1,
+        '2026-07-10T08:00:00.000Z', '2026-07-12T08:00:00.000Z', '2026-07-11T08:00:00.000Z', '2026-07-12T08:00:00.000Z')
+    `).run()
+    legacy.close()
     const target = join(directory, 'doit.db')
     copyFileSync(source, target)
     const database = new DoitDatabase(target)
-    expect(database.schemaVersion()).toBe(12)
+    expect(database.schemaVersion()).toBe(15)
     expect(database.getLists().lists.find((list) => list.id === 'inbox')?.contentType).toBe('mixed')
+    expect(database.listActivities('inbox').items.filter((item) => item.taskId === 'legacy-activity').map((item) => item.action)).toEqual(['deleted', 'completed', 'created'])
     database.close()
   })
 
@@ -454,7 +461,7 @@ describe('DoitDatabase', () => {
     expect(database.getTask('legacy-task').checkItems).toEqual([
       { id: 'legacy-check', taskId: 'legacy-task', title: '旧检查事项', completed: true, position: 7, dueAt: null, reminderAt: null }
     ])
-    expect(database.schemaVersion()).toBe(12)
+    expect(database.schemaVersion()).toBe(15)
     database.close()
 
     const inspected = new Database(file, { readonly: true })
@@ -566,6 +573,78 @@ describe('DoitDatabase', () => {
     expect(database.restoreList(list.id)).toMatchObject({ archivedAt: null, pinned: true })
     expect(database.getLists().lists.map((item) => item.id)).toContain(list.id)
     database.close()
+  })
+
+  it('persists filter pinning and orders pinned filters before unpinned filters', () => {
+    const database = createDatabase()
+    const first = database.createFilter('普通过滤器', { kind: 'condition', field: 'keyword', operator: 'contains', value: '普通' })
+    const second = database.createFilter('置顶过滤器', { kind: 'condition', field: 'keyword', operator: 'contains', value: '置顶' })
+    database.updateFilter(first.id, { position: 1 })
+    expect(database.updateFilter(second.id, { position: 2, pinned: true })).toMatchObject({ pinned: true })
+    expect(database.getFilters().map((filter) => filter.id)).toEqual([second.id, first.id])
+
+    const databasePath = database.filePath
+    database.close()
+    const reopened = new DoitDatabase(databasePath)
+    expect(reopened.getFilters().find((filter) => filter.id === second.id)).toMatchObject({ pinned: true })
+    expect(reopened.updateFilter(second.id, { pinned: false })).toMatchObject({ pinned: false })
+    reopened.close()
+  })
+
+  it('migrates version 12 filters to unpinned version 13 rows', () => {
+    const directory = mkdtempSync(join(tmpdir(), 'doit-filter-pin-migration-'))
+    directories.push(directory)
+    const file = join(directory, 'doit.db')
+    const database = new DoitDatabase(file)
+    const filter = database.createFilter('旧过滤器', { kind: 'condition', field: 'keyword', operator: 'contains', value: '旧' })
+    database.close()
+
+    const raw = new Database(file)
+    raw.exec(`
+      DROP INDEX IF EXISTS idx_filters_pinned_position;
+      CREATE TABLE filters_v12 (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        expression_json TEXT NOT NULL,
+        position REAL NOT NULL,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+      INSERT INTO filters_v12(id, name, expression_json, position, created_at, updated_at)
+        SELECT id, name, expression_json, position, created_at, updated_at FROM filters;
+      DROP TABLE filters;
+      ALTER TABLE filters_v12 RENAME TO filters;
+      CREATE INDEX idx_filters_position ON filters(position);
+      DELETE FROM schema_migrations WHERE version = 13;
+    `)
+    raw.close()
+
+    const migrated = new DoitDatabase(file)
+    expect(migrated.schemaVersion()).toBe(15)
+    expect(migrated.getFilters().find((item) => item.id === filter.id)).toMatchObject({ pinned: false })
+    migrated.close()
+  })
+
+  it('migrates version 14 view preferences to the default day timeline scale', () => {
+    const directory = mkdtempSync(join(tmpdir(), 'doit-timeline-scale-migration-'))
+    directories.push(directory)
+    const file = join(directory, 'doit.db')
+    const database = new DoitDatabase(file)
+    const list = createList(database, '旧时间线清单')
+    database.updateViewPreference({ kind: 'list', listId: list.id }, { layout: 'timeline' })
+    database.close()
+
+    const raw = new Database(file)
+    raw.exec(`
+      ALTER TABLE view_preferences DROP COLUMN timeline_scale;
+      DELETE FROM schema_migrations WHERE version = 15;
+    `)
+    raw.close()
+
+    const migrated = new DoitDatabase(file)
+    expect(migrated.schemaVersion()).toBe(15)
+    expect(migrated.getViewPreference({ kind: 'list', listId: list.id })).toMatchObject({ layout: 'timeline', timelineScale: 'day' })
+    migrated.close()
   })
 
   it('merges tag assignments, defaults, filters, and child placement into the selected tag', () => {
@@ -1075,7 +1154,10 @@ describe('DoitDatabase', () => {
     const filter = database.createFilter('发布重点', expression)
     expect(database.previewFilter(expression).map((task) => task.id)).toEqual([matching.id])
     expect(database.listTasks({ scope: { kind: 'filter', filterId: filter.id } }).map((task) => task.id)).toEqual([matching.id])
-    expect(database.updateViewPreference({ kind: 'list', listId: list.id }, { layout: 'board', groupMode: 'custom', sortDirection: 'desc' })).toMatchObject({ layout: 'board', groupMode: 'custom', sortDirection: 'desc' })
+    expect(database.updateViewPreference({ kind: 'list', listId: list.id }, { layout: 'board', timelineScale: 'week', groupMode: 'custom', sortDirection: 'desc' })).toMatchObject({ layout: 'board', timelineScale: 'week', groupMode: 'custom', sortDirection: 'desc' })
+    expect(database.getViewPreference({ kind: 'smart', view: 'today' })).toMatchObject({ timelineScale: 'day' })
+    expect(database.updateViewPreference({ kind: 'smart', view: 'today' }, { timelineScale: 'week' })).toMatchObject({ timelineScale: 'week' })
+    expect(database.getViewPreference({ kind: 'smart', view: 'inbox' })).toMatchObject({ timelineScale: 'day' })
     database.removeTag(parent.id)
     expect(database.getTags().find((tag) => tag.id === child.id)?.parentTagId).toBeNull()
     database.close()
@@ -1112,7 +1194,7 @@ describe('DoitDatabase', () => {
     const database = new DoitDatabase(file, true, false)
     expect(database.schemaVersion()).toBe(1)
     database.migrateToLatest()
-    expect(database.schemaVersion()).toBe(12)
+    expect(database.schemaVersion()).toBe(15)
     database.close()
   })
 
@@ -1479,6 +1561,56 @@ describe('DoitDatabase', () => {
     expect(candidates.find((item) => item.reminderId === relative.reminderId)?.firedAt).toBeNull()
     expect(candidates.find((item) => item.reminderId === absolute.reminderId)?.firedAt).not.toBeNull()
     expect(candidates.find((item) => item.reminderId === checkReminder.reminderId)?.firedAt).not.toBeNull()
+    database.close()
+  })
+
+  it('moves a section and all of its contents to a compatible list', () => {
+    const database = createDatabase()
+    const source = createList(database, '来源', { contentType: 'task' })
+    const target = createList(database, '目标', { contentType: 'task' })
+    const noteOnly = createList(database, '笔记', { contentType: 'note' })
+    const section = database.createSection(source.id, '进行中')
+    const task = database.createTask({ title: '栏目任务', listId: source.id, sectionId: section.id })
+
+    expect(() => database.moveSection(section.id, noteOnly.id)).toThrow('目标清单仅支持笔记')
+    expect(database.moveSection(section.id, target.id)).toMatchObject({ id: section.id, listId: target.id })
+    expect(database.getTask(task.id)).toMatchObject({ listId: target.id, sectionId: section.id })
+    expect(database.getSections(source.id)).toEqual([])
+    expect(database.getSections(target.id).map((item) => item.id)).toContain(section.id)
+    database.close()
+  })
+
+  it('records task lifecycle activity, paginates stably, and retains snapshots after permanent deletion', () => {
+    const database = createDatabase()
+    const list = createList(database, '动态清单')
+    const parent = database.createTask({ title: '父任务', listId: list.id })
+    const child = database.createTask({ title: '子任务', listId: list.id, parentTaskId: parent.id })
+
+    database.completeTask(parent.id)
+    database.restoreTask(parent.id)
+    database.removeTask(child.id)
+
+    const firstPage = database.listActivities(list.id, undefined, 3)
+    const secondPage = database.listActivities(list.id, firstPage.nextCursor ?? undefined, 3)
+    expect(firstPage.nextCursor).not.toBeNull()
+    expect(new Set([...firstPage.items, ...secondPage.items].map((item) => item.id)).size).toBe(firstPage.items.length + secondPage.items.length)
+    expect(database.listActivities(list.id).items.filter((item) => item.action === 'completed').map((item) => item.taskId)).toEqual(expect.arrayContaining([parent.id, child.id]))
+
+    database.emptyTrash()
+    const deletedSnapshot = database.listActivities(list.id).items.find((item) => item.taskId === child.id && item.action === 'deleted')
+    expect(deletedSnapshot).toMatchObject({ taskTitle: '子任务', taskExists: false })
+    database.close()
+  })
+
+  it('clears activity when its list is deleted', () => {
+    const database = createDatabase()
+    const list = createList(database, '待删除清单')
+    database.createTask({ title: '会被清理的动态', listId: list.id })
+    expect(database.listActivities(list.id).items).toHaveLength(1)
+    database.removeList(list.id)
+    const raw = new Database(database.filePath, { readonly: true })
+    expect((raw.prepare('SELECT COUNT(*) AS count FROM list_activities WHERE list_id = ?').get(list.id) as { count: number }).count).toBe(0)
+    raw.close()
     database.close()
   })
 })

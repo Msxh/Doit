@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest'
-import { calendarRangeInputSchema, conditionSchema, focusRecordSchema, focusSessionSchema, focusStatsRangeInputSchema, habitFrequencySchema, habitStatsRangeInputSchema, idSchema, occurrenceKeySchema, occurrenceSchema, orderedIdsSchema, settingsPatchSchema, taskInputSchema } from './ipc'
+import { activityListInputSchema, calendarRangeInputSchema, conditionSchema, filterPatchSchema, focusRecordSchema, focusSessionSchema, focusStatsRangeInputSchema, habitFrequencySchema, habitStatsRangeInputSchema, idSchema, occurrenceKeySchema, occurrenceSchema, orderedIdsSchema, settingsPatchSchema, taskInputSchema, viewPreferencePatchSchema } from './ipc'
 
 describe('IPC validation boundaries', () => {
   it('accepts valid task schedules and rejects impossible dates or timezones', () => {
@@ -53,6 +53,25 @@ describe('IPC validation boundaries', () => {
     expect(conditionSchema.safeParse({ kind: 'condition', field: 'status', operator: 'is', value: 'abandoned' }).success).toBe(true)
   })
 
+  it('bounds list activity pagination parameters', () => {
+    expect(activityListInputSchema.safeParse({ listId: 'inbox', limit: 50 }).success).toBe(true)
+    expect(activityListInputSchema.safeParse({ listId: 'inbox', cursor: '', limit: 50 }).success).toBe(false)
+    expect(activityListInputSchema.safeParse({ listId: 'inbox', limit: 101 }).success).toBe(false)
+  })
+
+  it('accepts the extended grouping, sorting, and date-display preferences', () => {
+    expect(viewPreferencePatchSchema.safeParse({ groupMode: 'created', sortMode: 'updated', timelineScale: 'week', dateDisplayMode: 'countdown' }).success).toBe(true)
+    expect(viewPreferencePatchSchema.safeParse({ sortMode: 'tag' }).success).toBe(true)
+    expect(viewPreferencePatchSchema.safeParse({ timelineScale: 'month' }).success).toBe(false)
+    expect(viewPreferencePatchSchema.safeParse({ dateDisplayMode: 'relative-hours' }).success).toBe(false)
+  })
+
+  it('accepts only boolean filter pin updates', () => {
+    expect(filterPatchSchema.safeParse({ pinned: true }).success).toBe(true)
+    expect(filterPatchSchema.safeParse({ pinned: false }).success).toBe(true)
+    expect(filterPatchSchema.safeParse({ pinned: 'true' }).success).toBe(false)
+  })
+
   it('accepts tri-state smart lists, appearance icons, expanded color themes, and sidebar count modes while keeping legacy booleans compatible', () => {
     expect(settingsPatchSchema.safeParse({ smartLists: { abandoned: 'nonempty', tomorrow: 'hide', today: true }, sidebarSections: { tags: false }, appearance: { colorTheme: 'teal', accentColor: '#6AAEB3', customThemeColors: ['#123456'], appIcon: 'rose', sidebarCountMode: 'tasks', showListColors: false } }).success).toBe(true)
     expect(settingsPatchSchema.safeParse({ smartLists: { abandoned: 'sometimes' } }).success).toBe(false)
@@ -70,6 +89,12 @@ describe('IPC validation boundaries', () => {
     if (result.success) expect(result.data.appearance?.backgroundPreset).toBe('city-tokyo')
     if (result.success) expect(result.data.appearance?.themeSource).toBe('image')
     expect(settingsPatchSchema.safeParse({ appearance: { themeSource: 'gradient' } }).success).toBe(false)
+  })
+
+  it('accepts only supported task detail presentation settings', () => {
+    expect(settingsPatchSchema.safeParse({ taskDetailStyle: 'sidebar' }).success).toBe(true)
+    expect(settingsPatchSchema.safeParse({ taskDetailStyle: 'modal' }).success).toBe(true)
+    expect(settingsPatchSchema.safeParse({ taskDetailStyle: 'window' }).success).toBe(false)
   })
 
   it('normalizes and validates local personal information', () => {

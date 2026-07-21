@@ -1,26 +1,26 @@
-import { useState } from 'react'
-import { AlertTriangle, CalendarDays, Flag, Repeat2 } from 'lucide-react'
-import type { CreateTaskInput, GroupMode, ListDTO, RelocateTaskInput, SectionDTO, SettingsDTO, TagDTO, TaskDTO, TaskPatchInput } from '../../shared/types'
-import { buildTimelineModel } from '../../shared/timeline'
-import { useAppStore } from '../store'
-import QuickAddBar from './QuickAddBar'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { AlertTriangle, ChevronDown, ChevronLeft, ChevronRight, Repeat2 } from 'lucide-react'
+import type { GroupMode, ListDTO, RelocateTaskInput, SectionDTO, SettingsDTO, TagDTO, TaskDTO, TaskPatchInput, TaskScope, TimelineScale } from '../../shared/types'
+import { addCalendarDays, dateKeyInTimeZone } from '../../shared/zonedDate'
+import { buildTimelineModel, buildTimelineWindow, initialTimelineStart, placeTimelineItems, type TimelineItem, type TimelinePlacement } from '../../shared/timeline'
 import { groupTasks } from '../taskGrouping'
-import SectionManager from './SectionManager'
+import ListIcon from './ListIcon'
 import TaskViewActionsMenu, { contextMenuState, type TaskViewMenuState } from './TaskViewActionsMenu'
 
 interface Props {
   title: string
+  scope: TaskScope
+  activeList?: ListDTO | null
   tasks: TaskDTO[]
   lists?: ListDTO[]
   sections?: SectionDTO[]
   tags?: TagDTO[]
   settings?: SettingsDTO
   groupMode?: GroupMode
+  timelineScale: TimelineScale
   loading: boolean
+  onTimelineScaleChange: (scale: TimelineScale) => Promise<void>
   onSelect: (id: string) => void
-  defaultTaskDate?: string | null
-  onCreateTask: (input: CreateTaskInput) => Promise<unknown>
-  onCreateFromTemplate?: (templateId: string, overrides: Partial<CreateTaskInput>) => Promise<unknown>
   weekStartsOn?: 0 | 1
   timeZone?: string
   onUpdate?: (id: string, patch: TaskPatchInput, revision: number) => Promise<TaskDTO>
@@ -37,19 +37,83 @@ interface Props {
   onOpenTaskStickyNote?: (task: TaskDTO) => Promise<unknown>
   onConvertTaskToNote?: (task: TaskDTO) => Promise<unknown>
   onCreateTag?: (name: string) => Promise<TagDTO>
-  onCreateSection?: (name: string) => Promise<void>
-  onUpdateSection?: (section: SectionDTO, name: string) => Promise<void>
-  onRemoveSection?: (section: SectionDTO) => Promise<void>
-  onReorderSections?: (ids: string[]) => Promise<void>
 }
 
-export default function TimelineView({ title, tasks, lists = [], sections = [], tags = [], settings, groupMode = 'none', loading, onSelect, defaultTaskDate, onCreateTask, onCreateFromTemplate, weekStartsOn = 0, timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone, onUpdate, onRelocate, onToggleCompletion, onAbandonTask, onSkipTaskOccurrence, onRestoreTask, onRemoveTask, onOpenSubtask, onStartTaskFocus, onDuplicateTask, onCopyTaskLink, onOpenTaskStickyNote, onConvertTaskToNote, onCreateTag, onCreateSection, onUpdateSection, onRemoveSection, onReorderSections }: Props) {
-  const quickAddSignal = useAppStore((state) => state.quickAddSignal)
+const DAY_COLUMN_WIDTH = 104
+const WEEK_COLUMN_WIDTH = 46
+const DEFAULT_DAY_COLUMNS = 8
+const DEFAULT_WEEK_COLUMNS = 18
+
+export default function TimelineView({ title, scope, activeList = null, tasks, lists = [], sections = [], tags = [], settings, groupMode = 'none', timelineScale, loading, onTimelineScaleChange, onSelect, weekStartsOn = 0, timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone, onUpdate, onRelocate, onToggleCompletion, onAbandonTask, onSkipTaskOccurrence, onRestoreTask, onRemoveTask, onOpenSubtask, onStartTaskFocus, onDuplicateTask, onCopyTaskLink, onOpenTaskStickyNote, onConvertTaskToNote, onCreateTag }: Props) {
+  const gridRef = useRef<HTMLDivElement>(null)
+  const scaleRootRef = useRef<HTMLDivElement>(null)
+  const initializedScopeRef = useRef<string | null>(null)
+  const previousVisibleDaysRef = useRef(timelineScale === 'day' ? DEFAULT_DAY_COLUMNS : DEFAULT_WEEK_COLUMNS)
+  const [gridWidth, setGridWidth] = useState(0)
+  const [rangeStart, setRangeStart] = useState(() => addCalendarDays(dateKeyInTimeZone(new Date(), timeZone), -1))
+  const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(new Set())
+  const [scaleOpen, setScaleOpen] = useState(false)
   const [menuState, setMenuState] = useState<TaskViewMenuState | null>(null)
-  const model = buildTimelineModel(tasks)
-  const dayIndex = new Map(model.days.map((day, index) => [day, index]))
-  const tableStyle = { '--timeline-columns': model.days.length, '--timeline-width': `${Math.max(model.days.length * 38, 760)}px` } as React.CSSProperties
-  const groups = groupTasks(tasks, groupMode === 'time' ? 'none' : groupMode, sections, lists, tags, timeZone)
+  const scopeKey = useMemo(() => JSON.stringify(scope), [scope])
+  const today = dateKeyInTimeZone(new Date(), timeZone)
+  const visibleDays = useMemo(() => {
+    if (!gridWidth) return timelineScale === 'day' ? DEFAULT_DAY_COLUMNS : DEFAULT_WEEK_COLUMNS
+    const target = timelineScale === 'day' ? DAY_COLUMN_WIDTH : WEEK_COLUMN_WIDTH
+    const minimum = timelineScale === 'day' ? 4 : 7
+    return Math.max(minimum, Math.floor(gridWidth / target))
+  }, [gridWidth, timelineScale])
+  const model = useMemo(() => buildTimelineModel(tasks, new Date(), timeZone), [tasks, timeZone])
+  const timelineWindow = useMemo(() => buildTimelineWindow(rangeStart, visibleDays), [rangeStart, visibleDays])
+  const effectiveGroupMode = groupMode === 'time' ? 'none' : groupMode
+  const taskGroups = useMemo(() => groupTasks(tasks, effectiveGroupMode, sections, lists, tags, timeZone), [effectiveGroupMode, lists, sections, tags, tasks, timeZone])
+  const scheduledByTask = useMemo(() => new Map(model.scheduled.map((item) => [item.task.id, item])), [model.scheduled])
+
+  useEffect(() => {
+    const element = gridRef.current
+    if (!element) return
+    const measure = () => setGridWidth(element.clientWidth)
+    measure()
+    if (typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(measure)
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [])
+
+  useEffect(() => {
+    initializedScopeRef.current = null
+    setCollapsedGroups(new Set())
+  }, [scopeKey])
+
+  useEffect(() => {
+    if (loading || initializedScopeRef.current === scopeKey) return
+    setRangeStart(initialTimelineStart(model, visibleDays, new Date(), timeZone))
+    initializedScopeRef.current = scopeKey
+    previousVisibleDaysRef.current = visibleDays
+  }, [loading, model, scopeKey, timeZone, visibleDays])
+
+  useEffect(() => {
+    const previous = previousVisibleDaysRef.current
+    if (previous === visibleDays) return
+    setRangeStart((current) => addCalendarDays(current, Math.floor((previous - visibleDays) / 2)))
+    previousVisibleDaysRef.current = visibleDays
+  }, [visibleDays])
+
+  useEffect(() => {
+    if (!scaleOpen) return
+    const closeOutside = (event: PointerEvent) => {
+      if (event.target instanceof Node && !scaleRootRef.current?.contains(event.target)) setScaleOpen(false)
+    }
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setScaleOpen(false)
+    }
+    document.addEventListener('pointerdown', closeOutside)
+    window.addEventListener('keydown', closeOnEscape)
+    return () => {
+      document.removeEventListener('pointerdown', closeOutside)
+      window.removeEventListener('keydown', closeOnEscape)
+    }
+  }, [scaleOpen])
+
   const openPointerMenu = (task: TaskDTO, event: React.MouseEvent<HTMLButtonElement>) => {
     event.preventDefault()
     setMenuState(contextMenuState(task, event.currentTarget, { x: event.clientX, y: event.clientY }))
@@ -59,44 +123,101 @@ export default function TimelineView({ title, tasks, lists = [], sections = [], 
     event.preventDefault()
     setMenuState(contextMenuState(task, event.currentTarget, null))
   }
+  const moveWindow = (direction: -1 | 1) => setRangeStart((current) => addCalendarDays(current, direction * visibleDays))
+  const showToday = () => setRangeStart(addCalendarDays(today, -1))
+  const selectScale = (scale: TimelineScale) => {
+    setScaleOpen(false)
+    if (scale !== timelineScale) void onTimelineScaleChange(scale)
+  }
+  const toggleGroup = (groupId: string) => setCollapsedGroups((current) => {
+    const next = new Set(current)
+    if (next.has(groupId)) next.delete(groupId)
+    else next.add(groupId)
+    return next
+  })
 
   return (
-    <section className="timeline-view" aria-labelledby="timeline-title">
-      <header className="list-header"><div><h1 id="timeline-title" data-detail-focus-fallback tabIndex={-1}>{title}</h1><span>{tasks.length} 项 · {model.rangeStart} 至 {model.rangeEnd}</span></div>{groupMode === 'custom' && onCreateSection && onUpdateSection && onRemoveSection && onReorderSections && <SectionManager sections={sections} onCreate={onCreateSection} onUpdate={onUpdateSection} onRemove={onRemoveSection} onReorder={onReorderSections} />}</header>
-      <QuickAddBar contentType="task" focusSignal={quickAddSignal} defaultTaskDate={defaultTaskDate} lists={lists} tags={tags} settings={settings} onCreateTask={onCreateTask} onCreateFromTemplate={onCreateFromTemplate} onCreateNote={async () => undefined} />
-      {loading ? <div className="timeline-loading" aria-label="正在加载" /> : (
-        <div className="timeline-scroll">
-          <div className="timeline-table" style={tableStyle}>
-            <div className="timeline-axis-label">任务</div>
-            <div className="timeline-axis">{model.days.map((day) => <span key={day} className={isWeekend(day) ? 'weekend' : ''}><strong>{day.slice(8)}</strong><small>{day.slice(5, 7)}月</small></span>)}</div>
-            {groups.flatMap((group) => {
-              const taskIds = new Set(group.tasks.map((task) => task.id))
-              const rows: React.ReactNode[] = []
-              if (groupMode !== 'none' && groupMode !== 'time') rows.push(<div className="timeline-group-label" key={`group:${group.id}`}>{group.title}<span>{group.tasks.length}</span></div>)
-              rows.push(...model.scheduled.filter((item) => taskIds.has(item.task.id)).map((item) => {
-              const start = dayIndex.get(item.startDay!) ?? 0
-              const end = dayIndex.get(item.endDay!) ?? start
-              return (
-                <div className="timeline-task-row" key={item.task.id}>
-                  <button className="timeline-task-name" onClick={() => onSelect(item.task.id)} onContextMenu={(event) => openPointerMenu(item.task, event)} onKeyDown={(event) => openKeyboardMenu(item.task, event)}><Flag className={`priority-indicator priority-${item.task.priority}`} size={13} aria-hidden="true" /><span>{item.task.title}{item.task.parentPath.length > 0 && <small className="parent-path">{item.task.parentPath.map((parent) => parent.title).join(' › ')}</small>}</span></button>
-                  <div className="timeline-track">
-                    <button className={`timeline-bar kind-${item.kind}${item.allDay ? ' all-day' : ''}`} style={{ gridColumn: `${start + 1} / ${end + 2}` }} onClick={() => onSelect(item.task.id)} onContextMenu={(event) => openPointerMenu(item.task, event)} onKeyDown={(event) => openKeyboardMenu(item.task, event)} title={item.kind === 'invalid' ? '开始时间晚于截止时间，请打开详情修正' : [...item.task.parentPath.map((parent) => parent.title), item.task.title].join(' › ')}>
-                      {item.kind === 'invalid' && <AlertTriangle size={13} />}{item.task.repeatRule && <Repeat2 size={12} />}<span>{item.task.title}</span>
-                    </button>
-                  </div>
-                </div>
-              )
-              }))
-              return rows
+    <section className="timeline-view ticktick-timeline" data-timeline-scale={timelineScale} aria-labelledby="timeline-title">
+      <header className="list-header timeline-list-header">
+        <div className="list-header-copy">
+          <span className="list-header-mark" aria-hidden="true"><WorkspaceGlyph /></span>
+          {activeList && <span className="timeline-list-header-identity" aria-hidden="true"><ListIcon icon={activeList.icon} color={activeList.color} size={20} decorative /></span>}
+          <h1 id="timeline-title" data-detail-focus-fallback tabIndex={-1}>{title}</h1>
+        </div>
+      </header>
+
+      <div className="timeline-grid-shell" ref={gridRef}>
+        <div className="timeline-month-strip" style={columnStyle(visibleDays)}>
+          {timelineWindow.months.map((month) => <span key={month.key} style={{ gridColumn: `${month.startColumn + 1} / span ${month.span}` }}>{month.label}</span>)}
+          <div className="timeline-range-controls">
+            <button type="button" className="timeline-today-button" onClick={showToday}>今天</button>
+            <div ref={scaleRootRef} className={`timeline-scale-control${scaleOpen ? ' open' : ''}`}>
+              <button type="button" aria-label="时间线密度" aria-haspopup="menu" aria-expanded={scaleOpen} onClick={() => setScaleOpen((current) => !current)}><span>{timelineScale === 'day' ? '日' : '周'}</span><ChevronDown size={14} /></button>
+              {scaleOpen && <div className="timeline-scale-menu" role="menu" aria-label="时间线密度选项">
+                <button type="button" role="menuitemradio" aria-checked={timelineScale === 'day'} onClick={() => selectScale('day')}>日</button>
+                <button type="button" role="menuitemradio" aria-checked={timelineScale === 'week'} onClick={() => selectScale('week')}>周</button>
+              </div>}
+            </div>
+          </div>
+        </div>
+
+        <div className="timeline-date-strip" style={columnStyle(visibleDays)}>
+          {timelineWindow.days.map((day) => <span key={day} className={`${day === today ? 'today' : ''}${isWeekend(day) ? ' weekend' : ''}`}>{Number(day.slice(8))}</span>)}
+          <button type="button" className="timeline-page-button previous" aria-label="上一组日期" onClick={() => moveWindow(-1)}><ChevronLeft size={15} /></button>
+          <button type="button" className="timeline-page-button next" aria-label="下一组日期" onClick={() => moveWindow(1)}><ChevronRight size={15} /></button>
+        </div>
+
+        {loading ? <div className="timeline-loading" aria-label="正在加载" /> : <div className="timeline-grid-body">
+          <div className="timeline-column-background" style={columnStyle(visibleDays)} aria-hidden="true">
+            {timelineWindow.days.map((day, index) => <span key={day} className={`${index % 2 ? 'alternate' : ''}${day === today ? ' today' : ''}${isWeekend(day) ? ' weekend' : ''}`} />)}
+          </div>
+          <div className="timeline-groups">
+            {taskGroups.map((group) => {
+              const items = group.tasks.map((task) => scheduledByTask.get(task.id)).filter((item): item is TimelineItem => Boolean(item))
+              const placements = placeTimelineItems(items, timelineWindow)
+              const collapsed = effectiveGroupMode !== 'none' && collapsedGroups.has(group.id)
+              const laneCount = placements.reduce((count, placement) => Math.max(count, placement.lane + 1), 0)
+              const height = collapsed ? 42 : Math.max(80, laneCount * 40 + 8)
+              return <section key={group.id} className={`timeline-group${effectiveGroupMode === 'none' ? ' ungrouped' : ''}${collapsed ? ' collapsed' : ''}`} style={effectiveGroupMode === 'none' ? undefined : { height }}>
+                {effectiveGroupMode !== 'none' && <button type="button" className="timeline-group-toggle" aria-expanded={!collapsed} onClick={() => toggleGroup(group.id)}>{collapsed ? <ChevronRight size={14} /> : <ChevronDown size={14} />}<span>{group.title}</span></button>}
+                {!collapsed && <div className="timeline-task-layer" style={{ ...columnStyle(visibleDays), gridTemplateRows: `repeat(${Math.max(1, laneCount)}, 34px)` }}>
+                  {placements.map((placement) => <TimelineTask key={placement.item.task.id} placement={placement} onSelect={onSelect} onContextMenu={openPointerMenu} onKeyDown={openKeyboardMenu} />)}
+                </div>}
+              </section>
             })}
           </div>
-          {model.unscheduled.length > 0 && <section className="timeline-unscheduled"><h2><CalendarDays size={15} />未安排 <span>{model.unscheduled.length}</span></h2>{groups.map((group) => { const ids = new Set(group.tasks.map((task) => task.id)); const items = model.unscheduled.filter((item) => ids.has(item.task.id)); return items.length ? <div key={group.id}>{groupMode !== 'none' && groupMode !== 'time' && <strong>{group.title}</strong>}{items.map((item) => <button key={item.task.id} onClick={() => onSelect(item.task.id)} onContextMenu={(event) => openPointerMenu(item.task, event)} onKeyDown={(event) => openKeyboardMenu(item.task, event)}><Flag className={`priority-indicator priority-${item.task.priority}`} size={12} aria-hidden="true" /><span>{item.task.title}{item.task.parentPath.length > 0 && <small className="parent-path">{item.task.parentPath.map((parent) => parent.title).join(' › ')}</small>}</span></button>)}</div> : null })}</section>}
-          {tasks.length === 0 && <div className="timeline-empty">还没有任务，先添加一项。</div>}
-        </div>
-      )}
+        </div>}
+      </div>
+
       <TaskViewActionsMenu state={menuState} tasks={tasks} lists={lists} tags={tags} weekStartsOn={weekStartsOn} timeZone={timeZone} focusMinutes={settings?.focus?.focusMinutes ?? 25} onClose={() => setMenuState(null)} onSelect={onSelect} onUpdate={onUpdate ? (task, patch) => onUpdate(task.id, patch, task.revision) : undefined} onRelocate={onRelocate} onToggleCompletion={onToggleCompletion} onAbandonTask={onAbandonTask} onSkipTaskOccurrence={onSkipTaskOccurrence} onRestoreTask={onRestoreTask} onRemoveTask={onRemoveTask} onOpenSubtask={onOpenSubtask} onStartTaskFocus={onStartTaskFocus} onDuplicateTask={onDuplicateTask} onCopyTaskLink={onCopyTaskLink} onOpenTaskStickyNote={onOpenTaskStickyNote} onConvertTaskToNote={onConvertTaskToNote} onCreateTag={onCreateTag} />
     </section>
   )
+}
+
+function TimelineTask({ placement, onSelect, onContextMenu, onKeyDown }: { placement: TimelinePlacement; onSelect: (id: string) => void; onContextMenu: (task: TaskDTO, event: React.MouseEvent<HTMLButtonElement>) => void; onKeyDown: (task: TaskDTO, event: React.KeyboardEvent<HTMLButtonElement>) => void }) {
+  const task = placement.item.task
+  const title = placement.item.kind === 'invalid' ? '开始时间晚于截止时间，请打开详情修正' : [...task.parentPath.map((parent) => parent.title), task.title].join(' › ')
+  return <button
+    type="button"
+    className={`timeline-task-pill${task.status === 'completed' ? ' completed' : ''}${placement.clippedStart ? ' clipped-start' : ''}${placement.clippedEnd ? ' clipped-end' : ''}`}
+    style={{ gridColumn: `${placement.startColumn + 1} / ${placement.endColumn + 1}`, gridRow: placement.lane + 1 }}
+    title={title}
+    onClick={() => onSelect(task.id)}
+    onContextMenu={(event) => onContextMenu(task, event)}
+    onKeyDown={(event) => onKeyDown(task, event)}
+  >
+    {placement.item.kind === 'invalid' && <AlertTriangle size={12} aria-hidden="true" />}
+    {task.repeatRule && <Repeat2 size={11} aria-hidden="true" />}
+    <span>{task.title}</span>
+  </button>
+}
+
+function WorkspaceGlyph() {
+  return <svg data-ticktick-workspace-glyph="timeline" width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M3.5 5.5h17M3.5 12h12M3.5 18.5h17" stroke="currentColor" strokeWidth="2.15" strokeLinecap="round" /></svg>
+}
+
+function columnStyle(columns: number): React.CSSProperties {
+  return { '--timeline-visible-columns': columns } as React.CSSProperties
 }
 
 function isWeekend(day: string): boolean {

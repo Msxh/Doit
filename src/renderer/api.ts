@@ -1,4 +1,5 @@
-import type { Result } from '../shared/types'
+import type { DateDisplayMode, Result, TaskDTO } from '../shared/types'
+import { dateKeyInTimeZone } from '../shared/zonedDate'
 
 export function unwrap<T>(result: Result<T>): T {
   if (!result.ok) throw new Error(result.error.message)
@@ -26,3 +27,12 @@ export function formatDate(value: string | null, localDate?: string | null): str
   return new Intl.DateTimeFormat('zh-CN', { month: 'numeric', day: 'numeric', weekday: 'short' }).format(date)
 }
 
+export function formatTaskDate(task: Pick<TaskDTO, 'dueAt' | 'startAt' | 'localDate'>, mode: DateDisplayMode, timeZone: string, now = new Date()): string {
+  if (mode === 'task-time') return formatDate(task.dueAt ?? task.startAt, task.localDate)
+  const target = task.localDate ?? (task.dueAt ? dateKeyInTimeZone(new Date(task.dueAt), timeZone) : task.startAt ? dateKeyInTimeZone(new Date(task.startAt), timeZone) : null)
+  if (!target) return ''
+  const today = dateKeyInTimeZone(now, timeZone)
+  const difference = Math.round((Date.parse(`${target}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86_400_000)
+  if (difference === 0) return '今天'
+  return difference > 0 ? `还有 ${difference} 天` : `已过期 ${Math.abs(difference)} 天`
+}

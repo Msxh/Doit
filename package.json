@@ -11,6 +11,7 @@
     "postinstall": "electron-builder install-app-deps",
     "dev": "electron-vite dev",
     "assets": "node scripts/generate-icon.mjs",
+    "emoji:sync": "node scripts/sync-fluent-list-emoji.mjs",
     "build": "pnpm assets && electron-vite build",
     "preview": "electron-vite preview",
     "dist": "pnpm build && electron-builder",

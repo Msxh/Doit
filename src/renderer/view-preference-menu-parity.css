@@ -27,6 +27,16 @@
   border-radius: 7px !important;
 }
 
+.view-options-popover .view-layout-picker button:disabled {
+  opacity: .34;
+  cursor: default;
+}
+
+.view-options-popover .view-layout-picker button:disabled:hover {
+  background: transparent !important;
+  color: var(--text-secondary) !important;
+}
+
 .view-options-popover .preference-menu-row {
   min-height: 34px;
   margin-top: 2px;

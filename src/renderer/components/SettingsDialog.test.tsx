@@ -12,7 +12,7 @@ function chooseSetting(label: string, option: string) {
 
 const settings: SettingsDTO = {
   theme: 'light', globalShortcut: 'CommandOrControl+Shift+A', launchAtLogin: false,
-  notificationsEnabled: true, defaultListId: 'inbox', weekStartsOn: 1, quadrantRules: createDefaultQuadrantRules()
+  notificationsEnabled: true, defaultListId: 'inbox', weekStartsOn: 1, taskDetailStyle: 'sidebar', quadrantRules: createDefaultQuadrantRules()
 }
 
 describe('SettingsDialog', () => {
@@ -23,7 +23,7 @@ describe('SettingsDialog', () => {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     render(<QueryClientProvider client={queryClient}><SettingsDialog open initialTab="profile" settings={profileSettings} onClose={vi.fn()} onChanged={vi.fn(async () => undefined)} /></QueryClientProvider>)
 
-    const navigation = screen.getByRole('dialog', { name: '设置' }).querySelector('.settings-nav')!
+    const navigation = screen.getByRole('dialog', { name: '设置' }).querySelector<HTMLElement>('.settings-nav')!
     expect(within(navigation).getAllByRole('button')[0]).toHaveTextContent('个人信息')
     expect(screen.getByRole('region', { name: '个人信息概览' })).toBeVisible()
     fireEvent.click(screen.getByRole('button', { name: '修改个人信息' }))
@@ -401,7 +401,13 @@ describe('SettingsDialog', () => {
 
     expect(within(screen.getByRole('tablist', { name: '外观设置' })).getAllByRole('tab')).toHaveLength(3)
     fireEvent.click(within(screen.getByRole('tablist', { name: '外观设置' })).getByRole('tab', { name: '应用图标' }))
-    fireEvent.click(screen.getByRole('button', { name: '玫瑰应用图标' }))
+    const defaultIcon = screen.getByRole('button', { name: '默认应用图标' }).querySelector('img')
+    expect(defaultIcon).not.toBeNull()
+    expect(decodeURIComponent(defaultIcon?.getAttribute('src') ?? '')).toContain('fill="#36C5AA"')
+    expect(screen.getByRole('button', { name: '竹青应用图标' })).toBeVisible()
+    const roseIconButton = screen.getByRole('button', { name: '玫瑰应用图标' })
+    fireEvent.click(roseIconButton)
+    expect(roseIconButton).toHaveAttribute('aria-pressed', 'true')
 
     await waitFor(() => expect(update).toHaveBeenCalledWith({ appearance: { appIcon: 'rose' } }))
   })

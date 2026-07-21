@@ -31,6 +31,9 @@ import type {
   HabitPatchInput,
   HabitStatsDTO,
   ListDTO,
+  ListActivityAction,
+  ListActivityDTO,
+  ListActivityPageDTO,
   ListContentType,
   ListViewType,
   NoteDTO,
@@ -69,7 +72,7 @@ import { AppException } from './errors'
 type Sqlite = Database.Database
 type Row = Record<string, unknown>
 
-export const LATEST_SCHEMA_VERSION = 12
+export const LATEST_SCHEMA_VERSION = 15
 
 export interface ReminderCandidate {
   kind: 'task' | 'check-item'
@@ -104,6 +107,7 @@ const DEFAULT_SETTINGS: SettingsDTO = {
   defaultListId: 'inbox',
   weekStartsOn: TICKTICK_WEEK_STARTS_ON,
   timeFormat: 'system',
+  taskDetailStyle: 'sidebar',
   showLunar: true,
   showWeekNumbers: false,
   showHolidays: true,
@@ -622,6 +626,54 @@ export class DoitDatabase {
       `)
       this.db.prepare('INSERT INTO schema_migrations(version, applied_at) VALUES (12, ?)').run(new Date().toISOString())
     })()
+    if (this.schemaVersion() < 13) this.db.transaction(() => {
+      this.db.exec(`
+        ALTER TABLE filters ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0 CHECK(pinned IN (0, 1));
+        DROP INDEX IF EXISTS idx_filters_position;
+        CREATE INDEX idx_filters_pinned_position ON filters(pinned DESC, position);
+      `)
+      this.db.prepare('INSERT INTO schema_migrations(version, applied_at) VALUES (13, ?)').run(new Date().toISOString())
+    })()
+    if (this.schemaVersion() < 14) this.db.transaction(() => {
+      this.db.exec(`
+        ALTER TABLE view_preferences ADD COLUMN date_display_mode TEXT NOT NULL DEFAULT 'task-time'
+          CHECK(date_display_mode IN ('task-time', 'countdown'));
+        CREATE TABLE list_activities (
+          id TEXT PRIMARY KEY,
+          list_id TEXT NOT NULL REFERENCES lists(id) ON DELETE CASCADE,
+          task_id TEXT NOT NULL,
+          task_title TEXT NOT NULL,
+          actor_name TEXT NOT NULL,
+          action TEXT NOT NULL CHECK(action IN ('created','completed','deleted','restored','abandoned')),
+          occurred_at TEXT NOT NULL
+        );
+        CREATE INDEX idx_list_activities_list_time ON list_activities(list_id, occurred_at DESC, id DESC);
+      `)
+      const profileRow = this.db.prepare("SELECT value FROM settings WHERE key = 'profile'").get() as { value: string } | undefined
+      const profile = profileRow ? safeJson<ProfileSettingsDTO>(profileRow.value, { nickname: '', gender: 'unset', phone: '', email: '', signature: '', avatarAssetId: null }) : undefined
+      const actorName = profile?.nickname?.trim() || '我'
+      const insert = this.db.prepare(`
+        INSERT OR IGNORE INTO list_activities(id, list_id, task_id, task_title, actor_name, action, occurred_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
+      `)
+      const tasks = this.db.prepare('SELECT id, list_id, title, created_at, completed_at, deleted_at, abandoned_at FROM tasks').all() as Array<{
+        id: string; list_id: string; title: string; created_at: string; completed_at: string | null; deleted_at: string | null; abandoned_at: string | null
+      }>
+      for (const task of tasks) {
+        insert.run(`backfill-created-${task.id}`, task.list_id, task.id, task.title, actorName, 'created', task.created_at)
+        if (task.completed_at && !task.abandoned_at) insert.run(`backfill-completed-${task.id}`, task.list_id, task.id, task.title, actorName, 'completed', task.completed_at)
+        if (task.deleted_at) insert.run(`backfill-deleted-${task.id}`, task.list_id, task.id, task.title, actorName, 'deleted', task.deleted_at)
+        if (task.abandoned_at) insert.run(`backfill-abandoned-${task.id}`, task.list_id, task.id, task.title, actorName, 'abandoned', task.abandoned_at)
+      }
+      this.db.prepare('INSERT INTO schema_migrations(version, applied_at) VALUES (14, ?)').run(new Date().toISOString())
+    })()
+    if (this.schemaVersion() < 15) this.db.transaction(() => {
+      this.db.exec(`
+        ALTER TABLE view_preferences ADD COLUMN timeline_scale TEXT NOT NULL DEFAULT 'day'
+          CHECK(timeline_scale IN ('day', 'week'));
+      `)
+      this.db.prepare('INSERT INTO schema_migrations(version, applied_at) VALUES (15, ?)').run(new Date().toISOString())
+    })()
   }
 
   private ensureCurrentColumns(): void {
@@ -644,8 +696,9 @@ export class DoitDatabase {
       CREATE INDEX IF NOT EXISTS idx_task_tags_task_position ON task_tags(task_id, position);
       CREATE INDEX IF NOT EXISTS idx_task_tags_tag_task ON task_tags(tag_id, task_id);
       CREATE INDEX IF NOT EXISTS idx_check_items_task_position ON check_items(task_id, position);
-      CREATE INDEX IF NOT EXISTS idx_filters_position ON filters(position);
+      CREATE INDEX IF NOT EXISTS idx_filters_pinned_position ON filters(pinned DESC, position);
     `)
+    if (this.tableExists('list_activities')) this.db.exec('CREATE INDEX IF NOT EXISTS idx_list_activities_list_time ON list_activities(list_id, occurred_at DESC, id DESC)')
   }
 
   private tableExists(name: string): boolean {
@@ -909,6 +962,24 @@ export class DoitDatabase {
     const name = patch.name?.trim() ?? current.name
     if (!name) throw new AppException('VALIDATION_ERROR', '栏目名称不能为空')
     this.db.prepare('UPDATE sections SET name = ?, position = ? WHERE id = ?').run(name, patch.position ?? current.position, id)
+    return this.getSection(id)
+  }
+
+  moveSection(id: string, targetListId: string): SectionDTO {
+    const current = this.getSection(id)
+    if (current.listId === targetListId) return current
+    const target = this.db.prepare('SELECT content_type FROM lists WHERE id = ?').get(targetListId) as { content_type: ListContentType } | undefined
+    if (!target) throw new AppException('NOT_FOUND', '目标清单不存在')
+    const hasTasks = Boolean(this.db.prepare('SELECT 1 FROM tasks WHERE section_id = ? LIMIT 1').get(id))
+    const hasNotes = Boolean(this.db.prepare('SELECT 1 FROM notes WHERE section_id = ? LIMIT 1').get(id))
+    if (hasTasks && target.content_type === 'note') throw new AppException('VALIDATION_ERROR', '目标清单仅支持笔记')
+    if (hasNotes && target.content_type === 'task') throw new AppException('VALIDATION_ERROR', '目标清单仅支持任务')
+    const now = new Date().toISOString()
+    this.db.transaction(() => {
+      this.db.prepare('UPDATE sections SET list_id = ?, position = ? WHERE id = ?').run(targetListId, Date.now(), id)
+      this.db.prepare('UPDATE tasks SET list_id = ?, revision = revision + 1, updated_at = ? WHERE section_id = ?').run(targetListId, now, id)
+      this.db.prepare('UPDATE notes SET list_id = ?, revision = revision + 1, updated_at = ? WHERE section_id = ?').run(targetListId, now, id)
+    })()
     return this.getSection(id)
   }
 
@@ -1197,6 +1268,7 @@ export class DoitDatabase {
         for (const item of input.checkItems) insert.run(randomUUID(), id, item.title.trim(), item.completed ? 1 : 0, item.position, item.dueAt ?? null, item.reminderAt ?? null)
       }
       this.syncTaskFts(id, input.title.trim(), input.descriptionText ?? '')
+      this.recordListActivity({ id, listId, title: input.title.trim() }, 'created', now)
     })()
     return this.getTask(id)
   }
@@ -1254,6 +1326,7 @@ export class DoitDatabase {
       this.db.prepare('INSERT OR IGNORE INTO note_tags(note_id, tag_id) SELECT ?, tag_id FROM task_tags WHERE task_id = ?').run(noteId, id)
       const result = this.db.prepare(`UPDATE tasks SET status_before_delete = status, status = 'deleted', deleted_at = ?, revision = revision + 1, updated_at = ? WHERE id = ? AND revision = ?`).run(now, now, id, expectedRevision)
       if (!result.changes) throw new AppException('CONFLICT', '任务转换冲突')
+      this.recordListActivity(task, 'deleted', now)
       this.syncNoteFts(noteId, task.title, task.descriptionText)
     })()
     return this.getNote(noteId)
@@ -1385,12 +1458,17 @@ export class DoitDatabase {
           this.rearmRelativeTaskReminders(id)
           this.db.prepare('UPDATE check_items SET completed = 0 WHERE task_id = ?').run(id)
         }
+        this.recordListActivity(task, 'completed', now)
       })()
     } else {
       const ids = includeDescendants ? this.subtreeIds(id) : [id]
+      const affected = ids.map((taskId) => this.getTask(taskId)).filter((item) => item.status === 'active')
       const placeholders = ids.map(() => '?').join(',')
-      this.db.prepare(`UPDATE tasks SET status = 'completed', completed_at = ?, abandoned_at = NULL, revision = revision + 1, updated_at = ? WHERE status = 'active' AND id IN (${placeholders})`)
-        .run(now, now, ...ids)
+      this.db.transaction(() => {
+        this.db.prepare(`UPDATE tasks SET status = 'completed', completed_at = ?, abandoned_at = NULL, revision = revision + 1, updated_at = ? WHERE status = 'active' AND id IN (${placeholders})`)
+          .run(now, now, ...ids)
+        affected.forEach((item) => this.recordListActivity(item, 'completed', now))
+      })()
     }
     return this.getTask(id)
   }
@@ -1399,12 +1477,16 @@ export class DoitDatabase {
     this.getTask(id)
     const now = new Date().toISOString()
     const ids = this.subtreeIds(id)
+    const affected = ids.map((taskId) => this.getTask(taskId)).filter((item) => item.status !== 'deleted')
     const placeholders = ids.map(() => '?').join(',')
-    this.db.prepare(`
-      UPDATE tasks SET status = 'completed', completed_at = NULL, abandoned_at = ?,
-        revision = revision + 1, updated_at = ?
-      WHERE status <> 'deleted' AND id IN (${placeholders})
-    `).run(now, now, ...ids)
+    this.db.transaction(() => {
+      this.db.prepare(`
+        UPDATE tasks SET status = 'completed', completed_at = NULL, abandoned_at = ?,
+          revision = revision + 1, updated_at = ?
+        WHERE status <> 'deleted' AND id IN (${placeholders})
+      `).run(now, now, ...ids)
+      affected.forEach((item) => this.recordListActivity(item, 'abandoned', now))
+    })()
     return this.getTask(id)
   }
 
@@ -1450,12 +1532,16 @@ export class DoitDatabase {
     const latestTime = latestDeletion.deleted_at ? new Date(latestDeletion.deleted_at).getTime() : Number.NaN
     const now = new Date(Number.isFinite(latestTime) && latestTime >= wallClock ? latestTime + 1 : wallClock).toISOString()
     const ids = this.subtreeIds(id)
+    const affected = ids.map((taskId) => this.getTask(taskId)).filter((item) => item.status !== 'deleted')
     const placeholders = ids.map(() => '?').join(',')
-    this.db.prepare(`
-      UPDATE tasks SET status_before_delete = status,
-        status = 'deleted', deleted_at = ?, revision = revision + 1, updated_at = ?
-      WHERE status <> 'deleted' AND id IN (${placeholders})
-    `).run(now, now, ...ids)
+    this.db.transaction(() => {
+      this.db.prepare(`
+        UPDATE tasks SET status_before_delete = status,
+          status = 'deleted', deleted_at = ?, revision = revision + 1, updated_at = ?
+        WHERE status <> 'deleted' AND id IN (${placeholders})
+      `).run(now, now, ...ids)
+      affected.forEach((item) => this.recordListActivity(item, 'deleted', now))
+    })()
   }
 
   restoreTask(id: string): TaskDTO {
@@ -1464,18 +1550,26 @@ export class DoitDatabase {
     this.assertListAccepts(current.list_id, 'task')
     const now = new Date().toISOString()
     if (current.status === 'completed') {
-      this.db.prepare("UPDATE tasks SET status = 'active', completed_at = NULL, abandoned_at = NULL, revision = revision + 1, updated_at = ? WHERE id = ?").run(now, id)
+      const task = this.getTask(id)
+      this.db.transaction(() => {
+        this.db.prepare("UPDATE tasks SET status = 'active', completed_at = NULL, abandoned_at = NULL, revision = revision + 1, updated_at = ? WHERE id = ?").run(now, id)
+        this.recordListActivity(task, 'restored', now)
+      })()
       return this.getTask(id)
     }
     const ids = this.subtreeIds(id)
+    const affected = ids.map((taskId) => this.getTask(taskId)).filter((item) => item.status === 'deleted' && item.deletedAt === current.deleted_at)
     const placeholders = ids.map(() => '?').join(',')
-    this.db.prepare(`
-      UPDATE tasks SET status = COALESCE(status_before_delete, 'active'), status_before_delete = NULL,
-        deleted_at = NULL,
-        completed_at = CASE WHEN COALESCE(status_before_delete, 'active') = 'completed' THEN completed_at ELSE NULL END,
-        revision = revision + 1, updated_at = ?
-      WHERE id IN (${placeholders}) AND status = 'deleted' AND deleted_at IS ?
-    `).run(now, ...ids, current.deleted_at)
+    this.db.transaction(() => {
+      this.db.prepare(`
+        UPDATE tasks SET status = COALESCE(status_before_delete, 'active'), status_before_delete = NULL,
+          deleted_at = NULL,
+          completed_at = CASE WHEN COALESCE(status_before_delete, 'active') = 'completed' THEN completed_at ELSE NULL END,
+          revision = revision + 1, updated_at = ?
+        WHERE id IN (${placeholders}) AND status = 'deleted' AND deleted_at IS ?
+      `).run(now, ...ids, current.deleted_at)
+      affected.forEach((item) => this.recordListActivity(item, 'restored', now))
+    })()
     return this.getTask(id)
   }
 
@@ -1707,7 +1801,7 @@ export class DoitDatabase {
   }
 
   getFilters(): FilterDTO[] {
-    return (this.db.prepare('SELECT * FROM filters ORDER BY position, name COLLATE NOCASE').all() as Row[]).map(hydrateFilter)
+    return (this.db.prepare('SELECT * FROM filters ORDER BY pinned DESC, position, name COLLATE NOCASE').all() as Row[]).map(hydrateFilter)
   }
 
   createFilter(name: string, expression: FilterExpression): FilterDTO {
@@ -1715,20 +1809,20 @@ export class DoitDatabase {
     if (!trimmed) throw new AppException('VALIDATION_ERROR', '过滤器名称不能为空')
     validateFilterExpression(expression)
     const now = new Date().toISOString()
-    const filter = { id: randomUUID(), name: trimmed, expression, position: Date.now(), createdAt: now, updatedAt: now }
-    this.db.prepare('INSERT INTO filters(id, name, expression_json, position, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)')
+    const filter = { id: randomUUID(), name: trimmed, expression, position: Date.now(), pinned: false, createdAt: now, updatedAt: now }
+    this.db.prepare('INSERT INTO filters(id, name, expression_json, position, pinned, created_at, updated_at) VALUES (?, ?, ?, ?, 0, ?, ?)')
       .run(filter.id, filter.name, JSON.stringify(expression), filter.position, now, now)
     return filter
   }
 
-  updateFilter(id: string, patch: Partial<Pick<FilterDTO, 'name' | 'expression' | 'position'>>): FilterDTO {
+  updateFilter(id: string, patch: Partial<Pick<FilterDTO, 'name' | 'expression' | 'position' | 'pinned'>>): FilterDTO {
     const current = this.getFilter(id)
     const name = patch.name?.trim() ?? current.name
     if (!name) throw new AppException('VALIDATION_ERROR', '过滤器名称不能为空')
     const expression = patch.expression ?? current.expression
     validateFilterExpression(expression)
-    this.db.prepare('UPDATE filters SET name = ?, expression_json = ?, position = ?, updated_at = ? WHERE id = ?')
-      .run(name, JSON.stringify(expression), patch.position ?? current.position, new Date().toISOString(), id)
+    this.db.prepare('UPDATE filters SET name = ?, expression_json = ?, position = ?, pinned = ?, updated_at = ? WHERE id = ?')
+      .run(name, JSON.stringify(expression), patch.position ?? current.position, (patch.pinned ?? current.pinned) ? 1 : 0, new Date().toISOString(), id)
     return this.getFilter(id)
   }
 
@@ -1762,7 +1856,7 @@ export class DoitDatabase {
     if (row) return hydrateViewPreference(row, scope)
     let layout: ViewPreferenceDTO['layout'] = 'list'
     if (scope.kind === 'list') layout = this.getList(scope.listId).viewType
-    return { scope, layout, groupMode: 'none', sortMode: 'manual', sortDirection: 'asc', showCompleted: true, showDetails: true, showCheckItems: true }
+    return { scope, layout, timelineScale: 'day', groupMode: 'none', sortMode: 'manual', sortDirection: 'asc', showCompleted: true, showDetails: true, showCheckItems: true, dateDisplayMode: 'task-time' }
   }
 
   updateViewPreference(scope: TaskScope, patch: Partial<Omit<ViewPreferenceDTO, 'scope'>>): ViewPreferenceDTO {
@@ -1772,20 +1866,42 @@ export class DoitDatabase {
     if (scope.kind === 'list') {
       const list = this.getList(scope.listId)
       if (list.contentType !== 'task' && next.layout !== 'list') throw new AppException('VALIDATION_ERROR', '笔记清单只能使用列表视图')
-      if (list.contentType === 'note' && !['none', 'custom', 'tag'].includes(next.groupMode)) throw new AppException('VALIDATION_ERROR', '笔记清单仅支持栏目或标签分组')
+      if (list.contentType === 'note' && !['none', 'custom', 'created', 'tag'].includes(next.groupMode)) throw new AppException('VALIDATION_ERROR', '笔记清单仅支持栏目、创建时间或标签分组')
       if (list.contentType === 'note' && ['due', 'priority'].includes(next.sortMode)) throw new AppException('VALIDATION_ERROR', '笔记清单不支持日期或优先级排序')
     }
     const [scopeType, scopeId] = scopeKey(scope)
     this.db.prepare(`
-      INSERT INTO view_preferences(scope_type, scope_id, layout, group_mode, sort_mode, sort_direction, show_completed, show_details, show_check_items)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO view_preferences(scope_type, scope_id, layout, timeline_scale, group_mode, sort_mode, sort_direction, show_completed, show_details, show_check_items, date_display_mode)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(scope_type, scope_id) DO UPDATE SET
-        layout = excluded.layout, group_mode = excluded.group_mode, sort_mode = excluded.sort_mode,
+        layout = excluded.layout, timeline_scale = excluded.timeline_scale, group_mode = excluded.group_mode, sort_mode = excluded.sort_mode,
         sort_direction = excluded.sort_direction, show_completed = excluded.show_completed,
-        show_details = excluded.show_details, show_check_items = excluded.show_check_items
-    `).run(scopeType, scopeId, next.layout, next.groupMode, next.sortMode, next.sortDirection, next.showCompleted ? 1 : 0, next.showDetails ? 1 : 0, next.showCheckItems ? 1 : 0)
+        show_details = excluded.show_details, show_check_items = excluded.show_check_items,
+        date_display_mode = excluded.date_display_mode
+    `).run(scopeType, scopeId, next.layout, next.timelineScale, next.groupMode, next.sortMode, next.sortDirection, next.showCompleted ? 1 : 0, next.showDetails ? 1 : 0, next.showCheckItems ? 1 : 0, next.dateDisplayMode)
     if (scope.kind === 'list') this.db.prepare('UPDATE lists SET view_type = ? WHERE id = ?').run(next.layout, scope.listId)
     return next
+  }
+
+  listActivities(listId: string, cursor?: string, limit = 50): ListActivityPageDTO {
+    if (!this.db.prepare('SELECT 1 FROM lists WHERE id = ?').get(listId)) throw new AppException('NOT_FOUND', '清单不存在')
+    const pageSize = Math.min(Math.max(limit, 1), 100)
+    const cursorValue = cursor ? decodeActivityCursor(cursor) : null
+    const cursorSql = cursorValue ? 'AND (a.occurred_at < ? OR (a.occurred_at = ? AND a.id < ?))' : ''
+    const params = cursorValue
+      ? [listId, cursorValue.occurredAt, cursorValue.occurredAt, cursorValue.id, pageSize + 1]
+      : [listId, pageSize + 1]
+    const rows = this.db.prepare(`
+      SELECT a.*, EXISTS(SELECT 1 FROM tasks t WHERE t.id = a.task_id) AS task_exists
+      FROM list_activities a
+      WHERE a.list_id = ? ${cursorSql}
+      ORDER BY a.occurred_at DESC, a.id DESC
+      LIMIT ?
+    `).all(...params) as Row[]
+    const hasMore = rows.length > pageSize
+    const items = rows.slice(0, pageSize).map(hydrateListActivity)
+    const last = items.at(-1)
+    return { items, nextCursor: hasMore && last ? encodeActivityCursor(last.occurredAt, last.id) : null }
   }
 
   sampleWorkspaceStatus(): SampleWorkspaceStateDTO {
@@ -2754,16 +2870,31 @@ export class DoitDatabase {
     this.db.prepare('INSERT INTO settings(key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value')
       .run(key, JSON.stringify(value))
   }
+
+  private recordListActivity(task: Pick<TaskDTO, 'id' | 'listId' | 'title'>, action: ListActivityAction, occurredAt: string): void {
+    const actorName = this.getSettings().profile?.nickname.trim() || '我'
+    this.db.prepare(`
+      INSERT INTO list_activities(id, list_id, task_id, task_title, actor_name, action, occurred_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?)
+    `).run(randomUUID(), task.listId, task.id, task.title, actorName, action, occurredAt)
+  }
 }
 
 function sortClause(sort: TaskQuery['sort'], direction: NonNullable<TaskQuery['direction']>): string {
   const sqlDirection = direction === 'desc' ? 'DESC' : 'ASC'
   switch (sort) {
-    case 'due': return `CASE WHEN t.due_at IS NULL THEN 1 ELSE 0 END, t.due_at ${sqlDirection}, t.position ${sqlDirection}`
-    case 'priority': return `CASE t.priority WHEN 'high' THEN 0 WHEN 'medium' THEN 1 WHEN 'low' THEN 2 ELSE 3 END ${sqlDirection}, t.position ${sqlDirection}`
-    case 'title': return `t.title COLLATE NOCASE ${sqlDirection}, t.position ${sqlDirection}`
-    case 'created': return `t.created_at ${sqlDirection}`
-    default: return `t.position ${sqlDirection}`
+    case 'due': return `CASE WHEN COALESCE(t.due_at, t.start_at) IS NULL THEN 1 ELSE 0 END, COALESCE(t.due_at, t.start_at) ${sqlDirection}, t.position ${sqlDirection}, t.id`
+    case 'priority': return `CASE t.priority WHEN 'high' THEN 0 WHEN 'medium' THEN 1 WHEN 'low' THEN 2 ELSE 3 END ${sqlDirection}, t.position ${sqlDirection}, t.id`
+    case 'title': return `t.title COLLATE NOCASE ${sqlDirection}, t.position ${sqlDirection}, t.id`
+    case 'created': return `t.created_at ${sqlDirection}, t.position ${sqlDirection}, t.id`
+    case 'updated': return `t.updated_at ${sqlDirection}, t.position ${sqlDirection}, t.id`
+    case 'tag': return `
+      CASE WHEN EXISTS (SELECT 1 FROM task_tags tt WHERE tt.task_id = t.id) THEN 0 ELSE 1 END,
+      (SELECT tg.pinned FROM task_tags tt JOIN tags tg ON tg.id = tt.tag_id WHERE tt.task_id = t.id ORDER BY tg.pinned DESC, tg.position, tg.name COLLATE NOCASE LIMIT 1) ${direction === 'asc' ? 'DESC' : 'ASC'},
+      (SELECT tg.position FROM task_tags tt JOIN tags tg ON tg.id = tt.tag_id WHERE tt.task_id = t.id ORDER BY tg.pinned DESC, tg.position, tg.name COLLATE NOCASE LIMIT 1) ${sqlDirection},
+      (SELECT tg.name FROM task_tags tt JOIN tags tg ON tg.id = tt.tag_id WHERE tt.task_id = t.id ORDER BY tg.pinned DESC, tg.position, tg.name COLLATE NOCASE LIMIT 1) COLLATE NOCASE ${sqlDirection},
+      t.position ${sqlDirection}, t.id`
+    default: return `t.position ${sqlDirection}, t.id`
   }
 }
 
@@ -3024,6 +3155,7 @@ function hydrateFilter(row: Row): FilterDTO {
     name: String(row.name),
     expression: safeJson(String(row.expression_json), { kind: 'group', operator: 'and', children: [] } as FilterExpression),
     position: Number(row.position),
+    pinned: Boolean(row.pinned),
     createdAt: String(row.created_at),
     updatedAt: String(row.updated_at)
   }
@@ -3033,13 +3165,40 @@ function hydrateViewPreference(row: Row, scope: TaskScope): ViewPreferenceDTO {
   return {
     scope,
     layout: row.layout as ViewPreferenceDTO['layout'],
+    timelineScale: row.timeline_scale === 'week' ? 'week' : 'day',
     groupMode: row.group_mode as ViewPreferenceDTO['groupMode'],
     sortMode: row.sort_mode as ViewPreferenceDTO['sortMode'],
     sortDirection: row.sort_direction as ViewPreferenceDTO['sortDirection'],
     showCompleted: Boolean(row.show_completed),
     showDetails: row.show_details === undefined ? true : Boolean(row.show_details),
-    showCheckItems: row.show_check_items === undefined ? true : Boolean(row.show_check_items)
+    showCheckItems: row.show_check_items === undefined ? true : Boolean(row.show_check_items),
+    dateDisplayMode: row.date_display_mode === 'countdown' ? 'countdown' : 'task-time'
   }
+}
+
+function hydrateListActivity(row: Row): ListActivityDTO {
+  return {
+    id: String(row.id),
+    listId: String(row.list_id),
+    taskId: String(row.task_id),
+    taskTitle: String(row.task_title),
+    taskExists: Boolean(row.task_exists),
+    actorName: String(row.actor_name),
+    action: row.action as ListActivityAction,
+    occurredAt: String(row.occurred_at)
+  }
+}
+
+function encodeActivityCursor(occurredAt: string, id: string): string {
+  return `${occurredAt}|${id}`
+}
+
+function decodeActivityCursor(cursor: string): { occurredAt: string; id: string } {
+  const separator = cursor.lastIndexOf('|')
+  const occurredAt = cursor.slice(0, separator)
+  const id = cursor.slice(separator + 1)
+  if (separator <= 0 || !id || !Number.isFinite(new Date(occurredAt).getTime())) throw new AppException('VALIDATION_ERROR', '清单动态游标无效')
+  return { occurredAt, id }
 }
 
 function scopeKey(scope: TaskScope): [TaskScope['kind'], string] {

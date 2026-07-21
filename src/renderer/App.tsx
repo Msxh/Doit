@@ -1,7 +1,6 @@
-import { useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlignJustify, ArrowDownUp, Check, ChevronDown, ChevronRight, Columns3, Eye, EyeOff, GanttChartSquare, MoreHorizontal, Printer, SlidersHorizontal } from 'lucide-react'
-import type { ActivityRailItem, CreateListInput, CreateTaskInput, EntityKind, FilterCondition, FilterDTO, FilterExpression, GroupMode, HabitCheckInDTO, ListContentType, ListDTO, ListViewType, NotePatchInput, QuadrantId, QuadrantRulesDTO, RelocateTaskInput, SettingsDTO, SortDirection, SortMode, TaskDTO, TaskPatchInput, TaskScope, TaskSearchQuery, UpdateListInput, ViewId, ViewPreferenceDTO } from '../shared/types'
+import type { ActivityRailItem, CreateListInput, CreateTaskInput, EntityKind, FilterCondition, FilterDTO, FilterExpression, HabitCheckInDTO, ListContentType, ListDTO, ListViewType, NotePatchInput, QuadrantId, QuadrantRulesDTO, RelocateTaskInput, SettingsDTO, TaskDTO, TaskPatchInput, TaskScope, TaskSearchQuery, UpdateListInput, ViewId, ViewPreferenceDTO } from '../shared/types'
 import { assignTaskToQuadrant, createDefaultQuadrantRules, quadrantPatch } from '../shared/quadrant'
 import { unwrap } from './api'
 import { taskListQueryKey } from './completedSection'
@@ -27,6 +26,9 @@ import BoardView from './components/BoardView'
 import TimelineView from './components/TimelineView'
 import FocusView from './components/FocusView'
 import HabitsView from './components/HabitsView'
+import TaskViewControls from './components/TaskViewControls'
+import TaskDisplaySettingsDialog from './components/TaskDisplaySettingsDialog'
+import ListActivityPanel from './components/ListActivityPanel'
 import { useConfirmDialog } from './components/ConfirmDialog'
 import { runtimeTimeZone } from './taskDates'
 import { playCompletionSound } from './feedbackSound'
@@ -67,6 +69,9 @@ export default function App({ initialScope }: { initialScope?: TaskScope }) {
   const [settingsTab, setSettingsTab] = useState<SettingsTab>('appearance')
   const [calendarModalOpen, setCalendarModalOpen] = useState(false)
   const [filterDialogTarget, setFilterDialogTarget] = useState<FilterDTO | 'create' | null>(null)
+  const [displaySettingsOpen, setDisplaySettingsOpen] = useState(false)
+  const [activityListId, setActivityListId] = useState<string | null>(null)
+  const [activityRefreshVersion, setActivityRefreshVersion] = useState(0)
   const quadrantRefreshInFlight = useRef(false)
   const activityOrderSavingRef = useRef(false)
   const detailReturnFocus = useRef<HTMLElement | null>(null)
@@ -134,17 +139,25 @@ export default function App({ initialScope }: { initialScope?: TaskScope }) {
   const [listSaving, setListSaving] = useState(false)
   const [listError, setListError] = useState<string | null>(null)
   const [completedCollapsedByScope, setCompletedCollapsedByScope] = useState<Record<string, boolean>>({})
+  const [boardSectionCreateSignal, setBoardSectionCreateSignal] = useState(0)
   const allLists = listsQuery.data?.lists ?? []
   const lists = allLists.filter((list) => !list.archivedAt)
   const archivedLists = allLists.filter((list) => Boolean(list.archivedAt))
   const quadrantRules = useMemo(() => settingsQuery.data?.quadrantRules ?? createDefaultQuadrantRules(), [settingsQuery.data?.quadrantRules])
   const activeList = listId ? lists.find((list) => list.id === listId) ?? null : null
   const activeContentType: ListContentType = activeList?.contentType ?? (view === 'inbox' || view === 'trash' ? 'mixed' : 'task')
+  const sectionListId = scope.kind === 'list' ? scope.listId : scope.kind === 'smart' && scope.view === 'inbox' ? 'inbox' : null
+  const currentActivityListId = scope.kind === 'list' && activeContentType !== 'note'
+    ? scope.listId
+    : scope.kind === 'smart' && scope.view === 'inbox' ? 'inbox' : null
+  useEffect(() => {
+    if (activityListId && activityListId !== currentActivityListId) setActivityListId(null)
+  }, [activityListId, currentActivityListId])
   const preferenceQuery = useQuery({ queryKey: ['view-preference', scope], queryFn: async () => unwrap(await window.doit.viewPreferences.get(scope)), enabled: databaseHealthy && view !== 'search' })
-  const sectionsQuery = useQuery({ queryKey: ['sections', listId], queryFn: async () => unwrap(await window.doit.sections.list(listId!)), enabled: databaseHealthy && Boolean(listId) })
+  const sectionsQuery = useQuery({ queryKey: ['sections', sectionListId], queryFn: async () => unwrap(await window.doit.sections.list(sectionListId!)), enabled: databaseHealthy && Boolean(sectionListId) })
   const timelineLayoutAvailable = !(scope.kind === 'smart' && scope.view === 'next7')
   const preferredListView = preferenceQuery.data?.layout ?? resolveListView(activeList)
-  const activeListView = !timelineLayoutAvailable && preferredListView === 'timeline' ? 'list' : preferredListView
+  const activeListView = activeContentType === 'note' || (!timelineLayoutAvailable && preferredListView === 'timeline') ? 'list' : preferredListView
   const moduleView = view === 'search' ? searchReturnView : view
   const activeModule: ActivityModule = moduleView === 'quadrant' ? 'quadrant' : moduleView === 'calendar' ? 'calendar' : moduleView === 'focus' ? 'focus' : moduleView === 'habits' ? 'habits' : 'tasks'
   const showTaskNavigation = activeModule === 'tasks' && view !== 'search'
@@ -251,6 +264,7 @@ export default function App({ initialScope }: { initialScope?: TaskScope }) {
     openSearch(false)
     openSettings(false)
     setRulesOpen(false)
+    setActivityListId(null)
     detailReturnFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
     setDetailIntent(intent)
     select(target)
@@ -547,10 +561,22 @@ export default function App({ initialScope }: { initialScope?: TaskScope }) {
       showToast({ message: `视图设置失败：${error instanceof Error ? error.message : '请重试'}` })
     }
   }
+  const updateTaskDetailStyle = async (taskDetailStyle: SettingsDTO['taskDetailStyle']) => {
+    const previous = queryClient.getQueryData<SettingsDTO>(['settings'])
+    if (previous) queryClient.setQueryData(['settings'], { ...previous, taskDetailStyle })
+    try {
+      const updated = unwrap(await window.doit.settings.update({ taskDetailStyle }))
+      queryClient.setQueryData(['settings'], updated)
+    } catch (error) {
+      if (previous) queryClient.setQueryData(['settings'], previous)
+      showToast({ message: `详情样式保存失败：${error instanceof Error ? error.message : '请重试'}` })
+    }
+  }
   const createSection = async (name: string) => {
-    if (!listId) return
-    unwrap(await window.doit.sections.create(listId, name))
+    if (!sectionListId) return
+    const section = unwrap(await window.doit.sections.create(sectionListId, name))
     await invalidate()
+    return section
   }
   const updateSection = async (section: { id: string }, name: string) => {
     unwrap(await window.doit.sections.update(section.id, { name }))
@@ -560,9 +586,13 @@ export default function App({ initialScope }: { initialScope?: TaskScope }) {
     unwrap(await window.doit.sections.remove(section.id))
     await invalidate()
   }
+  const moveSection = async (section: { id: string }, targetListId: string) => {
+    unwrap(await window.doit.sections.move(section.id, targetListId))
+    await invalidate()
+  }
   const reorderSections = async (ids: string[]) => {
-    if (!listId) return
-    unwrap(await window.doit.sections.reorder(listId, ids))
+    if (!sectionListId) return
+    unwrap(await window.doit.sections.reorder(sectionListId, ids))
     await invalidate()
   }
 
@@ -614,6 +644,8 @@ export default function App({ initialScope }: { initialScope?: TaskScope }) {
     const cleanups = [
       window.doit.events.onEntityChanged((event) => {
         invalidate()
+        if (event.entity === 'activity' || event.entity === 'task') setActivityRefreshVersion((version) => version + 1)
+        if (event.entity === 'list' && event.id === activityListId) setActivityListId(null)
         if (event.id === 'shortcut-unavailable') showToast({
           message: '全局快捷键无效或被其他应用占用，请在设置中更换。',
           actionLabel: '打开设置',
@@ -626,7 +658,7 @@ export default function App({ initialScope }: { initialScope?: TaskScope }) {
     ]
     window.doit.events.rendererReady()
     return () => cleanups.forEach((cleanup) => cleanup())
-  }, [calendarModalOpen, detailOpen, listDialog, lists, rulesOpen])
+  }, [activityListId, calendarModalOpen, detailOpen, listDialog, lists, rulesOpen])
 
   useEffect(() => {
     if (!samplesQuery.data?.promptPending || samplePromptHandled.current) return
@@ -898,7 +930,7 @@ export default function App({ initialScope }: { initialScope?: TaskScope }) {
   const loading = healthQuery.isLoading || listsQuery.isLoading || tagsQuery.isLoading || tasksQuery.isLoading || notesQuery.isLoading || smartHabitsQuery.isLoading || smartHabitCheckInsQuery.isLoading
 
   // TickTick keeps the task list interactive while the details drawer is open.
-  const shellModalOpen = rulesOpen || Boolean(listDialog) || Boolean(filterDialogTarget) || searchOpen || settingsOpen
+  const shellModalOpen = rulesOpen || Boolean(listDialog) || Boolean(filterDialogTarget) || searchOpen || settingsOpen || displaySettingsOpen
   const features = settingsQuery.data?.features
   const showTaskWorkspaceHint = showTaskNavigation && !detailOpen && !folderNeedsTaskList && activeListView === 'list'
   const searchCommands: SearchCommand[] = [
@@ -963,6 +995,15 @@ export default function App({ initialScope }: { initialScope?: TaskScope }) {
               onRemoveTag={async (tag) => { unwrap(await window.doit.tags.remove(tag.id)); await invalidate() }}
               onCreateFilter={() => { if (!calendarModalOpen) setFilterDialogTarget('create') }}
               onEditFilter={(filter) => { if (!calendarModalOpen) setFilterDialogTarget(filter) }}
+              onToggleFilterPinned={async (filter, pinned) => {
+                try {
+                  unwrap(await window.doit.filters.update(filter.id, { pinned }))
+                  await queryClient.invalidateQueries({ queryKey: ['filters'] })
+                } catch (error) {
+                  showToast({ message: `过滤器置顶更新失败：${error instanceof Error ? error.message : '请重试'}` })
+                  await queryClient.invalidateQueries({ queryKey: ['filters'] })
+                }
+              }}
               onRemoveFilter={async (filter) => { unwrap(await window.doit.filters.remove(filter.id)); if (scope.kind === 'filter' && scope.filterId === filter.id) setView('all'); await invalidate() }}
               onNavigate={(nextView, nextListId) => { setView(nextView, nextListId); closeNavigation(narrowNavigation) }}
               onNavigateScope={(nextScope) => { setScope(nextScope); closeNavigation(narrowNavigation) }}
@@ -991,7 +1032,21 @@ export default function App({ initialScope }: { initialScope?: TaskScope }) {
           {showWorkspaceNavigation && narrowNavigation && navigationOpen && <button className="task-nav-scrim" aria-label="关闭任务导航" onClick={() => closeNavigation(true)} />}
           <main id="main-content" className={`main-content${view === 'calendar' ? ' calendar-active' : ''}${showTaskNavigation ? ' structured-view' : ''}`} tabIndex={-1}>
           {showTaskNavigation && preferenceQuery.data && (
-            <ViewPreferenceBar preference={preferenceQuery.data} scope={scope} contentType={activeContentType} onChange={updatePreference} />
+            <TaskViewControls
+              preference={preferenceQuery.data}
+              scope={scope}
+              contentType={activeContentType}
+              showActivity={Boolean(currentActivityListId)}
+              canAddSection={activeListView === 'board' && Boolean(sectionListId) && activeContentType !== 'note'}
+              onChange={updatePreference}
+              onAddSection={() => { if (preferenceQuery.data?.groupMode !== 'custom') void updatePreference({ groupMode: 'custom' }); setBoardSectionCreateSignal((current) => current + 1) }}
+              onOpenDisplaySettings={() => setDisplaySettingsOpen(true)}
+              onOpenActivity={() => {
+                if (!currentActivityListId) return
+                if (detailOpen) select(null)
+                setActivityListId(currentActivityListId)
+              }}
+            />
           )}
           {view === 'search' ? (
             <SearchResultsView
@@ -1034,9 +1089,9 @@ export default function App({ initialScope }: { initialScope?: TaskScope }) {
           ) : view === 'habits' ? (
             <HabitsView onError={(message) => showToast({ message })} />
           ) : !folderNeedsTaskList && activeListView === 'board' ? (
-            <BoardView title={activeTitle} tasks={tasksQuery.data ?? []} lists={groupingLists} sections={sectionsQuery.data ?? []} tags={tagsQuery.data ?? []} settings={settingsQuery.data} groupMode={preferenceQuery.data?.groupMode ?? 'none'} loading={loading} onSelect={(id) => openDetail({ kind: 'task', id })} defaultTaskDate={quickAddDefaultDate} onCreateTask={createTask} onCreateFromTemplate={createTaskFromTemplate} onUpdate={updateTask} onRelocate={relocateTask} weekStartsOn={settingsQuery.data?.weekStartsOn ?? 0} timeZone={runtimeTimeZone()} onToggleCompletion={toggleTaskCompletion} onAbandonTask={abandonTask} onSkipTaskOccurrence={skipTaskOccurrence} onRestoreTask={(task) => restoreTask(task.id)} onRemoveTask={(task) => removeTask(task.id)} onOpenSubtask={(task) => openDetail({ kind: 'task', id: task.id }, 'subtask')} onStartTaskFocus={startTaskFocus} onDuplicateTask={duplicateTask} onCopyTaskLink={copyTaskLink} onOpenTaskStickyNote={openTaskStickyNote} onConvertTaskToNote={convertTaskToNote} onCreateTag={createTaskTag} onCreateSection={createSection} onUpdateSection={updateSection} onRemoveSection={removeSection} onReorderSections={reorderSections} onRefresh={async () => { await queryClient.invalidateQueries({ queryKey: ['tasks'] }) }} />
+            <BoardView title={activeTitle} listId={sectionListId} tasks={tasksQuery.data ?? []} lists={lists} sections={sectionsQuery.data ?? []} tags={tagsQuery.data ?? []} settings={settingsQuery.data} groupMode={preferenceQuery.data?.groupMode ?? 'none'} dateDisplayMode={preferenceQuery.data?.dateDisplayMode ?? 'task-time'} loading={loading} addSectionSignal={boardSectionCreateSignal} onActivateCustomGrouping={() => updatePreference({ groupMode: 'custom' })} onSelect={(id) => openDetail({ kind: 'task', id })} defaultTaskDate={quickAddDefaultDate} onCreateTask={createTask} onCreateFromTemplate={createTaskFromTemplate} onUpdate={updateTask} onRelocate={relocateTask} weekStartsOn={settingsQuery.data?.weekStartsOn ?? 0} timeZone={runtimeTimeZone()} onToggleCompletion={toggleTaskCompletion} onAbandonTask={abandonTask} onSkipTaskOccurrence={skipTaskOccurrence} onRestoreTask={(task) => restoreTask(task.id)} onRemoveTask={(task) => removeTask(task.id)} onOpenSubtask={(task) => openDetail({ kind: 'task', id: task.id }, 'subtask')} onStartTaskFocus={startTaskFocus} onDuplicateTask={duplicateTask} onCopyTaskLink={copyTaskLink} onOpenTaskStickyNote={openTaskStickyNote} onConvertTaskToNote={convertTaskToNote} onCreateTag={createTaskTag} onCreateSection={createSection} onUpdateSection={updateSection} onMoveSection={moveSection} onRemoveSection={removeSection} onReorderSections={reorderSections} onRefresh={async () => { await queryClient.invalidateQueries({ queryKey: ['tasks'] }) }} />
           ) : !folderNeedsTaskList && activeListView === 'timeline' ? (
-            <TimelineView title={activeTitle} tasks={tasksQuery.data ?? []} lists={groupingLists} sections={sectionsQuery.data ?? []} tags={tagsQuery.data ?? []} settings={settingsQuery.data} groupMode={preferenceQuery.data?.groupMode ?? 'none'} loading={loading} onSelect={(id) => openDetail({ kind: 'task', id })} defaultTaskDate={quickAddDefaultDate} onCreateTask={createTask} onCreateFromTemplate={createTaskFromTemplate} weekStartsOn={settingsQuery.data?.weekStartsOn ?? 0} timeZone={runtimeTimeZone()} onUpdate={updateTask} onRelocate={relocateTask} onToggleCompletion={toggleTaskCompletion} onAbandonTask={abandonTask} onSkipTaskOccurrence={skipTaskOccurrence} onRestoreTask={(task) => restoreTask(task.id)} onRemoveTask={(task) => removeTask(task.id)} onOpenSubtask={(task) => openDetail({ kind: 'task', id: task.id }, 'subtask')} onStartTaskFocus={startTaskFocus} onDuplicateTask={duplicateTask} onCopyTaskLink={copyTaskLink} onOpenTaskStickyNote={openTaskStickyNote} onConvertTaskToNote={convertTaskToNote} onCreateTag={createTaskTag} onCreateSection={createSection} onUpdateSection={updateSection} onRemoveSection={removeSection} onReorderSections={reorderSections} />
+            <TimelineView title={activeTitle} scope={scope} activeList={activeList} tasks={tasksQuery.data ?? []} lists={groupingLists} sections={sectionsQuery.data ?? []} tags={tagsQuery.data ?? []} settings={settingsQuery.data} groupMode={preferenceQuery.data?.groupMode ?? 'none'} timelineScale={preferenceQuery.data?.timelineScale ?? 'day'} loading={loading} onTimelineScaleChange={(timelineScale) => updatePreference({ timelineScale })} onSelect={(id) => openDetail({ kind: 'task', id })} weekStartsOn={settingsQuery.data?.weekStartsOn ?? 0} timeZone={runtimeTimeZone()} onUpdate={updateTask} onRelocate={relocateTask} onToggleCompletion={toggleTaskCompletion} onAbandonTask={abandonTask} onSkipTaskOccurrence={skipTaskOccurrence} onRestoreTask={(task) => restoreTask(task.id)} onRemoveTask={(task) => removeTask(task.id)} onOpenSubtask={(task) => openDetail({ kind: 'task', id: task.id }, 'subtask')} onStartTaskFocus={startTaskFocus} onDuplicateTask={duplicateTask} onCopyTaskLink={copyTaskLink} onOpenTaskStickyNote={openTaskStickyNote} onConvertTaskToNote={convertTaskToNote} onCreateTag={createTaskTag} />
           ) : (
             <ListPane
               title={activeTitle}
@@ -1063,6 +1118,7 @@ export default function App({ initialScope }: { initialScope?: TaskScope }) {
               showCompletedSection={showCompletedSection}
               showDetails={preferenceQuery.data?.showDetails ?? true}
               showCheckItems={preferenceQuery.data?.showCheckItems ?? true}
+              dateDisplayMode={preferenceQuery.data?.dateDisplayMode ?? 'task-time'}
               completedCollapsed={Boolean(completedCollapsedByScope[completedScopeKey])}
               onToggleCompletedCollapsed={() => setCompletedCollapsedByScope((current) => ({ ...current, [completedScopeKey]: !current[completedScopeKey] }))}
               selection={selection}
@@ -1098,8 +1154,18 @@ export default function App({ initialScope }: { initialScope?: TaskScope }) {
           </main>
         </div>
       </div>
+      <TaskDisplaySettingsDialog
+        open={displaySettingsOpen}
+        dateDisplayMode={preferenceQuery.data?.dateDisplayMode ?? 'task-time'}
+        taskDetailStyle={settingsQuery.data?.taskDetailStyle ?? 'sidebar'}
+        onDateDisplayModeChange={(dateDisplayMode) => { void updatePreference({ dateDisplayMode }) }}
+        onTaskDetailStyleChange={(taskDetailStyle) => { void updateTaskDetailStyle(taskDetailStyle) }}
+        onClose={() => setDisplaySettingsOpen(false)}
+      />
+      {activityListId && <ListActivityPanel key={`${activityListId}:${activityRefreshVersion}`} listId={activityListId} timeZone={runtimeTimeZone()} onClose={() => setActivityListId(null)} onOpenTask={(taskId) => { setActivityListId(null); void openEntity({ kind: 'task', id: taskId }) }} />}
       <DetailPanel
         open={detailOpen}
+        presentation={settingsQuery.data?.taskDetailStyle ?? 'sidebar'}
         task={selectedTask}
         note={selectedNote}
         childTasks={selectedTaskChildrenQuery.data ?? []}
@@ -1188,142 +1254,6 @@ function TaskWorkspaceEmptyDetail() {
         <path d="m244 66 3 6 6 3-6 3-3 6-3-6-6-3 6-3 3-6ZM173 181l2 4 4 2-4 2-2 4-2-4-4-2 4-2 2-4Z" />
       </g>
     </svg>
-  </div>
-}
-
-function ViewPreferenceBar({ preference, scope, contentType, onChange }: {
-  preference: ViewPreferenceDTO
-  scope: TaskScope
-  contentType: ListContentType
-  onChange: (patch: Partial<Omit<ViewPreferenceDTO, 'scope'>>) => Promise<void>
-}) {
-  const [openPopover, setOpenPopover] = useState<'view' | null>(null)
-  const [sortSubmenu, setSortSubmenu] = useState<'group' | 'sort' | null>(null)
-  const [displaySettingsOpen, setDisplaySettingsOpen] = useState(false)
-  const viewPopoverRef = useRef<HTMLDivElement>(null)
-  const pointerPressHandledRef = useRef(false)
-  const togglePopover = (target: 'view') => {
-    setOpenPopover((current) => current === target ? null : target)
-    setSortSubmenu(null)
-    setDisplaySettingsOpen(false)
-  }
-  const consumePointerPress = () => {
-    pointerPressHandledRef.current = true
-    window.setTimeout(() => { pointerPressHandledRef.current = false }, 0)
-  }
-  const openFromPointerDown = (target: 'view', event: ReactPointerEvent<HTMLButtonElement>) => {
-    consumePointerPress()
-    event.preventDefault()
-    event.stopPropagation()
-    event.currentTarget.focus({ preventScroll: true })
-    togglePopover(target)
-  }
-  const openFromMouseDown = (target: 'view', event: ReactMouseEvent<HTMLButtonElement>) => {
-    if (pointerPressHandledRef.current) return
-    consumePointerPress()
-    event.preventDefault()
-    event.stopPropagation()
-    event.currentTarget.focus({ preventScroll: true })
-    togglePopover(target)
-  }
-  const openFromKeyboardClick = (target: 'view', event: ReactMouseEvent<HTMLButtonElement>) => {
-    if (!pointerPressHandledRef.current && event.detail === 0) togglePopover(target)
-  }
-  useEffect(() => {
-    const closeOutside = (event: PointerEvent) => {
-      const target = event.target as Node
-      if (!viewPopoverRef.current?.contains(target)) { setOpenPopover(null); setSortSubmenu(null); setDisplaySettingsOpen(false) }
-    }
-    const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return
-      const active = document.activeElement
-      setOpenPopover(null)
-      setSortSubmenu(null)
-      setDisplaySettingsOpen(false)
-      if (active instanceof HTMLElement && active.closest('.preference-popover')) active.closest('.sort-options, .view-preference-options')?.querySelector<HTMLElement>('.preference-icon-button')?.focus()
-    }
-    document.addEventListener('pointerdown', closeOutside)
-    window.addEventListener('keydown', closeOnEscape)
-    return () => {
-      document.removeEventListener('pointerdown', closeOutside)
-      window.removeEventListener('keydown', closeOnEscape)
-    }
-  }, [])
-  const groupOptions: Array<{ value: GroupMode; label: string }> = [
-    { value: 'none', label: '不分组' },
-    ...(scope.kind === 'list' ? [{ value: 'custom' as const, label: '按栏目' }] : []),
-    ...(scope.kind === 'folder' || scope.kind === 'filter' || scope.kind === 'tag' ? [{ value: 'list' as const, label: '按清单' }] : []),
-    ...(contentType === 'note' ? [] : [{ value: 'time' as const, label: '按时间' }, { value: 'priority' as const, label: '按优先级' }]),
-    { value: 'tag', label: '按标签' }
-  ]
-  const sortOptions: Array<{ value: SortMode; label: string }> = [
-    { value: 'manual', label: '自定义' },
-    ...(contentType === 'note' ? [] : [{ value: 'due' as const, label: '时间' }, { value: 'priority' as const, label: '优先级' }]),
-    { value: 'title', label: '标题' },
-    { value: 'created', label: '创建时间' }
-  ]
-  const groupLabel = groupOptions.find((option) => option.value === preference.groupMode)?.label ?? '不分组'
-  const sortLabel = sortOptions.find((option) => option.value === preference.sortMode)?.label ?? '自定义'
-  const selectGroup = (value: GroupMode) => { setSortSubmenu(null); setDisplaySettingsOpen(false); setOpenPopover(null); void onChange({ groupMode: value }) }
-  const selectSort = (value: SortMode) => { setSortSubmenu(null); setDisplaySettingsOpen(false); setOpenPopover(null); void onChange({ sortMode: value }) }
-  const completedActionLabel = preference.showCompleted ? '隐藏已完成' : '显示已完成'
-  const showDetails = preference.showDetails ?? true
-  const showCheckItems = preference.showCheckItems ?? true
-  const canToggleCheckItems = scope.kind === 'smart' && (scope.view === 'today' || scope.view === 'next7')
-  const timelineLayoutAvailable = !(scope.kind === 'smart' && scope.view === 'next7')
-  const selectedLayout = !timelineLayoutAvailable && preference.layout === 'timeline' ? 'list' : preference.layout
-  return <div className="view-preference-bar" aria-label="视图设置" style={{ left: 'min(426px, calc(100% - 42px))' }}>
-    <div ref={viewPopoverRef} className={`view-preference-options${openPopover === 'view' ? ' is-open' : ''}`}>
-      <button type="button" className="preference-icon-button" aria-label="更多操作" aria-expanded={openPopover === 'view'} aria-controls="view-options-popover" title="更多操作" onPointerDown={(event) => openFromPointerDown('view', event)} onMouseDown={(event) => openFromMouseDown('view', event)} onClick={(event) => openFromKeyboardClick('view', event)}><MoreHorizontal size={19} /></button>
-      {openPopover === 'view' && <div id="view-options-popover" className={`preference-popover view-options-popover sort-options-popover${canToggleCheckItems ? ' show-check-items-option' : ''}`} role="menu" aria-label="视图与显示选项">
-        {contentType === 'task' && <div className="view-layout-picker" role="group" aria-label="视图布局">
-          <span>视图</span>
-          <div>
-            <button type="button" className={selectedLayout === 'list' ? 'active' : ''} onClick={() => { setDisplaySettingsOpen(false); setOpenPopover(null); void onChange({ layout: 'list' }) }} aria-label="列表视图" aria-pressed={selectedLayout === 'list'}><AlignJustify size={18} /></button>
-            <button type="button" className={selectedLayout === 'board' ? 'active' : ''} onClick={() => { setDisplaySettingsOpen(false); setOpenPopover(null); void onChange({ layout: 'board' }) }} aria-label="看板视图" aria-pressed={selectedLayout === 'board'}><Columns3 size={18} /></button>
-            <button type="button" className={selectedLayout === 'timeline' ? 'active' : ''} disabled={!timelineLayoutAvailable} onClick={() => { setDisplaySettingsOpen(false); setOpenPopover(null); void onChange({ layout: 'timeline' }) }} aria-label="时间线视图" aria-pressed={selectedLayout === 'timeline'}><GanttChartSquare size={18} /></button>
-          </div>
-        </div>}
-        <button className="preference-menu-row preference-completed-toggle" type="button" onClick={() => void onChange({ showCompleted: !preference.showCompleted })} aria-label={completedActionLabel} aria-pressed={preference.showCompleted}>
-          {preference.showCompleted ? <Eye size={16} /> : <EyeOff size={16} />}
-          <span>{completedActionLabel}</span>
-        </button>
-        <button className="preference-menu-row preference-display-toggle" type="button" onClick={() => void onChange({ showDetails: !showDetails })} aria-label="显示详细" aria-pressed={showDetails}>
-          <AlignJustify size={16} />
-          <span>显示详细</span>
-          {showDetails && <Check className="preference-state-indicator" size={15} />}
-        </button>
-        {canToggleCheckItems && <button className="preference-menu-row preference-display-toggle" type="button" onClick={() => void onChange({ showCheckItems: !showCheckItems })} aria-label="显示检查事项" aria-pressed={showCheckItems}>
-          <Check size={16} />
-          <span>显示检查事项</span>
-          {showCheckItems && <Check className="preference-state-indicator" size={15} />}
-        </button>}
-        <button className="preference-menu-row preference-display-settings-toggle" type="button" aria-label="显示设置" aria-haspopup="menu" aria-expanded={displaySettingsOpen} aria-controls="display-settings-popover" onClick={() => { setSortSubmenu(null); setDisplaySettingsOpen((current) => !current) }}>
-          <SlidersHorizontal size={16} />
-          <span>显示设置</span>
-          <ChevronRight size={16} />
-        </button>
-        <button className="preference-menu-row preference-print-action" type="button" onClick={() => window.print()} aria-label="打印">
-          <Printer size={16} />
-          <span>打印</span>
-        </button>
-        {displaySettingsOpen && <div id="display-settings-popover" className="preference-submenu display-settings-submenu" role="menu" aria-label="显示设置选项">
-          <button className="preference-choice-row" type="button" aria-label={`分组：${groupLabel}`} aria-haspopup="menu" aria-expanded={sortSubmenu === 'group'} aria-controls="group-options-popover" onClick={() => setSortSubmenu((current) => current === 'group' ? null : 'group')}>
-            <span><AlignJustify size={18} />分组</span><span>{groupLabel}<ChevronRight size={17} /></span>
-          </button>
-          <button className="preference-choice-row" type="button" aria-label={`排序：${sortLabel}`} aria-haspopup="menu" aria-expanded={sortSubmenu === 'sort'} aria-controls="sort-options-submenu" onClick={() => setSortSubmenu((current) => current === 'sort' ? null : 'sort')}>
-            <span><ArrowDownUp size={18} />排序</span><span>{sortLabel}<ChevronDown size={17} /></span>
-          </button>
-          {sortSubmenu === 'group' && <div id="group-options-popover" className="preference-submenu group-options-submenu" role="menu" aria-label="分组方式">
-            {groupOptions.map((option) => <button key={option.value} type="button" role="menuitemradio" aria-checked={preference.groupMode === option.value} onClick={() => selectGroup(option.value)}><span>{option.label}</span>{preference.groupMode === option.value && <Check size={18} />}</button>)}
-          </div>}
-          {sortSubmenu === 'sort' && <div id="sort-options-submenu" className="preference-submenu sort-options-submenu" role="menu" aria-label="排序方式">
-            {sortOptions.map((option) => <button key={option.value} type="button" role="menuitemradio" aria-checked={preference.sortMode === option.value} onClick={() => selectSort(option.value)}><span>{option.label}</span>{preference.sortMode === option.value && <Check size={18} />}</button>)}
-            <button className="preference-submenu-direction" type="button" onClick={() => void onChange({ sortDirection: (preference.sortDirection === 'asc' ? 'desc' : 'asc') as SortDirection })} aria-label="切换排序方向"><ArrowDownUp size={16} /><span>{preference.sortDirection === 'asc' ? '升序' : '降序'}</span></button>
-          </div>}
-        </div>}
-      </div>}
-    </div>
   </div>
 }
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { TaskDTO } from './types'
 import { EMPTY_DOCUMENT } from './types'
-import { buildTimelineModel } from './timeline'
+import { buildTimelineModel, buildTimelineWindow, initialTimelineStart, placeTimelineItems } from './timeline'
 
 function task(overrides: Partial<TaskDTO> = {}): TaskDTO {
   return {
@@ -39,5 +39,39 @@ describe('buildTimelineModel', () => {
     expect(model.unscheduled).toHaveLength(1)
     expect(model.rangeStart).toBe('2026-07-01')
     expect(model.rangeEnd).toBe('2026-08-08')
+  })
+
+  it('chooses a task-focused initial window and falls back to yesterday', () => {
+    const work = buildTimelineModel([
+      task({ id: 'first', localDate: '2026-07-25' }),
+      task({ id: 'last', localDate: '2026-07-30' })
+    ], now, 'UTC')
+    expect(initialTimelineStart(work, 8, now, 'UTC')).toBe('2026-07-23')
+
+    const full = buildTimelineModel([
+      task({ id: 'first', localDate: '2026-07-17' }),
+      task({ id: 'last', localDate: '2026-07-24' })
+    ], now, 'UTC')
+    expect(initialTimelineStart(full, 8, now, 'UTC')).toBe('2026-07-17')
+    expect(initialTimelineStart(buildTimelineModel([task()], now, 'UTC'), 8, now, 'UTC')).toBe('2026-07-13')
+  })
+
+  it('builds month segments across a visible date window', () => {
+    expect(buildTimelineWindow('2026-07-29', 6).months).toEqual([
+      { key: '2026-07', label: '7月', startColumn: 0, span: 3 },
+      { key: '2026-08', label: '8月', startColumn: 3, span: 3 }
+    ])
+  })
+
+  it('stacks overlapping tasks into lanes and clips spans at window edges', () => {
+    const model = buildTimelineModel([
+      task({ id: 'span', startAt: '2026-07-18T08:00:00.000Z', dueAt: '2026-07-22T08:00:00.000Z' }),
+      task({ id: 'same', localDate: '2026-07-20' }),
+      task({ id: 'next', localDate: '2026-07-21' })
+    ], now, 'UTC')
+    const placements = placeTimelineItems(model.scheduled, buildTimelineWindow('2026-07-20', 2))
+    expect(placements.find((item) => item.item.task.id === 'span')).toMatchObject({ startColumn: 0, endColumn: 2, lane: 0, clippedStart: true, clippedEnd: true })
+    expect(placements.find((item) => item.item.task.id === 'same')?.lane).toBe(1)
+    expect(placements.find((item) => item.item.task.id === 'next')?.lane).toBe(1)
   })
 })

@@ -34,6 +34,14 @@ describe('DetailPanel list compatibility', () => {
     expect(screen.getByRole('dialog', { name: '任务详情' })).toHaveStyle({ '--detail-width': '440px' })
   })
 
+  it('reuses the detail content in a centered modal presentation', () => {
+    render(<DetailPanel open presentation="modal" task={task} note={null} lists={lists} tags={[]} {...callbacks} />)
+    const dialog = screen.getByRole('dialog', { name: '任务详情' })
+    expect(dialog).toHaveClass('detail-modal')
+    expect(dialog).toHaveAttribute('aria-modal', 'true')
+    expect(screen.getByRole('button', { name: '点击空白处关闭详情' })).toHaveClass('detail-modal-scrim')
+  })
+
   it('uses a dedicated close button for task details', () => {
     const onClose = vi.fn()
     render(<DetailPanel open task={task} note={null} lists={lists} tags={[]} {...callbacks} onClose={onClose} />)

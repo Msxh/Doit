@@ -14,6 +14,10 @@ export function groupTasks(tasks: TaskDTO[], mode: GroupMode, sections: SectionD
   if (mode === 'custom') return ordered(withUngrouped(sections.map((section) => ({ id: `section:${section.id}`, title: section.name, value: section.id, tasks: tasks.filter((task) => task.sectionId === section.id) })), tasks.filter((task) => !task.sectionId)))
   if (mode === 'list') return ordered(withUngrouped(lists.map((list) => ({ id: `list:${list.id}`, title: list.name, value: list.id, tasks: tasks.filter((task) => task.listId === list.id) })), tasks.filter((task) => !lists.some((list) => list.id === task.listId))))
   if (mode === 'priority') return ordered(PRIORITY_ORDER.map((priority) => ({ id: `priority:${priority}`, title: PRIORITY_META[priority].label, value: priority, tasks: tasks.filter((task) => task.priority === priority) })))
+  if (mode === 'created') {
+    const keys = [...new Set(tasks.map((task) => dateKeyInTimeZone(new Date(task.createdAt), timeZone)))].sort((left, right) => right.localeCompare(left))
+    return keys.map((key) => ({ id: `created:${key}`, title: createdDateGroupTitle(key, timeZone, now), value: key, tasks: tasks.filter((task) => dateKeyInTimeZone(new Date(task.createdAt), timeZone) === key) }))
+  }
   if (mode === 'tag') {
     const tagIds = new Set(tasks.flatMap((task) => task.tags.slice(0, 1).map((tag) => tag.id)))
     const orderedIds = [
@@ -37,7 +41,15 @@ export function groupTasks(tasks: TaskDTO[], mode: GroupMode, sections: SectionD
     { id: 'time:future', title: '以后', value: 'future', accepts: (date: string | null) => Boolean(date && date > next7) },
     { id: 'time:none', title: '无日期', value: null, accepts: (date: string | null) => !date }
   ]
-  return ordered(buckets.map((bucket) => ({ id: bucket.id, title: bucket.title, value: bucket.value, tasks: tasks.filter((task) => bucket.accepts(taskDate(task))) })))
+  return ordered(buckets.map((bucket) => ({ id: bucket.id, title: bucket.title, value: bucket.value, tasks: tasks.filter((task) => bucket.accepts(taskDate(task, timeZone))) })))
+}
+
+export function createdDateGroupTitle(localDate: string, timeZone: string, now = new Date()): string {
+  const today = dateKeyInTimeZone(now, timeZone)
+  if (localDate === today) return '今天'
+  if (localDate === addCalendarDays(today, -1)) return '昨天'
+  const date = new Date(`${localDate}T12:00:00Z`)
+  return new Intl.DateTimeFormat('zh-CN', { month: 'numeric', day: 'numeric', weekday: 'short', timeZone: 'UTC' }).format(date)
 }
 
 export function flattenTaskTree(tasks: TaskDTO[]): Array<{ task: TaskDTO; depth: number; hasChildren: boolean }> {
@@ -65,6 +77,6 @@ function ordered(groups: TaskGroup[]): TaskGroup[] {
   return groups
 }
 
-function taskDate(task: TaskDTO): string | null {
-  return task.localDate ?? task.dueAt?.slice(0, 10) ?? task.startAt?.slice(0, 10) ?? null
+function taskDate(task: TaskDTO, timeZone: string): string | null {
+  return task.localDate ?? (task.dueAt ? dateKeyInTimeZone(new Date(task.dueAt), timeZone) : task.startAt ? dateKeyInTimeZone(new Date(task.startAt), timeZone) : null)
 }

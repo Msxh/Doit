@@ -58,7 +58,7 @@ describe('OrganizationSettings', () => {
 
   it('reopens multi-field simple filters without changing them into two advanced groups', async () => {
     const filter: FilterDTO = {
-      id: 'filter-1', name: '跨字段过滤', position: 0, createdAt: '2026-07-16T00:00:00.000Z', updatedAt: '2026-07-16T00:00:00.000Z',
+      id: 'filter-1', name: '跨字段过滤', position: 0, pinned: false, createdAt: '2026-07-16T00:00:00.000Z', updatedAt: '2026-07-16T00:00:00.000Z',
       expression: {
         kind: 'group', operator: 'and', children: [
           { kind: 'condition', field: 'keyword', operator: 'contains', value: '规划' },

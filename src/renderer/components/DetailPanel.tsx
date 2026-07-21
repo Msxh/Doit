@@ -5,12 +5,13 @@ import {
 } from 'lucide-react'
 import type {
   CheckItemDTO, ListDTO, NoteDTO, NotePatchInput, RelocateTaskInput, RichTextDocument,
-  SectionDTO, TagDTO, TaskDTO, TaskPatchInput, TimeFormat
+  SectionDTO, TagDTO, TaskDetailStyle, TaskDTO, TaskPatchInput, TimeFormat
 } from '../../shared/types'
 import { EMPTY_DOCUMENT } from '../../shared/types'
 import { PRIORITY_META, PRIORITY_ORDER } from '../../shared/priority'
 import { unwrap } from '../api'
 import { currentTaskOccurrenceKey } from '../taskDates'
+import { trapModalKeyDown } from '../dialogFocus'
 import FloatingMenu from './FloatingMenu'
 import ListIcon from './ListIcon'
 import RichTextEditor from './RichTextEditor'
@@ -31,6 +32,7 @@ interface Props {
   timeFormat?: TimeFormat
   showTimeZone?: boolean
   initialFocus?: 'default' | 'subtask'
+  presentation?: TaskDetailStyle
   onClose: () => void
   onUpdateTask: (id: string, patch: TaskPatchInput, revision: number) => Promise<TaskDTO>
   onUpdateNote: (id: string, patch: NotePatchInput, revision: number) => Promise<NoteDTO>
@@ -93,13 +95,14 @@ export default function DetailPanel(props: Props) {
 
   const handlePanelKeyDown = (event: React.KeyboardEvent<HTMLElement>) => {
     if (!event.currentTarget.contains(event.target as Node)) return
+    if (props.presentation === 'modal') { trapModalKeyDown(event, props.onClose); return }
     if (event.key === 'Escape') { event.preventDefault(); props.onClose(); return }
   }
 
   return (
     <>
-      <button type="button" className="detail-scrim" tabIndex={-1} aria-label="点击空白处关闭详情" onClick={props.onClose} />
-      <aside ref={panelRef} className="detail-panel open" role="dialog" aria-labelledby="detail-dialog-label" onKeyDown={handlePanelKeyDown} style={{ '--detail-width': '440px' } as CSSProperties}>
+      <button type="button" className={`detail-scrim${props.presentation === 'modal' ? ' detail-modal-scrim' : ''}`} tabIndex={-1} aria-label="点击空白处关闭详情" onClick={props.onClose} />
+      <aside ref={panelRef} className={`detail-panel open${props.presentation === 'modal' ? ' detail-modal' : ''}`} role="dialog" aria-modal={props.presentation === 'modal' ? true : undefined} aria-labelledby="detail-dialog-label" onKeyDown={handlePanelKeyDown} style={{ '--detail-width': '440px' } as CSSProperties}>
         <h2 id="detail-dialog-label" className="sr-only">{task ? '任务详情' : '笔记详情'}</h2>
         {task ? (
           <TaskDetail key={task.id} task={task} childTasks={props.childTasks ?? []} childTasksLoading={props.childTasksLoading ?? false} childTasksError={props.childTasksError ?? false} lists={props.lists} sections={props.sections ?? []} tags={props.tags} weekStartsOn={props.weekStartsOn ?? 0} timeFormat={props.timeFormat ?? 'system'} showTimeZone={props.showTimeZone ?? false} focusMinutes={props.focusMinutes} onClose={props.onClose} onUpdate={props.onUpdateTask} onRemove={props.onRemoveTask} onRestore={props.onRestoreTask} onAbandon={props.onAbandonTask ?? (async () => undefined)} onSkipOccurrence={props.onSkipTaskOccurrence ?? (async () => undefined)} onStartFocus={props.onStartFocus ?? (async () => undefined)} onDuplicate={props.onDuplicateTask} onCopyLink={props.onCopyTaskLink} onOpenStickyNote={props.onOpenTaskStickyNote} onConvertToNote={props.onConvertTaskToNote} onCreateTag={props.onCreateTag} onRelocate={props.onRelocateTask ?? (async () => undefined)} onCreateChildTask={props.onCreateChildTask ?? (async () => task)} onToggleTask={props.onToggleTask ?? (async () => undefined)} onToggleChildTask={props.onToggleChildTask ?? (async () => undefined)} onRetryChildTasks={props.onRetryChildTasks ?? (() => undefined)} onOpenTask={props.onOpenTask ?? (() => undefined)} onRelationsChanged={props.onRelationsChanged ?? (async () => undefined)} onError={props.onError ?? (() => undefined)} />

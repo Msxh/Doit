@@ -1,14 +1,16 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type { ComponentProps } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import type { HabitDTO, NoteDTO, TaskDTO, TaskPatchInput } from '../../shared/types'
 import { EMPTY_DOCUMENT } from '../../shared/types'
 import { dateKeyInTimeZone } from '../../shared/zonedDate'
-import ListPane from './ListPane'
+import ListPane, { projectTaskDrop, resolveListTaskDrop, taskInsertionPosition } from './ListPane'
+
+const dragHarness = vi.hoisted(() => ({ dndProps: null as Record<string, unknown> | null, sortableProps: null as Record<string, unknown> | null }))
 
 vi.mock('@tanstack/react-virtual', () => ({ useVirtualizer: ({ count }: { count: number }) => ({ getTotalSize: () => count * 42, getVirtualItems: () => Array.from({ length: count }, (_, index) => ({ index, start: index * 42, size: 42 })) }) }))
-vi.mock('@dnd-kit/core', () => ({ DndContext: ({ children }: { children: React.ReactNode }) => children, KeyboardSensor: class {}, PointerSensor: class {}, closestCenter: vi.fn(), useSensor: vi.fn(), useSensors: () => [] }))
-vi.mock('@dnd-kit/sortable', () => ({ SortableContext: ({ children }: { children: React.ReactNode }) => children, sortableKeyboardCoordinates: vi.fn(), verticalListSortingStrategy: {}, useSortable: () => ({ attributes: {}, listeners: {}, setNodeRef: vi.fn(), transform: null, transition: undefined, isDragging: false }) }))
+vi.mock('@dnd-kit/core', () => ({ DndContext: ({ children, ...props }: { children: React.ReactNode } & Record<string, unknown>) => { dragHarness.dndProps = props; return children }, KeyboardSensor: class {}, PointerSensor: class {}, closestCenter: vi.fn(), useDroppable: () => ({ setNodeRef: vi.fn(), isOver: false }), useSensor: vi.fn(), useSensors: () => [] }))
+vi.mock('@dnd-kit/sortable', () => ({ SortableContext: ({ children, ...props }: { children: React.ReactNode } & Record<string, unknown>) => { dragHarness.sortableProps = props; return children }, sortableKeyboardCoordinates: vi.fn(), verticalListSortingStrategy: vi.fn(() => ({ x: 0, y: 1, scaleX: 1, scaleY: 1 })), useSortable: () => ({ attributes: {}, listeners: {}, setNodeRef: vi.fn(), transform: null, transition: undefined, isDragging: false }) }))
 vi.mock('@dnd-kit/utilities', () => ({ CSS: { Transform: { toString: () => undefined } } }))
 vi.mock('./QuickAddBar', () => ({ default: () => <div data-testid="quick-add" /> }))
 
@@ -17,6 +19,122 @@ const task: TaskDTO = {
   startAt: null, dueAt: null, allDay: false, localDate: null, timezone: 'Asia/Shanghai', repeatRule: null, position: 1, revision: 1,
   createdAt: '2026-07-14', updatedAt: '2026-07-14', completedAt: null, deletedAt: null, tags: [], checkItems: [], reminders: []
 }
+
+function dragEntry(value: TaskDTO, groupId: string, groupValue: string | null) {
+  return { key: `task:${value.id}`, kind: 'task' as const, task: value, depth: value.parentPath.length, hasChildren: false, groupId, groupValue }
+}
+
+function endDrag(activeId: string, overId: string, activeTop: number, overTop: number) {
+  const onDragEnd = dragHarness.dndProps?.onDragEnd as ((event: unknown) => void) | undefined
+  expect(onDragEnd).toBeTypeOf('function')
+  onDragEnd!({
+    active: { id: `task:${activeId}`, rect: { current: { translated: { top: activeTop, height: 40 } } } },
+    over: { id: overId, rect: { top: overTop, height: 40 } },
+    delta: { x: 0, y: overTop - activeTop }
+  })
+}
+
+describe('ListPane drag resolution', () => {
+  it('calculates stable positions at group boundaries and between neighbours', () => {
+    const first = { ...task, id: 'first', position: 10 }
+    const second = { ...task, id: 'second', position: 20 }
+    expect(taskInsertionPosition([first, second], 0, 'asc', 99)).toBe(9)
+    expect(taskInsertionPosition([first, second], 1, 'asc', 99)).toBe(15)
+    expect(taskInsertionPosition([first, second], 2, 'asc', 99)).toBe(21)
+    expect(taskInsertionPosition([{ ...second, position: 20 }, { ...first, position: 10 }], 0, 'desc', 99)).toBe(21)
+    expect(taskInsertionPosition([], 0, 'asc', 99)).toBe(99)
+  })
+
+  it('moves a task into the target custom section instead of globally reordering it', () => {
+    const planned = { ...task, id: 'planned', title: '待规划任务', sectionId: 'planned', position: 10 }
+    const later = { ...task, id: 'later', title: '下一项', sectionId: 'planned', position: 20 }
+    const active = { ...task, id: 'active', title: '进行中任务', sectionId: 'doing', position: 30 }
+    const plannedEntry = dragEntry(planned, 'section:planned', 'planned')
+    const resolution = resolveListTaskDrop({
+      active: dragEntry(active, 'section:doing', 'doing'),
+      target: { kind: 'task', item: plannedEntry, placement: 'before' },
+      entries: [plannedEntry, dragEntry(later, 'section:planned', 'planned'), dragEntry(active, 'section:doing', 'doing')],
+      groupMode: 'custom', direction: 'asc'
+    })
+    expect(resolution).toEqual({ kind: 'relocate', position: 9, targetGroupId: 'section:planned', sectionId: 'planned' })
+  })
+
+  it('reorders only siblings inside the same group', () => {
+    const first = { ...task, id: 'first', sectionId: 'planned', position: 10 }
+    const active = { ...task, id: 'active', sectionId: 'planned', position: 20 }
+    const entries = [dragEntry(first, 'section:planned', 'planned'), dragEntry(active, 'section:planned', 'planned')]
+    expect(resolveListTaskDrop({
+      active: entries[1], target: { kind: 'task', item: entries[0], placement: 'before' }, entries,
+      groupMode: 'custom', direction: 'asc'
+    })).toEqual({ kind: 'reorder', position: 9, targetGroupId: 'section:planned' })
+
+    const child = { ...active, id: 'child', parentTaskId: first.id, parentPath: [{ id: first.id, title: first.title }] }
+    expect(resolveListTaskDrop({
+      active: dragEntry(child, 'section:planned', 'planned'), target: { kind: 'task', item: entries[1], placement: 'after' },
+      entries: [...entries, dragEntry(child, 'section:planned', 'planned')], groupMode: 'custom', direction: 'asc'
+    })).toBeNull()
+  })
+
+  it('drops into an empty section and detaches a child task to the section root', () => {
+    const parent = { ...task, id: 'parent', title: '父任务', sectionId: 'doing' }
+    const active = { ...task, id: 'child', title: '子任务', sectionId: 'doing', parentTaskId: parent.id, parentPath: [{ id: parent.id, title: parent.title }], position: 40 }
+    const resolution = resolveListTaskDrop({
+      active: dragEntry(active, 'section:doing', 'doing'),
+      target: { kind: 'group', item: { key: 'group:section:waiting', kind: 'group-heading', groupId: 'section:waiting', groupValue: 'waiting', title: '等待', count: 0 } },
+      entries: [dragEntry(parent, 'section:doing', 'doing'), dragEntry(active, 'section:doing', 'doing')],
+      groupMode: 'custom', direction: 'asc'
+    })
+    expect(resolution).toEqual({ kind: 'relocate', position: 40, targetGroupId: 'section:waiting', sectionId: 'waiting', parentTaskId: null })
+  })
+
+  it('rejects cross-group drops for attribute-derived groups', () => {
+    const high = { ...task, id: 'high', priority: 'high' as const, position: 1 }
+    const low = { ...task, id: 'low', priority: 'low' as const, position: 2 }
+    expect(resolveListTaskDrop({
+      active: dragEntry(high, 'priority:high', 'high'),
+      target: { kind: 'task', item: dragEntry(low, 'priority:low', 'low'), placement: 'after' },
+      entries: [dragEntry(high, 'priority:high', 'high'), dragEntry(low, 'priority:low', 'low')],
+      groupMode: 'priority', direction: 'asc'
+    })).toBeNull()
+  })
+
+  it('projects the moved subtree into the destination section immediately', () => {
+    const active = { ...task, id: 'active', title: '父任务', sectionId: 'doing', position: 30 }
+    const child = { ...task, id: 'child', title: '子任务', sectionId: 'doing', parentTaskId: active.id, parentPath: [{ id: active.id, title: active.title }], position: 31 }
+    const projected = projectTaskDrop([active, child], active, { kind: 'relocate', position: 5, targetGroupId: 'section:planned', sectionId: 'planned' }, 'asc')
+    expect(projected.find((item) => item.id === active.id)).toMatchObject({ sectionId: 'planned', position: 5 })
+    expect(projected.find((item) => item.id === child.id)).toMatchObject({ sectionId: 'planned', parentTaskId: active.id })
+  })
+
+  it('persists a cross-section drop, locks dragging while saving, and rolls back on failure', async () => {
+    const planned = { ...task, id: 'planned-task', title: '待规划任务', sectionId: 'planned', position: 10 }
+    const active = { ...task, id: 'doing-task', title: '进行中任务', sectionId: 'doing', position: 20 }
+    let rejectSave: ((reason?: unknown) => void) | undefined
+    const saving = new Promise<void>((_resolve, reject) => { rejectSave = reject })
+    const onRelocate = vi.fn(() => saving)
+    const view = renderCompletedList({
+      tasks: [planned, active], showCompletedSection: false, groupMode: 'custom', sortMode: 'manual', onRelocate,
+      sections: [
+        { id: 'planned', listId: 'inbox', name: '待规划', position: 0 },
+        { id: 'doing', listId: 'inbox', name: '进行中', position: 1 }
+      ]
+    })
+
+    const strategy = dragHarness.sortableProps?.strategy as ((arguments_: Record<string, unknown>) => unknown) | undefined
+    expect(strategy?.({ activeIndex: 1, overIndex: 0, index: 0, rects: [], activeNodeRect: null })).toBeNull()
+
+    act(() => endDrag(active.id, `task:${planned.id}`, 90, 100))
+    expect(onRelocate).toHaveBeenCalledWith(active, { position: 9, sectionId: 'planned' })
+    expect(screen.queryByRole('button', { name: `拖动排序：${active.title}` })).not.toBeInTheDocument()
+    const projectedTitle = screen.getByText(active.title)
+    const doingHeading = view.container.querySelector<HTMLElement>('[data-group-id="section:doing"]')!
+    expect(projectedTitle.compareDocumentPosition(doingHeading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+
+    await act(async () => { rejectSave!(new Error('保存失败')); await saving.catch(() => undefined) })
+    await waitFor(() => expect(screen.getByRole('button', { name: `拖动排序：${active.title}` })).toBeInTheDocument())
+    expect(doingHeading.compareDocumentPosition(screen.getByText(active.title)) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+})
 
 describe('ListPane task rows', () => {
   it('keeps the main row and three-dot action as sibling buttons', () => {
@@ -27,6 +145,11 @@ describe('ListPane task rows', () => {
     expect(main).not.toContainElement(more)
     expect(screen.getByRole('button', { name: '完成任务：任务 A' })).toHaveClass('priority-high')
     expect(document.querySelector('[data-ticktick-workspace-glyph="navigation"]')).toBeInTheDocument()
+  })
+
+  it('hides manual drag handles when another sort mode controls the list', () => {
+    renderCompletedList({ tasks: [task], showCompletedSection: false, sortMode: 'title' })
+    expect(screen.queryByRole('button', { name: '拖动排序：任务 A' })).not.toBeInTheDocument()
   })
 
   it('marks overdue active dates with the danger class', () => {

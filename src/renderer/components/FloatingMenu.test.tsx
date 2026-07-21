@@ -53,6 +53,36 @@ describe('FloatingMenu', () => {
     rect.mockRestore(); anchor.remove()
   })
 
+  it('applies measured side and alignment offsets to anchored menus', async () => {
+    const anchor = document.createElement('button')
+    document.body.append(anchor)
+    const rect = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      if (this === anchor) return { x: 200, y: 100, top: 100, right: 230, bottom: 130, left: 200, width: 30, height: 30, toJSON: () => ({}) } as DOMRect
+      return { x: 0, y: 0, top: 0, right: 164, bottom: 190, left: 0, width: 164, height: 190, toJSON: () => ({}) } as DOMRect
+    })
+
+    render(<FloatingMenu anchor={anchor} treeId="offset" placement="bottom-end" sideOffset={3} alignOffset={40} label="偏移菜单" onClose={vi.fn()}><button role="menuitem">操作</button></FloatingMenu>)
+    const menu = await screen.findByRole('menu', { name: '偏移菜单' })
+
+    await waitFor(() => expect(menu).toHaveStyle({ top: '133px', left: '106px' }))
+    rect.mockRestore(); anchor.remove()
+  })
+
+  it('aligns a right-side submenu to its trigger row with a one-pixel gap', async () => {
+    const anchor = document.createElement('button')
+    document.body.append(anchor)
+    const rect = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      if (this === anchor) return { x: 450, y: 217, top: 217, right: 614, bottom: 251, left: 450, width: 164, height: 34, toJSON: () => ({}) } as DOMRect
+      return { x: 0, y: 0, top: 0, right: 202, bottom: 306, left: 0, width: 202, height: 306, toJSON: () => ({}) } as DOMRect
+    })
+
+    render(<FloatingMenu anchor={anchor} treeId="submenu-offset" placement="right-start" sideOffset={1} label="右侧子菜单" onClose={vi.fn()}><button role="menuitem">目标</button></FloatingMenu>)
+    const menu = await screen.findByRole('menu', { name: '右侧子菜单' })
+
+    await waitFor(() => expect(menu).toHaveStyle({ top: '217px', left: '615px' }))
+    rect.mockRestore(); anchor.remove()
+  })
+
   it('opens task-style pointer menus below the click point when there is space', async () => {
     const anchor = document.createElement('button')
     document.body.append(anchor)

@@ -1,21 +1,20 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { DndContext, KeyboardSensor, PointerSensor, closestCenter, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core'
-import { SortableContext, useSortable, sortableKeyboardCoordinates, verticalListSortingStrategy } from '@dnd-kit/sortable'
+import { DndContext, KeyboardSensor, PointerSensor, closestCenter, useDroppable, useSensor, useSensors, type DragEndEvent, type DragOverEvent } from '@dnd-kit/core'
+import { SortableContext, useSortable, sortableKeyboardCoordinates, verticalListSortingStrategy, type SortingStrategy } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { Ban, Check, CheckCircle2, ChevronDown, ChevronRight, FileText, Flag, FolderInput, GripVertical, MoreHorizontal, Plus, Tags, Trash2, X } from 'lucide-react'
-import type { CreateTaskInput, EntityKind, GroupMode, HabitCheckInDTO, ListContentType, ListDTO, NoteDTO, RelocateTaskInput, SectionDTO, SettingsDTO, SortDirection, SortMode, TagDTO, TaskDTO, TaskPatchInput, ViewId } from '../../shared/types'
+import type { CreateTaskInput, DateDisplayMode, EntityKind, GroupMode, HabitCheckInDTO, ListContentType, ListDTO, NoteDTO, RelocateTaskInput, SectionDTO, SettingsDTO, SortDirection, SortMode, TagDTO, TaskDTO, TaskPatchInput, ViewId } from '../../shared/types'
 import { priorityClass } from '../../shared/priority'
 import { dateKeyInTimeZone } from '../../shared/zonedDate'
-import { formatDate, unwrap } from '../api'
+import { formatDate, formatTaskDate, unwrap } from '../api'
 import { useAppStore } from '../store'
 import QuickAddBar from './QuickAddBar'
 import TaskActionsMenu from './TaskActionsMenu'
-import SectionManager from './SectionManager'
 import ListIcon from './ListIcon'
 import SettingsSelect from './SettingsSelect'
 import TaskSchedulePicker, { type TaskScheduleValue } from './TaskSchedulePicker'
-import { flattenTaskTree, groupTasks } from '../taskGrouping'
+import { createdDateGroupTitle, flattenTaskTree, groupTasks } from '../taskGrouping'
 import type { SmartHabitEntry } from '../smartHabits'
 import { HabitCheckInDialog, type HabitCheckInTarget } from './HabitsView'
 import { useConfirmDialog } from './ConfirmDialog'
@@ -24,11 +23,23 @@ type Selection = { kind: EntityKind; id: string } | null
 const EMPTY_SMART_HABIT_ENTRIES: SmartHabitEntry[] = []
 const BATCH_DATE_VALUE: TaskScheduleValue = { startAt: null, dueAt: null, allDay: true, localDate: null }
 type ListItem =
-  | { key: string; kind: 'task'; task: TaskDTO; depth: number; hasChildren: boolean }
+  | { key: string; kind: 'task'; task: TaskDTO; depth: number; hasChildren: boolean; groupId: string; groupValue: string | null }
   | { key: string; kind: 'note'; note: NoteDTO }
   | { key: string; kind: 'habit'; entry: SmartHabitEntry }
-  | { key: string; kind: 'group-heading'; title: string; count: number }
+  | { key: string; kind: 'group-heading'; groupId: string; groupValue: string | null; title: string; count: number }
   | { key: 'completed-heading'; kind: 'completed-heading' }
+
+type TaskListItem = Extract<ListItem, { kind: 'task' }>
+type GroupHeadingItem = Extract<ListItem, { kind: 'group-heading' }>
+type DropPlacement = 'before' | 'after'
+
+export interface ListTaskDropResolution {
+  kind: 'reorder' | 'relocate'
+  position: number
+  targetGroupId: string
+  sectionId?: string | null
+  parentTaskId?: string | null
+}
 
 interface Props {
   title: string
@@ -56,6 +67,7 @@ interface Props {
   showCompletedSection: boolean
   showDetails?: boolean
   showCheckItems?: boolean
+  dateDisplayMode?: DateDisplayMode
   completedCollapsed: boolean
   onToggleCompletedCollapsed: () => void
   selection: Selection
@@ -80,7 +92,7 @@ interface Props {
   onOpenSubtask: (task: TaskDTO) => void
   onReorder: (task: TaskDTO, position: number) => Promise<void>
   onRelocate: (task: TaskDTO, patch: Omit<RelocateTaskInput, 'taskId' | 'expectedRevision'>) => Promise<void>
-  onCreateSection: (name: string) => Promise<void>
+  onCreateSection: (name: string) => Promise<unknown>
   onUpdateSection: (section: SectionDTO, name: string) => Promise<void>
   onRemoveSection: (section: SectionDTO) => Promise<void>
   onReorderSections?: (ids: string[]) => Promise<void>
@@ -101,6 +113,9 @@ export default function ListPane(props: Props) {
   const scrollRef = useRef<HTMLDivElement>(null)
   const [menuState, setMenuState] = useState<{ taskId: string; revision: number; anchor: HTMLButtonElement; anchorPoint: { x: number; y: number } | null } | null>(null)
   const [habitCheckInTarget, setHabitCheckInTarget] = useState<HabitCheckInTarget | null>(null)
+  const [dragProjection, setDragProjection] = useState<TaskDTO[] | null>(null)
+  const [dragBusy, setDragBusy] = useState(false)
+  const [dragTarget, setDragTarget] = useState<{ activeId: string; overId: string | null; placement: DropPlacement } | null>(null)
   const habitEntries = props.habitEntries ?? EMPTY_SMART_HABIT_ENTRIES
 
   useEffect(() => {
@@ -118,33 +133,38 @@ export default function ListPane(props: Props) {
     if (batchAnchor && !available.has(batchAnchor)) setBatchAnchor(null)
   }, [batchAnchor, props.tasks])
 
-  const primaryTasks = useMemo(
+  const sourcePrimaryTasks = useMemo(
     () => props.showCompletedSection ? props.tasks.filter((task) => task.status === 'active') : props.tasks,
     [props.showCompletedSection, props.tasks]
   )
+  const primaryTasks = dragProjection ?? sourcePrimaryTasks
   const completedTasks = useMemo(() => {
     if (!props.showCompletedSection) return []
     return props.tasks
       .filter((task) => task.status === 'completed')
       .sort(compareCompletedTasks)
   }, [props.showCompletedSection, props.tasks])
-  const orderedNotes = useMemo(() => sortNotes(props.notes, props.sortMode ?? 'manual', props.sortDirection ?? 'asc'), [props.notes, props.sortDirection, props.sortMode])
+  const orderedNotes = useMemo(() => sortNotes(props.notes, props.sortMode ?? 'manual', props.sortDirection ?? 'asc', props.tags), [props.notes, props.sortDirection, props.sortMode, props.tags])
   const items = useMemo(() => {
     const next: ListItem[] = []
     const smartDateGrouping = props.groupMode === 'none' && (props.view === 'today' || props.view === 'next7')
     const taskGroups = smartDateGrouping
       ? groupSmartListTasks(primaryTasks, props.timeZone)
       : groupTasks(primaryTasks, props.groupMode, props.sections, props.groupingLists ?? props.lists, props.tags, props.timeZone)
-    const groups = props.groupMode === 'tag' ? addNoteTagGroups(taskGroups, orderedNotes, props.tags) : taskGroups
+    const groups = props.groupMode === 'tag'
+      ? addNoteTagGroups(taskGroups, orderedNotes, props.tags)
+      : props.groupMode === 'created'
+        ? addNoteCreatedGroups(taskGroups, orderedNotes, props.timeZone)
+        : taskGroups
     for (const [groupIndex, group] of groups.entries()) {
       const notes = smartDateGrouping
         ? groupIndex === 0 ? orderedNotes : []
-        : orderedNotes.filter((note) => noteMatchesGroup(note, group.value, props.groupMode))
-      if (props.groupMode !== 'none' || smartDateGrouping) next.push({ key: `group:${group.id}`, kind: 'group-heading', title: group.title, count: group.tasks.length + notes.length })
+        : orderedNotes.filter((note) => noteMatchesGroup(note, group.value, props.groupMode, props.timeZone))
+      if (props.groupMode !== 'none' || smartDateGrouping) next.push({ key: `group:${group.id}`, kind: 'group-heading', groupId: group.id, groupValue: group.value, title: group.title, count: group.tasks.length + notes.length })
       const flattened = flattenTaskTree(group.tasks)
       for (const item of flattened) {
         if (item.task.parentPath.some((parent) => collapsedTasks.has(parent.id))) continue
-        next.push({ key: `task:${item.task.id}`, kind: 'task', ...item })
+        next.push({ key: `task:${item.task.id}`, kind: 'task', groupId: group.id, groupValue: group.value, ...item })
       }
       next.push(...notes.map((note): ListItem => ({ key: `note:${note.id}`, kind: 'note', note })))
     }
@@ -153,26 +173,40 @@ export default function ListPane(props: Props) {
         const byDate = new Map<string, SmartHabitEntry[]>()
         for (const entry of habitEntries) byDate.set(entry.localDate, [...(byDate.get(entry.localDate) ?? []), entry])
         for (const [localDate, entries] of byDate) {
-          next.push({ key: `group:habits:${localDate}`, kind: 'group-heading', title: smartHabitGroupTitle(localDate, props.timeZone), count: entries.length })
+          next.push({ key: `group:habits:${localDate}`, kind: 'group-heading', groupId: `habits:${localDate}`, groupValue: localDate, title: smartHabitGroupTitle(localDate, props.timeZone), count: entries.length })
           next.push(...entries.map((entry): ListItem => ({ key: `habit:${entry.id}`, kind: 'habit', entry })))
         }
       } else {
-        next.push({ key: 'group:habits', kind: 'group-heading', title: '今日习惯', count: habitEntries.length })
+        next.push({ key: 'group:habits', kind: 'group-heading', groupId: 'habits', groupValue: null, title: '今日习惯', count: habitEntries.length })
         next.push(...habitEntries.map((entry): ListItem => ({ key: `habit:${entry.id}`, kind: 'habit', entry })))
       }
     }
     if (completedTasks.length > 0) {
       next.push({ key: 'completed-heading', kind: 'completed-heading' })
       if (!props.completedCollapsed) {
-        next.push(...completedTasks.map((task): ListItem => ({ key: `task:${task.id}`, kind: 'task', task, depth: 0, hasChildren: false })))
+        next.push(...completedTasks.map((task): ListItem => ({ key: `task:${task.id}`, kind: 'task', task, depth: 0, hasChildren: false, groupId: 'completed', groupValue: null })))
       }
     }
     return next
-  }, [collapsedTasks, completedTasks, habitEntries, orderedNotes, primaryTasks, props.completedCollapsed, props.groupMode, props.groupingLists, props.lists, props.sections, props.tags, props.timeZone])
+  }, [collapsedTasks, completedTasks, habitEntries, orderedNotes, primaryTasks, props.completedCollapsed, props.groupMode, props.groupingLists, props.lists, props.sections, props.tags, props.timeZone, props.view])
 
   const virtualizer = useVirtualizer({ count: items.length, getScrollElement: () => scrollRef.current, estimateSize: (index) => ['completed-heading', 'group-heading'].includes(items[index]?.kind) ? 40 : 44, overscan: 12 })
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { delay: 160, tolerance: 5 } }), useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }))
   const selectedTasks = useMemo(() => props.tasks.filter((task) => batchSelected.has(task.id)), [batchSelected, props.tasks])
+  const manualSorting = (props.sortMode ?? 'manual') === 'manual'
+  const visibleTaskItems = useMemo(() => items.filter((item): item is TaskListItem => item.kind === 'task' && item.task.status === 'active'), [items])
+  const visibleTaskItemById = useMemo(() => new Map(visibleTaskItems.map((item) => [item.key, item])), [visibleTaskItems])
+  const groupHeadingByDropId = useMemo(() => new Map(items.filter((item): item is GroupHeadingItem => item.kind === 'group-heading').map((item) => [groupDropId(item.groupId), item])), [items])
+  const sortingStrategy = useMemo<SortingStrategy>(() => (arguments_) => {
+    const activeItem = visibleTaskItems[arguments_.activeIndex]
+    const overItem = visibleTaskItems[arguments_.overIndex]
+    const currentItem = visibleTaskItems[arguments_.index]
+    if (!activeItem || !overItem || !currentItem) return null
+    const sameSiblingScope = activeItem.groupId === overItem.groupId && activeItem.task.parentTaskId === overItem.task.parentTaskId
+    if (!sameSiblingScope || currentItem.groupId !== activeItem.groupId || currentItem.task.parentTaskId !== activeItem.task.parentTaskId) return null
+    return verticalListSortingStrategy(arguments_)
+  }, [visibleTaskItems])
+  const draggedTaskItem = dragTarget ? visibleTaskItemById.get(dragTarget.activeId) : undefined
 
   const selectTask = (task: TaskDTO, event: React.MouseEvent<HTMLButtonElement>) => {
     if (event.ctrlKey || event.metaKey) {
@@ -204,18 +238,69 @@ export default function ListPane(props: Props) {
     if (results.every((result) => result.status === 'fulfilled')) { setBatchSelected(new Set()); setBatchAnchor(null) }
   }
 
+  const dragOver = (event: DragOverEvent) => {
+    const activeId = String(event.active.id)
+    const overId = event.over ? String(event.over.id) : null
+    setDragTarget({ activeId, overId, placement: dropPlacement(event) })
+  }
+
   const dragEnd = (event: DragEndEvent) => {
-    if (!event.over || event.active.id === event.over.id) return
-    const active = primaryTasks.find((task) => `task:${task.id}` === event.active.id)
-    const target = primaryTasks.find((task) => `task:${task.id}` === event.over!.id)
-    if (!active || !target) return
-    if (event.delta.x > 24) void props.onRelocate(active, { parentTaskId: target.id, position: Date.now() })
-    else if (event.delta.x < -24 && active.parentTaskId) void props.onRelocate(active, { parentTaskId: active.parentPath.at(-2)?.id ?? null, position: target.position + 0.5 })
-    else {
-      const from = primaryTasks.indexOf(active)
-      const to = primaryTasks.indexOf(target)
-      props.onReorder(active, target.position + (from < to ? 0.5 : -0.5))
+    const overId = event.over ? String(event.over.id) : null
+    const activeItem = visibleTaskItemById.get(String(event.active.id))
+    setDragTarget(null)
+    if (!manualSorting || dragBusy || !activeItem || !overId) return
+
+    const targetTask = visibleTaskItemById.get(overId)
+    const targetGroup = groupHeadingByDropId.get(overId)
+    if (!targetTask && !targetGroup) return
+
+    if (targetTask && event.delta.x > 24 && targetTask.task.id !== activeItem.task.id) {
+      const childTasks = sourcePrimaryTasks.filter((task) => task.parentTaskId === targetTask.task.id && task.pinned === activeItem.task.pinned)
+      const position = taskInsertionPosition(childTasks, childTasks.length, props.sortDirection ?? 'asc', activeItem.task.position)
+      saveDragResult(activeItem.task, {
+        kind: 'relocate', position, targetGroupId: targetTask.groupId,
+        sectionId: targetTask.task.sectionId, parentTaskId: targetTask.task.id
+      })
+      return
     }
+
+    if (event.delta.x < -24 && activeItem.task.parentTaskId) {
+      const parent = sourcePrimaryTasks.find((task) => task.id === activeItem.task.parentTaskId)
+      if (!parent) return
+      const nextParentTaskId = activeItem.task.parentPath.at(-2)?.id ?? null
+      const siblings = sourcePrimaryTasks.filter((task) => task.parentTaskId === nextParentTaskId && task.sectionId === activeItem.task.sectionId && task.pinned === activeItem.task.pinned && task.id !== activeItem.task.id)
+      const parentIndex = Math.max(0, siblings.findIndex((task) => task.id === parent.id) + 1)
+      const position = taskInsertionPosition(siblings, parentIndex, props.sortDirection ?? 'asc', activeItem.task.position)
+      saveDragResult(activeItem.task, { kind: 'relocate', position, targetGroupId: activeItem.groupId, parentTaskId: nextParentTaskId })
+      return
+    }
+
+    const resolution = resolveListTaskDrop({
+      active: activeItem,
+      target: targetTask
+        ? { kind: 'task', item: targetTask, placement: dropPlacement(event) }
+        : { kind: 'group', item: targetGroup! },
+      entries: visibleTaskItems,
+      groupMode: props.groupMode,
+      direction: props.sortDirection ?? 'asc'
+    })
+    if (resolution) saveDragResult(activeItem.task, resolution)
+  }
+
+  const saveDragResult = (active: TaskDTO, resolution: ListTaskDropResolution) => {
+    setDragProjection(projectTaskDrop(sourcePrimaryTasks, active, resolution, props.sortDirection ?? 'asc'))
+    setDragBusy(true)
+    void (async () => {
+      try {
+        if (resolution.kind === 'reorder') await props.onReorder(active, resolution.position)
+        else await props.onRelocate(active, {
+          position: resolution.position,
+          ...(resolution.sectionId !== undefined ? { sectionId: resolution.sectionId } : {}),
+          ...(resolution.parentTaskId !== undefined ? { parentTaskId: resolution.parentTaskId } : {})
+        })
+      } catch { /* App-level feedback reports the failure; clearing the projection restores the server order. */ }
+      finally { setDragProjection(null); setDragBusy(false) }
+    })()
   }
 
   return (
@@ -225,11 +310,9 @@ export default function ListPane(props: Props) {
           <span className="list-header-mark" aria-hidden="true"><ListHeaderIcon list={props.activeList} /></span>
           <h1 id="list-title" data-detail-focus-fallback tabIndex={-1}>{props.title}</h1>
           <span className="list-header-count">{primaryTasks.length + props.notes.length + habitEntries.length} 项</span>
-          <span aria-hidden="true" style={{ position: 'absolute', top: '50%', right: 55, transform: 'translateY(-50%)', color: 'var(--text-secondary)', fontSize: 15, fontWeight: 400, lineHeight: 1 }}>{primaryTasks.length + props.notes.length + habitEntries.length}</span>
         </div>
         <div className="list-actions">
           {props.view === 'trash' && items.length > 0 && <button className="danger-button" onClick={() => void (async () => { if (await confirmAction({ title: '清空回收站', message: '回收站中的全部内容将被永久删除，此操作无法撤销。', confirmLabel: '永久删除', tone: 'danger' })) await props.onEmptyTrash() })()}><Trash2 size={15} />清空</button>}
-          {props.groupMode === 'custom' && <SectionManager sections={props.sections} onCreate={props.onCreateSection} onUpdate={props.onUpdateSection} onRemove={props.onRemoveSection} onReorder={props.onReorderSections ?? (async () => undefined)} />}
         </div>
       </header>
 
@@ -250,8 +333,8 @@ export default function ListPane(props: Props) {
       )}
 
       {props.loading ? <ListSkeleton /> : items.length === 0 ? <EmptyState view={props.view} onAdd={props.onEmptyAction ?? focusQuickAdd} actionLabel={props.emptyActionLabel} blockedReason={props.creationBlockedReason} /> : (
-        <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={dragEnd}>
-          <SortableContext items={primaryTasks.filter((task) => task.status === 'active').map((task) => `task:${task.id}`)} strategy={verticalListSortingStrategy}>
+        <DndContext sensors={sensors} collisionDetection={closestCenter} onDragStart={(event) => setDragTarget({ activeId: String(event.active.id), overId: null, placement: 'after' })} onDragOver={dragOver} onDragCancel={() => setDragTarget(null)} onDragEnd={dragEnd}>
+          <SortableContext items={visibleTaskItems.map((item) => item.key)} strategy={sortingStrategy}>
             <div className="item-scroll" ref={scrollRef}>
               <div className="virtual-list" style={{ height: virtualizer.getTotalSize() }}>
                 {virtualizer.getVirtualItems().map((virtualRow) => {
@@ -265,9 +348,9 @@ export default function ListPane(props: Props) {
                           <small>{completedTasks.length}</small>
                         </button>
                       ) : item.kind === 'group-heading' ? (
-                        <div className="task-group-heading"><span>{item.title}</span><small>{item.count}</small></div>
+                        <TaskGroupHeading item={item} droppable={manualSorting && !dragBusy && props.groupMode === 'custom'} />
                       ) : item.kind === 'task' ? (
-                        <TaskRow task={item.task} listName={props.activeList?.id === item.task.listId ? null : props.lists.find((list) => list.id === item.task.listId)?.name ?? null} depth={item.depth} hasChildren={item.hasChildren} expanded={!collapsedTasks.has(item.task.id)} indentTargetId={findPreviousTask(items, virtualRow.index)?.id ?? null} selected={batchSelected.has(item.task.id) || (batchSelected.size === 0 && props.selection?.kind === 'task' && props.selection.id === item.task.id)} batchMode={batchSelected.size > 0} menuOpen={menuState?.taskId === item.task.id} timeZone={props.timeZone} showDetails={props.showDetails ?? true} showCheckItems={props.showCheckItems ?? true} onToggleExpanded={() => setCollapsedTasks((current) => { const next = new Set(current); if (next.has(item.task.id)) next.delete(item.task.id); else next.add(item.task.id); return next })} onRelocate={(patch) => props.onRelocate(item.task, patch)} onSelect={(event) => selectTask(item.task, event)} onToggleCompletion={() => props.onToggleCompletion(item.task)} onOpenMenu={(anchor, anchorPoint = null) => setMenuState({ taskId: item.task.id, revision: item.task.revision, anchor, anchorPoint })} />
+                        <TaskRow task={item.task} draggable={manualSorting && !dragBusy} dropPlacement={dragTarget?.overId === item.key && draggedTaskItem && draggedTaskItem.key !== item.key && validTaskDropTarget(draggedTaskItem, item, props.groupMode) ? dragTarget.placement : null} listName={props.activeList?.id === item.task.listId ? null : props.lists.find((list) => list.id === item.task.listId)?.name ?? null} depth={item.depth} hasChildren={item.hasChildren} expanded={!collapsedTasks.has(item.task.id)} indentTargetId={findPreviousTask(items, virtualRow.index)?.id ?? null} selected={batchSelected.has(item.task.id) || (batchSelected.size === 0 && props.selection?.kind === 'task' && props.selection.id === item.task.id)} batchMode={batchSelected.size > 0} menuOpen={menuState?.taskId === item.task.id} timeZone={props.timeZone} dateDisplayMode={props.dateDisplayMode ?? 'task-time'} showDetails={props.showDetails ?? true} showCheckItems={props.showCheckItems ?? true} onToggleExpanded={() => setCollapsedTasks((current) => { const next = new Set(current); if (next.has(item.task.id)) next.delete(item.task.id); else next.add(item.task.id); return next })} onRelocate={(patch) => props.onRelocate(item.task, patch)} onSelect={(event) => selectTask(item.task, event)} onToggleCompletion={() => props.onToggleCompletion(item.task)} onOpenMenu={(anchor, anchorPoint = null) => setMenuState({ taskId: item.task.id, revision: item.task.revision, anchor, anchorPoint })} />
                       ) : item.kind === 'habit' ? (
                         <SmartHabitRow entry={item.entry} showDate={props.view === 'today' || props.view === 'next7'} onCheckIn={() => setHabitCheckInTarget({ habit: item.entry.habit, localDate: item.entry.localDate, existing: item.entry.checkIn })} />
                       ) : (
@@ -356,13 +439,18 @@ function TickTickWorkspaceGlyph() {
   )
 }
 
-function TaskRow({ task, listName, depth, hasChildren, expanded, indentTargetId, selected, batchMode, menuOpen, timeZone, showDetails, showCheckItems, onToggleExpanded, onRelocate, onSelect, onToggleCompletion, onOpenMenu }: {
-  task: TaskDTO; listName: string | null; depth: number; hasChildren: boolean; expanded: boolean; indentTargetId: string | null; selected: boolean; batchMode: boolean; menuOpen: boolean; timeZone: string; showDetails: boolean; showCheckItems: boolean
+function TaskGroupHeading({ item, droppable }: { item: GroupHeadingItem; droppable: boolean }) {
+  const { setNodeRef, isOver } = useDroppable({ id: groupDropId(item.groupId), disabled: !droppable })
+  return <div ref={setNodeRef} className={`task-group-heading${isOver ? ' drag-over' : ''}`} data-group-id={item.groupId}><span>{item.title}</span><small>{item.count}</small></div>
+}
+
+function TaskRow({ task, draggable, dropPlacement, listName, depth, hasChildren, expanded, indentTargetId, selected, batchMode, menuOpen, timeZone, dateDisplayMode, showDetails, showCheckItems, onToggleExpanded, onRelocate, onSelect, onToggleCompletion, onOpenMenu }: {
+  task: TaskDTO; draggable: boolean; dropPlacement: DropPlacement | null; listName: string | null; depth: number; hasChildren: boolean; expanded: boolean; indentTargetId: string | null; selected: boolean; batchMode: boolean; menuOpen: boolean; timeZone: string; dateDisplayMode: DateDisplayMode; showDetails: boolean; showCheckItems: boolean
   onToggleExpanded: () => void
   onRelocate: (patch: Omit<RelocateTaskInput, 'taskId' | 'expectedRevision'>) => Promise<void>
   onSelect: (event: React.MouseEvent<HTMLButtonElement>) => void; onToggleCompletion: () => void; onOpenMenu: (anchor: HTMLButtonElement, anchorPoint?: { x: number; y: number } | null) => void
 }) {
-  const sortable = task.status === 'active'
+  const sortable = task.status === 'active' && draggable
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: `task:${task.id}`, disabled: !sortable })
   const completionLabel = task.status === 'active'
     ? `完成任务：${task.title}`
@@ -373,7 +461,7 @@ function TaskRow({ task, listName, depth, hasChildren, expanded, indentTargetId,
       : `任务状态：已删除`
   const overdue = isTaskOverdue(task, timeZone)
   return (
-    <article ref={setNodeRef} style={{ transform: CSS.Transform.toString(transform), transition, paddingInlineStart: `${depth * 24}px` }} className={`item-row task-row status-${task.status}${selected ? ' selected' : ''}${isDragging ? ' dragging' : ''}${menuOpen ? ' menu-open' : ''}`} data-entity-id={task.id} onContextMenu={(event) => {
+    <article ref={setNodeRef} style={{ transform: CSS.Transform.toString(transform), transition, paddingInlineStart: `${depth * 24}px` }} className={`item-row task-row status-${task.status}${selected ? ' selected' : ''}${isDragging ? ' dragging' : ''}${menuOpen ? ' menu-open' : ''}${dropPlacement ? ` drop-${dropPlacement}` : ''}`} data-entity-id={task.id} onContextMenu={(event) => {
       const anchor = event.currentTarget.querySelector<HTMLButtonElement>('.task-more')
       if (!anchor) return
       event.preventDefault()
@@ -399,7 +487,7 @@ function TaskRow({ task, listName, depth, hasChildren, expanded, indentTargetId,
         {showDetails && <div className="item-meta">
           {task.parentPath.length > 0 && <span className="parent-path">{task.parentPath.map((parent) => parent.title).join(' › ')}</span>}
           {listName && <span className="list-meta">{listName}</span>}
-          {(task.dueAt || task.localDate) && <span className={`date-meta${overdue ? ' overdue' : ''}`}>{formatDate(task.dueAt, task.localDate)}</span>}
+          {(task.dueAt || task.startAt || task.localDate) && <span className={`date-meta${overdue ? ' overdue' : ''}`}>{formatTaskDate(task, dateDisplayMode, timeZone)}</span>}
           {task.tags.slice(0, 2).map((tag) => <span className="tag-chip" key={tag.id} style={{ '--tag-color': tag.color } as React.CSSProperties}>{tag.name}</span>)}
           {showCheckItems && task.checkItems.length > 0 && <span>{task.checkItems.filter((item) => item.completed).length}/{task.checkItems.length}</span>}
         </div>}
@@ -462,12 +550,24 @@ function isTaskOverdue(task: TaskDTO, timeZone: string, now = new Date()): boole
   return Boolean(task.dueAt && new Date(task.dueAt).getTime() < now.getTime())
 }
 
-function noteMatchesGroup(note: NoteDTO, value: string | null, mode: GroupMode): boolean {
+function noteMatchesGroup(note: NoteDTO, value: string | null, mode: GroupMode, timeZone: string): boolean {
   if (mode === 'none') return true
   if (mode === 'custom') return value ? note.sectionId === value : !note.sectionId
   if (mode === 'list') return value ? note.listId === value : false
   if (mode === 'tag') return value ? note.tags[0]?.id === value : note.tags.length === 0
+  if (mode === 'created') return value === dateKeyInTimeZone(new Date(note.createdAt), timeZone)
+  if (mode === 'priority') return value === 'none'
+  if (mode === 'time') return value === null
   return false
+}
+
+function addNoteCreatedGroups(groups: ReturnType<typeof groupTasks>, notes: NoteDTO[], timeZone: string): ReturnType<typeof groupTasks> {
+  const taskGroups = new Map(groups.map((group) => [group.value, group]))
+  const keys = [...new Set([
+    ...groups.map((group) => group.value).filter((value): value is string => Boolean(value)),
+    ...notes.map((note) => dateKeyInTimeZone(new Date(note.createdAt), timeZone))
+  ])].sort((left, right) => right.localeCompare(left))
+  return keys.map((key) => taskGroups.get(key) ?? ({ id: `created:${key}`, title: createdDateGroupTitle(key, timeZone), value: key, tasks: [] }))
 }
 
 function addNoteTagGroups(groups: ReturnType<typeof groupTasks>, notes: NoteDTO[], tags: TagDTO[]): ReturnType<typeof groupTasks> {
@@ -484,13 +584,135 @@ function addNoteTagGroups(groups: ReturnType<typeof groupTasks>, notes: NoteDTO[
 }
 
 function findPreviousTask(items: ListItem[], index: number): TaskDTO | null {
-  for (let cursor = index - 1; cursor >= 0; cursor -= 1) if (items[cursor]?.kind === 'task') return (items[cursor] as Extract<ListItem, { kind: 'task' }>).task
+  const current = items[index]
+  if (current?.kind !== 'task') return null
+  for (let cursor = index - 1; cursor >= 0; cursor -= 1) {
+    const candidate = items[cursor]
+    if (candidate?.kind === 'group-heading') return null
+    if (candidate?.kind === 'task' && candidate.groupId === current.groupId) return candidate.task
+  }
   return null
 }
 
-function sortNotes(notes: NoteDTO[], mode: SortMode, direction: SortDirection): NoteDTO[] {
+function groupDropId(groupId: string): string {
+  return `drop-group:${groupId}`
+}
+
+function dropPlacement(event: DragOverEvent | DragEndEvent): DropPlacement {
+  const activeRect = event.active.rect.current.translated
+  const overRect = event.over?.rect
+  if (!activeRect || !overRect) return 'after'
+  return activeRect.top + activeRect.height / 2 < overRect.top + overRect.height / 2 ? 'before' : 'after'
+}
+
+function validTaskDropTarget(active: TaskListItem, target: TaskListItem, groupMode: GroupMode): boolean {
+  if (active.groupId !== target.groupId) return groupMode === 'custom'
+  return active.task.parentTaskId === target.task.parentTaskId
+}
+
+export function taskInsertionPosition(tasks: TaskDTO[], insertIndex: number, direction: SortDirection, fallback: number): number {
+  if (!tasks.length) return fallback
+  const index = Math.min(Math.max(insertIndex, 0), tasks.length)
+  const step = direction === 'desc' ? -1 : 1
+  if (index === 0) return tasks[0].position - step
+  if (index === tasks.length) return tasks[tasks.length - 1].position + step
+  const previous = tasks[index - 1].position
+  const next = tasks[index].position
+  const midpoint = previous + (next - previous) / 2
+  return midpoint !== previous && midpoint !== next ? midpoint : previous + step * 0.5
+}
+
+export function resolveListTaskDrop({ active, target, entries, groupMode, direction }: {
+  active: TaskListItem
+  target: { kind: 'task'; item: TaskListItem; placement: DropPlacement } | { kind: 'group'; item: GroupHeadingItem }
+  entries: TaskListItem[]
+  groupMode: GroupMode
+  direction: SortDirection
+}): ListTaskDropResolution | null {
+  const targetGroupId = target.item.groupId
+  const targetGroupValue = target.item.groupValue
+  const crossesGroup = active.groupId !== targetGroupId
+  if (crossesGroup && groupMode !== 'custom') return null
+
+  let targetTaskItem = target.kind === 'task' ? target.item : null
+  if (targetTaskItem?.task.id === active.task.id) return null
+  if (crossesGroup && targetTaskItem?.task.parentTaskId) {
+    const rootId = targetTaskItem.task.parentPath[0]?.id
+    targetTaskItem = rootId ? entries.find((entry) => entry.task.id === rootId) ?? null : null
+  }
+
+  const nextParentTaskId = crossesGroup || target.kind === 'group' ? null : active.task.parentTaskId
+  if (!crossesGroup && targetTaskItem && targetTaskItem.task.parentTaskId !== nextParentTaskId) return null
+
+  const siblings = entries
+    .filter((entry) => entry.groupId === targetGroupId && entry.task.parentTaskId === nextParentTaskId && entry.task.pinned === active.task.pinned && entry.task.id !== active.task.id)
+    .map((entry) => entry.task)
+
+  let insertIndex = 0
+  if (target.kind === 'task' && targetTaskItem) {
+    const targetIndex = siblings.findIndex((task) => task.id === targetTaskItem!.task.id)
+    if (targetIndex >= 0) insertIndex = targetIndex + (target.placement === 'after' ? 1 : 0)
+    else insertIndex = active.task.pinned ? siblings.length : 0
+  }
+  const position = taskInsertionPosition(siblings, insertIndex, direction, active.task.position)
+  const parentChanged = nextParentTaskId !== active.task.parentTaskId
+  if (crossesGroup || parentChanged) {
+    return {
+      kind: 'relocate', position, targetGroupId,
+      ...(crossesGroup ? { sectionId: targetGroupValue } : {}),
+      ...(parentChanged ? { parentTaskId: nextParentTaskId } : {})
+    }
+  }
+  return { kind: 'reorder', position, targetGroupId }
+}
+
+export function projectTaskDrop(tasks: TaskDTO[], active: TaskDTO, resolution: ListTaskDropResolution, direction: SortDirection): TaskDTO[] {
+  const targetParent = resolution.parentTaskId ? tasks.find((task) => task.id === resolution.parentTaskId) ?? null : null
+  const projectedParentPath = resolution.parentTaskId === undefined
+    ? active.parentPath
+    : targetParent ? [...targetParent.parentPath, { id: targetParent.id, title: targetParent.title }] : []
+  const sectionId = resolution.sectionId === undefined ? active.sectionId : resolution.sectionId
+  const activeProjected: TaskDTO = {
+    ...active,
+    position: resolution.position,
+    sectionId,
+    parentTaskId: resolution.parentTaskId === undefined ? active.parentTaskId : resolution.parentTaskId,
+    parentPath: projectedParentPath,
+    ...(targetParent ? { listId: targetParent.listId } : {})
+  }
+  const originalOrder = new Map(tasks.map((task, index) => [task.id, index]))
+  const projected = tasks.map((task) => {
+    if (task.id === active.id) return activeProjected
+    const activeIndex = task.parentPath.findIndex((parent) => parent.id === active.id)
+    if (activeIndex < 0) return task
+    return {
+      ...task,
+      sectionId,
+      listId: activeProjected.listId,
+      parentPath: [...projectedParentPath, ...task.parentPath.slice(activeIndex)]
+    }
+  })
   const factor = direction === 'desc' ? -1 : 1
-  return [...notes].sort((left, right) => Number(right.pinned) - Number(left.pinned) || factor * (
-    mode === 'title' ? left.title.localeCompare(right.title) : mode === 'created' ? left.createdAt.localeCompare(right.createdAt) : left.position - right.position
-  ))
+  return projected.sort((left, right) => Number(right.pinned) - Number(left.pinned) || factor * (left.position - right.position) || (originalOrder.get(left.id)! - originalOrder.get(right.id)!))
+}
+
+function sortNotes(notes: NoteDTO[], mode: SortMode, direction: SortDirection, tags: TagDTO[]): NoteDTO[] {
+  const factor = direction === 'desc' ? -1 : 1
+  const tagOrder = new Map(tags.map((tag, index) => [tag.id, index]))
+  return [...notes].sort((left, right) => {
+    const pinned = Number(right.pinned) - Number(left.pinned)
+    if (pinned) return pinned
+    if (mode === 'tag') {
+      const leftTag = left.tags[0]?.id
+      const rightTag = right.tags[0]?.id
+      if (!leftTag && rightTag) return 1
+      if (leftTag && !rightTag) return -1
+      if (leftTag && rightTag) {
+        const compared = (tagOrder.get(leftTag) ?? Number.MAX_SAFE_INTEGER) - (tagOrder.get(rightTag) ?? Number.MAX_SAFE_INTEGER)
+        if (compared) return factor * compared
+      }
+    }
+    const compared = mode === 'title' ? left.title.localeCompare(right.title) : mode === 'created' ? left.createdAt.localeCompare(right.createdAt) : mode === 'updated' ? left.updatedAt.localeCompare(right.updatedAt) : left.position - right.position
+    return factor * compared || left.id.localeCompare(right.id)
+  })
 }

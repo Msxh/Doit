@@ -30,7 +30,7 @@ const scopeSchema = z.discriminatedUnion('kind', [
 const taskQuerySchema = z.object({
   scope: scopeSchema.optional(), search: z.string().max(500).optional(),
   includeCompleted: z.boolean().optional(),
-  sort: z.enum(['manual', 'due', 'priority', 'title', 'created']).optional(), direction: z.enum(['asc', 'desc']).optional(),
+  sort: z.enum(['manual', 'due', 'priority', 'title', 'created', 'updated', 'tag']).optional(), direction: z.enum(['asc', 'desc']).optional(),
   limit: z.number().int().positive().max(10000).optional(), offset: z.number().int().nonnegative().optional()
 })
 export const orderedIdsSchema = z.array(idSchema).max(10_000).refine((ids) => new Set(ids).size === ids.length, { message: '排序内容不能重复' })
@@ -92,8 +92,9 @@ export const conditionSchema = z.discriminatedUnion('field', [
 ])
 const nestedFilterGroupSchema = z.object({ kind: z.literal('group'), operator: z.enum(['and', 'or']), children: z.array(conditionSchema).min(1).max(30) })
 const filterExpressionSchema = z.union([conditionSchema, z.object({ kind: z.literal('group'), operator: z.enum(['and', 'or']), children: z.array(z.union([conditionSchema, nestedFilterGroupSchema])).min(1).max(30) })])
-const filterPatchSchema = z.object({ name: titleSchema.optional(), expression: filterExpressionSchema.optional(), position: positionSchema.optional() })
-const viewPreferencePatchSchema = z.object({ layout: z.enum(['list', 'board', 'timeline']).optional(), groupMode: z.enum(['none', 'custom', 'list', 'time', 'priority', 'tag']).optional(), sortMode: z.enum(['manual', 'due', 'priority', 'title', 'created']).optional(), sortDirection: z.enum(['asc', 'desc']).optional(), showCompleted: z.boolean().optional(), showDetails: z.boolean().optional(), showCheckItems: z.boolean().optional() })
+export const filterPatchSchema = z.object({ name: titleSchema.optional(), expression: filterExpressionSchema.optional(), position: positionSchema.optional(), pinned: z.boolean().optional() })
+export const viewPreferencePatchSchema = z.object({ layout: z.enum(['list', 'board', 'timeline']).optional(), timelineScale: z.enum(['day', 'week']).optional(), groupMode: z.enum(['none', 'custom', 'list', 'time', 'created', 'priority', 'tag']).optional(), sortMode: z.enum(['manual', 'due', 'priority', 'title', 'created', 'updated', 'tag']).optional(), sortDirection: z.enum(['asc', 'desc']).optional(), showCompleted: z.boolean().optional(), showDetails: z.boolean().optional(), showCheckItems: z.boolean().optional(), dateDisplayMode: z.enum(['task-time', 'countdown']).optional() })
+export const activityListInputSchema = z.object({ listId: idSchema, cursor: z.string().min(1).max(256).optional(), limit: z.number().int().min(1).max(100).optional() })
 const quadrantRuleSchema = z.object({
   operator: z.enum(['and', 'or']),
   listIds: z.array(idSchema).max(200),
@@ -142,6 +143,7 @@ export const settingsPatchSchema = z.object({
   defaultListId: idSchema.optional(),
   weekStartsOn: z.union([z.literal(0), z.literal(1)]).optional(),
   timeFormat: z.enum(['system', '12h', '24h']).optional(),
+  taskDetailStyle: z.enum(['sidebar', 'modal']).optional(),
   showLunar: z.boolean().optional(),
   showWeekNumbers: z.boolean().optional(),
   showHolidays: z.boolean().optional(),
@@ -277,6 +279,7 @@ export function registerIpc(options: IpcOptions): void {
     const parsedInput = taskInputSchema.parse(input)
     const task = database.createTask(parsedInput)
     onDataChanged({ entity: 'task', id: task.id })
+    onDataChanged({ entity: 'activity', id: task.listId, action: 'created' })
     if (database.getSettings().smartUrlParsing !== false) {
       const originalUrl = task.title
       void resolveWebPageTitle(originalUrl).then((pageTitle) => {
@@ -292,6 +295,7 @@ export function registerIpc(options: IpcOptions): void {
   handle('doit:tasks:duplicate', (id) => {
     const task = database.duplicateTask(idSchema.parse(id))
     onDataChanged({ entity: 'task', id: task.id, action: 'created' })
+    onDataChanged({ entity: 'activity', id: task.listId, action: 'created' })
     return task
   })
   handle('doit:tasks:convert-to-note', (id, revision) => {
@@ -299,6 +303,7 @@ export function registerIpc(options: IpcOptions): void {
     const note = database.convertTaskToNote(parsedId, z.number().int().positive().parse(revision))
     onDataChanged({ entity: 'task', id: parsedId, action: 'deleted' })
     onDataChanged({ entity: 'note', id: note.id, action: 'created' })
+    onDataChanged({ entity: 'activity', id: note.listId, action: 'created' })
     return note
   })
   handle('doit:tasks:update', (id, patch, revision) => {
@@ -318,11 +323,13 @@ export function registerIpc(options: IpcOptions): void {
   handle('doit:tasks:complete', (id, occurrenceKey, includeDescendants) => {
     const task = database.completeTask(idSchema.parse(id), occurrenceKeySchema.parse(occurrenceKey), z.boolean().optional().parse(includeDescendants))
     onDataChanged({ entity: 'task', id: task.id })
+    onDataChanged({ entity: 'activity', id: task.listId, action: 'created' })
     return task
   })
   handle('doit:tasks:abandon', (id) => {
     const task = database.abandonTask(idSchema.parse(id))
     onDataChanged({ entity: 'task', id: task.id, action: 'updated' })
+    onDataChanged({ entity: 'activity', id: task.listId, action: 'created' })
     return task
   })
   handle('doit:tasks:skip-occurrence', (id, occurrenceKey) => {
@@ -330,8 +337,13 @@ export function registerIpc(options: IpcOptions): void {
     database.skipTaskOccurrence(parsedId, z.iso.datetime().parse(occurrenceKey))
     onDataChanged({ entity: 'task', id: parsedId, action: 'updated' })
   })
-  handle('doit:tasks:remove', (id) => { const parsedId = idSchema.parse(id); database.removeTask(parsedId); onDataChanged({ entity: 'task', id: parsedId }); })
-  handle('doit:tasks:restore', (id) => { const task = database.restoreTask(idSchema.parse(id)); onDataChanged({ entity: 'task', id: task.id }); return task })
+  handle('doit:tasks:remove', (id) => { const parsedId = idSchema.parse(id); const task = database.getTask(parsedId); database.removeTask(parsedId); onDataChanged({ entity: 'task', id: parsedId }); onDataChanged({ entity: 'activity', id: task.listId, action: 'created' }); })
+  handle('doit:tasks:restore', (id) => { const task = database.restoreTask(idSchema.parse(id)); onDataChanged({ entity: 'task', id: task.id }); onDataChanged({ entity: 'activity', id: task.listId, action: 'created' }); return task })
+
+  handle('doit:activities:list', (listId, cursor, limit) => {
+    const parsed = activityListInputSchema.parse({ listId, cursor, limit })
+    return database.listActivities(parsed.listId, parsed.cursor, parsed.limit)
+  })
 
   handle('doit:notes:list', (listId, status) => database.listNotes(idSchema.optional().parse(listId), z.enum(['active', 'deleted']).optional().parse(status)))
   handle('doit:notes:get', (id) => database.getNote(idSchema.parse(id)))
@@ -361,6 +373,7 @@ export function registerIpc(options: IpcOptions): void {
   handle('doit:sections:list', (listId) => database.getSections(idSchema.parse(listId)))
   handle('doit:sections:create', (listId, name) => { const section = database.createSection(idSchema.parse(listId), titleSchema.parse(name)); onDataChanged({ entity: 'section', id: section.id }); return section })
   handle('doit:sections:update', (id, patch) => { const section = database.updateSection(idSchema.parse(id), namedPositionPatchSchema.parse(patch)); onDataChanged({ entity: 'section', id: section.id }); return section })
+  handle('doit:sections:move', (id, targetListId) => { const section = database.moveSection(idSchema.parse(id), idSchema.parse(targetListId)); onDataChanged({ entity: 'section', id: section.id, action: 'updated' }); return section })
   handle('doit:sections:remove', (id) => { const parsedId = idSchema.parse(id); database.removeSection(parsedId); onDataChanged({ entity: 'section', id: parsedId }); })
   handle('doit:sections:reorder', (listId, ids) => { const sections = database.reorderSections(idSchema.parse(listId), orderedIdsSchema.parse(ids)); onDataChanged({ entity: 'section' }); return sections })
 
@@ -383,7 +396,7 @@ export function registerIpc(options: IpcOptions): void {
 
   handle('doit:filters:list', () => database.getFilters())
   handle('doit:filters:create', (name, expression) => { const filter = database.createFilter(titleSchema.parse(name), filterExpressionSchema.parse(expression) as FilterExpression); onDataChanged({ entity: 'filter', id: filter.id }); return filter })
-  handle('doit:filters:update', (id, patch) => { const filter = database.updateFilter(idSchema.parse(id), filterPatchSchema.parse(patch) as { name?: string; expression?: FilterExpression; position?: number }); onDataChanged({ entity: 'filter', id: filter.id }); return filter })
+  handle('doit:filters:update', (id, patch) => { const filter = database.updateFilter(idSchema.parse(id), filterPatchSchema.parse(patch) as { name?: string; expression?: FilterExpression; position?: number; pinned?: boolean }); onDataChanged({ entity: 'filter', id: filter.id }); return filter })
   handle('doit:filters:remove', (id) => { const parsedId = idSchema.parse(id); database.removeFilter(parsedId); onDataChanged({ entity: 'filter', id: parsedId }); })
   handle('doit:filters:preview', (expression, limit) => database.previewFilter(filterExpressionSchema.parse(expression) as FilterExpression, z.number().int().positive().max(1000).optional().parse(limit)))
 

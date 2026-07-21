@@ -1,4 +1,6 @@
-export const CUSTOM_LIST_ICON_KEYS = [
+import generatedEmojiCatalog from './listEmojiCatalog.generated.json'
+
+const LEGACY_CUSTOM_LIST_ICON_KEYS = [
   'list', 'work', 'personal', 'study', 'fitness', 'wish', 'shopping', 'travel', 'project',
   'calendar', 'finance', 'food', 'family', 'health', 'music', 'reading', 'idea',
   'coding', 'camera', 'movie', 'pet', 'car', 'garden',
@@ -26,9 +28,17 @@ export const CUSTOM_LIST_ICON_KEYS = [
   'santa', 'jack-o-lantern', 'christmas-tree', 'sparkler', 'red-envelope', 'lantern', 'moon-cake', 'love-letter', 'wedding', 'birthday-cake', 'valentine', 'four-leaf', 'clover', 'ghost', 'easter-egg', 'confetti-ball'
 ] as const
 
-export type CustomListIconKey = typeof CUSTOM_LIST_ICON_KEYS[number]
+export type LegacyCustomListIconKey = typeof LEGACY_CUSTOM_LIST_ICON_KEYS[number]
+export type CustomListIconKey = LegacyCustomListIconKey | `emoji-u${string}`
 export type SystemListIconKey = 'inbox'
 export type ListIconKey = CustomListIconKey | SystemListIconKey
+const legacyCustomIconKeySet = new Set<string>(LEGACY_CUSTOM_LIST_ICON_KEYS)
+export const CUSTOM_LIST_ICON_KEYS = [
+  ...LEGACY_CUSTOM_LIST_ICON_KEYS,
+  ...generatedEmojiCatalog.entries
+    .map((entry) => entry.key as CustomListIconKey)
+    .filter((key) => !legacyCustomIconKeySet.has(key))
+] as [CustomListIconKey, ...CustomListIconKey[]]
 export type ListIconTone = 'neutral' | 'red' | 'green' | 'blue' | 'orange' | 'violet'
 export type ListIconGlyph =
   | 'List' | 'Inbox' | 'BriefcaseBusiness' | 'House' | 'BookOpen' | 'PersonStanding'
@@ -37,34 +47,37 @@ export type ListIconGlyph =
   | 'Code2' | 'Camera' | 'Clapperboard' | 'PawPrint' | 'Car' | 'Flower2'
 
 export const LIST_ICON_CATEGORIES = [
-  { id: 'all', label: '全部图标', symbol: '◷' },
-  { id: 'general', label: '常用', symbol: '☺' },
-  { id: 'work', label: '工作', symbol: '🧰' },
-  { id: 'life', label: '生活', symbol: '🎒' },
-  { id: 'food', label: '食物', symbol: '🍜' },
-  { id: 'activity', label: '运动', symbol: '⚽' },
-  { id: 'travel', label: '出行', symbol: '🚆' },
-  { id: 'media', label: '影音音乐', symbol: '🎵' },
-  { id: 'device', label: '设备工具', symbol: '💻' },
-  { id: 'nature', label: '自然宠物', symbol: '🐼' },
-  { id: 'festive', label: '节日庆典', symbol: '🎉' }
+  { id: 'common', label: '常用' },
+  { id: 'study', label: '学习' },
+  { id: 'work', label: '工作' },
+  { id: 'emoji', label: '表情' },
+  { id: 'people', label: '人物' },
+  { id: 'nature', label: '动物与自然' },
+  { id: 'food', label: '食物与饮料' },
+  { id: 'travel', label: '旅行与地点' },
+  { id: 'activity', label: '活动' },
+  { id: 'objects', label: '物品' },
+  { id: 'symbols', label: '符号' },
+  { id: 'flags', label: '旗帜' }
 ] as const
 
 export type ListIconCategoryId = typeof LIST_ICON_CATEGORIES[number]['id']
-type CustomListIconCategoryId = Exclude<ListIconCategoryId, 'all'>
+type LegacyListIconCategoryId = 'general' | 'work' | 'life' | 'food' | 'activity' | 'travel' | 'media' | 'device' | 'nature' | 'festive'
 
 export interface ListIconMeta {
   label: string
   glyph: ListIconGlyph
   tone: ListIconTone
   emoji?: string
-  category?: CustomListIconCategoryId
+  assetId?: string
+  categories?: readonly ListIconCategoryId[]
+  category?: LegacyListIconCategoryId
   keywords?: readonly string[]
 }
 
-const emoji = (label: string, emoji: string, category: CustomListIconCategoryId, keywords: readonly string[] = []): ListIconMeta => ({ label, emoji, category, keywords, glyph: 'List', tone: 'neutral' })
+const emoji = (label: string, emoji: string, category: LegacyListIconCategoryId, keywords: readonly string[] = []): ListIconMeta => ({ label, emoji, category, keywords, glyph: 'List', tone: 'neutral' })
 
-type EmojiIconDefinition = readonly [CustomListIconKey, string, string, CustomListIconCategoryId, readonly string[]]
+type EmojiIconDefinition = readonly [LegacyCustomListIconKey, string, string, LegacyListIconCategoryId, readonly string[]]
 
 const EXTENDED_EMOJI_ICONS = [
   ['clipboard', '剪贴板', '📋', 'general', ['待办', '任务']], ['bookmark', '书签', '🔖', 'general', ['收藏']], ['pin', '图钉', '📌', 'general', ['置顶']], ['alarm', '闹钟', '⏰', 'general', ['提醒']], ['timer', '计时器', '⏲️', 'general', ['倒计时']], ['hourglass', '沙漏', '⌛', 'general', ['时间']], ['repeat', '循环', '🔁', 'general', ['重复']], ['flag', '旗帜', '🚩', 'general', ['标记']], ['mail', '邮件', '✉️', 'general', ['信箱']], ['folder', '文件夹', '📁', 'general', ['目录']], ['key', '钥匙', '🔑', 'general', ['密码']], ['lock', '锁', '🔒', 'general', ['安全']], ['shield', '盾牌', '🛡️', 'general', ['保护']], ['chart', '统计图', '📈', 'general', ['数据']], ['calendar-check', '日历勾选', '📅', 'general', ['日程']], ['notebook', '笔记本', '📓', 'general', ['笔记']], ['paperclip', '回形针', '📎', 'general', ['附件']], ['link', '链接', '🔗', 'general', ['网址']], ['warning', '提醒', '⚠️', 'general', ['警告']], ['fire', '火焰', '🔥', 'general', ['热度']],
@@ -82,9 +95,9 @@ const EXTENDED_EMOJI_ICONS = [
 type ExtendedEmojiIconKey = typeof EXTENDED_EMOJI_ICONS[number][0]
 const EXTENDED_LIST_ICON_META = Object.fromEntries(EXTENDED_EMOJI_ICONS.map(([key, label, icon, category, keywords]) => [key, emoji(label, icon, category, keywords)])) as Record<ExtendedEmojiIconKey, ListIconMeta>
 
-export const LIST_ICON_META: Record<ListIconKey, ListIconMeta> = {
+const LEGACY_LIST_ICON_META: Record<LegacyCustomListIconKey | SystemListIconKey, ListIconMeta> = {
   ...EXTENDED_LIST_ICON_META,
-  list: { label: '普通清单', glyph: 'List', tone: 'neutral', emoji: '☰', category: 'general', keywords: ['列表'] },
+  list: { label: '普通清单', glyph: 'List', tone: 'neutral', keywords: ['列表'] },
   inbox: { label: '收集箱', glyph: 'Inbox', tone: 'blue' },
   work: emoji('工作', '💼', 'general', ['职业', '办公']),
   personal: emoji('个人', '🏡', 'life', ['家庭', '生活']),
@@ -205,23 +218,47 @@ export const LIST_ICON_META: Record<ListIconKey, ListIconMeta> = {
   heart: emoji('爱心', '💗', 'life', ['喜欢'])
 }
 
+const generatedMetaByKey = Object.fromEntries(generatedEmojiCatalog.entries.map((entry) => [entry.key, {
+  label: entry.label,
+  glyph: 'List' as const,
+  tone: 'neutral' as const,
+  emoji: entry.emoji,
+  assetId: entry.assetId,
+  categories: entry.categories as ListIconCategoryId[],
+  keywords: entry.keywords
+}])) as Record<`emoji-u${string}`, ListIconMeta>
+
+const legacyAssetIds = generatedEmojiCatalog.legacyAssetIds as Record<string, string>
+const legacyMetaWithAssets = Object.fromEntries(LEGACY_CUSTOM_LIST_ICON_KEYS.map((key) => [key, {
+  ...LEGACY_LIST_ICON_META[key],
+  assetId: legacyAssetIds[key]
+}])) as Record<LegacyCustomListIconKey, ListIconMeta>
+
+export const LIST_ICON_META = {
+  ...legacyMetaWithAssets,
+  ...generatedMetaByKey,
+  inbox: LEGACY_LIST_ICON_META.inbox
+} as Record<ListIconKey, ListIconMeta>
+
+export const LIST_ICON_CATALOG_KEYS = generatedEmojiCatalog.entries.map((entry) => entry.key as CustomListIconKey)
+export const LIST_ICON_CATEGORY_KEYS = generatedEmojiCatalog.categoryKeys as Record<ListIconCategoryId, CustomListIconKey[]>
+
 const customIconKeys = new Set<string>(CUSTOM_LIST_ICON_KEYS)
 
 export function isCustomListIcon(value: unknown): value is CustomListIconKey {
   return typeof value === 'string' && customIconKeys.has(value)
 }
 
-export function findListIcons(query = '', category: ListIconCategoryId = 'all'): CustomListIconKey[] {
+export function findListIcons(query = '', category: ListIconCategoryId = 'common'): CustomListIconKey[] {
   const normalizedQuery = query.trim().toLocaleLowerCase('zh-CN')
-  return CUSTOM_LIST_ICON_KEYS.filter((key) => {
-    const meta = LIST_ICON_META[key]
-    if (category !== 'all' && meta.category !== category) return false
-    if (!normalizedQuery) return true
-    return [key, meta.label, meta.emoji ?? '', ...(meta.keywords ?? [])]
+  if (!normalizedQuery) return [...LIST_ICON_CATEGORY_KEYS[category]]
+
+  return generatedEmojiCatalog.entries
+    .filter((entry) => [entry.key, entry.label, entry.emoji, ...entry.keywords]
       .join(' ')
       .toLocaleLowerCase('zh-CN')
-      .includes(normalizedQuery)
-  })
+      .includes(normalizedQuery))
+    .map((entry) => entry.key as CustomListIconKey)
 }
 
 export function normalizeListIcon(value: unknown, system = false): ListIconKey {

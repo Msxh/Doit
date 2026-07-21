@@ -18,4 +18,13 @@ describe('task time grouping', () => {
     expect(shanghai.find((group) => group.title === '今天')?.tasks).toEqual([task])
     expect(losAngeles.find((group) => group.title === '明天')?.tasks).toEqual([task])
   })
+
+  it('groups creation dates from newest to oldest in the configured timezone', () => {
+    const newer = { ...task, id: 'newer', createdAt: '2026-07-17T01:00:00.000Z' }
+    const older = { ...task, id: 'older', createdAt: '2026-07-15T23:00:00.000Z' }
+    const groups = groupTasks([older, newer], 'created', [], [], [], 'Asia/Shanghai', new Date('2026-07-17T08:00:00.000Z'))
+
+    expect(groups.map((group) => group.value)).toEqual(['2026-07-17', '2026-07-16'])
+    expect(groups[0].title).toBe('今天')
+  })
 })

@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { ArchiveRestore, ArrowLeft, Bell, CalendarDays, ChevronRight, Clock3, Cloud, Download, Filter, Focus, FolderOpen, Image, Info, Keyboard, Laptop, LayoutGrid, Link2, Mail, MessageCircle, Monitor, Palette, Plug, RotateCcw, Server, Settings2, SlidersHorizontal, Sun, Timer, Type, Upload, UserRound, X } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
-import type { AppearanceSettingsDTO, FocusSettingsDTO, ProfileSettingsDTO, SettingsDTO, SettingsPatchDTO } from '../../shared/types'
+import type { AppearanceAppIcon, AppearanceSettingsDTO, FocusSettingsDTO, ProfileSettingsDTO, SettingsDTO, SettingsPatchDTO } from '../../shared/types'
 import { DEFAULT_ACTIVITY_RAIL_ORDER, normalizeActivityRailOrder } from '../../shared/types'
 import { APPEARANCE_BACKGROUND_PRESETS } from '../../shared/appearancePresets'
+import { APPEARANCE_APP_ICON_OPTIONS, appearanceAppIconSvg } from '../../shared/appearanceAppIcon'
 import { unwrap } from '../api'
 import { resolveAppearanceImageTheme } from '../appearanceThemeAssets'
 import ColorPalettePicker from './ColorPalettePicker'
@@ -325,13 +326,20 @@ function Appearance({ settings, update, onError }: { settings: SettingsDTO; upda
   const storedCustomThemeColors = settings.appearance?.customThemeColors
   const [customThemeColors, setCustomThemeColors] = useState<string[]>(() => storedCustomThemeColors ?? [])
   const appearance: AppearanceSettingsDTO = settings.appearance ?? { interfaceStyle: 'classic', themeSource: 'color', colorTheme: 'blue', accentColor: '#3974F6', customThemeColors: [], appIcon: 'default', backgroundAssetId: null, backgroundPreset: null, backgroundBrightness: 100, backgroundBlur: 0, surfaceOpacity: 100, density: 'comfortable', fontFamily: 'Segoe UI Variable, Microsoft YaHei UI, sans-serif', fontAssetId: null, fontSize: 13, showListColors: true, showSidebarCounts: true, sidebarCountMode: 'all', completedTaskStyle: 'line-through' }
+  const [selectedAppIcon, setSelectedAppIcon] = useState<AppearanceAppIcon>(appearance.appIcon)
   useEffect(() => { setCustomThemeColors(storedCustomThemeColors ?? []) }, [storedCustomThemeColors])
+  useEffect(() => { setSelectedAppIcon(appearance.appIcon) }, [appearance.appIcon])
   // Older renderer test harnesses and a v3 preload can briefly coexist during an
   // in-place update. Keep appearance usable until the new font namespace arrives.
   const fontApi = window.doit?.fonts
   const systemFonts = useQuery({ queryKey: ['fonts', 'system'], queryFn: async () => fontApi ? unwrap(await fontApi.system()) : [], staleTime: Infinity })
   const importedFonts = useQuery({ queryKey: ['fonts', 'imported'], queryFn: async () => fontApi ? unwrap(await fontApi.imported()) : [] })
   const updateAppearance = (patch: Partial<AppearanceSettingsDTO>) => update({ appearance: patch })
+  const selectAppIcon = async (appIcon: AppearanceAppIcon) => {
+    const previous = selectedAppIcon
+    setSelectedAppIcon(appIcon)
+    if (!await updateAppearance({ appIcon })) setSelectedAppIcon(previous)
+  }
   const removeAssetQuietly = async (id: string) => { try { unwrap(await window.doit.assets.remove(id)) } catch { /* A retained orphan is safer than removing an active resource. */ } }
   const runResourceAction = async (label: string, action: () => Promise<void>) => {
     if (resourceBusyRef.current) return
@@ -365,10 +373,6 @@ function Appearance({ settings, update, onError }: { settings: SettingsDTO; upda
     ['custom', '葡萄', '#70428F'],
     ['custom', '藕荷', '#C37AA7'],
     ['custom', '珊瑚', '#F07F72']
-  ] as const
-  const appIcons = [
-    ['default', '默认'], ['rose', '玫瑰'], ['sky', '晴蓝'], ['mint', '松石'],
-    ['amber', '杏黄'], ['purple', '暮山紫'], ['navy', '藏蓝'], ['night', '暗夜']
   ] as const
   const sidebarCountMode = appearance.sidebarCountMode ?? (appearance.showSidebarCounts ? 'all' : 'hidden')
   const selectSidebarCountMode = (mode: NonNullable<AppearanceSettingsDTO['sidebarCountMode']>) => {
@@ -432,7 +436,7 @@ function Appearance({ settings, update, onError }: { settings: SettingsDTO; upda
       <SettingRow icon={<Palette size={18} />} title="界面透明度" description={`${appearance.surfaceOpacity}%`}><input aria-label="界面透明度" type="range" min="20" max="100" value={appearance.surfaceOpacity} onChange={(event) => updateAppearance({ surfaceOpacity: Number(event.target.value) })} /></SettingRow>
       <SettingRow icon={<Palette size={18} />} title="界面密度" description="调整列表和导航间距"><SettingsSelect ariaLabel="界面密度" value={appearance.density} options={[{ value: 'compact', label: '紧凑' }, { value: 'comfortable', label: '舒适' }, { value: 'spacious', label: '宽松' }]} onChange={(value) => void updateAppearance({ density: value as typeof appearance.density })} /></SettingRow>
     </div> : section === 'icon' ? <div className="appearance-pane" role="tabpanel" aria-label="应用图标">
-      <fieldset className="app-icon-grid"><legend>应用图标</legend>{appIcons.map(([name, label]) => <button type="button" key={name} aria-label={`${label}应用图标`} aria-pressed={appearance.appIcon === name} className={appearance.appIcon === name ? 'active' : ''} onClick={() => updateAppearance({ appIcon: name })}><span className={`app-icon-preview ${name}`}><i /></span><small>{label}</small></button>)}</fieldset>
+      <fieldset className="app-icon-grid"><legend>应用图标</legend>{APPEARANCE_APP_ICON_OPTIONS.map(([name, label]) => <button type="button" key={name} aria-label={`${label}应用图标`} aria-pressed={selectedAppIcon === name} className={selectedAppIcon === name ? 'active' : ''} onClick={() => void selectAppIcon(name)}><span className="app-icon-preview"><img src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(appearanceAppIconSvg(name))}`} alt="" draggable={false} /></span><small>{label}</small></button>)}</fieldset>
     </div> : <div className="appearance-pane" role="tabpanel" aria-label="显示">
       <SettingRow icon={<Type size={18} />} title="字体" description="系统字体或仅在 Doit 中使用的导入字体"><SettingsSelect ariaLabel="字体" value={appearance.fontAssetId ? `asset:${appearance.fontAssetId}` : `system:${appearance.fontFamily}`} options={fontOptions} onChange={(nextValue) => { const separator = nextValue.indexOf(':'); const kind = nextValue.slice(0, separator); const value = nextValue.slice(separator + 1); const font = importedFonts.data?.find((item) => item.id === value); void updateAppearance(kind === 'asset' && font ? { fontFamily: font.family, fontAssetId: font.id } : { fontFamily: value, fontAssetId: null }) }} /></SettingRow>
       <div className="settings-inline-actions font-resource-actions"><button type="button" className="secondary-button" disabled={!fontApi || resourceBusy} onClick={() => void runResourceAction('导入字体', async () => { if (!fontApi) return; const font = unwrap(await fontApi.import()); if (!font) return; const applied = await updateAppearance({ fontFamily: font.family, fontAssetId: font.id }); if (!applied) await removeAssetQuietly(font.id); await importedFonts.refetch() })}><Upload size={15} />导入 TTF/OTF</button>{appearance.fontAssetId && <button type="button" className="secondary-button danger" disabled={!fontApi || resourceBusy} onClick={() => void runResourceAction('删除字体', async () => { if (!fontApi) return; const id = appearance.fontAssetId!; if (await updateAppearance({ fontFamily: 'Segoe UI Variable, Microsoft YaHei UI, sans-serif', fontAssetId: null })) { await removeAssetQuietly(id); await importedFonts.refetch() } })}>删除当前字体</button>}</div>

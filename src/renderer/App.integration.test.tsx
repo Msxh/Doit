@@ -3,8 +3,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
 import { useAppStore } from './store'
 import { createDefaultQuadrantRules } from '../shared/quadrant'
+import type { ViewPreferenceDTO } from '../shared/types'
 
 const appTestState = vi.hoisted(() => ({
+  lists: [] as any[],
   tasks: [{
     id: 'task', listId: 'inbox', parentTaskId: null, sectionId: null, parentPath: [], title: '任务', description: { type: 'doc', content: [{ type: 'paragraph' }] }, descriptionText: '', status: 'active', priority: 'none', pinned: false,
     startAt: null, dueAt: null, allDay: false, localDate: null, timezone: 'Asia/Shanghai', repeatRule: null, position: 1, revision: 1,
@@ -21,8 +23,9 @@ const appTestState = vi.hoisted(() => ({
   databaseHealthError: false,
   entityChangedListener: null as null | ((event: { entity: string; id: string }) => void),
   openSettingsListener: null as null | (() => void),
-  preference: { scope: { kind: 'smart' as const, view: 'today' as 'today' | 'next7' }, layout: 'list' as 'list' | 'board' | 'timeline', groupMode: 'none' as const, sortMode: 'manual' as const, sortDirection: 'asc' as const, showCompleted: true, showDetails: true, showCheckItems: true },
-  updateViewPreference: vi.fn(async (_scope: unknown, patch: { layout?: 'list' | 'board' | 'timeline' }) => ({ ok: true as const, data: { ...appTestState.preference, ...patch } })),
+  preference: { scope: { kind: 'smart', view: 'today' }, layout: 'list', timelineScale: 'day', groupMode: 'none', sortMode: 'manual', sortDirection: 'asc', showCompleted: true, showDetails: true, showCheckItems: true, dateDisplayMode: 'task-time' } as ViewPreferenceDTO,
+  updateViewPreference: vi.fn(async (_scope: unknown, patch: Partial<Omit<ViewPreferenceDTO, 'scope'>>) => ({ ok: true as const, data: { ...appTestState.preference, ...patch } })),
+  filterUpdate: vi.fn(),
   settingsUpdate: vi.fn(),
   invalidateQueries: vi.fn(async () => undefined),
   setQueryData: vi.fn((key: any[], value: any) => {
@@ -33,7 +36,7 @@ const appTestState = vi.hoisted(() => ({
 vi.mock('@tanstack/react-query', () => ({
   useQuery: ({ queryKey }: { queryKey: unknown[] }) => {
     const key = queryKey[0]
-    const data = key === 'lists' ? { folders: [], lists: [], smartCounts: { inbox: 0, today: 0, tomorrow: 0, next7: 0, all: 0, completed: 0, abandoned: 0, trash: 0 } }
+    const data = key === 'lists' ? { folders: [], lists: appTestState.lists, smartCounts: { inbox: 0, today: 0, tomorrow: 0, next7: 0, all: 0, completed: 0, abandoned: 0, trash: 0 } }
       : key === 'tags' ? appTestState.tags
         : key === 'filters' ? []
           : key === 'sections' ? queryKey[1] === 'detail' ? appTestState.detailSections : []
@@ -60,7 +63,7 @@ vi.mock('@tanstack/react-query', () => ({
 
 vi.mock('./components/TitleBar', () => ({ default: ({ onSearch, showNavigationToggle, navigationOpen, navigationButtonRef, onToggleNavigation }: any) => <div data-testid="titlebar"><button onClick={onSearch}>顶栏搜索</button>{showNavigationToggle && <button ref={navigationButtonRef} aria-label={navigationOpen ? '收起任务导航' : '展开任务导航'} onClick={onToggleNavigation}>导航</button>}</div> }))
 vi.mock('./components/ActivityRail', () => ({ default: ({ onTasks, onQuadrant, onCalendar, onSettings, onOrderChange, sortingDisabled }: any) => <nav><button onClick={onTasks}>任务模块</button><button onClick={onQuadrant}>四象限模块</button><button onClick={onCalendar}>日历模块</button><button onClick={onSettings}>设置入口</button><button disabled={sortingDisabled} onClick={() => void onOrderChange(['habits', 'tasks', 'quadrant', 'focus', 'calendar', 'search'])}>调整功能排序</button></nav> }))
-vi.mock('./components/Sidebar', () => ({ default: ({ onAddList, onCreateFilter, onEditFilter, onNavigate, onNavigateScope, smartCounts }: any) => <aside className="sidebar"><button aria-current="page" onClick={() => onNavigate('today')}>今天导航</button><button onClick={() => onNavigateScope({ kind: 'tag', tagId: 'tag-low' })}>低重要导航</button><span>今天计数：{smartCounts?.today ?? 0}</span><button onClick={onAddList}>添加清单</button><button onClick={onCreateFilter}>新建过滤器</button><button onClick={() => onEditFilter({ id: 'filter-one', name: '本周重点', expression: { kind: 'condition', field: 'keyword', operator: 'contains', value: '重点' }, position: 0, createdAt: '', updatedAt: '' })}>编辑过滤器</button></aside> }))
+vi.mock('./components/Sidebar', () => ({ default: ({ onAddList, onCreateFilter, onEditFilter, onToggleFilterPinned, onNavigate, onNavigateScope, smartCounts }: any) => <aside className="sidebar"><button aria-current="page" onClick={() => onNavigate('today')}>今天导航</button><button onClick={() => onNavigateScope({ kind: 'tag', tagId: 'tag-low' })}>低重要导航</button><span>今天计数：{smartCounts?.today ?? 0}</span><button onClick={onAddList}>添加清单</button><button onClick={onCreateFilter}>新建过滤器</button><button onClick={() => onEditFilter({ id: 'filter-one', name: '本周重点', expression: { kind: 'condition', field: 'keyword', operator: 'contains', value: '重点' }, position: 0, pinned: false, createdAt: '', updatedAt: '' })}>编辑过滤器</button><button onClick={() => void onToggleFilterPinned({ id: 'filter-one', name: '本周重点', expression: { kind: 'condition', field: 'keyword', operator: 'contains', value: '重点' }, position: 0, pinned: false, createdAt: '', updatedAt: '' }, true)}>置顶过滤器</button></aside> }))
 vi.mock('./components/ListPane', () => ({ default: ({ tasks, habitEntries = [], onSelect, onToggleCompletion, onCreateTask }: any) => <div>列表视图<button onClick={() => void onCreateTask({ title: '标签中新建任务' })}>标签页新增任务</button>{tasks.map((task: any) => <span key={task.id}><button onClick={() => onSelect({ kind: 'task', id: task.id })}>{task.title}</button><button aria-label={`切换完成：${task.title}`} onClick={() => onToggleCompletion(task)}>切换</button></span>)}{habitEntries.map((entry: any) => <span key={entry.id}>智能习惯：{entry.habit.name}</span>)}</div> }))
 vi.mock('./components/DetailPanel', () => ({ default: ({ open, sections = [] }: { open: boolean; sections?: Array<{ id: string; name: string }> }) => open ? <div role="dialog" aria-label="任务详情">详情{sections.map((section) => <span key={section.id}>{section.name}</span>)}</div> : null }))
 vi.mock('./components/CalendarView', () => ({ default: ({ onModalOpenChange }: { onModalOpenChange: (open: boolean) => void }) => <><aside aria-label="日历导航">日历筛选</aside><button onClick={() => onModalOpenChange(true)}>打开日历模态</button></> }))
@@ -71,12 +74,13 @@ vi.mock('./components/FilterCreateDialog', () => ({ default: ({ filter, onClose 
 vi.mock('./components/QuadrantView', () => ({ default: () => <div>四象限视图</div> }))
 vi.mock('./components/QuadrantRulesDialog', () => ({ default: () => null }))
 vi.mock('./components/SearchResultsView', () => ({ default: () => <div>搜索结果</div> }))
-vi.mock('./components/BoardView', () => ({ default: () => <div>看板</div> }))
-vi.mock('./components/TimelineView', () => ({ default: () => <div>时间线</div> }))
+vi.mock('./components/BoardView', () => ({ default: ({ listId }: { listId?: string | null }) => <div>看板<span data-testid="board-list-id">{listId ?? ''}</span></div> }))
+vi.mock('./components/TimelineView', () => ({ default: ({ scope, onTimelineScaleChange }: any) => <div>时间线<span data-testid="timeline-scope">{JSON.stringify(scope)}</span><button onClick={() => void onTimelineScaleChange('week')}>切换时间线密度</button><button>时间线今天</button></div> }))
 vi.mock('./components/Toast', () => ({ default: () => null }))
 vi.mock('./components/RecoveryScreen', () => ({ default: () => <div>恢复</div> }))
 
 beforeEach(() => {
+  appTestState.lists = []
   appTestState.tasks = [{
     id: 'task', listId: 'inbox', parentTaskId: null, sectionId: null, parentPath: [], title: '任务', description: { type: 'doc', content: [{ type: 'paragraph' }] }, descriptionText: '', status: 'active', priority: 'none', pinned: false,
     startAt: null, dueAt: null, allDay: false, localDate: null, timezone: 'Asia/Shanghai', repeatRule: null, position: 1, revision: 1,
@@ -94,10 +98,12 @@ beforeEach(() => {
   appTestState.openSettingsListener = null
   appTestState.databaseHealthy = true
   appTestState.databaseHealthError = false
-  appTestState.preference = { scope: { kind: 'smart', view: 'today' }, layout: 'list', groupMode: 'none', sortMode: 'manual', sortDirection: 'asc', showCompleted: true, showDetails: true, showCheckItems: true }
+  appTestState.preference = { scope: { kind: 'smart', view: 'today' }, layout: 'list', timelineScale: 'day', groupMode: 'none', sortMode: 'manual', sortDirection: 'asc', showCompleted: true, showDetails: true, showCheckItems: true, dateDisplayMode: 'task-time' }
   appTestState.invalidateQueries.mockClear()
   appTestState.updateViewPreference.mockReset()
   appTestState.updateViewPreference.mockResolvedValue({ ok: true, data: appTestState.preference })
+  appTestState.filterUpdate.mockReset()
+  appTestState.filterUpdate.mockResolvedValue({ ok: true, data: { id: 'filter-one', name: '本周重点', expression: { kind: 'condition', field: 'keyword', operator: 'contains', value: '重点' }, position: 0, pinned: true, createdAt: '', updatedAt: '' } })
   appTestState.settingsUpdate.mockReset()
   appTestState.settingsUpdate.mockImplementation(async (patch: any) => ({ ok: true, data: { theme: 'light', globalShortcut: 'Ctrl+Shift+A', launchAtLogin: false, notificationsEnabled: true, defaultListId: 'inbox', weekStartsOn: 1, features: { ...appTestState.features, ...patch.features } } }))
   appTestState.setQueryData.mockReset()
@@ -111,10 +117,10 @@ beforeEach(() => {
     create: vi.fn(async (input: { title: string, tags?: string[] }) => ({ ok: true, data: { ...appTestState.tasks[0], id: 'created-task', title: input.title, tags: (input.tags ?? []).map((id) => appTestState.tags.find((tag) => tag.id === id)).filter(Boolean) } })),
     complete: vi.fn(async () => ({ ok: true, data: { ...appTestState.tasks[0], status: 'completed', completedAt: '2026-07-14T12:00:00.000Z', revision: 2 } })),
     restore: vi.fn(async () => ({ ok: true, data: { ...appTestState.tasks[0], status: 'active', completedAt: null, revision: 2 } }))
-  }, viewPreferences: {
+  }, activities: { list: vi.fn(async () => ({ ok: true, data: { items: [], nextCursor: null } })) }, viewPreferences: {
     get: vi.fn(async () => ({ ok: true, data: appTestState.preference })),
     update: appTestState.updateViewPreference
-  }, settings: { update: appTestState.settingsUpdate }, events: {
+  }, filters: { update: appTestState.filterUpdate }, settings: { update: appTestState.settingsUpdate }, events: {
     rendererReady: vi.fn(), onEntityChanged: vi.fn((listener: (event: { entity: string; id: string }) => void) => { appTestState.entityChangedListener = listener; return vi.fn() }), onQuickAdd: vi.fn(() => vi.fn()), onOpenTask: vi.fn(() => vi.fn()),
     onOpenSettings: vi.fn((listener: () => void) => { appTestState.openSettingsListener = listener; return vi.fn() })
   } } })
@@ -141,6 +147,19 @@ describe('App overlay coordination', () => {
     fireEvent.click(screen.getByRole('button', { name: '编辑过滤器' }))
 
     expect(screen.getByRole('dialog', { name: '编辑过滤器' })).toHaveTextContent('本周重点')
+  })
+
+  it('persists sidebar filter pinning and reports failures without changing local state', async () => {
+    const { unmount } = render(<App />)
+    fireEvent.click(screen.getByRole('button', { name: '置顶过滤器' }))
+    await waitFor(() => expect(appTestState.filterUpdate).toHaveBeenCalledWith('filter-one', { pinned: true }))
+    expect(appTestState.invalidateQueries).toHaveBeenCalledWith({ queryKey: ['filters'] })
+    unmount()
+
+    appTestState.filterUpdate.mockResolvedValueOnce({ ok: false, error: { code: 'DATABASE_ERROR', message: '写入失败' } })
+    render(<App />)
+    fireEvent.click(screen.getByRole('button', { name: '置顶过滤器' }))
+    await waitFor(() => expect(useAppStore.getState().toast?.message).toBe('过滤器置顶更新失败：写入失败'))
   })
 
   it('passes the current tag to a task created after navigating into a tag view', async () => {
@@ -475,19 +494,39 @@ describe('App overlay coordination', () => {
   it('opens grouping and sorting choices in nested menus instead of browser selects', () => {
     render(<App />)
 
-    fireEvent.click(screen.getByLabelText('更多操作'))
+    fireEvent.click(screen.getByLabelText('分组与排序'))
 
     expect(screen.queryByRole('combobox', { name: '分组方式' })).not.toBeInTheDocument()
     expect(screen.queryByRole('combobox', { name: '排序方式' })).not.toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: '显示设置' }))
-    const group = screen.getByRole('button', { name: '分组：不分组' })
+    const group = screen.getByRole('button', { name: '分组：无' })
     fireEvent.click(group)
     expect(screen.getByRole('menu', { name: '分组方式' })).toBeVisible()
-    expect(screen.getByRole('menuitemradio', { name: '不分组' })).toHaveAttribute('aria-checked', 'true')
+    expect(screen.getByRole('menuitemradio', { name: '无' })).toHaveAttribute('aria-checked', 'true')
 
     fireEvent.click(screen.getByRole('button', { name: '排序：自定义' }))
     expect(screen.getByRole('menu', { name: '排序方式' })).toBeVisible()
     expect(screen.getByRole('menuitemradio', { name: '自定义' })).toHaveAttribute('aria-checked', 'true')
+  })
+
+  it('keeps sharing out of the more menu and opens display settings as a dialog', () => {
+    render(<App />)
+    fireEvent.click(screen.getByLabelText('更多操作'))
+    expect(screen.queryByRole('button', { name: '共享' })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '显示设置' }))
+    expect(screen.getByRole('dialog', { name: '显示设置' })).toBeVisible()
+  })
+
+  it('shows list activity only for inbox and opens the right-side activity panel', async () => {
+    const { unmount } = render(<App />)
+    fireEvent.click(screen.getByLabelText('更多操作'))
+    expect(screen.queryByRole('button', { name: '清单动态' })).not.toBeInTheDocument()
+    unmount()
+
+    useAppStore.setState({ view: 'inbox', scope: { kind: 'smart', view: 'inbox' } })
+    render(<App />)
+    fireEvent.click(screen.getByLabelText('更多操作'))
+    fireEvent.click(screen.getByRole('button', { name: '清单动态' }))
+    expect(await screen.findByRole('heading', { name: '清单动态' })).toBeVisible()
   })
 
   it('keeps workspace menu rows out of the list-settings view-option layout', () => {
@@ -519,6 +558,55 @@ describe('App overlay coordination', () => {
     expect(screen.queryByRole('group', { name: '视图布局' })).not.toBeInTheDocument()
   })
 
+  it('offers the timeline layout in the mixed inbox scope', () => {
+    appTestState.preference = { ...appTestState.preference, scope: { kind: 'smart', view: 'inbox' } }
+    useAppStore.setState({ view: 'inbox', scope: { kind: 'smart', view: 'inbox' } })
+    render(<App />)
+
+    fireEvent.click(screen.getByLabelText('更多操作'))
+
+    expect(screen.getByRole('button', { name: '时间线视图' })).toBeEnabled()
+  })
+
+  it('offers editable board sections for inbox but not for other smart views', () => {
+    appTestState.preference = { ...appTestState.preference, layout: 'board', scope: { kind: 'smart', view: 'today' } }
+    const { unmount } = render(<App />)
+
+    fireEvent.click(screen.getByLabelText('更多操作'))
+    expect(screen.queryByRole('button', { name: '添加分组' })).not.toBeInTheDocument()
+    expect(screen.getByTestId('board-list-id')).toHaveTextContent('')
+    unmount()
+
+    appTestState.preference = { ...appTestState.preference, scope: { kind: 'smart', view: 'inbox' } }
+    useAppStore.setState({ view: 'inbox', scope: { kind: 'smart', view: 'inbox' } })
+    render(<App />)
+
+    fireEvent.click(screen.getByLabelText('更多操作'))
+    expect(screen.getByRole('button', { name: '添加分组' })).toBeVisible()
+    expect(screen.getByTestId('board-list-id')).toHaveTextContent('inbox')
+  })
+
+  it('switches sidebar today to the today task scope', () => {
+    useAppStore.setState({ view: 'all', scope: { kind: 'tag', tagId: 'tag-low' } })
+    render(<App />)
+
+    fireEvent.click(screen.getByRole('button', { name: '今天导航' }))
+
+    expect(useAppStore.getState()).toMatchObject({ view: 'today', listId: null, scope: { kind: 'smart', view: 'today' }, selection: null, detailOpen: false })
+  })
+
+  it('keeps the current scope when using timeline today and persists density through view preferences', () => {
+    const tagScope = { kind: 'tag' as const, tagId: 'tag-low' }
+    appTestState.preference = { ...appTestState.preference, scope: tagScope, layout: 'timeline' }
+    useAppStore.setState({ view: 'all', scope: tagScope })
+    render(<App />)
+
+    fireEvent.click(screen.getByRole('button', { name: '时间线今天' }))
+    expect(useAppStore.getState().scope).toEqual(tagScope)
+    fireEvent.click(screen.getByRole('button', { name: '切换时间线密度' }))
+    expect(appTestState.updateViewPreference).toHaveBeenCalledWith(tagScope, expect.objectContaining({ timelineScale: 'week' }))
+  })
+
   it('keeps the TickTick-unavailable timeline layout disabled in recent seven days', () => {
     appTestState.preference = { ...appTestState.preference, scope: { kind: 'smart', view: 'next7' }, layout: 'timeline' }
     useAppStore.setState({ view: 'next7', scope: { kind: 'smart', view: 'next7' } })
@@ -529,6 +617,21 @@ describe('App overlay coordination', () => {
     expect(screen.getByRole('button', { name: '时间线视图' })).toBeDisabled()
     expect(screen.getByRole('button', { name: '列表视图' })).toHaveAttribute('aria-pressed', 'true')
     expect(screen.getByText('列表视图')).toBeInTheDocument()
+  })
+
+  it('falls back to list for a note list without overwriting its stored layout', () => {
+    appTestState.lists = [{
+      id: 'notes', folderId: null, name: '笔记', color: '#6b7280', icon: 'notebook', system: false,
+      position: 1, itemCount: 0, viewType: 'list', contentType: 'note', smartVisibility: 'all'
+    }]
+    appTestState.preference = { ...appTestState.preference, scope: { kind: 'list', listId: 'notes' }, layout: 'timeline' }
+    useAppStore.setState({ view: 'all', listId: 'notes', scope: { kind: 'list', listId: 'notes' } })
+
+    render(<App />)
+
+    expect(screen.getByText('列表视图')).toBeInTheDocument()
+    expect(screen.queryByText('时间线')).not.toBeInTheDocument()
+    expect(appTestState.updateViewPreference).not.toHaveBeenCalled()
   })
 
   it('updates the completed section cache immediately after completing a task', async () => {

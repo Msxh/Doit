@@ -12,7 +12,7 @@ import { FocusScheduler } from './focusScheduler'
 import { taskIdFromArguments } from './deepLinks'
 import { getRuntimeSettingsUpdate } from './settingsRuntime'
 import { ShortcutFailureFeedback } from './shortcutFeedback'
-import { appearanceAppIconSvg } from './appearanceIcon'
+import { appearanceAppIconFileName } from './appearanceIcon'
 import { isTrustedRendererUrl } from './trustedRenderer'
 import type { AppearanceAppIcon, EntityChangedEvent, SettingsDTO, SettingsPatchDTO } from '../src/shared/types'
 
@@ -155,7 +155,7 @@ function resolveResourcePath(fileName: string): string {
 }
 
 function createAppearanceAppIcon(appIcon: AppearanceAppIcon): NativeImage {
-  const icon = nativeImage.createFromDataURL(`data:image/svg+xml;base64,${Buffer.from(appearanceAppIconSvg(appIcon)).toString('base64')}`)
+  const icon = nativeImage.createFromPath(resolveResourcePath(appearanceAppIconFileName(appIcon)))
   if (!icon.isEmpty()) return icon
   return nativeImage.createFromPath(resolveResourcePath('icon.ico'))
 }
@@ -322,6 +322,7 @@ function guardRendererNavigation(window: BrowserWindow): void {
 function createTray(): void {
   tray = new Tray(createAppearanceAppIcon(database.getSettings().appearance?.appIcon ?? 'default'))
   tray.setToolTip('Doit')
+  tray.on('click', showWindow)
   tray.on('double-click', showWindow)
   updateTrayMenu()
 }
