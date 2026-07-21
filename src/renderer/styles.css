@@ -5402,7 +5402,7 @@ body:has(.settings-layer) .titlebar:not(.titlebar-immersive) .window-controls {
 .board-section-move-menu button:hover,
 .board-section-move-menu button:focus-visible { background: var(--surface-muted); color: var(--text); outline: 0; }
 .board-section-menu > button > span,
-.board-section-move-menu button > span { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; }
+.board-section-move-menu button > span:not(.list-semantic-icon) { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; }
 .board-section-menu-branch { margin-left: auto; color: var(--text-muted); }
 .board-section-delete { margin-top: 3px; border-top: 1px solid color-mix(in srgb, var(--border) 52%, transparent) !important; border-radius: 0 0 7px 7px !important; }
 .board-section-delete:hover { color: var(--danger) !important; }

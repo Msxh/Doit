@@ -127,7 +127,7 @@ describe('BoardView', () => {
     await waitFor(() => expect(onUpdateSection).toHaveBeenCalledWith(workSection, '工作安排'))
 
     fireEvent.click(screen.getByRole('button', { name: '分组操作：工作' }))
-    fireEvent.click(screen.getByRole('menuitem', { name: '移动到' }))
+    fireEvent.pointerEnter(screen.getByRole('menuitem', { name: '移动到' }))
     expect(screen.getByRole('menu', { name: '移动分组：工作' })).toBeInTheDocument()
     expect(screen.getByRole('menuitemradio', { name: '工作任务' })).toHaveAttribute('aria-checked', 'true')
     fireEvent.click(screen.getByRole('menuitemradio', { name: '个人规划' }))

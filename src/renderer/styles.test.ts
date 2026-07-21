@@ -131,6 +131,11 @@ describe('desktop layer and semantic color contracts', () => {
     expect(css).toMatch(/\.board-items:hover::-webkit-scrollbar-thumb\s*\{[^}]*background:\s*color-mix/s)
   })
 
+  it('keeps board move-menu icons adjacent to their labels', () => {
+    expect(css).toMatch(/\.board-section-move-menu button > span:not\(\.list-semantic-icon\)\s*\{[^}]*flex:\s*1/s)
+    expect(css).not.toMatch(/\.board-section-move-menu button > span\s*\{[^}]*flex:\s*1/s)
+  })
+
   it('does not compress a completed-only board heading as the last button', () => {
     expect(css).toMatch(/\.board-task-group-header > button \+ button\s*\{[^}]*width:\s*28px/s)
     expect(css).not.toMatch(/\.board-task-group-header > button:last-child\s*\{[^}]*width:\s*28px/s)
