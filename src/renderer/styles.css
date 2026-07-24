@@ -3462,10 +3462,10 @@ select:focus-visible,
 }
 .quick-add:focus-within {
   border: 0;
-  background: #f7f8fa;
+  background: var(--surface-muted);
   box-shadow: none;
 }
-.quick-add:focus-within:hover { background: #f4f5f7; }
+.quick-add:focus-within:hover { background: var(--surface-hover); }
 .rich-editor:focus-within,
 .list-name-field:focus-within,
 .calendar-arrange-search:focus-within,
@@ -3733,9 +3733,9 @@ select:focus-visible,
 .feature-header h1 { font-size: 20px; }
 .quick-add { height: 36px; margin: 6px 20px 8px; padding: 0 13px; gap: 7px; }
 .quick-add:focus-within,
-.quick-add.is-editing { background: #fff; box-shadow: inset 0 0 0 1px var(--primary); }
-.quick-add > .quick-add-icon { flex: 0 0 auto; color: #b5b7bd; }
-.quick-add > input::placeholder { color: #b7b9bf; }
+.quick-add.is-editing { background: var(--surface); box-shadow: inset 0 0 0 1px var(--primary); }
+.quick-add > .quick-add-icon { flex: 0 0 auto; color: color-mix(in srgb, var(--text) 30%, transparent); }
+.quick-add > input::placeholder { color: color-mix(in srgb, var(--text) 30%, transparent); }
 .quick-add .quick-schedule { height: 28px; }
 .quick-add .schedule-trigger-quick {
   width: 40px;
@@ -4966,11 +4966,11 @@ body { font-size: var(--app-font-size); }
   border-bottom-color: color-mix(in srgb, var(--image-content-text) 9%, transparent);
 }
 :root[data-theme-source="image"] .quick-add {
-  background: color-mix(in srgb, var(--image-content-text) 4%, transparent);
+  background: color-mix(in srgb, var(--image-content-text) 3%, transparent);
 }
 :root[data-theme-source="image"] .quick-add:hover,
 :root[data-theme-source="image"] .quick-add:focus-within {
-  background: color-mix(in srgb, var(--image-content-text) 6%, transparent);
+  background: color-mix(in srgb, var(--image-content-text) 5%, transparent);
 }
 :root[data-theme-source="image"] .titlebar:not(.titlebar-immersive) {
   position: fixed;
@@ -5051,6 +5051,14 @@ body:has(.settings-layer) .titlebar:not(.titlebar-immersive) .window-controls {
   --text-secondary: #3c414a;
   --text-muted: #8f959f;
   --text-faint: #c7cbd2;
+}
+:root[data-theme-source="color"][data-color-theme] .quick-add {
+  background: color-mix(in srgb, var(--text) 3%, transparent);
+}
+:root[data-theme-source="color"][data-color-theme] .quick-add:hover,
+:root[data-theme-source="color"][data-color-theme] .quick-add:focus-within,
+:root[data-theme-source="color"][data-color-theme] .quick-add.is-editing {
+  background: color-mix(in srgb, var(--text) 5%, transparent);
 }
 :root[data-theme="light"][data-theme-source="color"][data-color-theme] .calendar-content .fc .fc-event,
 :root[data-theme="light"][data-theme-source="color"][data-color-theme] .calendar-stream-event,

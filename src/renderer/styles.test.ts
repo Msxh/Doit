@@ -497,6 +497,17 @@ describe('desktop layer and semantic color contracts', () => {
     expect(scheduleSelectedRules.at(-1)?.[1]).toMatch(/var\(--primary\)/)
   })
 
+  it('derives the quick-add surface and placeholder from the active content text', () => {
+    const themedSurface = [...css.matchAll(/:root\[data-theme-source="color"\]\[data-color-theme\]\s+\.quick-add\s*\{([^}]*)\}/gs)].at(-1)?.[1] ?? ''
+    const themedInteraction = [...css.matchAll(/:root\[data-theme-source="color"\]\[data-color-theme\]\s+\.quick-add:hover,\s*:root\[data-theme-source="color"\]\[data-color-theme\]\s+\.quick-add:focus-within,\s*:root\[data-theme-source="color"\]\[data-color-theme\]\s+\.quick-add\.is-editing\s*\{([^}]*)\}/gs)].at(-1)?.[1] ?? ''
+    const placeholder = [...css.matchAll(/\.quick-add\s*>\s*input::placeholder\s*\{([^}]*)\}/gs)].at(-1)?.[1] ?? ''
+
+    expect(themedSurface).toMatch(/background:\s*color-mix\(in srgb,\s*var\(--text\)\s*3%,\s*transparent\)/)
+    expect(themedInteraction).toMatch(/background:\s*color-mix\(in srgb,\s*var\(--text\)\s*5%,\s*transparent\)/)
+    expect(placeholder).toMatch(/color-mix\(in srgb,\s*var\(--text\)\s*30%,\s*transparent\)/)
+    expect(placeholder).not.toMatch(/#[\da-f]{3,8}/i)
+  })
+
   it('uses the appearance accent throughout the task scheduling flow', () => {
     const selectors = [
       '.quick-schedule .quick-date.has-value',
