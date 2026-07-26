@@ -30,7 +30,14 @@ const shortcutFailureFeedback = new ShortcutFailureFeedback()
 
 protocol.registerSchemesAsPrivileged([{ scheme: 'doit-asset', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true } }])
 
-const gotLock = app.requestSingleInstanceLock()
+const portableDataDir = process.env.PORTABLE_EXECUTABLE_DIR
+  ? join(process.env.PORTABLE_EXECUTABLE_DIR, 'DoitData')
+  : null
+if (portableDataDir) app.setPath('userData', portableDataDir)
+if (process.env.DOIT_DISABLE_GPU === '1') app.disableHardwareAcceleration()
+
+const allowSecondInstance = process.env.DOIT_ALLOW_SECOND_INSTANCE === '1'
+const gotLock = allowSecondInstance || app.requestSingleInstanceLock()
 if (!gotLock) app.quit()
 
 if (process.defaultApp && process.argv[1]) app.setAsDefaultProtocolClient('doit', process.execPath, [resolve(process.argv[1])])
@@ -41,9 +48,7 @@ app.setAppUserModelId('com.doit.desktop')
 
 app.whenReady().then(async () => {
   if (!gotLock) return
-  const dataDir = process.env.PORTABLE_EXECUTABLE_DIR
-    ? join(process.env.PORTABLE_EXECUTABLE_DIR, 'DoitData')
-    : app.getPath('userData')
+  const dataDir = app.getPath('userData')
   configureLogger(dataDir)
   BackupManager.recoverInterruptedRestore(dataDir)
   const databasePath = join(dataDir, 'doit.db')
@@ -250,7 +255,7 @@ function openStickyTask(taskId: string): void {
   loadRenderer(window, { stickyTask: taskId })
 }
 
-function openScopeWindow(kind: 'list' | 'tag', id: string): void {
+function openScopeWindow(kind: 'list' | 'tag' | 'filter', id: string): void {
   const key = `${kind}:${id}`
   const existing = scopeWindows.get(key)
   if (existing && !existing.isDestroyed()) {
@@ -262,8 +267,10 @@ function openScopeWindow(kind: 'list' | 'tag', id: string): void {
 
   const label = kind === 'list'
     ? database.getLists(true).lists.find((list) => list.id === id)?.name
-    : database.getTags().find((tag) => tag.id === id)?.name
-  if (!label) throw new Error(`${kind === 'list' ? '清单' : '标签'}不存在`)
+    : kind === 'tag'
+      ? database.getTags().find((tag) => tag.id === id)?.name
+      : database.getFilters().find((filter) => filter.id === id)?.name
+  if (!label) throw new Error(`${kind === 'list' ? '清单' : kind === 'tag' ? '标签' : '过滤器'}不存在`)
 
   const window = new BrowserWindow({
     width: 1100,

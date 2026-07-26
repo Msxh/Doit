@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react'
-import { Activity, AlignJustify, ArrowDownUp, Check, ChevronRight, Columns3, Eye, EyeOff, GanttChartSquare, Info, ListFilter, MoreHorizontal, Plus, Printer, SlidersHorizontal } from 'lucide-react'
+import { AlignJustify, ArrowDownUp, Check, ChevronRight, Columns3, GanttChartSquare, ListFilter, MoreHorizontal } from 'lucide-react'
 import type { GroupMode, ListContentType, SortMode, TaskScope, ViewPreferenceDTO } from '../../shared/types'
 
 interface Props {
@@ -77,7 +77,7 @@ export default function TaskViewControls({ preference, scope, contentType, showA
   const showDetails = preference.showDetails ?? true
   const showCheckItems = preference.showCheckItems ?? true
   const canToggleCheckItems = scope.kind === 'smart' && (scope.view === 'today' || scope.view === 'next7')
-  const timelineLayoutAvailable = !(scope.kind === 'smart' && scope.view === 'next7')
+  const timelineLayoutAvailable = scope.kind !== 'smart' || scope.view === 'inbox'
   const selectedLayout = contentType === 'note' || (!timelineLayoutAvailable && preference.layout === 'timeline') ? 'list' : preference.layout
 
   const choose = (patch: Partial<Omit<ViewPreferenceDTO, 'scope'>>) => {
@@ -112,13 +112,13 @@ export default function TaskViewControls({ preference, scope, contentType, showA
             <button type="button" className={selectedLayout === 'timeline' ? 'active' : ''} disabled={!timelineLayoutAvailable} onClick={() => choose({ layout: 'timeline' })} aria-label="时间线视图" aria-pressed={selectedLayout === 'timeline'}><GanttChartSquare size={18} /></button>
           </div>
         </div>}
-        <button className="preference-menu-row" type="button" onClick={() => void onChange({ showCompleted: !preference.showCompleted })}>{preference.showCompleted ? <Eye size={16} /> : <EyeOff size={16} />}<span>{preference.showCompleted ? '隐藏已完成' : '显示已完成'}</span></button>
-        <button className="preference-menu-row preference-display-toggle" type="button" aria-pressed={showDetails} onClick={() => void onChange({ showDetails: !showDetails })}><Info size={16} /><span>显示详细</span>{showDetails && <Check className="preference-state-indicator" size={15} />}</button>
-        {canToggleCheckItems && <button className="preference-menu-row preference-display-toggle" type="button" aria-pressed={showCheckItems} onClick={() => void onChange({ showCheckItems: !showCheckItems })}><Check size={16} /><span>显示检查事项</span>{showCheckItems && <Check className="preference-state-indicator" size={15} />}</button>}
-        <button className="preference-menu-row" type="button" onClick={() => { setOpen(null); moreButtonRef.current?.focus(); onOpenDisplaySettings() }}><SlidersHorizontal size={16} /><span>显示设置</span></button>
-        {selectedLayout === 'board' && canAddSection && onAddSection && <button className="preference-menu-row preference-add-section" type="button" onClick={() => { setOpen(null); moreButtonRef.current?.focus(); onAddSection() }}><Plus size={17} /><span>添加分组</span></button>}
-        {showActivity && <button className="preference-menu-row" type="button" onClick={() => { setOpen(null); moreButtonRef.current?.focus(); onOpenActivity() }}><Activity size={16} /><span>清单动态</span></button>}
-        <button className="preference-menu-row preference-print-action" type="button" onClick={() => { setOpen(null); window.print() }}><Printer size={16} /><span>打印</span></button>
+        <button className="preference-menu-row" type="button" onClick={() => void onChange({ showCompleted: !preference.showCompleted })}><span>{preference.showCompleted ? '隐藏已完成' : '显示已完成'}</span></button>
+        <button className="preference-menu-row preference-display-toggle" type="button" aria-pressed={showDetails} onClick={() => void onChange({ showDetails: !showDetails })}><span>显示详细</span>{showDetails && <Check className="preference-state-indicator" size={15} />}</button>
+        {canToggleCheckItems && <button className="preference-menu-row preference-display-toggle" type="button" aria-pressed={showCheckItems} onClick={() => void onChange({ showCheckItems: !showCheckItems })}><span>显示检查事项</span>{showCheckItems && <Check className="preference-state-indicator" size={15} />}</button>}
+        <button className="preference-menu-row" type="button" onClick={() => { setOpen(null); moreButtonRef.current?.focus(); onOpenDisplaySettings() }}><span>显示设置</span></button>
+        {selectedLayout === 'board' && canAddSection && onAddSection && <button className="preference-menu-row preference-add-section" type="button" onClick={() => { setOpen(null); moreButtonRef.current?.focus(); onAddSection() }}><span>添加分组</span></button>}
+        {showActivity && <button className="preference-menu-row" type="button" onClick={() => { setOpen(null); moreButtonRef.current?.focus(); onOpenActivity() }}><span>清单动态</span></button>}
+        <button className="preference-menu-row preference-print-action" type="button" onClick={() => { setOpen(null); window.print() }}><span>打印</span></button>
       </div>}
     </div>
   </div>

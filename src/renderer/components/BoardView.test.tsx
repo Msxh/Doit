@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import type { ListDTO, SectionDTO, TaskDTO } from '../../shared/types'
 import { EMPTY_DOCUMENT } from '../../shared/types'
+import { addCalendarDays, dateKeyInTimeZone } from '../../shared/zonedDate'
 import BoardView, { boardGroupTaskDefaults, boardGroupTaskPatch } from './BoardView'
 
 function task(id: string, title: string, priority: TaskDTO['priority'], position: number, pinned = false): TaskDTO {
@@ -28,6 +29,97 @@ describe('BoardView', () => {
     rerender(<BoardView title="收集箱" listId="inbox" loading={false} tasks={[]} lists={[...lists, { ...lists[0], id: 'inbox', name: '收集箱', system: true }]} onSelect={vi.fn()} onCreateTask={vi.fn()} onUpdate={vi.fn()} onRefresh={vi.fn()} />)
     expect(container.querySelector('[data-ticktick-workspace-glyph="board"]')).toBeInTheDocument()
     expect(container.querySelector('.board-list-header-identity')).not.toBeInTheDocument()
+  })
+
+  it('renders a board due date as text without a calendar glyph', () => {
+    const dueTask = { ...task('due', '无图标日期', 'none', 1), localDate: '2026-07-18', allDay: true }
+    render(<BoardView title="收集箱" loading={false} tasks={[dueTask]} onSelect={vi.fn()} onCreateTask={vi.fn()} onUpdate={vi.fn()} onRefresh={vi.fn()} />)
+
+    const card = screen.getByText('无图标日期').closest('.board-card')!
+    expect(card.querySelector('.board-card-main > span > small')).toBeInTheDocument()
+    expect(card.querySelector('.board-card-main > span > small svg')).not.toBeInTheDocument()
+  })
+
+  it('shows the originating list identity on smart board cards', () => {
+    const dueTask = { ...task('smart-list', '智能视图事项', 'none', 1), localDate: dateKeyInTimeZone(new Date(), 'Asia/Shanghai'), allDay: true }
+    render(<BoardView title="今天" scope={{ kind: 'smart', view: 'today' }} loading={false} tasks={[dueTask]} lists={lists} timeZone="Asia/Shanghai" onSelect={vi.fn()} onCreateTask={vi.fn()} onUpdate={vi.fn()} onRefresh={vi.fn()} />)
+
+    const card = screen.getByText('智能视图事项').closest('.board-card')!
+    expect(card.querySelector('.board-card-list')).toHaveTextContent('工作任务')
+    expect(card.querySelector('.board-card-list .list-semantic-icon')).toHaveAttribute('aria-hidden', 'true')
+  })
+
+  it('uses text-only inbox attribution on smart board cards', () => {
+    const inbox = { ...lists[0], id: 'inbox', name: '收集箱', icon: 'inbox' as const, system: true }
+    const dueTask = { ...task('smart-inbox', '收集箱事项', 'none', 1), listId: 'inbox', localDate: dateKeyInTimeZone(new Date(), 'Asia/Shanghai'), allDay: true }
+    render(<BoardView title="今天" scope={{ kind: 'smart', view: 'today' }} loading={false} tasks={[dueTask]} lists={[...lists, inbox]} timeZone="Asia/Shanghai" onSelect={vi.fn()} onCreateTask={vi.fn()} onUpdate={vi.fn()} onRefresh={vi.fn()} />)
+
+    const source = screen.getByText('收集箱').closest('.board-card-list')!
+    expect(source.querySelector('.list-semantic-icon')).toBeNull()
+  })
+
+  it('places the due date before the list attribution on board cards', () => {
+    const dueTask = { ...task('board-meta-order', '看板元数据顺序', 'none', 1), localDate: '2026-07-18', allDay: true }
+    const { container } = render(<BoardView title="今天" scope={{ kind: 'smart', view: 'today' }} loading={false} tasks={[dueTask]} lists={lists} timeZone="Asia/Shanghai" onSelect={vi.fn()} onCreateTask={vi.fn()} onUpdate={vi.fn()} onRefresh={vi.fn()} />)
+
+    const metadata = container.querySelector('.board-card-meta')!
+    expect(metadata.children[0]).not.toHaveClass('board-card-list')
+    expect(metadata.children[1]).toHaveTextContent('工作任务')
+    expect(metadata.children[1]).toHaveClass('board-card-list')
+  })
+
+  it('marks only an overdue active due date red without changing its priority marker', () => {
+    const timeZone = 'Asia/Shanghai'
+    const yesterday = addCalendarDays(dateKeyInTimeZone(new Date(), timeZone), -1)
+    const overdueTask = { ...task('overdue-date-style', '仅日期标红', 'high', 1), localDate: yesterday, allDay: true }
+
+    render(<BoardView title="今天" scope={{ kind: 'smart', view: 'today' }} loading={false} tasks={[overdueTask]} timeZone={timeZone} onSelect={vi.fn()} onCreateTask={vi.fn()} onUpdate={vi.fn()} onRefresh={vi.fn()} />)
+
+    const card = screen.getByText('仅日期标红').closest('.board-card')!
+    expect(card.querySelector('.board-card-date')).toHaveClass('overdue')
+    expect(card.querySelector('.board-card-check')).toHaveClass('priority-high')
+  })
+
+  it('places smart today tasks into the overdue and today board columns', () => {
+    const timeZone = 'Asia/Shanghai'
+    const today = dateKeyInTimeZone(new Date(), timeZone)
+    const yesterday = addCalendarDays(today, -1)
+    render(<BoardView title="今天" scope={{ kind: 'smart', view: 'today' }} loading={false} timeZone={timeZone} tasks={[
+      { ...task('overdue', '已过期事项', 'none', 1), localDate: yesterday, allDay: true },
+      { ...task('today', '今日事项', 'none', 2), localDate: today, allDay: true }
+    ]} onSelect={vi.fn()} onCreateTask={vi.fn()} onUpdate={vi.fn()} onRefresh={vi.fn()} />)
+
+    expect(screen.getByRole('heading', { name: '已过期', level: 2 })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: '今天', level: 2 })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: '未分组', level: 2 })).not.toBeInTheDocument()
+    expect(screen.getByText('已过期事项').closest('.board-column')?.querySelector('h2')?.textContent).toBe('已过期')
+    expect(screen.getByText('今日事项').closest('.board-column')?.querySelector('h2')?.textContent).toBe('今天')
+  })
+
+  it('postpones only overdue today-board tasks from the overdue column header', async () => {
+    const timeZone = 'Asia/Shanghai'
+    const today = dateKeyInTimeZone(new Date(), timeZone)
+    const overdue = { ...task('board-overdue', '看板过期事项', 'none', 1), localDate: addCalendarDays(today, -1), allDay: true }
+    const current = { ...task('board-today', '看板今日事项', 'none', 2), localDate: today, allDay: true }
+    const onUpdate = vi.fn().mockResolvedValue(undefined)
+
+    render(<BoardView title="今天" scope={{ kind: 'smart', view: 'today' }} loading={false} timeZone={timeZone} tasks={[overdue, current]} onSelect={vi.fn()} onCreateTask={vi.fn()} onUpdate={onUpdate} onRefresh={vi.fn()} />)
+
+    fireEvent.click(screen.getByRole('button', { name: '将全部过期任务顺延到今天' }))
+
+    await waitFor(() => expect(onUpdate).toHaveBeenCalledWith('board-overdue', expect.objectContaining({ allDay: true, localDate: today, startAt: null }), 1))
+    expect(onUpdate).not.toHaveBeenCalledWith('board-today', expect.anything(), expect.anything())
+  })
+
+  it('hides the overdue postpone control when the today board has no active overdue task', () => {
+    const timeZone = 'Asia/Shanghai'
+    const today = dateKeyInTimeZone(new Date(), timeZone)
+    render(<BoardView title="今天" scope={{ kind: 'smart', view: 'today' }} loading={false} timeZone={timeZone} tasks={[
+      { ...task('board-current-only', '仅今日事项', 'none', 1), localDate: today, allDay: true }
+    ]} onSelect={vi.fn()} onCreateTask={vi.fn()} onUpdate={vi.fn()} onRefresh={vi.fn()} />)
+
+    expect(screen.getByRole('heading', { name: '已过期', level: 2 })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '将全部过期任务顺延到今天' })).not.toBeInTheDocument()
   })
 
   it('groups all four priorities and sorts pinned tasks first', () => {

@@ -103,11 +103,11 @@ describe('DoitDatabase', () => {
     const database = createDatabase()
     const tags = new Map(database.getTags().map((tag) => [tag.name, tag.color]))
 
-    expect(tags.get('重要')).toBe('#EF4444')
-    expect(tags.get('一般')).toBe('#FFA62F')
-    expect(tags.get('不重要')).toBe('#4699F5')
-    const defaultNames = new Set(['重要', '一般', '不重要'])
-    expect(database.getTags().filter((tag) => defaultNames.has(tag.name)).map((tag) => tag.name)).toEqual(['重要', '一般', '不重要'])
+    expect(tags.get('次要')).toBe('#FFD324')
+    expect(tags.get('重要')).toBe('#FFAC38')
+    expect(tags.get('紧急')).toBe('#FF6161')
+    const defaultNames = new Set(['次要', '重要', '紧急'])
+    expect(database.getTags().filter((tag) => defaultNames.has(tag.name)).map((tag) => tag.name)).toEqual(['次要', '重要', '紧急'])
     database.close()
   })
 
@@ -591,6 +591,23 @@ describe('DoitDatabase', () => {
     reopened.close()
   })
 
+  it('duplicates a saved filter with an independent id, name, and pin state', () => {
+    const database = createDatabase()
+    const source = database.createFilter('本周重点', { kind: 'condition', field: 'keyword', operator: 'contains', value: '重点' })
+    database.updateFilter(source.id, { pinned: true })
+
+    const duplicate = database.duplicateFilter(source.id)
+
+    expect(duplicate).toMatchObject({
+      name: '本周重点 副本',
+      expression: source.expression,
+      pinned: false
+    })
+    expect(duplicate.id).not.toBe(source.id)
+    expect(database.getFilters().map((filter) => filter.id)).toContain(duplicate.id)
+    database.close()
+  })
+
   it('migrates version 12 filters to unpinned version 13 rows', () => {
     const directory = mkdtempSync(join(tmpdir(), 'doit-filter-pin-migration-'))
     directories.push(directory)
@@ -732,6 +749,22 @@ describe('DoitDatabase', () => {
     database.close()
   })
 
+  it('keeps a spanning task in today, tomorrow, and recent seven-day smart lists', () => {
+    const database = createDatabase()
+    const list = createList(database, '跨日期计划')
+    const start = new Date()
+    const end = new Date()
+    start.setDate(start.getDate() - 2)
+    end.setDate(end.getDate() + 9)
+    const spanning = database.createTask({ title: '持续进行的任务', listId: list.id, startAt: start.toISOString(), dueAt: end.toISOString(), allDay: false })
+
+    expect(database.listTasks({ scope: { kind: 'smart', view: 'today' } }).map((task) => task.id)).toContain(spanning.id)
+    expect(database.listTasks({ scope: { kind: 'smart', view: 'tomorrow' } }).map((task) => task.id)).toContain(spanning.id)
+    expect(database.listTasks({ scope: { kind: 'smart', view: 'next7' } }).map((task) => task.id)).toContain(spanning.id)
+    expect(database.getLists().smartCounts).toMatchObject({ today: 1, tomorrow: 1, next7: 1 })
+    database.close()
+  })
+
   it('includes overdue tasks in the recent 7 days smart list and count', () => {
     const database = createDatabase()
     const list = createList(database, '近期计划')
@@ -740,8 +773,8 @@ describe('DoitDatabase', () => {
     const finalDay = new Date(today)
     const outsideRange = new Date(today)
     overdue.setDate(overdue.getDate() - 1)
-    finalDay.setDate(finalDay.getDate() + 6)
-    outsideRange.setDate(outsideRange.getDate() + 7)
+    finalDay.setDate(finalDay.getDate() + 7)
+    outsideRange.setDate(outsideRange.getDate() + 8)
     const localDate = (date: Date) => date.toLocaleDateString('sv-SE')
     const overdueTask = database.createTask({ title: '逾期任务', listId: list.id, localDate: localDate(overdue), allDay: true })
     const todayTask = database.createTask({ title: '今天任务', listId: list.id, localDate: localDate(today), allDay: true })
@@ -914,9 +947,9 @@ describe('DoitDatabase', () => {
     const tomorrow = new Date(today)
     tomorrow.setDate(tomorrow.getDate() + 1)
     const lastNext7Day = new Date(today)
-    lastNext7Day.setDate(lastNext7Day.getDate() + 6)
+    lastNext7Day.setDate(lastNext7Day.getDate() + 7)
     const outsideNext7 = new Date(today)
-    outsideNext7.setDate(outsideNext7.getDate() + 7)
+    outsideNext7.setDate(outsideNext7.getDate() + 8)
     const localDate = (date: Date) => [date.getFullYear(), String(date.getMonth() + 1).padStart(2, '0'), String(date.getDate()).padStart(2, '0')].join('-')
     const active = database.createTask({ title: '进行中', listId: list.id, localDate: localDate(today), allDay: true })
     const completedToday = database.createTask({ title: '今天完成', listId: list.id, localDate: localDate(today), allDay: true })

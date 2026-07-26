@@ -1,9 +1,9 @@
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { DndContext, KeyboardSensor, PointerSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core'
 import { CSS } from '@dnd-kit/utilities'
-import { ArrowDownAZ, Check, ChevronDown, GripVertical, MoreHorizontal, Pencil, Plus, RotateCw, X } from 'lucide-react'
-import { PRIORITY_META, priorityClass } from '../../shared/priority'
-import type { ListDTO, QuadrantRulesDTO, TaskDTO, TaskPatchInput } from '../../shared/types'
+import { ArrowDownAZ, Check, ChevronDown, FileText, Flag, GripVertical, Inbox, ListChecks, MoreHorizontal, Paperclip, Pencil, Plus, RotateCw } from 'lucide-react'
+import { PRIORITY_META, PRIORITY_ORDER, priorityClass } from '../../shared/priority'
+import type { CreateTaskInput, ListDTO, Priority, QuadrantRulesDTO, TaskDTO, TaskPatchInput } from '../../shared/types'
 import {
   getQuadrantWithRules,
   quadrantName,
@@ -16,6 +16,8 @@ import { compareQuadrantTasks, formatQuadrantDueDate } from '../quadrantPresenta
 import ListIcon from './ListIcon'
 import FloatingMenu from './FloatingMenu'
 import SettingsSelect from './SettingsSelect'
+import TaskSchedulePicker, { type TaskScheduleValue } from './TaskSchedulePicker'
+import { runtimeTimeZone } from '../taskDates'
 
 interface Props {
   tasks: TaskDTO[]
@@ -31,7 +33,7 @@ interface Props {
   onUpdate: (id: string, patch: TaskPatchInput, revision: number) => Promise<TaskDTO>
   onToggleCompletion: (task: TaskDTO) => Promise<void>
   onAssignTask: (taskId: string, quadrant: QuadrantId) => Promise<void>
-  onCreateTask: (quadrant: QuadrantId, title: string, listId?: string) => Promise<TaskDTO>
+  onCreateTask: (quadrant: QuadrantId, input: CreateTaskInput) => Promise<TaskDTO>
   onShowRules: (trigger: HTMLElement) => void
   now?: Date
 }
@@ -77,6 +79,7 @@ export default function QuadrantView({
   const [creating, setCreating] = useState<QuadrantId | null>(null)
   const moreButtonRef = useRef<HTMLButtonElement>(null)
   const menuRef = useRef<HTMLDivElement>(null)
+  const createReturnFocus = useRef<HTMLElement | null>(null)
 
   useEffect(() => {
     const valid = new Set(groupKeys)
@@ -115,6 +118,20 @@ export default function QuadrantView({
     else next.add(key)
     return next
   })
+
+  const openCreate = (quadrant: QuadrantId, trigger: HTMLElement) => {
+    createReturnFocus.current = trigger
+    setCreating(quadrant)
+  }
+
+  const closeCreate = (restoreFocus = true) => {
+    setCreating(null)
+    if (!restoreFocus) return
+    requestAnimationFrame(() => {
+      if (createReturnFocus.current?.isConnected) createReturnFocus.current.focus()
+      else document.querySelector<HTMLElement>('#quadrant-title')?.focus()
+    })
+  }
 
   const onMenuKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
     const items = [...(menuRef.current?.querySelectorAll<HTMLButtonElement>('[role^="menuitem"]') ?? [])]
@@ -195,36 +212,35 @@ export default function QuadrantView({
                 onToggleGroup={toggleGroup}
                 onSelect={onSelect}
                 onToggleCompletion={onToggleCompletion}
-                creating={creating === quadrant.id}
-                lists={lists}
-                onStartCreate={() => setCreating(quadrant.id)}
-                onCancelCreate={() => setCreating(null)}
-                onCreate={async (title, listId) => { await onCreateTask(quadrant.id, title, listId) }}
+                onStartCreate={(trigger) => openCreate(quadrant.id, trigger)}
                 onShowRules={onShowRules}
               />
             ))}
           </div>
         </DndContext>
       )}
+      {creating && <QuadrantCreateDialog
+        quadrant={quadrants.find((item) => item.id === creating)!}
+        lists={lists}
+        onDismiss={() => closeCreate()}
+        onCreated={() => closeCreate(false)}
+        onCreate={async (input) => onCreateTask(creating, input)}
+      />}
     </section>
   )
 }
 
-function QuadrantColumn({ quadrant, groups, collapsed, hideLists, listById, now, creating, lists, onToggleGroup, onSelect, onToggleCompletion, onStartCreate, onCancelCreate, onCreate, onShowRules }: {
+function QuadrantColumn({ quadrant, groups, collapsed, hideLists, listById, now, onToggleGroup, onSelect, onToggleCompletion, onStartCreate, onShowRules }: {
   quadrant: QuadrantMeta
   groups: QuadrantListGroup[]
   collapsed: Set<string>
   hideLists: boolean
   listById: Map<string, ListDTO>
   now: Date
-  creating: boolean
-  lists: ListDTO[]
   onToggleGroup: (key: string) => void
   onSelect: (id: string) => void
   onToggleCompletion: (task: TaskDTO) => Promise<void>
-  onStartCreate: () => void
-  onCancelCreate: () => void
-  onCreate: (title: string, listId?: string) => Promise<void>
+  onStartCreate: (trigger: HTMLElement) => void
   onShowRules: (trigger: HTMLElement) => void
 }) {
   const { setNodeRef, isOver } = useDroppable({ id: quadrant.id })
@@ -237,7 +253,7 @@ function QuadrantColumn({ quadrant, groups, collapsed, hideLists, listById, now,
         <span className="quadrant-number" aria-hidden="true">{quadrant.number}</span>
         <h2 id={`q-${quadrant.id}`}>{quadrant.title}</h2>
         <span className="quadrant-column-actions">
-          <button className="quadrant-add" onClick={onStartCreate} aria-label={`在${quadrant.title}中新建任务`}><Plus size={14} /></button>
+          <button className="quadrant-add" onClick={(event) => onStartCreate(event.currentTarget)} aria-label={`在${quadrant.title}中新建任务`}><Plus size={14} /></button>
           <button className="quadrant-column-more" onClick={(event) => setMenuAnchor(menuAnchor ? null : event.currentTarget)} aria-label={`${quadrant.title}更多操作`} aria-haspopup="menu" aria-expanded={Boolean(menuAnchor)}><MoreHorizontal size={15} /></button>
         </span>
         {menuAnchor && <FloatingMenu anchor={menuAnchor} treeId={treeId} className="quadrant-column-menu" label={`${quadrant.title}操作`} onClose={() => setMenuAnchor(null)}>
@@ -246,7 +262,6 @@ function QuadrantColumn({ quadrant, groups, collapsed, hideLists, listById, now,
         </FloatingMenu>}
       </header>
       <div className="quadrant-items">
-        {creating && <QuadrantCreateCard lists={lists} onCancel={onCancelCreate} onCreate={onCreate} />}
         {groups.map((group) => {
           const groupTasks = sortBy === 'title' ? [...group.tasks].sort((left, right) => left.title.localeCompare(right.title, 'zh-CN')) : group.tasks
           const key = `${quadrant.id}:${group.id}`
@@ -271,11 +286,21 @@ function QuadrantColumn({ quadrant, groups, collapsed, hideLists, listById, now,
   )
 }
 
-function QuadrantCreateCard({ lists, onCancel, onCreate }: { lists: ListDTO[]; onCancel: () => void; onCreate: (title: string, listId?: string) => Promise<void> }) {
-  const inputRef = useRef<HTMLInputElement>(null)
+function QuadrantCreateDialog({ quadrant, lists, onDismiss, onCreated, onCreate }: { quadrant: QuadrantMeta; lists: ListDTO[]; onDismiss: () => void; onCreated: () => void; onCreate: (input: CreateTaskInput) => Promise<TaskDTO> }) {
+  const inputRef = useRef<HTMLTextAreaElement>(null)
+  const menuId = useId()
   const taskLists = lists.filter((list) => list.contentType !== 'note')
   const [title, setTitle] = useState('')
   const [listId, setListId] = useState(taskLists[0]?.id ?? '')
+  const [schedule, setSchedule] = useState<TaskScheduleValue>(() => emptyTaskSchedule())
+  const [scheduleChanged, setScheduleChanged] = useState(false)
+  const [priority, setPriority] = useState<Priority>(() => quadrant.id.startsWith('important-') ? 'high' : 'none')
+  const [priorityChanged, setPriorityChanged] = useState(false)
+  const [priorityAnchor, setPriorityAnchor] = useState<HTMLButtonElement | null>(null)
+  const [moreAnchor, setMoreAnchor] = useState<HTMLButtonElement | null>(null)
+  const [description, setDescription] = useState('')
+  const [showDescription, setShowDescription] = useState(false)
+  const [attachAfterCreate, setAttachAfterCreate] = useState(false)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState(false)
   useEffect(() => { requestAnimationFrame(() => inputRef.current?.focus()) }, [])
@@ -285,28 +310,54 @@ function QuadrantCreateCard({ lists, onCancel, onCreate }: { lists: ListDTO[]; o
     setSaving(true)
     setError(false)
     try {
-      await onCreate(value, listId || undefined)
+      const created = await onCreate({
+        title: value,
+        ...(listId ? { listId } : {}),
+        ...(priorityChanged ? { priority } : {}),
+        ...(scheduleChanged ? schedule : {}),
+        ...(description.trim() ? { descriptionText: description.trim() } : {})
+      })
       setSaving(false)
-      onCancel()
+      onCreated()
+      if (attachAfterCreate) void window.doit.assets.importTaskAttachment(created.id).catch(() => undefined)
     } catch {
       setError(true)
       setSaving(false)
     }
   }
-  return (
-    <div className="quadrant-create-card">
-      <input ref={inputRef} value={title} onChange={(event) => setTitle(event.target.value)} onKeyDown={(event) => {
-        if (event.key === 'Enter' && !event.nativeEvent.isComposing) { event.preventDefault(); void submit() }
-        if (event.key === 'Escape') { event.preventDefault(); onCancel() }
-      }} placeholder="任务名称" aria-label="任务名称" disabled={saving} />
-      <div>
-        <SettingsSelect className="quadrant-create-list-select" ariaLabel="任务清单" value={listId} disabled={saving} onChange={setListId} options={taskLists.map((list) => ({ value: list.id, label: list.name }))} />
-        <button onClick={onCancel} disabled={saving} aria-label="取消新建任务"><X size={13} /></button>
-        <button className="primary" onClick={() => void submit()} disabled={!title.trim() || saving} aria-busy={saving}>{saving ? '添加中…' : '添加'}</button>
+  return <div className="quadrant-create-layer" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !saving) onDismiss() }}>
+    <form className={`quadrant-create-dialog quadrant-${quadrant.id}`} role="dialog" aria-modal="true" aria-label={`在${quadrant.title}中添加任务`} aria-busy={saving} onSubmit={(event) => { event.preventDefault(); void submit() }} onKeyDown={(event) => {
+      if (event.key === 'Escape' && !saving) { event.preventDefault(); onDismiss() }
+      if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); void submit() }
+    }}>
+      <header className="quadrant-create-toolbar">
+        <TaskSchedulePicker value={schedule} variant="quick" emptyLabel="日期与提醒" showQuickChevron={false} parentTreeId={`quadrant-create-${menuId}`} onApply={(patch) => { setSchedule((current) => ({ ...current, ...patch })); setScheduleChanged(true) }} />
+        <button type="button" className={`quadrant-create-priority priority-${priority}`} aria-label="设置优先级" aria-haspopup="menu" aria-expanded={Boolean(priorityAnchor)} disabled={saving} onClick={(event) => setPriorityAnchor(priorityAnchor ? null : event.currentTarget)}><Flag size={18} fill={priority === 'none' ? 'none' : 'currentColor'} /></button>
+        {priorityAnchor && <FloatingMenu anchor={priorityAnchor} treeId={`quadrant-create-priority-${menuId}`} parentTreeId={`quadrant-create-${menuId}`} className="quadrant-create-priority-menu" label="设置优先级" onClose={() => setPriorityAnchor(null)}>
+          {PRIORITY_ORDER.map((item) => <button key={item} type="button" role="menuitemradio" aria-checked={priority === item} className={`priority-${item}`} onClick={() => { setPriority(item); setPriorityChanged(true); setPriorityAnchor(null) }}><Flag size={15} fill={item === 'none' ? 'none' : 'currentColor'} /><span>{PRIORITY_META[item].label}</span>{priority === item && <Check size={14} />}</button>)}
+        </FloatingMenu>}
+      </header>
+      <div className={`quadrant-create-editor${showDescription ? ' with-description' : ''}`}>
+        <textarea ref={inputRef} className="quadrant-create-title" value={title} onChange={(event) => { setTitle(event.target.value); setError(false) }} placeholder="准备做什么？" aria-label="任务名称" disabled={saving} rows={1} />
+        {showDescription && <textarea className="quadrant-create-description" value={description} onChange={(event) => setDescription(event.target.value)} placeholder="添加备注" aria-label="任务备注" disabled={saving} rows={2} />}
+        <ListChecks className="quadrant-create-checklist" size={26} strokeWidth={1.6} aria-hidden="true" />
       </div>
-      {error && <small role="alert">添加失败，请重试</small>}
-    </div>
-  )
+      <footer className="quadrant-create-footer">
+        <span className="quadrant-create-list"><Inbox size={23} strokeWidth={1.75} aria-hidden="true" /><SettingsSelect className="quadrant-create-list-select" ariaLabel="任务清单" value={listId} disabled={saving} onChange={setListId} options={taskLists.map((list) => ({ value: list.id, label: list.name }))} /></span>
+        <button type="button" className="quadrant-create-more" aria-label="更多新任务选项" aria-haspopup="menu" aria-expanded={Boolean(moreAnchor)} disabled={saving} onClick={(event) => setMoreAnchor(moreAnchor ? null : event.currentTarget)}><MoreHorizontal size={21} /></button>
+        {moreAnchor && <FloatingMenu anchor={moreAnchor} treeId={`quadrant-create-more-${menuId}`} parentTreeId={`quadrant-create-${menuId}`} className="quadrant-create-more-menu" label="更多新任务选项" onClose={() => setMoreAnchor(null)}>
+          <button type="button" role="menuitemcheckbox" aria-checked={showDescription} onClick={() => { setShowDescription((current) => !current); setMoreAnchor(null); requestAnimationFrame(() => inputRef.current?.focus()) }}><FileText size={15} /><span>{showDescription ? '隐藏备注' : '添加备注'}</span>{showDescription && <Check size={14} />}</button>
+          <button type="button" role="menuitemcheckbox" aria-checked={attachAfterCreate} onClick={() => { setAttachAfterCreate((current) => !current); setMoreAnchor(null) }}><Paperclip size={15} /><span>创建后添加附件</span>{attachAfterCreate && <Check size={14} />}</button>
+        </FloatingMenu>}
+      </footer>
+      <span className="sr-only">输入任务名称后按 Enter 创建，按 Escape 取消。</span>
+      {error && <p className="quadrant-create-error" role="alert">添加失败，请重试</p>}
+    </form>
+  </div>
+}
+
+function emptyTaskSchedule(): TaskScheduleValue {
+  return { startAt: null, dueAt: null, allDay: false, localDate: null, timezone: runtimeTimeZone(), repeatRule: null, reminders: [] }
 }
 
 function QuadrantGroup({ id, title, tasks, collapsed, hideLists, listById, now, onToggle, onSelect, onToggleCompletion }: {

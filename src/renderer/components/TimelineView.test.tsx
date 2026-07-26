@@ -2,7 +2,7 @@ import { fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { TaskDTO } from '../../shared/types'
 import { EMPTY_DOCUMENT } from '../../shared/types'
-import TimelineView from './TimelineView'
+import TimelineView, { timelineVisibleColumns } from './TimelineView'
 
 function task(id: string, title: string, overrides: Partial<TaskDTO> = {}): TaskDTO {
   return {
@@ -62,14 +62,21 @@ describe('TimelineView', () => {
     const { container } = renderTimeline([task('future', '月底任务', { localDate: '2026-07-30' })])
     const dateLabels = () => [...container.querySelectorAll('.timeline-date-strip > span')].map((node) => node.textContent)
     expect(dateLabels()[0]).toBe('28')
+    expect(dateLabels()).toHaveLength(9)
 
     fireEvent.click(screen.getByRole('button', { name: '今天' }))
     expect(dateLabels().slice(0, 3)).toEqual(['20', '21', '22'])
 
     fireEvent.click(screen.getByRole('button', { name: '下一组日期' }))
-    expect(dateLabels()[0]).toBe('28')
+    expect(dateLabels()[0]).toBe('29')
     fireEvent.click(screen.getByRole('button', { name: '上一组日期' }))
     expect(dateLabels()[0]).toBe('20')
+  })
+
+  it('uses a readable day density instead of sharing the compressed week geometry', () => {
+    expect(timelineVisibleColumns('day', 828)).toBe(9)
+    expect(timelineVisibleColumns('week', 828)).toBe(18)
+    expect(timelineVisibleColumns('day', 0)).toBe(9)
   })
 
   it('persists day and week density through the supplied preference callback', () => {
@@ -118,5 +125,21 @@ describe('TimelineView', () => {
     expect(headerCopy?.querySelector('[data-ticktick-workspace-glyph="timeline"]')).toBeInTheDocument()
     expect(headerCopy?.querySelector('.timeline-list-header-identity')).toBeInTheDocument()
     expect(headerCopy?.lastElementChild).toHaveTextContent('发布计划')
+  })
+
+  it('does not repeat the inbox glyph in the inbox timeline header', () => {
+    const { container } = renderTimeline([], {
+      title: '收集箱',
+      scope: { kind: 'smart', view: 'inbox' },
+      activeList: {
+        id: 'inbox', folderId: null, name: '收集箱', color: '#4F7DF3', icon: 'inbox', system: true,
+        position: 0, itemCount: 0, viewType: 'list', contentType: 'mixed', smartVisibility: 'all'
+      }
+    })
+
+    const headerCopy = container.querySelector('.timeline-list-header .list-header-copy')
+    expect(headerCopy?.querySelector('[data-ticktick-workspace-glyph="timeline"]')).toBeInTheDocument()
+    expect(headerCopy?.querySelector('.timeline-list-header-identity')).toBeNull()
+    expect(headerCopy?.lastElementChild).toHaveTextContent('收集箱')
   })
 })

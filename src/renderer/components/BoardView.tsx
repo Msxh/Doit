@@ -1,12 +1,12 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { DndContext, KeyboardSensor, PointerSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core'
 import { CSS } from '@dnd-kit/utilities'
-import { ArrowLeft, ArrowRight, CalendarClock, Check, ChevronDown, ChevronRight, GripVertical, MoreHorizontal, MoveRight, Pencil, Plus, Search, Trash2, X } from 'lucide-react'
-import type { CreateTaskInput, DateDisplayMode, GroupMode, ListDTO, RelocateTaskInput, SectionDTO, SettingsDTO, TagDTO, TaskDTO, TaskPatchInput } from '../../shared/types'
+import { ArrowLeft, ArrowRight, Check, ChevronDown, ChevronRight, GripVertical, MoreHorizontal, MoveRight, Pencil, Plus, Search, Trash2, X } from 'lucide-react'
+import type { CreateTaskInput, DateDisplayMode, GroupMode, ListDTO, RelocateTaskInput, SectionDTO, SettingsDTO, TagDTO, TaskDTO, TaskPatchInput, TaskScope } from '../../shared/types'
 import { addCalendarDays } from '../../shared/zonedDate'
 import { formatTaskDate } from '../api'
-import { groupTasks, type TaskGroup } from '../taskGrouping'
-import { buildAllDayPatch, clearTaskDatePatch, todayDateKey } from '../taskDates'
+import { groupSmartTimeTasks, groupTasks, smartTaskTimeGroup, type TaskGroup } from '../taskGrouping'
+import { buildAllDayPatch, buildDateShortcutPatch, clearTaskDatePatch, todayDateKey } from '../taskDates'
 import { useConfirmDialog } from './ConfirmDialog'
 import FloatingMenu from './FloatingMenu'
 import ListIcon from './ListIcon'
@@ -15,6 +15,7 @@ import TaskViewActionsMenu, { contextMenuState, type TaskViewMenuState } from '.
 interface Props {
   title: string
   listId?: string | null
+  scope?: TaskScope
   tasks: TaskDTO[]
   lists?: ListDTO[]
   sections?: SectionDTO[]
@@ -53,22 +54,34 @@ interface Props {
   onRefresh: () => Promise<void>
 }
 
-export default function BoardView({ title, listId = null, tasks, lists = [], sections = [], tags = [], settings, groupMode = 'none', dateDisplayMode = 'task-time', loading, addSectionSignal = 0, onActivateCustomGrouping, onSelect, defaultTaskDate, onCreateTask, onUpdate, onRelocate = async () => undefined, weekStartsOn = 0, timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone, onToggleCompletion, onAbandonTask, onSkipTaskOccurrence, onRestoreTask, onRemoveTask, onOpenSubtask, onStartTaskFocus, onDuplicateTask, onCopyTaskLink, onOpenTaskStickyNote, onConvertTaskToNote, onCreateTag, onCreateSection, onUpdateSection, onMoveSection, onRemoveSection, onReorderSections, onRefresh }: Props) {
+export default function BoardView({ title, listId = null, scope, tasks, lists = [], sections = [], tags = [], settings, groupMode = 'none', dateDisplayMode = 'task-time', loading, addSectionSignal = 0, onActivateCustomGrouping, onSelect, defaultTaskDate, onCreateTask, onUpdate, onRelocate = async () => undefined, weekStartsOn = 0, timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone, onToggleCompletion, onAbandonTask, onSkipTaskOccurrence, onRestoreTask, onRemoveTask, onOpenSubtask, onStartTaskFocus, onDuplicateTask, onCopyTaskLink, onOpenTaskStickyNote, onConvertTaskToNote, onCreateTag, onCreateSection, onUpdateSection, onMoveSection, onRemoveSection, onReorderSections, onRefresh }: Props) {
   const [menuState, setMenuState] = useState<TaskViewMenuState | null>(null)
   const [creatingAt, setCreatingAt] = useState<number | null>(null)
+  const [postponingOverdue, setPostponingOverdue] = useState(false)
   const handledCreateSignal = useRef(addSectionSignal)
   const { confirm: confirmAction, dialog: confirmDialog } = useConfirmDialog()
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 8 } }), useSensor(KeyboardSensor))
   const activeList = listId ? lists.find((list) => list.id === listId) ?? null : null
   const editableSections = Boolean(listId && onCreateSection && onUpdateSection && onMoveSection && onRemoveSection && onReorderSections)
-  const innerGroupMode: GroupMode = groupMode === 'custom' ? 'time' : groupMode
+  const smartScope = scope?.kind === 'smart' ? scope : null
+  const columnGroupMode: GroupMode = smartScope ? (groupMode === 'custom' || groupMode === 'none' ? 'time' : groupMode) : 'custom'
+  const innerGroupMode: GroupMode = smartScope ? 'none' : groupMode === 'custom' ? 'time' : groupMode
   const columns = useMemo(() => {
+    if (smartScope) {
+      const grouped = columnGroupMode === 'time'
+        ? groupSmartTimeTasks(tasks, timeZone)
+        : groupTasks(tasks, columnGroupMode, sections, lists, tags, timeZone)
+      if (columnGroupMode !== 'time') return grouped.filter((group) => group.tasks.length > 0)
+      const availableValues = smartScope.view === 'today' ? new Set(['overdue', 'today']) : null
+      return availableValues ? grouped.filter((group) => availableValues.has(group.value ?? '')) : grouped.filter((group) => group.tasks.length > 0)
+    }
+    if (listId && groupMode !== 'custom') return [{ id: `list:${listId}`, title: activeList?.name ?? title, value: null, tasks }]
     const sectionIds = new Set(sections.map((section) => section.id))
     const result: TaskGroup[] = sections.map((section) => ({ id: `section:${section.id}`, title: section.name, value: section.id, tasks: tasks.filter((task) => task.sectionId === section.id) }))
     const ungrouped = tasks.filter((task) => !task.sectionId || !sectionIds.has(task.sectionId))
     if (result.length === 0 || ungrouped.length > 0) result.push({ id: 'ungrouped', title: '未分组', value: null, tasks: ungrouped })
     return result
-  }, [sections, tasks])
+  }, [activeList?.name, columnGroupMode, groupMode, listId, lists, sections, smartScope, tags, tasks, timeZone, title])
 
   const beginCreate = (index: number) => {
     if (!editableSections) return
@@ -94,6 +107,19 @@ export default function BoardView({ title, listId = null, tasks, lists = [], sec
   }
 
   const moveTask = async (task: TaskDTO, column: TaskGroup) => {
+    if (smartScope) {
+      const patch = boardGroupTaskPatch(columnGroupMode, column.value, task, timeZone)
+      if (patch) {
+        try { await onUpdate(task.id, patch, task.revision) }
+        catch { await onRefresh() }
+        return
+      }
+      if (columnGroupMode === 'list' && column.value && task.listId !== column.value) {
+        try { await onRelocate(task, { listId: column.value, ...(task.parentTaskId ? { parentTaskId: null } : {}) }) }
+        catch { await onRefresh() }
+      }
+      return
+    }
     if (task.sectionId === column.value) return
     try { await onRelocate(task, { sectionId: column.value, ...(task.parentTaskId ? { parentTaskId: null } : {}) }) }
     catch { await onRefresh() }
@@ -111,6 +137,14 @@ export default function BoardView({ title, listId = null, tasks, lists = [], sec
     if (accepted) await onRemoveSection(section)
   }
 
+  const postponeOverdueTasks = async (overdueTasks: TaskDTO[]) => {
+    if (!overdueTasks.length || postponingOverdue) return
+    setPostponingOverdue(true)
+    const patch = buildDateShortcutPatch('today', new Date(), weekStartsOn, timeZone)
+    await Promise.allSettled(overdueTasks.filter((task) => task.status === 'active').map((task) => onUpdate(task.id, patch, task.revision)))
+    setPostponingOverdue(false)
+  }
+
   return <section className="board-view" aria-labelledby="board-title">
     <header className="list-header board-list-header"><div className="list-header-copy">
       <span className="list-header-mark" aria-hidden="true"><svg data-ticktick-workspace-glyph="board" width="20" height="20" viewBox="0 0 24 24" fill="none"><path d="M3.5 5.5h17M3.5 12h12M3.5 18.5h17" stroke="currentColor" strokeWidth="2.15" strokeLinecap="round" /></svg></span>
@@ -126,10 +160,12 @@ export default function BoardView({ title, listId = null, tasks, lists = [], sec
             column={column}
             section={section}
             sectionIndex={section ? sections.findIndex((item) => item.id === section.id) : -1}
+            columnGroupMode={columnGroupMode}
             innerGroupMode={innerGroupMode}
             lists={lists}
             sections={sections}
             tags={tags}
+            showTaskList={Boolean(smartScope)}
             dateDisplayMode={dateDisplayMode}
             defaultTaskDate={defaultTaskDate}
             timeZone={timeZone}
@@ -142,6 +178,8 @@ export default function BoardView({ title, listId = null, tasks, lists = [], sec
             onMoveSection={onMoveSection}
             onDeleteSection={deleteSection}
             onOpenMenu={(task, anchor, anchorPoint) => setMenuState(contextMenuState(task, anchor, anchorPoint))}
+            onPostponeToToday={smartScope?.view === 'today' && columnGroupMode === 'time' && column.value === 'overdue' && column.tasks.some((task) => task.status === 'active') ? () => void postponeOverdueTasks(column.tasks) : undefined}
+            postponingOverdue={postponingOverdue}
           />
         </Fragment>
       })}
@@ -153,14 +191,16 @@ export default function BoardView({ title, listId = null, tasks, lists = [], sec
   </section>
 }
 
-function BoardColumn({ column, section, sectionIndex, innerGroupMode, lists, sections, tags, dateDisplayMode, defaultTaskDate, timeZone, editableSections, currentListId, onSelect, onCreateTask, onRenameSection, onAddSectionAt, onMoveSection, onDeleteSection, onOpenMenu }: {
+function BoardColumn({ column, section, sectionIndex, columnGroupMode, innerGroupMode, lists, sections, tags, showTaskList, dateDisplayMode, defaultTaskDate, timeZone, editableSections, currentListId, onSelect, onCreateTask, onRenameSection, onAddSectionAt, onMoveSection, onDeleteSection, onOpenMenu, onPostponeToToday, postponingOverdue }: {
   column: TaskGroup
   section: SectionDTO | null
   sectionIndex: number
+  columnGroupMode: GroupMode
   innerGroupMode: GroupMode
   lists: ListDTO[]
   sections: SectionDTO[]
   tags: TagDTO[]
+  showTaskList: boolean
   dateDisplayMode: DateDisplayMode
   defaultTaskDate?: string | null
   timeZone: string
@@ -173,6 +213,8 @@ function BoardColumn({ column, section, sectionIndex, innerGroupMode, lists, sec
   onMoveSection?: (section: SectionDTO, targetListId: string) => Promise<void>
   onDeleteSection: (section: SectionDTO) => Promise<void>
   onOpenMenu: (task: TaskDTO, anchor: HTMLButtonElement, anchorPoint: { x: number; y: number } | null) => void
+  onPostponeToToday?: () => void
+  postponingOverdue: boolean
 }) {
   const { setNodeRef, isOver } = useDroppable({ id: `board-column:${column.id}` })
   const [addingGroupId, setAddingGroupId] = useState<string | null>(null)
@@ -191,7 +233,9 @@ function BoardColumn({ column, section, sectionIndex, innerGroupMode, lists, sec
   useEffect(() => { if (section && !renaming) setRenameDraft(section.name) }, [renaming, section])
 
   const defaultsFor = (group?: TaskGroup): Partial<CreateTaskInput> => ({
-    ...(column.value ? { sectionId: column.value } : {}),
+    ...(columnGroupMode === 'custom'
+      ? (column.value ? { sectionId: column.value } : {})
+      : boardGroupTaskDefaults(columnGroupMode, column.value, defaultTaskDate, timeZone)),
     ...boardGroupTaskDefaults(group ? innerGroupMode : 'none', group?.value ?? null, defaultTaskDate, timeZone)
   })
   const submitTask = async (group?: TaskGroup) => {
@@ -219,6 +263,7 @@ function BoardColumn({ column, section, sectionIndex, innerGroupMode, lists, sec
         {renaming && section ? <input autoFocus aria-label={`重命名分组：${section.name}`} value={renameDraft} disabled={saving} onChange={(event) => setRenameDraft(event.target.value)} onBlur={() => void commitRename()} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); void commitRename() } else if (event.key === 'Escape') { event.preventDefault(); setRenameDraft(section.name); setRenaming(false) } }} /> : <h2 id={`board-${column.id}`}>{column.title}</h2>}
         <span>{column.tasks.length}</span>
       </div>
+      {onPostponeToToday && <button className="board-column-postpone" type="button" aria-label="将全部过期任务顺延到今天" disabled={postponingOverdue} onClick={onPostponeToToday}>顺延</button>}
       <button className="board-column-add" type="button" aria-label={`在${column.title}中添加任务`} onClick={() => startAdding('column')}><Plus size={18} /></button>
       {section && editableSections && <BoardSectionMenu section={section} currentListId={currentListId!} lists={lists} onRename={() => setRenaming(true)} onAddLeft={() => onAddSectionAt(sectionIndex)} onAddRight={() => onAddSectionAt(sectionIndex + 1)} onMove={(targetListId) => onMoveSection?.(section, targetListId)} onDelete={() => onDeleteSection(section)} />}
     </header>
@@ -230,19 +275,19 @@ function BoardColumn({ column, section, sectionIndex, innerGroupMode, lists, sec
           {innerGroupMode !== 'none' && <header className="board-task-group-header"><button type="button" aria-expanded={!groupCollapsed} onClick={() => setCollapsed((current) => { const next = new Set(current); if (next.has(group.id)) next.delete(group.id); else next.add(group.id); return next })}>{groupCollapsed ? <ChevronRight size={14} /> : <ChevronDown size={14} />}<h3>{group.title}</h3><span>{group.tasks.length}</span></button><button type="button" aria-label={`在${group.title}中添加任务`} onClick={() => startAdding(group.id)}><Plus size={17} /></button></header>}
           {!groupCollapsed && <div className="board-task-group-items">
             {addingGroupId === group.id && <BoardTaskComposer label={`在${group.title}中添加任务`} value={draft} saving={saving} onChange={setDraft} onSubmit={() => submitTask(group)} onCancel={cancelAdding} />}
-            {group.tasks.map((task) => <BoardCard key={task.id} task={task} draggable dateDisplayMode={dateDisplayMode} timeZone={timeZone} onSelect={() => onSelect(task.id)} onOpenMenu={onOpenMenu} />)}
+            {group.tasks.map((task) => <BoardCard key={task.id} task={task} list={showTaskList ? lists.find((list) => list.id === task.listId) ?? null : null} draggable dateDisplayMode={dateDisplayMode} timeZone={timeZone} onSelect={() => onSelect(task.id)} onOpenMenu={onOpenMenu} />)}
           </div>}
         </section>
       })}
-      {completedTasks.length > 0 && <BoardCompletedGroup tasks={completedTasks} dateDisplayMode={dateDisplayMode} timeZone={timeZone} onSelect={onSelect} onOpenMenu={onOpenMenu} />}
+      {completedTasks.length > 0 && <BoardCompletedGroup tasks={completedTasks} lists={lists} showTaskList={showTaskList} dateDisplayMode={dateDisplayMode} timeZone={timeZone} onSelect={onSelect} onOpenMenu={onOpenMenu} />}
       {activeTasks.length === 0 && completedTasks.length === 0 && addingGroupId === null && <div className="board-empty">暂无任务</div>}
     </div>
   </section>
 }
 
-function BoardCompletedGroup({ tasks, dateDisplayMode, timeZone, onSelect, onOpenMenu }: { tasks: TaskDTO[]; dateDisplayMode: DateDisplayMode; timeZone: string; onSelect: (id: string) => void; onOpenMenu: (task: TaskDTO, anchor: HTMLButtonElement, anchorPoint: { x: number; y: number } | null) => void }) {
+function BoardCompletedGroup({ tasks, lists, showTaskList, dateDisplayMode, timeZone, onSelect, onOpenMenu }: { tasks: TaskDTO[]; lists: ListDTO[]; showTaskList: boolean; dateDisplayMode: DateDisplayMode; timeZone: string; onSelect: (id: string) => void; onOpenMenu: (task: TaskDTO, anchor: HTMLButtonElement, anchorPoint: { x: number; y: number } | null) => void }) {
   const [collapsed, setCollapsed] = useState(false)
-  return <section className="board-task-group board-completed-group"><header className="board-task-group-header"><button type="button" aria-expanded={!collapsed} onClick={() => setCollapsed((current) => !current)}>{collapsed ? <ChevronRight size={14} /> : <ChevronDown size={14} />}<h3>已完成</h3><span>{tasks.length}</span></button></header>{!collapsed && <div className="board-task-group-items">{tasks.map((task) => <BoardCard key={task.id} task={task} draggable dateDisplayMode={dateDisplayMode} timeZone={timeZone} onSelect={() => onSelect(task.id)} onOpenMenu={onOpenMenu} />)}</div>}</section>
+  return <section className="board-task-group board-completed-group"><header className="board-task-group-header"><button type="button" aria-expanded={!collapsed} onClick={() => setCollapsed((current) => !current)}>{collapsed ? <ChevronRight size={14} /> : <ChevronDown size={14} />}<h3>已完成</h3><span>{tasks.length}</span></button></header>{!collapsed && <div className="board-task-group-items">{tasks.map((task) => <BoardCard key={task.id} task={task} list={showTaskList ? lists.find((list) => list.id === task.listId) ?? null : null} draggable dateDisplayMode={dateDisplayMode} timeZone={timeZone} onSelect={() => onSelect(task.id)} onOpenMenu={onOpenMenu} />)}</div>}</section>
 }
 
 function BoardTaskComposer({ label, value, saving, onChange, onSubmit, onCancel }: { label: string; value: string; saving: boolean; onChange: (value: string) => void; onSubmit: () => void; onCancel: () => void }) {
@@ -297,14 +342,15 @@ function BoardSectionMenu({ section, currentListId, lists, onRename, onAddLeft, 
   </div>
 }
 
-function BoardCard({ task, draggable, dateDisplayMode, timeZone, onSelect, onOpenMenu }: { task: TaskDTO; draggable: boolean; dateDisplayMode: DateDisplayMode; timeZone: string; onSelect: () => void; onOpenMenu: (task: TaskDTO, anchor: HTMLButtonElement, anchorPoint: { x: number; y: number } | null) => void }) {
+function BoardCard({ task, list, draggable, dateDisplayMode, timeZone, onSelect, onOpenMenu }: { task: TaskDTO; list: ListDTO | null; draggable: boolean; dateDisplayMode: DateDisplayMode; timeZone: string; onSelect: () => void; onOpenMenu: (task: TaskDTO, anchor: HTMLButtonElement, anchorPoint: { x: number; y: number } | null) => void }) {
   const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({ id: `board-task:${task.id}`, disabled: !draggable })
+  const overdue = task.status === 'active' && smartTaskTimeGroup(task, timeZone) === 'overdue'
   const keyboardMenu = (event: React.KeyboardEvent<HTMLButtonElement>) => {
     if (event.key !== 'ContextMenu' && !(event.shiftKey && event.key === 'F10')) return
     event.preventDefault(); onOpenMenu(task, event.currentTarget, null)
   }
   return <article ref={setNodeRef} style={{ transform: CSS.Translate.toString(transform) }} className={`board-card${isDragging ? ' dragging' : ''}${task.status === 'completed' ? ' completed' : ''}`}>
-    <button className="board-card-main" onClick={onSelect} onContextMenu={(event) => { event.preventDefault(); onOpenMenu(task, event.currentTarget, { x: event.clientX, y: event.clientY }) }} onKeyDown={keyboardMenu}><strong><span className={`board-card-check priority-${task.priority}`} aria-hidden="true">{task.status === 'completed' && <Check size={11} />}</span><span>{task.title}</span></strong>{task.parentPath.length > 0 && <small className="parent-path">{task.parentPath.map((parent) => parent.title).join(' › ')}</small>}<span>{(task.dueAt || task.startAt || task.localDate) && <small><CalendarClock size={12} />{formatTaskDate(task, dateDisplayMode, timeZone)}</small>}{task.checkItems.length > 0 && <small>{task.checkItems.filter((item) => item.completed).length}/{task.checkItems.length}</small>}</span>{task.tags.length > 0 && <span className="board-tags">{task.tags.slice(0, 2).map((tag) => <i key={tag.id} style={{ '--tag-color': tag.color } as React.CSSProperties}>{tag.name}</i>)}</span>}</button>
+    <button className="board-card-main" onClick={onSelect} onContextMenu={(event) => { event.preventDefault(); onOpenMenu(task, event.currentTarget, { x: event.clientX, y: event.clientY }) }} onKeyDown={keyboardMenu}><strong><span className={`board-card-check priority-${task.priority}`} aria-hidden="true">{task.status === 'completed' && <Check size={11} />}</span><span>{task.title}</span></strong>{task.parentPath.length > 0 && <small className="parent-path">{task.parentPath.map((parent) => parent.title).join(' › ')}</small>}<span className="board-card-meta">{(task.dueAt || task.startAt || task.localDate) && <small className={`board-card-date${overdue ? ' overdue' : ''}`}>{formatTaskDate(task, dateDisplayMode, timeZone)}</small>}{list && <small className="board-card-list">{list.id !== 'inbox' && <ListIcon icon={list.icon} color={list.color} size={12} decorative />}<span>{list.name}</span></small>}{task.checkItems.length > 0 && <small>{task.checkItems.filter((item) => item.completed).length}/{task.checkItems.length}</small>}</span>{task.tags.length > 0 && <span className="board-tags">{task.tags.slice(0, 2).map((tag) => <i key={tag.id} style={{ '--tag-color': tag.color } as React.CSSProperties}>{tag.name}</i>)}</span>}</button>
     <button className="board-card-menu" type="button" aria-label={`任务操作：${task.title}`} onClick={(event) => onOpenMenu(task, event.currentTarget, null)} onKeyDown={keyboardMenu}><MoreHorizontal size={15} /></button>
     {draggable && <button className="board-drag" {...attributes} {...listeners} aria-label={`拖动任务：${task.title}`}><GripVertical size={15} /></button>}
   </article>

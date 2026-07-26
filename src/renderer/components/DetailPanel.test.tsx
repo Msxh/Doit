@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import type { ListDTO, NoteDTO, TaskDTO } from '../../shared/types'
 import { EMPTY_DOCUMENT } from '../../shared/types'
@@ -27,11 +27,127 @@ const callbacks = {
   onClose: vi.fn(), onUpdateTask: vi.fn(), onUpdateNote: vi.fn(), onRemoveTask: vi.fn(), onRemoveNote: vi.fn(), onRestoreTask: vi.fn(), onRestoreNote: vi.fn()
 }
 
+function openTaskProperties() {
+  fireEvent.click(screen.getByRole('button', { name: '切换内容预览' }))
+  fireEvent.click(screen.getByRole('menuitemradio', { name: '编辑属性' }))
+}
+
 describe('DetailPanel list compatibility', () => {
-  it('uses the TickTick-width detail drawer', () => {
+  it('resizes the sidebar detail pane from its left divider and keeps the choice', () => {
+    window.localStorage.removeItem('doit.detail-pane-width')
     render(<DetailPanel open task={task} note={null} lists={lists} tags={[]} {...callbacks} />)
 
-    expect(screen.getByRole('dialog', { name: '任务详情' })).toHaveStyle({ '--detail-width': '440px' })
+    const divider = screen.getByRole('separator', { name: '调整详情面板宽度' })
+    fireEvent.pointerDown(divider, { button: 0, clientX: 900 })
+    fireEvent.pointerMove(document, { clientX: 800 })
+    fireEvent.pointerUp(document)
+
+    expect(screen.getByRole('dialog', { name: '任务详情' })).toHaveStyle({ '--detail-width': '600px' })
+    expect(window.localStorage.getItem('doit.detail-pane-width')).toBe('600')
+    fireEvent.keyDown(divider, { key: 'ArrowRight' })
+    expect(screen.getByRole('dialog', { name: '任务详情' })).toHaveStyle({ '--detail-width': '588px' })
+    window.localStorage.removeItem('doit.detail-pane-width')
+  })
+
+  it('uses the TickTick-width detail drawer', () => {
+    window.localStorage.removeItem('doit.detail-pane-width')
+    render(<DetailPanel open task={task} note={null} lists={lists} tags={[]} {...callbacks} />)
+
+    expect(screen.getByRole('dialog', { name: '任务详情' })).toHaveStyle({ '--detail-width': '500px' })
+    window.localStorage.removeItem('doit.detail-pane-width')
+  })
+
+  it('keeps task-list space available when the desktop detail divider is adjusted with the keyboard', () => {
+    window.localStorage.removeItem('doit.detail-pane-width')
+    const previousViewport = window.innerWidth
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1280 })
+    const { container } = render(<div className="workspace"><main id="main-content" /><DetailPanel open task={task} note={null} lists={lists} tags={[]} {...callbacks} /></div>)
+    const workspace = container.querySelector('.workspace') as HTMLElement
+    const main = container.querySelector('#main-content') as HTMLElement
+    const divider = screen.getByRole('separator', { name: '调整详情面板宽度' })
+
+    Object.defineProperty(workspace, 'getBoundingClientRect', {
+      configurable: true,
+      value: () => ({ width: 1180, left: 0, right: 1180, top: 0, bottom: 720, height: 720, x: 0, y: 0, toJSON: () => ({}) })
+    })
+    Object.defineProperty(main, 'getBoundingClientRect', {
+      configurable: true,
+      value: () => ({ width: 390, left: 470, right: 860, top: 0, bottom: 720, height: 720, x: 470, y: 0, toJSON: () => ({}) })
+    })
+
+    fireEvent.keyDown(divider, { key: 'End' })
+    expect(screen.getByRole('dialog', { name: '任务详情' })).toHaveStyle({ '--detail-width': '390px' })
+    expect(window.localStorage.getItem('doit.detail-pane-width')).toBe('390')
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: previousViewport })
+    window.localStorage.removeItem('doit.detail-pane-width')
+  })
+
+  it('opens on TickTick’s task preview instead of reviving an old saved content view', () => {
+    window.localStorage.setItem('doit.task-detail-content-view:task', 'properties')
+    render(<DetailPanel open task={task} note={null} lists={lists} tags={[]} {...callbacks} />)
+
+    const dialog = screen.getByRole('dialog', { name: '任务详情' })
+    expect(dialog).toHaveClass('detail-panel--ticktick')
+    expect(screen.getByRole('toolbar', { name: '任务详情操作' })).toContainElement(screen.getByRole('button', { name: '优先级：无优先级' }))
+    expect(screen.queryByRole('group', { name: '任务属性' })).not.toBeInTheDocument()
+    expect(screen.getByLabelText('任务描述')).toBeInTheDocument()
+    const footer = screen.getByRole('contentinfo', { name: '任务操作' })
+    expect(footer).toContainElement(screen.getByRole('button', { name: '所属清单：收集箱' }))
+    expect(footer).toContainElement(screen.getByRole('button', { name: '评论' }))
+    expect(within(footer).queryByRole('button', { name: '开始专注' })).not.toBeInTheDocument()
+    expect(within(footer).queryByRole('button', { name: '移至回收站' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '添加子任务' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '保存模板' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '不会做' })).not.toBeInTheDocument()
+    window.localStorage.removeItem('doit.task-detail-content-view:task')
+  })
+
+  it('switches between description preview, checklist preview, and the property editor without changing task data', () => {
+    window.localStorage.removeItem('doit.task-detail-content-view:task')
+    const contentTask = { ...task, descriptionText: '第一条说明' }
+    render(<DetailPanel open task={contentTask} note={null} lists={lists} tags={[]} {...callbacks} />)
+
+    expect(screen.queryByRole('group', { name: '任务属性' })).not.toBeInTheDocument()
+    expect(screen.getByLabelText('任务描述')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: '切换内容预览' }))
+    fireEvent.click(screen.getByRole('menuitemradio', { name: '编辑属性' }))
+    expect(screen.getByRole('group', { name: '任务属性' })).toBeInTheDocument()
+    expect(screen.getByLabelText('任务描述')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: '切换内容预览' }))
+    fireEvent.click(screen.getByRole('menuitemradio', { name: '清单预览' }))
+    expect(screen.getByText('描述')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: '切换内容预览' }))
+    fireEvent.click(screen.getByRole('menuitemradio', { name: '描述预览' }))
+    expect(screen.getByLabelText('任务描述')).toBeInTheDocument()
+    expect(screen.queryByRole('group', { name: '任务属性' })).not.toBeInTheDocument()
+
+    const descriptionFormatToggle = screen.getByRole('button', { name: '编辑描述格式' })
+    fireEvent.click(descriptionFormatToggle)
+    expect(descriptionFormatToggle).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.queryByRole('group', { name: '任务属性' })).not.toBeInTheDocument()
+    window.localStorage.removeItem('doit.task-detail-content-view:task')
+  })
+
+  it('opens the header date picker directly without switching the content view', () => {
+    render(<DetailPanel open task={task} note={null} lists={lists} tags={[]} {...callbacks} />)
+
+    fireEvent.click(screen.getByRole('button', { name: '打开任务日程' }))
+
+    expect(screen.getByRole('dialog', { name: '日期与时间' })).toBeInTheDocument()
+    expect(screen.queryByRole('group', { name: '任务属性' })).not.toBeInTheDocument()
+    expect(screen.getByLabelText('任务描述')).toBeInTheDocument()
+  })
+
+  it('keeps task detail in preview and leaves child-task creation in the task list', () => {
+    render(<DetailPanel open initialFocus="subtask" task={task} note={null} lists={lists} tags={[]} {...callbacks} />)
+
+    expect(screen.queryByRole('group', { name: '任务属性' })).not.toBeInTheDocument()
+    expect(screen.getByLabelText('任务描述')).toBeInTheDocument()
+    expect(screen.queryByLabelText('新子任务标题')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '添加子任务' })).not.toBeInTheDocument()
   })
 
   it('reuses the detail content in a centered modal presentation', () => {
@@ -42,14 +158,14 @@ describe('DetailPanel list compatibility', () => {
     expect(screen.getByRole('button', { name: '点击空白处关闭详情' })).toHaveClass('detail-modal-scrim')
   })
 
-  it('uses a dedicated close button for task details', () => {
-    const onClose = vi.fn()
-    render(<DetailPanel open task={task} note={null} lists={lists} tags={[]} {...callbacks} onClose={onClose} />)
+  it('keeps the right side of the task header to the priority control only', () => {
+    render(<DetailPanel open task={task} note={null} lists={lists} tags={[]} {...callbacks} />)
 
-    const close = screen.getByRole('button', { name: '关闭详情' })
-    expect(close).toHaveClass('detail-close')
-    fireEvent.click(close)
-    expect(onClose).toHaveBeenCalledOnce()
+    const toolbar = screen.getByRole('toolbar', { name: '任务详情操作' })
+    expect(toolbar).toContainElement(screen.getByRole('button', { name: '优先级：无优先级' }))
+    expect(within(toolbar).queryByRole('button', { name: '更多任务操作' })).not.toBeInTheDocument()
+    expect(within(toolbar).queryByRole('button', { name: '关闭详情' })).not.toBeInTheDocument()
+    expect(screen.getByRole('contentinfo', { name: '任务操作' })).toContainElement(screen.getByRole('button', { name: '更多任务操作' }))
   })
 
   it('closes the detail drawer when its transparent scrim is clicked', () => {
@@ -67,7 +183,7 @@ describe('DetailPanel list compatibility', () => {
     fireEvent.click(screen.getByRole('button', { name: '更多任务操作' }))
 
     expect(screen.getByRole('menu', { name: '任务操作：任务' })).toBeInTheDocument()
-    for (const name of ['完成', '移动到', '标签', '开始专注', '创建副本', '复制链接', '打开便签', '转换为笔记', '删除']) {
+    for (const name of ['移动到', '标签', '开始专注', '创建副本', '复制链接', '打开便签', '转换为笔记', '删除']) {
       expect(screen.getByRole('menuitem', { name })).toBeInTheDocument()
     }
     fireEvent.click(screen.getByRole('menuitem', { name: '创建副本' }))
@@ -88,7 +204,8 @@ describe('DetailPanel list compatibility', () => {
 
   it('disables note-only destinations for a task', () => {
     render(<DetailPanel open task={task} note={null} lists={lists} tags={[]} {...callbacks} />)
-    fireEvent.click(screen.getByRole('button', { name: '所属清单：收集箱' }))
+    openTaskProperties()
+    fireEvent.click(within(screen.getByRole('group', { name: '任务属性' })).getByRole('button', { name: '所属清单：收集箱' }))
     expect(screen.getByRole('menuitem', { name: '笔记清单（仅笔记）' })).toBeDisabled()
     expect(screen.getByRole('menuitem', { name: '收集箱' })).not.toBeDisabled()
   })
@@ -103,33 +220,30 @@ describe('DetailPanel list compatibility', () => {
   it('uses flag buttons for priority choices', async () => {
     const onUpdateTask = vi.fn(async (_id, patch, revision) => ({ ...task, ...patch, revision: revision + 1 }))
     render(<DetailPanel open task={task} note={null} lists={lists} tags={[]} {...callbacks} onUpdateTask={onUpdateTask} />)
+    openTaskProperties()
     fireEvent.click(screen.getByRole('button', { name: '优先级：无' }))
     fireEvent.click(screen.getByRole('menuitemradio', { name: '高优先级' }))
     await waitFor(() => expect(onUpdateTask).toHaveBeenCalledWith('task', { priority: 'high' }, 1))
   })
 
-  it('shows direct child tasks with progress, navigation and completion controls', async () => {
+  it('keeps child task rows and creation controls out of the right-side detail', () => {
     const childTasks: TaskDTO[] = [
       { ...task, id: 'active-child', parentTaskId: 'task', parentPath: [{ id: 'task', title: '任务' }], title: '进行中的子任务', priority: 'high', position: 1 },
       { ...task, id: 'completed-child', parentTaskId: 'task', parentPath: [{ id: 'task', title: '任务' }], title: '完成的子任务', status: 'completed', completedAt: '2026-07-17T01:00:00.000Z', position: 2 },
       { ...task, id: 'abandoned-child', parentTaskId: 'task', parentPath: [{ id: 'task', title: '任务' }], title: '不会做的子任务', status: 'abandoned', abandonedAt: '2026-07-17T02:00:00.000Z', position: 3 }
     ]
-    const onToggleChildTask = vi.fn(async () => undefined)
-    const onOpenTask = vi.fn()
-    render(<DetailPanel open task={task} note={null} childTasks={childTasks} lists={lists} tags={[]} {...callbacks} onToggleChildTask={onToggleChildTask} onOpenTask={onOpenTask} />)
+    render(<DetailPanel open task={task} note={null} childTasks={childTasks} lists={lists} tags={[]} {...callbacks} />)
 
-    expect(screen.getByText('1/3 · 1/5 级')).toBeInTheDocument()
-    expect(screen.getByRole('checkbox', { name: '恢复子任务：完成的子任务' })).toBeChecked()
-    expect(screen.getByRole('button', { name: '恢复不会做子任务：不会做的子任务' })).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('checkbox', { name: '完成子任务：进行中的子任务' }))
-    await waitFor(() => expect(onToggleChildTask).toHaveBeenCalledWith(childTasks[0]))
-    fireEvent.click(screen.getByRole('button', { name: '打开子任务：进行中的子任务' }))
-    expect(onOpenTask).toHaveBeenCalledWith('active-child')
+    expect(screen.queryByRole('region', { name: /子任务/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('checkbox', { name: '完成子任务：进行中的子任务' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '打开子任务：进行中的子任务' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '添加子任务' })).not.toBeInTheDocument()
   })
 
   it('updates the task pin state from the detail properties', async () => {
     const onUpdateTask = vi.fn(async (_id, patch, revision) => ({ ...task, ...patch, revision: revision + 1 }))
     const { rerender } = render(<DetailPanel open task={task} note={null} lists={lists} tags={[]} {...callbacks} onUpdateTask={onUpdateTask} />)
+    openTaskProperties()
     const toggle = screen.getByRole('switch', { name: '置顶任务' })
     expect(toggle).toHaveAttribute('aria-checked', 'false')
     fireEvent.click(toggle)
@@ -139,7 +253,7 @@ describe('DetailPanel list compatibility', () => {
     expect(screen.getByText('已置顶')).toBeInTheDocument()
   })
 
-  it('toggles task completion from the detail header and action menu', async () => {
+  it('toggles task completion from the dedicated detail header checkbox', async () => {
     const onToggleTask = vi.fn(async () => undefined)
     render(<DetailPanel open task={task} note={null} lists={lists} tags={[]} {...callbacks} onToggleTask={onToggleTask} />)
 
@@ -147,8 +261,7 @@ describe('DetailPanel list compatibility', () => {
     await waitFor(() => expect(onToggleTask).toHaveBeenCalledWith(task))
 
     fireEvent.click(screen.getByRole('button', { name: '更多任务操作' }))
-    fireEvent.click(screen.getByRole('menuitem', { name: '完成' }))
-    await waitFor(() => expect(onToggleTask).toHaveBeenCalledTimes(2))
+    expect(screen.queryByRole('menuitem', { name: '完成' })).not.toBeInTheDocument()
   })
 
   it('creates and attaches a tag from the detail property menu', async () => {
@@ -156,6 +269,7 @@ describe('DetailPanel list compatibility', () => {
     const onCreateTag = vi.fn(async () => created)
     const onUpdateTask = vi.fn(async (_id, patch, revision) => ({ ...task, ...patch, revision: revision + 1 }))
     render(<DetailPanel open task={task} note={null} lists={lists} tags={[]} {...callbacks} onCreateTag={onCreateTag} onUpdateTask={onUpdateTask} />)
+    openTaskProperties()
 
     fireEvent.click(screen.getByRole('button', { name: '标签：无' }))
     fireEvent.change(screen.getByRole('textbox', { name: '新建标签名称' }), { target: { value: '待跟进' } })
@@ -172,6 +286,7 @@ describe('DetailPanel list compatibility', () => {
       { id: 'child', name: '紧急', color: '#F97316', parentTagId: 'parent', position: 0, pinned: false }
     ]
     render(<DetailPanel open task={task} note={null} lists={lists} tags={tags} {...callbacks} />)
+    openTaskProperties()
 
     fireEvent.click(screen.getByRole('button', { name: '标签：无' }))
 
@@ -198,7 +313,8 @@ describe('DetailPanel list compatibility', () => {
     expect(screen.getByLabelText('任务标题')).toBeDisabled()
     expect(screen.queryByLabelText('新子任务标题')).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: '恢复任务' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: '移至回收站' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '更多任务操作' }))
+    expect(screen.getByRole('menuitem', { name: '删除' })).toBeInTheDocument()
     rerender(<DetailPanel open task={{ ...task, status: 'deleted' }} note={null} lists={lists} tags={[]} {...callbacks} />)
     expect(screen.getAllByRole('button', { name: '恢复任务' })).toHaveLength(1)
     expect(screen.queryByRole('button', { name: '移至回收站' })).not.toBeInTheDocument()
@@ -210,7 +326,8 @@ describe('DetailPanel list compatibility', () => {
     const onRemoveNote = vi.fn(async () => undefined)
     const { rerender } = render(<DetailPanel open task={task} note={null} lists={lists} tags={[]} {...callbacks} onRemoveTask={onRemoveTask} onRemoveNote={onRemoveNote} />)
 
-    fireEvent.click(screen.getByRole('button', { name: '移至回收站' }))
+    fireEvent.click(screen.getByRole('button', { name: '更多任务操作' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: '删除' }))
     await waitFor(() => expect(onRemoveTask).toHaveBeenCalledWith('task'))
     rerender(<DetailPanel open task={null} note={note} lists={lists} tags={[]} {...callbacks} onRemoveTask={onRemoveTask} onRemoveNote={onRemoveNote} />)
     fireEvent.click(screen.getByRole('button', { name: '移至回收站' }))
@@ -232,6 +349,7 @@ describe('DetailPanel list compatibility', () => {
     const onUpdateTask = vi.fn(async (_id, _patch, revision) => ({ ...task, revision: revision + 1 }))
     const tags = [{ id: 'a', name: '标签 A', color: '#FF0000', parentTagId: null, position: 0, pinned: false }, { id: 'b', name: '标签 B', color: '#00AA00', parentTagId: null, position: 1, pinned: false }]
     render(<DetailPanel open task={task} note={null} lists={lists} tags={tags} {...callbacks} onUpdateTask={onUpdateTask} />)
+    openTaskProperties()
     fireEvent.click(screen.getByRole('button', { name: '标签：无' }))
     fireEvent.click(screen.getByRole('menuitemcheckbox', { name: '标签 A' }))
     fireEvent.click(screen.getByRole('menuitemcheckbox', { name: '标签 B' }))
@@ -242,6 +360,7 @@ describe('DetailPanel list compatibility', () => {
     const tags = [{ id: 'a', name: '标签 A', color: '#FF0000', parentTagId: null, position: 0, pinned: false }]
     const scheduled = { ...task, allDay: true, localDate: '2026-07-16', dueAt: '2026-07-16T15:59:59.999Z' }
     const { rerender } = render(<DetailPanel open task={scheduled} note={null} lists={lists} tags={tags} {...callbacks} />)
+    openTaskProperties()
     fireEvent.click(screen.getByRole('button', { name: /日期与时间/ }))
     expect(screen.getByLabelText('日期与时间')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: '重复' }))
@@ -293,7 +412,9 @@ describe('DetailPanel list compatibility', () => {
     const onUpdateTask = vi.fn().mockRejectedValue(new Error('冲突'))
     const tags = [{ id: 'a', name: '标签 A', color: '#FF0000', parentTagId: null, position: 0, pinned: false }]
     const editableTask: TaskDTO = { ...task, allDay: true, localDate: '2026-07-16', dueAt: '2026-07-16T15:59:59.999Z', checkItems: [{ id: 'subtask', taskId: 'task', title: '检查版本', completed: false, position: 1 }], reminders: [] }
+    window.localStorage.removeItem('doit.task-detail-content-view:task')
     render(<DetailPanel open task={editableTask} note={null} lists={lists} tags={tags} {...callbacks} onUpdateTask={onUpdateTask} />)
+    openTaskProperties()
 
     const title = screen.getByLabelText('任务标题')
     fireEvent.change(title, { target: { value: '未保存标题' } })
@@ -319,6 +440,7 @@ describe('DetailPanel list compatibility', () => {
     fireEvent.click(screen.getByRole('button', { name: '提前 10 分钟' }))
     fireEvent.click(screen.getByRole('button', { name: '确定' }))
     await waitFor(() => expect(onUpdateTask).toHaveBeenCalledWith('task', expect.objectContaining({ reminders: [{ offsetMinutes: -10, triggerAt: null }] }), expect.any(Number)))
+    window.localStorage.removeItem('doit.task-detail-content-view:task')
   })
 
   it('rolls note title and tags back after a failed save', async () => {
@@ -358,6 +480,7 @@ describe('DetailPanel list compatibility', () => {
     const onRelationsChanged = vi.fn(async () => undefined)
     const onClose = vi.fn()
     render(<DetailPanel open task={{ ...task, checkItems: [checkItem] }} note={null} lists={lists} tags={[]} {...callbacks} onClose={onClose} onRelationsChanged={onRelationsChanged} />)
+    openTaskProperties()
 
     fireEvent.click(screen.getByRole('button', { name: '核对版本' }))
     const editor = screen.getByLabelText('编辑检查事项：核对版本')
@@ -379,6 +502,7 @@ describe('DetailPanel list compatibility', () => {
   it('keeps checklist rows to TickTick-style completion and text controls', () => {
     const checkItem = { id: 'check-scheduled', taskId: 'task', title: '核对版本', completed: false, position: 0, dueAt: '2026-07-20T09:00:00.000Z', reminderAt: '2026-07-20T08:30:00.000Z' }
     render(<DetailPanel open task={{ ...task, checkItems: [checkItem] }} note={null} lists={lists} tags={[]} {...callbacks} />)
+    openTaskProperties()
 
     expect(screen.getByRole('checkbox', { name: '核对版本' })).toBeInTheDocument()
     expect(screen.queryByLabelText('检查事项日期：核对版本')).not.toBeInTheDocument()
@@ -391,6 +515,7 @@ describe('DetailPanel list compatibility', () => {
     Object.defineProperty(window, 'doit', { configurable: true, value: { checkItems: { update } } })
     const onError = vi.fn()
     render(<DetailPanel open task={{ ...task, checkItems: [checkItem] }} note={null} lists={lists} tags={[]} {...callbacks} onError={onError} />)
+    openTaskProperties()
 
     fireEvent.click(screen.getByRole('button', { name: '保留原标题' }))
     const editor = screen.getByLabelText('编辑检查事项：保留原标题')
@@ -400,35 +525,13 @@ describe('DetailPanel list compatibility', () => {
     expect(onError).toHaveBeenCalledWith('重命名检查事项失败：写入失败')
   })
 
-  it('names task templates in an anchored dialog and keeps failures retryable', async () => {
-    const create = vi.fn().mockResolvedValueOnce({ ok: true, data: { id: 'template' } }).mockResolvedValueOnce({ ok: false, error: { code: 'DATABASE_ERROR', message: '写入失败' } })
-    Object.defineProperty(window, 'doit', { configurable: true, value: { templates: { create } } })
-    const onClose = vi.fn()
-    const onError = vi.fn()
-    render(<DetailPanel open task={task} note={null} lists={lists} tags={[]} {...callbacks} onClose={onClose} onError={onError} />)
-
-    fireEvent.click(screen.getByRole('button', { name: '保存模板' }))
-    const input = screen.getByLabelText('模板名称')
-    fireEvent.change(input, { target: { value: ' 每周复盘 ' } })
-    fireEvent.submit(input.closest('form')!)
-    await waitFor(() => expect(create).toHaveBeenCalledWith('每周复盘', 'task'))
-    expect(screen.queryByRole('dialog', { name: '保存任务模板' })).not.toBeInTheDocument()
-
-    fireEvent.click(screen.getByRole('button', { name: '保存模板' }))
-    fireEvent.change(screen.getByLabelText('模板名称'), { target: { value: '待重试模板' } })
-    fireEvent.click(screen.getByRole('button', { name: '保存' }))
-    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('保存模板失败：写入失败'))
-    expect(screen.getByLabelText('模板名称')).toHaveValue('待重试模板')
-    expect(onError).toHaveBeenCalledWith('保存模板失败：写入失败')
-    expect(onClose).not.toHaveBeenCalled()
-  })
-
   it('reports direct relation failures instead of leaving an unhandled rejection', async () => {
     const onError = vi.fn()
     Object.defineProperty(window, 'doit', { configurable: true, value: { checkItems: {
       create: vi.fn().mockResolvedValue({ ok: false, error: { code: 'DATABASE_ERROR', message: '写入失败' } })
     } } })
     render(<DetailPanel open task={task} note={null} lists={lists} tags={[]} {...callbacks} onError={onError} />)
+    openTaskProperties()
     fireEvent.change(screen.getByLabelText('新检查事项标题'), { target: { value: '待检查' } })
     fireEvent.keyDown(screen.getByLabelText('新检查事项标题'), { key: 'Enter' })
     await waitFor(() => expect(onError).toHaveBeenCalledWith('添加检查事项失败：写入失败'))
@@ -446,7 +549,8 @@ describe('DetailPanel list compatibility', () => {
     const onSkipTaskOccurrence = vi.fn(async () => undefined)
     render(<DetailPanel open task={repeatingTask} note={null} lists={lists} tags={[]} {...callbacks} onSkipTaskOccurrence={onSkipTaskOccurrence} />)
 
-    fireEvent.click(screen.getByRole('button', { name: '跳过本次' }))
+    fireEvent.click(screen.getByRole('button', { name: '更多任务操作' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: '跳过本次' }))
 
     await waitFor(() => expect(onSkipTaskOccurrence).toHaveBeenCalledWith(repeatingTask, '2026-03-08T05:00:00.000Z'))
   })

@@ -65,13 +65,13 @@ vi.mock('./components/TitleBar', () => ({ default: ({ onSearch, showNavigationTo
 vi.mock('./components/ActivityRail', () => ({ default: ({ onTasks, onQuadrant, onCalendar, onSettings, onOrderChange, sortingDisabled }: any) => <nav><button onClick={onTasks}>任务模块</button><button onClick={onQuadrant}>四象限模块</button><button onClick={onCalendar}>日历模块</button><button onClick={onSettings}>设置入口</button><button disabled={sortingDisabled} onClick={() => void onOrderChange(['habits', 'tasks', 'quadrant', 'focus', 'calendar', 'search'])}>调整功能排序</button></nav> }))
 vi.mock('./components/Sidebar', () => ({ default: ({ onAddList, onCreateFilter, onEditFilter, onToggleFilterPinned, onNavigate, onNavigateScope, smartCounts }: any) => <aside className="sidebar"><button aria-current="page" onClick={() => onNavigate('today')}>今天导航</button><button onClick={() => onNavigateScope({ kind: 'tag', tagId: 'tag-low' })}>低重要导航</button><span>今天计数：{smartCounts?.today ?? 0}</span><button onClick={onAddList}>添加清单</button><button onClick={onCreateFilter}>新建过滤器</button><button onClick={() => onEditFilter({ id: 'filter-one', name: '本周重点', expression: { kind: 'condition', field: 'keyword', operator: 'contains', value: '重点' }, position: 0, pinned: false, createdAt: '', updatedAt: '' })}>编辑过滤器</button><button onClick={() => void onToggleFilterPinned({ id: 'filter-one', name: '本周重点', expression: { kind: 'condition', field: 'keyword', operator: 'contains', value: '重点' }, position: 0, pinned: false, createdAt: '', updatedAt: '' }, true)}>置顶过滤器</button></aside> }))
 vi.mock('./components/ListPane', () => ({ default: ({ tasks, habitEntries = [], onSelect, onToggleCompletion, onCreateTask }: any) => <div>列表视图<button onClick={() => void onCreateTask({ title: '标签中新建任务' })}>标签页新增任务</button>{tasks.map((task: any) => <span key={task.id}><button onClick={() => onSelect({ kind: 'task', id: task.id })}>{task.title}</button><button aria-label={`切换完成：${task.title}`} onClick={() => onToggleCompletion(task)}>切换</button></span>)}{habitEntries.map((entry: any) => <span key={entry.id}>智能习惯：{entry.habit.name}</span>)}</div> }))
-vi.mock('./components/DetailPanel', () => ({ default: ({ open, sections = [] }: { open: boolean; sections?: Array<{ id: string; name: string }> }) => open ? <div role="dialog" aria-label="任务详情">详情{sections.map((section) => <span key={section.id}>{section.name}</span>)}</div> : null }))
+vi.mock('./components/DetailPanel', () => ({ default: ({ open, presentation, sections = [] }: { open: boolean; presentation?: string; sections?: Array<{ id: string; name: string }> }) => open ? <div role="dialog" aria-label="任务详情" data-presentation={presentation}>详情{sections.map((section) => <span key={section.id}>{section.name}</span>)}</div> : null }))
 vi.mock('./components/CalendarView', () => ({ default: ({ onModalOpenChange }: { onModalOpenChange: (open: boolean) => void }) => <><aside aria-label="日历导航">日历筛选</aside><button onClick={() => onModalOpenChange(true)}>打开日历模态</button></> }))
 vi.mock('./components/SearchDialog', () => ({ default: ({ open, commands = [] }: { open: boolean; commands?: Array<{ id: string; label: string; run: () => void }> }) => open ? <div role="dialog" aria-label="搜索">搜索{commands.map((command) => <button key={command.id} onClick={command.run}>{command.label}</button>)}</div> : null }))
 vi.mock('./components/SettingsDialog', () => ({ default: ({ open, initialTab }: { open: boolean; initialTab?: string }) => open ? <div role="dialog" aria-label="设置">设置<span>{initialTab}</span></div> : null }))
 vi.mock('./components/ListSettingsDialog', () => ({ default: ({ open }: { open: boolean }) => open ? <div role="dialog" aria-label="清单设置">清单设置</div> : null }))
 vi.mock('./components/FilterCreateDialog', () => ({ default: ({ filter, onClose }: { filter?: { name: string } | null; onClose: () => void }) => <div role="dialog" aria-label={filter ? '编辑过滤器' : '添加过滤器'}>{filter?.name}<button onClick={onClose}>关闭过滤器</button></div> }))
-vi.mock('./components/QuadrantView', () => ({ default: () => <div>四象限视图</div> }))
+vi.mock('./components/QuadrantView', () => ({ default: ({ onSelect }: { onSelect: (id: string) => void }) => <div>四象限视图<button onClick={() => onSelect('task')}>四象限任务</button></div> }))
 vi.mock('./components/QuadrantRulesDialog', () => ({ default: () => null }))
 vi.mock('./components/SearchResultsView', () => ({ default: () => <div>搜索结果</div> }))
 vi.mock('./components/BoardView', () => ({ default: ({ listId }: { listId?: string | null }) => <div>看板<span data-testid="board-list-id">{listId ?? ''}</span></div> }))
@@ -132,6 +132,106 @@ function setViewport(width: number) {
 }
 
 describe('App overlay coordination', () => {
+  it('lets the task navigation divider resize and persist the shared navigation width', () => {
+    window.localStorage.removeItem('doit.navigation-pane-width')
+    const { unmount } = render(<App />)
+    const divider = screen.getByRole('separator', { name: '调整导航栏宽度' })
+
+    fireEvent.pointerDown(divider, { button: 0, clientX: 294 })
+    fireEvent.pointerMove(document, { clientX: 358 })
+    fireEvent.pointerUp(document)
+
+    expect(document.documentElement.style.getPropertyValue('--sidebar-width')).toBe('308px')
+    expect(window.localStorage.getItem('doit.navigation-pane-width')).toBe('308')
+    fireEvent.keyDown(divider, { key: 'ArrowLeft' })
+    expect(document.documentElement.style.getPropertyValue('--sidebar-width')).toBe('296px')
+    unmount()
+    window.localStorage.removeItem('doit.navigation-pane-width')
+  })
+
+  it('captures the pointer on task-workspace dividers so a drag can cross into the adjacent pane', () => {
+    const { unmount } = render(<App />)
+    const navigationDivider = screen.getByRole('separator', { name: '调整导航栏宽度' })
+    const taskDivider = screen.getByRole('separator', { name: '调整任务列表宽度' })
+    const captureNavigationPointer = vi.fn()
+    const captureTaskPointer = vi.fn()
+    Object.defineProperty(navigationDivider, 'setPointerCapture', { configurable: true, value: captureNavigationPointer })
+    Object.defineProperty(taskDivider, 'setPointerCapture', { configurable: true, value: captureTaskPointer })
+
+    fireEvent.pointerDown(navigationDivider, { button: 0, clientX: 294, pointerId: 11 })
+    fireEvent.pointerUp(document)
+    fireEvent.pointerDown(taskDivider, { button: 0, clientX: 504, pointerId: 12 })
+    fireEvent.pointerUp(document)
+
+    expect(captureNavigationPointer).toHaveBeenCalledWith(11)
+    expect(captureTaskPointer).toHaveBeenCalledWith(12)
+    unmount()
+  })
+
+  it('lets the task list pane grow from its divider and restores the chosen width', () => {
+    window.localStorage.removeItem('doit.task-pane-width')
+    const { container, unmount } = render(<App />)
+    const main = container.querySelector('#main-content') as HTMLElement
+    const divider = screen.getByRole('separator', { name: '调整任务列表宽度' })
+
+    Object.defineProperty(main, 'getBoundingClientRect', {
+      configurable: true,
+      value: () => ({ width: 1280, left: 0, right: 1280, top: 0, bottom: 720, height: 720, x: 0, y: 0, toJSON: () => ({}) })
+    })
+
+    fireEvent.pointerDown(divider, { button: 0, clientX: 504 })
+    fireEvent.pointerMove(document, { clientX: 760 })
+    fireEvent.pointerUp(document)
+
+    expect(main.style.getPropertyValue('--task-pane-width')).toBe('760px')
+    expect(window.localStorage.getItem('doit.task-pane-width')).toBe('760')
+
+    fireEvent.keyDown(divider, { key: 'ArrowLeft' })
+    expect(main.style.getPropertyValue('--task-pane-width')).toBe('748px')
+
+    unmount()
+    const restored = render(<App />).container.querySelector('#main-content') as HTMLElement
+    expect(restored.style.getPropertyValue('--task-pane-width')).toBe('748px')
+    window.localStorage.removeItem('doit.task-pane-width')
+  })
+
+  it('keeps a visible workspace remainder when a task-pane divider is adjusted with the keyboard', () => {
+    window.localStorage.removeItem('doit.task-pane-width')
+    const { container, unmount } = render(<App />)
+    const main = container.querySelector('#main-content') as HTMLElement
+    const divider = screen.getByRole('separator', { name: '调整任务列表宽度' })
+
+    Object.defineProperty(main, 'getBoundingClientRect', {
+      configurable: true,
+      value: () => ({ width: 580, left: 0, right: 580, top: 0, bottom: 720, height: 720, x: 0, y: 0, toJSON: () => ({}) })
+    })
+
+    fireEvent.keyDown(divider, { key: 'End' })
+    expect(main.style.getPropertyValue('--task-pane-width')).toBe('380px')
+    expect(window.localStorage.getItem('doit.task-pane-width')).toBe('380')
+
+    unmount()
+    window.localStorage.removeItem('doit.task-pane-width')
+  })
+
+  it('keeps sidebar task details inside the workspace so the active view is resized instead of covered', () => {
+    const { container } = render(<App />)
+
+    fireEvent.click(screen.getByRole('button', { name: '任务' }))
+
+    const workspace = container.querySelector('.workspace')
+    expect(workspace?.querySelector(':scope > [role="dialog"]')).toBe(screen.getByRole('dialog', { name: '任务详情' }))
+  })
+
+  it('opens task details from the quadrant as a centered modal', () => {
+    render(<App />)
+
+    fireEvent.click(screen.getByRole('button', { name: '四象限模块' }))
+    fireEvent.click(screen.getByRole('button', { name: '四象限任务' }))
+
+    expect(screen.getByRole('dialog', { name: '任务详情' })).toHaveAttribute('data-presentation', 'modal')
+  })
+
   it('opens filter configuration directly from the sidebar', () => {
     render(<App />)
 
@@ -312,19 +412,34 @@ describe('App overlay coordination', () => {
     expect(document.documentElement.style.getPropertyValue('--sidebar-active-color')).toBe('var(--text)')
   })
 
-  it('uses image theme tokens instead of the saved colour palette', async () => {
+  it('uses image theme contrast tokens while preserving the saved task accent', async () => {
     appTestState.appearance = { colorTheme: 'mint', accentColor: '#36C5AA', interfaceStyle: 'classic', density: 'comfortable', completedTaskStyle: 'line-through', themeSource: 'image', backgroundPreset: 'city-tokyo' }
     render(<App />)
 
     await waitFor(() => expect(document.documentElement).toHaveAttribute('data-theme-source', 'image'))
     await waitFor(() => expect(document.documentElement).toHaveAttribute('data-background', 'custom'))
       expect(document.documentElement).toHaveAttribute('data-background-preset', 'city-tokyo')
-      expect(document.documentElement.style.getPropertyValue('--primary')).toBe('#D66E89')
-      expect(document.documentElement.style.getPropertyValue('--image-content-surface')).toBe('color-mix(in srgb, #FFF9FB 88%, transparent)')
+      expect(document.documentElement.style.getPropertyValue('--primary')).toBe('#36C5AA')
+      expect(document.documentElement).toHaveAttribute('data-sidebar-tone', 'dark')
+      expect(document.documentElement.style.getPropertyValue('--image-content-surface')).toBe('color-mix(in srgb, #FFF9FB 89%, transparent)')
       expect(document.documentElement.style.getPropertyValue('--image-detail-surface')).toBe('color-mix(in srgb, #FFF9FB 90%, transparent)')
-      expect(document.documentElement.style.getPropertyValue('--image-sidebar-scrim')).toBe('rgb(8 18 22 / 64%)')
+      expect(document.documentElement.style.getPropertyValue('--image-sidebar-scrim')).toBe('rgb(8 18 22 / 54%)')
+      expect(document.documentElement.style.getPropertyValue('--image-sidebar-blur')).toBe('8px')
+      expect(document.documentElement.style.getPropertyValue('--image-content-blur')).toBe('3px')
       expect(document.documentElement.style.getPropertyValue('--image-content-text')).toBe('#342A31')
       expect(document.documentElement.style.getPropertyValue('--app-background-image')).toContain('city-tokyo.webp')
+  })
+
+  it('uses a dark-text, bright glass navigation layer for light image presets', async () => {
+    appTestState.appearance = { colorTheme: 'mint', accentColor: '#36C5AA', interfaceStyle: 'classic', density: 'comfortable', completedTaskStyle: 'line-through', themeSource: 'image', backgroundPreset: 'city-newyork' }
+    render(<App />)
+
+    await waitFor(() => expect(document.documentElement).toHaveAttribute('data-background-preset', 'city-newyork'))
+    expect(document.documentElement).toHaveAttribute('data-sidebar-tone', 'light')
+    expect(document.documentElement.style.getPropertyValue('--image-sidebar-scrim')).toBe('color-mix(in srgb, #FFFAF7 72%, transparent)')
+    expect(document.documentElement.style.getPropertyValue('--image-sidebar-text')).toBe('#382B25')
+    expect(document.documentElement.style.getPropertyValue('--image-sidebar-blur')).toBe('16px')
+    expect(document.documentElement.style.getPropertyValue('--image-content-blur')).toBe('4px')
   })
 
   it('wires Ctrl+K commands to application navigation and settings', () => {

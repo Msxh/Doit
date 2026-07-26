@@ -1,7 +1,7 @@
-import { useEffect, useId, useRef, useState, type CSSProperties } from 'react'
+import { useEffect, useId, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react'
 import {
-  Ban, CalendarClock, CalendarX, Check, ChevronDown, FileText, Flag, FolderOpen,
-  Hash, MoreHorizontal, Paperclip, Pin, Plus, RotateCcw, Timer, Trash2, X
+  AlignJustify, CalendarClock, CalendarX, Check, ChevronDown, FileText, Flag, FolderOpen,
+  Hash, ListTodo, MessageSquare, MoreHorizontal, Paperclip, Pin, Plus, RotateCcw, SlidersHorizontal, Timer, Trash2, X
 } from 'lucide-react'
 import type {
   CheckItemDTO, ListDTO, NoteDTO, NotePatchInput, RelocateTaskInput, RichTextDocument,
@@ -17,6 +17,33 @@ import ListIcon from './ListIcon'
 import RichTextEditor from './RichTextEditor'
 import TaskActionsMenu from './TaskActionsMenu'
 import TaskSchedulePicker from './TaskSchedulePicker'
+
+const DETAIL_PANE_WIDTH_STORAGE_KEY = 'doit.detail-pane-width'
+// Calibrated against TickTick's three-column desktop canvas: the detail column
+// takes roughly 39% of a 1280px window, while still leaving the task list useful.
+const DEFAULT_DETAIL_PANE_WIDTH = 500
+const MIN_DETAIL_PANE_WIDTH = 320
+const MAX_DETAIL_PANE_WIDTH = 720
+type TaskContentView = 'preview' | 'checklist' | 'properties'
+
+function clampDetailPaneWidth(width: number, maxWidth = MAX_DETAIL_PANE_WIDTH) {
+  return Math.round(Math.min(Math.max(width, MIN_DETAIL_PANE_WIDTH), Math.max(MIN_DETAIL_PANE_WIDTH, maxWidth)))
+}
+
+function readDetailPaneWidth() {
+  try {
+    const saved = Number(window.localStorage.getItem(DETAIL_PANE_WIDTH_STORAGE_KEY))
+    return Number.isFinite(saved) && saved > 0 ? clampDetailPaneWidth(saved) : DEFAULT_DETAIL_PANE_WIDTH
+  } catch {
+    return DEFAULT_DETAIL_PANE_WIDTH
+  }
+}
+
+function defaultTaskContentView(): TaskContentView {
+  // The current TickTick comparison window opens a lightweight task preview.
+  // The complete property editor stays behind the compact view switch.
+  return 'preview'
+}
 
 interface Props {
   open: boolean
@@ -63,6 +90,63 @@ export default function DetailPanel(props: Props) {
   const panelRef = useRef<HTMLElement>(null)
   const [retainedTask, setRetainedTask] = useState<TaskDTO | null>(props.task)
   const [retainedNote, setRetainedNote] = useState<NoteDTO | null>(props.note)
+  const [detailPaneWidth, setDetailPaneWidth] = useState(readDetailPaneWidth)
+  const [resizingDetailPane, setResizingDetailPane] = useState(false)
+  const resizeStopRef = useRef<(() => void) | null>(null)
+
+  const detailPaneMaximumWidth = () => {
+    // On narrow windows the detail is an overlay, so it may use the normal
+    // drawer maximum. Desktop detail is an adjoining column and must leave a
+    // usable task-list column behind it.
+    if (window.innerWidth < 1180) return MAX_DETAIL_PANE_WIDTH
+    const workspace = panelRef.current?.closest<HTMLElement>('.workspace')
+    const main = workspace?.querySelector<HTMLElement>('#main-content')
+    if (!workspace || !main) return MAX_DETAIL_PANE_WIDTH
+    const workspaceBounds = workspace.getBoundingClientRect()
+    const mainBounds = main.getBoundingClientRect()
+    return Math.min(MAX_DETAIL_PANE_WIDTH, Math.max(MIN_DETAIL_PANE_WIDTH, workspaceBounds.right - mainBounds.left - MIN_DETAIL_PANE_WIDTH))
+  }
+
+  const saveDetailPaneWidth = (nextWidth: number, maxWidth = MAX_DETAIL_PANE_WIDTH) => {
+    const clamped = clampDetailPaneWidth(nextWidth, maxWidth)
+    setDetailPaneWidth(clamped)
+    try { window.localStorage.setItem(DETAIL_PANE_WIDTH_STORAGE_KEY, String(clamped)) } catch { /* Storage is optional. */ }
+  }
+
+  const startResize = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (event.button !== 0 || props.presentation === 'modal') return
+    event.preventDefault()
+    resizeStopRef.current?.()
+    setResizingDetailPane(true)
+    // Keep receiving the drag even if the pointer crosses into the task list.
+    // Electron can otherwise hand a fast drag to the adjacent webview before
+    // the document-level fallback listener sees it.
+    event.currentTarget.setPointerCapture?.(event.pointerId)
+    const startX = event.clientX
+    const maxWidth = detailPaneMaximumWidth()
+    const startWidth = clampDetailPaneWidth(detailPaneWidth, maxWidth)
+    const onMove = (moveEvent: PointerEvent) => saveDetailPaneWidth(startWidth + startX - moveEvent.clientX, maxWidth)
+    const stop = () => {
+      document.removeEventListener('pointermove', onMove)
+      document.removeEventListener('pointerup', stop)
+      document.removeEventListener('pointercancel', stop)
+      resizeStopRef.current = null
+      setResizingDetailPane(false)
+    }
+    resizeStopRef.current = stop
+    document.addEventListener('pointermove', onMove)
+    document.addEventListener('pointerup', stop)
+    document.addEventListener('pointercancel', stop)
+  }
+
+  const onResizeKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    const step = event.shiftKey ? 48 : 12
+    const maxWidth = detailPaneMaximumWidth()
+    if (event.key === 'ArrowLeft') { event.preventDefault(); saveDetailPaneWidth(detailPaneWidth + step, maxWidth) }
+    else if (event.key === 'ArrowRight') { event.preventDefault(); saveDetailPaneWidth(detailPaneWidth - step, maxWidth) }
+    else if (event.key === 'Home') { event.preventDefault(); saveDetailPaneWidth(MIN_DETAIL_PANE_WIDTH, maxWidth) }
+    else if (event.key === 'End') { event.preventDefault(); saveDetailPaneWidth(maxWidth, maxWidth) }
+  }
 
   useEffect(() => {
     if (!props.open) {
@@ -79,17 +163,16 @@ export default function DetailPanel(props: Props) {
     }
   }, [props.open, props.note, props.task])
 
+  useEffect(() => () => resizeStopRef.current?.(), [])
+
   const task = props.task ?? (props.note ? null : retainedTask)
   const note = props.note ?? (props.task ? null : retainedNote)
 
   useEffect(() => {
     if (!props.open) return
-    const timer = requestAnimationFrame(() => {
-      const preferred = props.initialFocus === 'subtask' ? panelRef.current?.querySelector<HTMLElement>('[data-subtask-focus]') : null
-      ;(preferred ?? panelRef.current?.querySelector<HTMLElement>('[data-detail-initial]'))?.focus()
-    })
+    const timer = requestAnimationFrame(() => panelRef.current?.querySelector<HTMLElement>('[data-detail-initial]')?.focus())
     return () => cancelAnimationFrame(timer)
-  }, [props.open, props.initialFocus, task?.id, note?.id])
+  }, [props.open, task?.id, note?.id])
 
   if (!props.open) return null
 
@@ -102,10 +185,11 @@ export default function DetailPanel(props: Props) {
   return (
     <>
       <button type="button" className={`detail-scrim${props.presentation === 'modal' ? ' detail-modal-scrim' : ''}`} tabIndex={-1} aria-label="点击空白处关闭详情" onClick={props.onClose} />
-      <aside ref={panelRef} className={`detail-panel open${props.presentation === 'modal' ? ' detail-modal' : ''}`} role="dialog" aria-modal={props.presentation === 'modal' ? true : undefined} aria-labelledby="detail-dialog-label" onKeyDown={handlePanelKeyDown} style={{ '--detail-width': '440px' } as CSSProperties}>
+      <aside ref={panelRef} className={`detail-panel detail-panel--ticktick open${props.presentation === 'modal' ? ' detail-modal' : ''}`} role="dialog" aria-modal={props.presentation === 'modal' ? true : undefined} aria-labelledby="detail-dialog-label" onKeyDown={handlePanelKeyDown} style={{ '--detail-width': `${detailPaneWidth}px` } as CSSProperties}>
+        {props.presentation !== 'modal' && <div className={`detail-pane-resizer${resizingDetailPane ? ' is-resizing' : ''}`} role="separator" aria-label="调整详情面板宽度" aria-orientation="vertical" aria-valuemin={MIN_DETAIL_PANE_WIDTH} aria-valuemax={MAX_DETAIL_PANE_WIDTH} aria-valuenow={detailPaneWidth} tabIndex={0} onPointerDown={startResize} onKeyDown={onResizeKeyDown} />}
         <h2 id="detail-dialog-label" className="sr-only">{task ? '任务详情' : '笔记详情'}</h2>
         {task ? (
-          <TaskDetail key={task.id} task={task} childTasks={props.childTasks ?? []} childTasksLoading={props.childTasksLoading ?? false} childTasksError={props.childTasksError ?? false} lists={props.lists} sections={props.sections ?? []} tags={props.tags} weekStartsOn={props.weekStartsOn ?? 0} timeFormat={props.timeFormat ?? 'system'} showTimeZone={props.showTimeZone ?? false} focusMinutes={props.focusMinutes} onClose={props.onClose} onUpdate={props.onUpdateTask} onRemove={props.onRemoveTask} onRestore={props.onRestoreTask} onAbandon={props.onAbandonTask ?? (async () => undefined)} onSkipOccurrence={props.onSkipTaskOccurrence ?? (async () => undefined)} onStartFocus={props.onStartFocus ?? (async () => undefined)} onDuplicate={props.onDuplicateTask} onCopyLink={props.onCopyTaskLink} onOpenStickyNote={props.onOpenTaskStickyNote} onConvertToNote={props.onConvertTaskToNote} onCreateTag={props.onCreateTag} onRelocate={props.onRelocateTask ?? (async () => undefined)} onCreateChildTask={props.onCreateChildTask ?? (async () => task)} onToggleTask={props.onToggleTask ?? (async () => undefined)} onToggleChildTask={props.onToggleChildTask ?? (async () => undefined)} onRetryChildTasks={props.onRetryChildTasks ?? (() => undefined)} onOpenTask={props.onOpenTask ?? (() => undefined)} onRelationsChanged={props.onRelationsChanged ?? (async () => undefined)} onError={props.onError ?? (() => undefined)} />
+          <TaskDetail key={task.id} task={task} lists={props.lists} sections={props.sections ?? []} tags={props.tags} weekStartsOn={props.weekStartsOn ?? 0} timeFormat={props.timeFormat ?? 'system'} showTimeZone={props.showTimeZone ?? false} focusMinutes={props.focusMinutes} onUpdate={props.onUpdateTask} onRemove={props.onRemoveTask} onRestore={props.onRestoreTask} onAbandon={props.onAbandonTask ?? (async () => undefined)} onSkipOccurrence={props.onSkipTaskOccurrence ?? (async () => undefined)} onStartFocus={props.onStartFocus ?? (async () => undefined)} onDuplicate={props.onDuplicateTask} onCopyLink={props.onCopyTaskLink} onOpenStickyNote={props.onOpenTaskStickyNote} onConvertToNote={props.onConvertTaskToNote} onCreateTag={props.onCreateTag} onRelocate={props.onRelocateTask ?? (async () => undefined)} onToggleTask={props.onToggleTask ?? (async () => undefined)} onOpenTask={props.onOpenTask ?? (() => undefined)} onRelationsChanged={props.onRelationsChanged ?? (async () => undefined)} onError={props.onError ?? (() => undefined)} />
         ) : note ? (
           <NoteDetail key={note.id} note={note} lists={props.lists} sections={props.sections ?? []} tags={props.tags} onClose={props.onClose} onUpdate={props.onUpdateNote} onRemove={props.onRemoveNote} onRestore={props.onRestoreNote} onCreateTag={props.onCreateTag} />
         ) : (
@@ -116,23 +200,19 @@ export default function DetailPanel(props: Props) {
   )
 }
 
-function TaskDetail({ task, childTasks, childTasksLoading, childTasksError, lists, sections, tags, weekStartsOn, timeFormat, showTimeZone, focusMinutes, onClose, onUpdate, onRemove, onRestore, onAbandon, onSkipOccurrence, onStartFocus, onDuplicate, onCopyLink, onOpenStickyNote, onConvertToNote, onCreateTag, onRelocate, onCreateChildTask, onToggleTask, onToggleChildTask, onRetryChildTasks, onOpenTask, onRelationsChanged, onError }: {
-  task: TaskDTO; childTasks: TaskDTO[]; childTasksLoading: boolean; childTasksError: boolean; lists: ListDTO[]; sections: SectionDTO[]; tags: TagDTO[]; weekStartsOn: 0 | 1; timeFormat: TimeFormat; showTimeZone: boolean; focusMinutes?: number; onClose: () => void
+function TaskDetail({ task, lists, sections, tags, weekStartsOn, timeFormat, showTimeZone, focusMinutes, onUpdate, onRemove, onRestore, onAbandon, onSkipOccurrence, onStartFocus, onDuplicate, onCopyLink, onOpenStickyNote, onConvertToNote, onCreateTag, onRelocate, onToggleTask, onOpenTask, onRelationsChanged, onError }: {
+  task: TaskDTO; lists: ListDTO[]; sections: SectionDTO[]; tags: TagDTO[]; weekStartsOn: 0 | 1; timeFormat: TimeFormat; showTimeZone: boolean; focusMinutes?: number
   onUpdate: (id: string, patch: TaskPatchInput, revision: number) => Promise<TaskDTO>; onRemove: (id: string) => Promise<void>; onRestore: (id: string) => Promise<void>
   onAbandon: (task: TaskDTO) => Promise<void>; onSkipOccurrence: (task: TaskDTO, occurrenceKey: string) => Promise<void>; onStartFocus: (task: TaskDTO, mode: 'pomodoro' | 'stopwatch') => Promise<void>
   onDuplicate?: (task: TaskDTO) => Promise<void>; onCopyLink?: (task: TaskDTO) => Promise<void>; onOpenStickyNote?: (task: TaskDTO) => Promise<void>; onConvertToNote?: (task: TaskDTO) => Promise<void>
   onCreateTag?: (name: string) => Promise<TagDTO>
   onRelocate: (task: TaskDTO, patch: Omit<RelocateTaskInput, 'taskId' | 'expectedRevision'>) => Promise<void>
-  onCreateChildTask: (parent: TaskDTO, title: string) => Promise<TaskDTO>
   onToggleTask: (task: TaskDTO) => Promise<void>
-  onToggleChildTask: (task: TaskDTO) => Promise<void>
-  onRetryChildTasks: () => void
   onOpenTask: (id: string) => void
   onRelationsChanged: () => Promise<void>
   onError: (message: string) => void
 }) {
   const [title, setTitle] = useState(task.title)
-  const [newSubtask, setNewSubtask] = useState('')
   const [newCheckItem, setNewCheckItem] = useState('')
   const [saving, setSaving] = useState(false)
   const [checkItems, setCheckItems] = useState<CheckItemDTO[]>(task.checkItems)
@@ -141,15 +221,13 @@ function TaskDetail({ task, childTasks, childTasksLoading, childTasksError, list
   const [selectedTagIds, setSelectedTagIds] = useState<string[]>(task.tags.map((tag) => tag.id))
   const [estimatedFocus, setEstimatedFocus] = useState(task.estimatedFocusMinutes?.toString() ?? '')
   const [resetVersion, setResetVersion] = useState(0)
-  const [templateOpen, setTemplateOpen] = useState(false)
-  const [templateName, setTemplateName] = useState(task.title)
-  const [templateSaving, setTemplateSaving] = useState(false)
-  const [templateError, setTemplateError] = useState('')
-  const [busyChildId, setBusyChildId] = useState<string | null>(null)
+  const [contentView, setContentView] = useState<TaskContentView>(defaultTaskContentView)
+  const [contentViewOpen, setContentViewOpen] = useState(false)
+  const [descriptionFormatting, setDescriptionFormatting] = useState(false)
   const revision = useRef(task.revision)
   const queue = useRef(Promise.resolve())
   const editorTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const templateTrigger = useRef<HTMLButtonElement>(null)
+  const contentViewTrigger = useRef<HTMLButtonElement>(null)
   const actionsTrigger = useRef<HTMLButtonElement>(null)
   const [actionsOpen, setActionsOpen] = useState(false)
   const occurrenceKey = currentTaskOccurrenceKey(task)
@@ -174,7 +252,6 @@ function TaskDetail({ task, childTasks, childTasksLoading, childTasksError, list
       setCheckItems(task.checkItems)
       setSelectedTagIds(task.tags.map((tag) => tag.id))
       setEstimatedFocus(task.estimatedFocusMinutes?.toString() ?? '')
-      setNewSubtask('')
       setResetVersion((version) => version + 1)
       if (options.reportError) onError(operationError('更新任务', error))
     })
@@ -187,19 +264,6 @@ function TaskDetail({ task, childTasks, childTasksLoading, childTasksError, list
     editorTimer.current = setTimeout(() => save({ description: document, descriptionText: text }), 500)
   }
 
-  const addSubtask = async () => {
-    if (!newSubtask.trim()) return
-    try {
-      await onCreateChildTask(task, newSubtask.trim())
-      setNewSubtask('')
-    } catch (error) { onError(operationError('添加子任务', error)) }
-  }
-  const toggleChildTask = async (child: TaskDTO) => {
-    if (busyChildId) return
-    setBusyChildId(child.id)
-    try { await onToggleChildTask(child) }
-    finally { setBusyChildId(null) }
-  }
   const addCheckItem = async () => {
     if (!newCheckItem.trim()) return
     try {
@@ -258,14 +322,6 @@ function TaskDetail({ task, childTasks, childTasksLoading, childTasksError, list
     try { unwrap(await window.doit.assets.open(assetId)) }
     catch (error) { onError(operationError('打开附件', error)) }
   }
-  const saveTemplate = async () => {
-    const name = templateName.trim()
-    if (!name) return
-    setTemplateSaving(true); setTemplateError('')
-    try { unwrap(await window.doit.templates.create(name, task.id)); setTemplateOpen(false) }
-    catch (error) { const message = operationError('保存模板', error); setTemplateName(name); setTemplateError(message); onError(message) }
-    finally { setTemplateSaving(false) }
-  }
   const runParentAction = async (action: () => Promise<unknown>) => {
     try { await action() } catch { /* App already owns toast feedback and rollback. */ }
   }
@@ -278,95 +334,103 @@ function TaskDetail({ task, childTasks, childTasksLoading, childTasksError, list
     save({ tags: snapshot })
   }
 
+  const selectContentView = (nextView: TaskContentView) => {
+    setContentView(nextView)
+    setContentViewOpen(false)
+    if (nextView !== 'preview') setDescriptionFormatting(false)
+  }
+
+  const toggleDescriptionFormatting = () => {
+    const nextOpen = !descriptionFormatting
+    if (nextOpen && contentView !== 'preview') selectContentView('preview')
+    setDescriptionFormatting(nextOpen)
+  }
+
+  const checkItemsContent = (preview = false) => (
+    <section className={`subtask-section check-items-section${preview ? ' detail-primary-checklist' : ''}`} aria-labelledby="check-item-title">
+      <h3 id="check-item-title">{preview ? '描述' : <>检查事项 <span>{checkItems.filter((item) => item.completed).length}/{checkItems.length}</span></>}</h3>
+      {checkItems.map((item, index) => <div className="subtask-row check-item-row" key={item.id}><input type="checkbox" aria-label={item.title} disabled={task.status !== 'active'} checked={item.completed} onChange={() => void toggleCheckItem(item)} />{editingCheckItemId === item.id ? <input className="check-item-title-input" autoFocus aria-label={`编辑检查事项：${item.title}`} value={checkItemDraft} onChange={(event) => setCheckItemDraft(event.target.value)} onBlur={() => void renameCheckItem(item, checkItemDraft)} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); event.stopPropagation(); void renameCheckItem(item, checkItemDraft) } else if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); setEditingCheckItemId(null); setCheckItemDraft('') } }} /> : <button type="button" className="check-item-title" disabled={task.status !== 'active'} onClick={() => { setEditingCheckItemId(item.id); setCheckItemDraft(item.title) }}>{item.title}</button>}{task.status === 'active' && <span className="check-item-actions"><button disabled={index === 0} onClick={() => void moveCheckItem(index, index - 1)} aria-label={`上移检查事项：${item.title}`}>↑</button><button disabled={index === checkItems.length - 1} onClick={() => void moveCheckItem(index, index + 1)} aria-label={`下移检查事项：${item.title}`}>↓</button><button onClick={() => void removeCheckItem(item)} aria-label={`删除检查事项：${item.title}`}><X size={13} /></button></span>}</div>)}
+      {task.status === 'active' && <div className="subtask-add"><Plus size={16} /><input data-check-item-focus value={newCheckItem} onChange={(event) => setNewCheckItem(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') void addCheckItem() }} placeholder="添加检查事项" aria-label="新检查事项标题" /></div>}
+    </section>
+  )
+
   return (
     <div className="detail-inner">
-      <header className="detail-header">
-        <span className="detail-type">
+      <header className="detail-header" role="toolbar" aria-label="任务详情操作">
+        <div className="detail-header-primary">
           {task.status === 'active'
-            ? <button type="button" className="task-check status-active" style={{ width: 18, height: 28, flex: '0 0 18px' }} aria-label="完成任务" onClick={() => void runParentAction(() => onToggleTask(task))}><span className="task-check-mark" /></button>
-            : <Check size={15} />}
-          任务
-        </span>
-        <span className={`save-status${saving ? ' saving' : ''}`}>{saving ? '保存中…' : '已保存'}</span>
-        <button ref={actionsTrigger} className="detail-more" type="button" aria-label="更多任务操作" aria-haspopup="menu" aria-expanded={actionsOpen} onClick={() => setActionsOpen((open) => !open)}><MoreHorizontal size={18} /></button>
-        <button className="detail-close" data-detail-initial onClick={onClose} aria-label="关闭详情"><X size={18} /></button>
+            ? <button type="button" className="task-check status-active" aria-label="完成任务" onClick={() => void runParentAction(() => onToggleTask(task))}><span className="task-check-mark" /></button>
+            : <Check size={15} aria-label="已完成任务" />}
+          <span className="detail-header-divider" aria-hidden="true" />
+          <TaskSchedulePicker
+            variant="header"
+            value={task}
+            weekStartsOn={weekStartsOn}
+            timeFormat={timeFormat}
+            showTimeZone={showTimeZone}
+            disabled={task.status !== 'active'}
+            onApply={save}
+          />
+        </div>
+        <div className="detail-header-actions">
+          <HeaderPriority task={task} save={save} />
+        </div>
       </header>
       <div className="detail-scroll">
         {task.parentPath.length > 0 && <nav className="detail-parent-path" aria-label="父任务路径">{task.parentPath.map((parent) => <button type="button" key={parent.id} onClick={() => onOpenTask(parent.id)}>{parent.title}</button>)}</nav>}
-        <textarea
-          className="detail-title-input"
-          value={title}
-          rows={2}
-          disabled={task.status !== 'active'}
-          onChange={(event) => setTitle(event.target.value)}
-          onBlur={() => { const next = title.trim(); if (!next) setTitle(task.title); else if (next !== task.title) save({ title: next }); else if (title !== next) setTitle(next) }}
-          aria-label="任务标题"
-        />
-
-        <div className="detail-properties">
-          <DateEditor task={task} weekStartsOn={weekStartsOn} timeFormat={timeFormat} showTimeZone={showTimeZone} save={save} readOnly={task.status !== 'active'} />
-          <PriorityProperty task={task} save={save} />
-          <div className="property-row">
-            <span className="property-label"><Pin size={17} />置顶</span>
-            <button type="button" className={`property-menu-trigger${task.pinned ? ' active' : ''}`} role="switch" aria-checked={task.pinned} aria-label="置顶任务" disabled={task.status !== 'active'} onClick={() => save({ pinned: !task.pinned })}><Pin size={14} fill={task.pinned ? 'currentColor' : 'none'} aria-hidden="true" /><span>{task.pinned ? '已置顶' : '未置顶'}</span></button>
-          </div>
-          <PropertyMenu
-            icon={<FolderOpen size={17} />}
-            label="清单"
-            ariaLabel="所属清单"
-            valueLabel={lists.find((list) => list.id === task.listId)?.name ?? '未找到清单'}
-            disabled={task.status === 'deleted'}
-            options={lists.map((list) => ({ value: list.id, label: `${list.name}${list.contentType === 'note' ? '（仅笔记）' : ''}`, disabled: list.contentType === 'note', icon: <ListIcon icon={list.icon} color={list.color} decorative size={15} /> }))}
-            selectedValue={task.listId}
-            onSelect={(listId) => onRelocate(task, { listId, sectionId: null, parentTaskId: null })}
+        <div className="detail-title-row">
+          <textarea
+            className="detail-title-input"
+            value={title}
+            rows={2}
+            disabled={task.status !== 'active'}
+            onChange={(event) => setTitle(event.target.value)}
+            onBlur={() => { const next = title.trim(); if (!next) setTitle(task.title); else if (next !== task.title) save({ title: next }); else if (title !== next) setTitle(next) }}
+            aria-label="任务标题"
           />
-          <PropertyMenu
-            icon={<FolderOpen size={17} />}
-            label="栏目"
-            ariaLabel="所属栏目"
-            valueLabel={sections.find((section) => section.id === task.sectionId)?.name ?? '未分组'}
-            disabled={task.status === 'deleted'}
-            options={[{ value: '', label: '未分组' }, ...sections.filter((section) => section.listId === task.listId).map((section) => ({ value: section.id, label: section.name }))]}
-            selectedValue={task.sectionId ?? ''}
-            onSelect={(sectionId) => onRelocate(task, { sectionId: sectionId || null })}
-          />
-          <Property icon={<Timer size={17} />} label="预计专注"><input className="property-number-input" type="number" min="0" max="10080" disabled={task.status !== 'active'} value={estimatedFocus} placeholder="分钟" aria-label="预计专注分钟" onChange={(event) => setEstimatedFocus(event.target.value)} onBlur={() => { const next = estimatedFocus ? Number(estimatedFocus) : null; if (next !== (task.estimatedFocusMinutes ?? null)) save({ estimatedFocusMinutes: next }) }} /></Property>
-          <TagProperty selectedTagIds={selectedTagIds} tags={tags} disabled={task.status === 'deleted'} onToggle={toggleTag} onCreateTag={onCreateTag} />
+          <button ref={contentViewTrigger} className={`detail-content-view-trigger is-${contentView}`} type="button" aria-label="切换内容预览" aria-haspopup="menu" aria-expanded={contentViewOpen} onClick={() => setContentViewOpen((open) => !open)}>{contentView === 'checklist' ? <ListTodo size={18} /> : contentView === 'properties' ? <SlidersHorizontal size={18} /> : <AlignJustify size={18} />}</button>
         </div>
 
-        <section className="subtask-section" aria-labelledby="child-task-title">
-          <h3 id="child-task-title">子任务 <span>{childTasks.filter((child) => child.status === 'completed').length}/{childTasks.length} · {task.parentPath.length + 1}/5 级</span></h3>
-          {childTasksLoading && childTasks.length === 0 && <div className="subtask-state"><span className="spinner" />读取中</div>}
-          {childTasksError && childTasks.length === 0 && <div className="subtask-state error" role="alert"><span>子任务读取失败</span><button type="button" onClick={onRetryChildTasks}>重试</button></div>}
-          {childTasks.map((child) => <div className={`subtask-row child-task-row status-${child.status}`} key={child.id}>
-            {child.status === 'abandoned'
-              ? <button type="button" className="child-task-status abandoned" disabled={busyChildId === child.id || task.status === 'deleted'} aria-label={`恢复不会做子任务：${child.title}`} onClick={() => void toggleChildTask(child)}><Ban size={15} /></button>
-              : <input type="checkbox" aria-label={`${child.status === 'completed' ? '恢复' : '完成'}子任务：${child.title}`} disabled={busyChildId === child.id || task.status === 'deleted'} checked={child.status === 'completed'} onChange={() => void toggleChildTask(child)} />}
-            <button type="button" className="child-task-title" onClick={() => onOpenTask(child.id)} aria-label={`打开子任务：${child.title}`}><span>{child.title}</span>{child.priority !== 'none' && <Flag size={13} className={`priority-${child.priority}`} fill="currentColor" aria-label={PRIORITY_META[child.priority].label} />}</button>
-          </div>)}
-          {task.status === 'active' && task.parentPath.length < 4 && <div className="subtask-add"><Plus size={16} /><input data-subtask-focus value={newSubtask} onChange={(event) => setNewSubtask(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') void addSubtask() }} placeholder="添加完整子任务" aria-label="新子任务标题" /></div>}
-        </section>
-
-        <section className="subtask-section" aria-labelledby="check-item-title">
-          <h3 id="check-item-title">检查事项 <span>{checkItems.filter((item) => item.completed).length}/{checkItems.length}</span></h3>
-          {checkItems.map((item, index) => <div className="subtask-row check-item-row" key={item.id}><input type="checkbox" aria-label={item.title} disabled={task.status !== 'active'} checked={item.completed} onChange={() => void toggleCheckItem(item)} />{editingCheckItemId === item.id ? <input className="check-item-title-input" autoFocus aria-label={`编辑检查事项：${item.title}`} value={checkItemDraft} onChange={(event) => setCheckItemDraft(event.target.value)} onBlur={() => void renameCheckItem(item, checkItemDraft)} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); event.stopPropagation(); void renameCheckItem(item, checkItemDraft) } else if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); setEditingCheckItemId(null); setCheckItemDraft('') } }} /> : <button type="button" className="check-item-title" disabled={task.status !== 'active'} onClick={() => { setEditingCheckItemId(item.id); setCheckItemDraft(item.title) }}>{item.title}</button>}{task.status === 'active' && <span className="check-item-actions"><button disabled={index === 0} onClick={() => void moveCheckItem(index, index - 1)} aria-label={`上移检查事项：${item.title}`}>↑</button><button disabled={index === checkItems.length - 1} onClick={() => void moveCheckItem(index, index + 1)} aria-label={`下移检查事项：${item.title}`}>↓</button><button onClick={() => void removeCheckItem(item)} aria-label={`删除检查事项：${item.title}`}><X size={13} /></button></span>}</div>)}
-          {task.status === 'active' && <div className="subtask-add"><Plus size={16} /><input data-check-item-focus value={newCheckItem} onChange={(event) => setNewCheckItem(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') void addCheckItem() }} placeholder="添加检查事项" aria-label="新检查事项标题" /></div>}
-        </section>
-
-        <section className="description-section" aria-labelledby="description-title">
-          <h3 id="description-title">描述</h3>
-          <RichTextEditor key={`description-${task.id}-${resetVersion}`} content={task.description ?? EMPTY_DOCUMENT} label="任务描述" readOnly={task.status !== 'active'} onChange={saveEditor} />
-        </section>
-        <section className="attachment-section" aria-labelledby="attachment-title"><h3 id="attachment-title">附件 <span>{task.attachments?.length ?? 0}/20</span></h3><div className="attachment-list">{task.attachments?.map((attachment) => <article key={attachment.id}><Paperclip size={15} /><button className="attachment-open" type="button" onClick={() => void openAttachment(attachment.assetId)}><strong>{attachment.name}</strong><span>{formatFileSize(attachment.size)}</span></button>{task.status === 'active' && <button type="button" aria-label={`删除附件：${attachment.name}`} onClick={() => void removeAttachment(attachment.id)}><X size={14} /></button>}</article>)}</div>{task.status === 'active' && <button className="secondary-button" type="button" onClick={() => void importAttachment()}><Paperclip size={15} />添加附件</button>}</section>
+        {contentView === 'preview' && <section className="detail-primary-content detail-description-preview" aria-label="描述预览"><RichTextEditor key={`description-${task.id}-${resetVersion}`} compact formatToolbarOpen={descriptionFormatting} content={task.description ?? EMPTY_DOCUMENT} label="任务描述" readOnly={task.status !== 'active'} onChange={saveEditor} /></section>}
+        {contentView === 'checklist' && checkItemsContent(true)}
+        {contentView === 'properties' && <>
+          <div className="detail-properties" role="group" aria-label="任务属性">
+            <DateEditor task={task} weekStartsOn={weekStartsOn} timeFormat={timeFormat} showTimeZone={showTimeZone} save={save} readOnly={task.status !== 'active'} />
+            <PriorityProperty task={task} save={save} />
+            <div className="property-row">
+              <span className="property-label"><Pin size={17} />置顶</span>
+              <button type="button" className={`property-menu-trigger${task.pinned ? ' active' : ''}`} role="switch" aria-checked={task.pinned} aria-label="置顶任务" disabled={task.status !== 'active'} onClick={() => save({ pinned: !task.pinned })}><Pin size={14} fill={task.pinned ? 'currentColor' : 'none'} aria-hidden="true" /><span>{task.pinned ? '已置顶' : '未置顶'}</span></button>
+            </div>
+            <PropertyMenu icon={<FolderOpen size={17} />} label="清单" ariaLabel="所属清单" valueLabel={lists.find((list) => list.id === task.listId)?.name ?? '未找到清单'} disabled={task.status === 'deleted'} options={lists.map((list) => ({ value: list.id, label: `${list.name}${list.contentType === 'note' ? '（仅笔记）' : ''}`, disabled: list.contentType === 'note', icon: <ListIcon icon={list.icon} color={list.color} decorative size={15} /> }))} selectedValue={task.listId} onSelect={(listId) => onRelocate(task, { listId, sectionId: null, parentTaskId: null })} />
+            <PropertyMenu icon={<FolderOpen size={17} />} label="栏目" ariaLabel="所属栏目" valueLabel={sections.find((section) => section.id === task.sectionId)?.name ?? '未分组'} disabled={task.status === 'deleted'} options={[{ value: '', label: '未分组' }, ...sections.filter((section) => section.listId === task.listId).map((section) => ({ value: section.id, label: section.name }))]} selectedValue={task.sectionId ?? ''} onSelect={(sectionId) => onRelocate(task, { sectionId: sectionId || null })} />
+            <Property icon={<Timer size={17} />} label="预计专注"><input className="property-number-input" type="number" min="0" max="10080" disabled={task.status !== 'active'} value={estimatedFocus} placeholder="分钟" aria-label="预计专注分钟" onChange={(event) => setEstimatedFocus(event.target.value)} onBlur={() => { const next = estimatedFocus ? Number(estimatedFocus) : null; if (next !== (task.estimatedFocusMinutes ?? null)) save({ estimatedFocusMinutes: next }) }} /></Property>
+            <TagProperty selectedTagIds={selectedTagIds} tags={tags} disabled={task.status === 'deleted'} onToggle={toggleTag} onCreateTag={onCreateTag} />
+          </div>
+          {checkItemsContent()}
+          <section className="description-section" aria-labelledby="description-title"><h3 id="description-title">描述</h3><RichTextEditor key={`description-${task.id}-${resetVersion}`} compact formatToolbarOpen={descriptionFormatting} content={task.description ?? EMPTY_DOCUMENT} label="任务描述" readOnly={task.status !== 'active'} onChange={saveEditor} /></section>
+          <section className="attachment-section" aria-labelledby="attachment-title"><h3 id="attachment-title">附件 <span>{task.attachments?.length ?? 0}/20</span></h3><div className="attachment-list">{task.attachments?.map((attachment) => <article key={attachment.id}><Paperclip size={15} /><button className="attachment-open" type="button" onClick={() => void openAttachment(attachment.assetId)}><strong>{attachment.name}</strong><span>{formatFileSize(attachment.size)}</span></button>{task.status === 'active' && <button type="button" aria-label={`删除附件：${attachment.name}`} onClick={() => void removeAttachment(attachment.id)}><X size={14} /></button>}</article>)}</div>{task.status === 'active' && <button className="secondary-button" type="button" onClick={() => void importAttachment()}><Paperclip size={15} />添加附件</button>}</section>
+        </>}
       </div>
-      <footer className="detail-footer">
-        {task.status === 'deleted' ? <button className="primary-button" onClick={() => void runParentAction(() => onRestore(task.id))}><RotateCcw size={16} />恢复任务</button> : <>{(task.status === 'completed' || task.status === 'abandoned') && <button className="secondary-button" onClick={() => void runParentAction(() => onRestore(task.id))}><RotateCcw size={16} />恢复任务</button>}{task.status === 'active' && <button ref={templateTrigger} className="secondary-button" aria-haspopup="dialog" aria-expanded={templateOpen} onClick={() => { setTemplateName(task.title); setTemplateError(''); setTemplateOpen(true) }}><FileText size={16} />保存模板</button>}{task.status === 'active' && <button className="secondary-button" onClick={() => void runParentAction(() => onStartFocus(task, 'pomodoro'))}><Timer size={16} />开始专注</button>}{task.status === 'active' && occurrenceKey && <button className="secondary-button" onClick={() => void runParentAction(() => onSkipOccurrence(task, occurrenceKey))}><CalendarX size={16} />跳过本次</button>}{task.status === 'active' && <button className="secondary-button" onClick={() => void runParentAction(() => onAbandon(task))}><Ban size={16} />不会做</button>}<button className="danger-button" onClick={() => void runParentAction(() => onRemove(task.id))}><Trash2 size={16} />移至回收站</button></>}
+      <footer className="detail-footer" aria-label="任务操作">
+        {task.status === 'deleted' ? <button className="primary-button" onClick={() => void runParentAction(() => onRestore(task.id))}><RotateCcw size={16} />恢复任务</button> : <>
+          {(task.status === 'completed' || task.status === 'abandoned') && <button className="secondary-button" onClick={() => void runParentAction(() => onRestore(task.id))}><RotateCcw size={16} />恢复任务</button>}
+          <button type="button" className="detail-footer-list" aria-label={`所属清单：${lists.find((list) => list.id === task.listId)?.name ?? '未找到清单'}`} onClick={() => selectContentView('properties')}><ListIcon icon={lists.find((list) => list.id === task.listId)?.icon ?? 'list'} color={lists.find((list) => list.id === task.listId)?.color ?? 'var(--text-muted)'} decorative size={17} /><span>{lists.find((list) => list.id === task.listId)?.name ?? '未找到清单'}</span></button>
+          <div className="detail-footer-actions">
+            {task.status === 'active' && <button type="button" className="detail-description-toggle" aria-label="编辑描述格式" aria-pressed={descriptionFormatting} onClick={toggleDescriptionFormatting}><span aria-hidden="true">A</span></button>}
+            <button type="button" className="detail-footer-comment" aria-label="评论" onClick={() => onError('评论功能尚未实现')}><MessageSquare size={18} /></button>
+            <button ref={actionsTrigger} className="detail-footer-more" type="button" aria-label="更多任务操作" aria-haspopup="menu" aria-expanded={actionsOpen} onClick={() => setActionsOpen((open) => !open)}><MoreHorizontal size={18} /></button>
+          </div>
+        </>}
       </footer>
-      {templateOpen && templateTrigger.current && <FloatingMenu anchor={templateTrigger.current} treeId={`task-template-${task.id}`} className="template-save-menu" label="保存任务模板" role="dialog" onClose={() => { if (!templateSaving) { setTemplateOpen(false); setTemplateError('') } }}><form onSubmit={(event) => { event.preventDefault(); void saveTemplate() }}><label htmlFor={`template-name-${task.id}`}>模板名称</label><input id={`template-name-${task.id}`} autoFocus value={templateName} maxLength={500} disabled={templateSaving} onChange={(event) => setTemplateName(event.target.value)} /><div><button type="button" disabled={templateSaving} onClick={() => { setTemplateOpen(false); setTemplateError('') }}>取消</button><button className="primary-button" type="submit" disabled={templateSaving || !templateName.trim()}>{templateSaving ? '保存中…' : '保存'}</button></div>{templateError && <p role="alert">{templateError}</p>}</form></FloatingMenu>}
+      {contentViewOpen && contentViewTrigger.current && <FloatingMenu anchor={contentViewTrigger.current} treeId={`task-content-view-${task.id}`} className="detail-content-view-menu" label="内容视图" onClose={() => setContentViewOpen(false)}>
+        <button type="button" role="menuitemradio" aria-checked={contentView === 'preview'} onClick={() => selectContentView('preview')}><AlignJustify size={16} />描述预览</button>
+        <button type="button" role="menuitemradio" aria-checked={contentView === 'checklist'} onClick={() => selectContentView('checklist')}><ListTodo size={16} />清单预览</button>
+        <button type="button" role="menuitemradio" aria-checked={contentView === 'properties'} onClick={() => selectContentView('properties')}><SlidersHorizontal size={16} />编辑属性</button>
+      </FloatingMenu>}
       {actionsOpen && actionsTrigger.current && <TaskActionsMenu task={task} anchor={actionsTrigger.current} anchorPoint={null} lists={lists} tags={tags} weekStartsOn={weekStartsOn} timeZone={task.timezone} focusMinutes={focusMinutes} onLoadSections={async (listId) => {
         if (listId === task.listId) return sections
         return unwrap(await window.doit.sections.list(listId))
-      }} onClose={() => setActionsOpen(false)} onUpdate={(patch) => save(patch, { reportError: true, rethrow: true })} onRelocate={(patch) => onRelocate(task, patch)} onComplete={() => onToggleTask(task)} onAbandon={() => onAbandon(task)} onSkipOccurrence={(key) => onSkipOccurrence(task, key)} onRestore={() => onRestore(task.id)} onRemove={() => onRemove(task.id)} onOpenSubtask={() => { setActionsOpen(false); requestAnimationFrame(() => document.querySelector<HTMLElement>('[data-subtask-focus]')?.focus()) }} onStartFocus={(mode) => onStartFocus(task, mode)} onDuplicate={onDuplicate ? () => onDuplicate(task) : undefined} onCopyLink={onCopyLink ? () => onCopyLink(task) : undefined} onOpenStickyNote={onOpenStickyNote ? () => onOpenStickyNote(task) : undefined} onConvertToNote={onConvertToNote ? () => onConvertToNote(task) : undefined} onCreateTag={onCreateTag} />}
+      }} onClose={() => setActionsOpen(false)} onUpdate={(patch) => save(patch, { reportError: true, rethrow: true })} onRelocate={(patch) => onRelocate(task, patch)} onComplete={() => onToggleTask(task)} onAbandon={() => onAbandon(task)} onSkipOccurrence={(key) => onSkipOccurrence(task, key)} onRestore={() => onRestore(task.id)} onRemove={() => onRemove(task.id)} onStartFocus={(mode) => onStartFocus(task, mode)} onDuplicate={onDuplicate ? () => onDuplicate(task) : undefined} onCopyLink={onCopyLink ? () => onCopyLink(task) : undefined} onOpenStickyNote={onOpenStickyNote ? () => onOpenStickyNote(task) : undefined} onConvertToNote={onConvertToNote ? () => onConvertToNote(task) : undefined} onCreateTag={onCreateTag} />}
     </div>
   )
 }
@@ -404,10 +468,10 @@ function NoteDetail({ note, lists, sections, tags, onClose, onUpdate, onRemove, 
 
   return (
     <div className="detail-inner note-detail">
-      <header className="detail-header"><span className="detail-type"><FileText size={15} />笔记</span><span className={`save-status${saving ? ' saving' : ''}`}>{saving ? '保存中…' : '已保存'}</span><button className="detail-close" data-detail-initial onClick={onClose} aria-label="关闭详情"><X size={18} /></button></header>
+      <header className="detail-header" role="toolbar" aria-label="笔记详情操作"><span className="detail-type"><FileText size={15} />笔记</span>{saving && <span className="save-status saving">保存中…</span>}<button className="detail-close" data-detail-initial onClick={onClose} aria-label="关闭详情"><X size={18} /></button></header>
       <div className="detail-scroll">
         <textarea className="detail-title-input" disabled={note.status === 'deleted'} value={title} rows={2} onChange={(event) => setTitle(event.target.value)} onBlur={() => { const next = title.trim(); if (!next) setTitle(note.title); else if (next !== note.title) save({ title: next }); else if (title !== next) setTitle(next) }} aria-label="笔记标题" />
-        <div className="detail-properties">
+        <div className="detail-properties" role="group" aria-label="笔记属性">
           <PropertyMenu
             icon={<FolderOpen size={17} />}
             label="清单"
@@ -432,7 +496,7 @@ function NoteDetail({ note, lists, sections, tags, onClose, onUpdate, onRemove, 
         </div>
         <section className="description-section note-editor-section"><RichTextEditor key={`note-content-${note.id}-${resetVersion}`} content={note.content ?? EMPTY_DOCUMENT} label="笔记正文" readOnly={note.status === 'deleted'} onChange={saveEditor} /></section>
       </div>
-      <footer className="detail-footer">{note.status === 'deleted' ? <button className="primary-button" onClick={() => void onRestore(note.id).catch(() => undefined)}><RotateCcw size={16} />恢复笔记</button> : <button className="danger-button" onClick={() => void onRemove(note.id).catch(() => undefined)}><Trash2 size={16} />移至回收站</button>}</footer>
+      <footer className="detail-footer" aria-label="笔记操作">{note.status === 'deleted' ? <button className="primary-button" onClick={() => void onRestore(note.id).catch(() => undefined)}><RotateCcw size={16} />恢复笔记</button> : <button className="danger-button" onClick={() => void onRemove(note.id).catch(() => undefined)}><Trash2 size={16} />移至回收站</button>}</footer>
     </div>
   )
 }
@@ -515,6 +579,44 @@ function PriorityProperty({ task, save }: { task: TaskDTO; save: (patch: TaskPat
           <Flag size={14} fill={task.priority === 'none' ? 'none' : 'currentColor'} aria-hidden="true" /><span>{shortLabel}</span><ChevronDown size={14} aria-hidden="true" />
         </button>
       </div>
+      {anchor && <FloatingMenu anchor={anchor} treeId={treeId} className="detail-property-menu detail-priority-menu" label="优先级" onClose={() => setAnchor(null)}>
+        <div className="priority-menu-section">
+          <span>优先级</span>
+          <div>
+            {PRIORITY_ORDER.map((priority) => <button
+              type="button"
+              key={priority}
+              role="menuitemradio"
+              aria-checked={task.priority === priority}
+              className={`priority-flag priority-${priority}`}
+              title={PRIORITY_META[priority].label}
+              aria-label={PRIORITY_META[priority].label}
+              onClick={() => { setAnchor(null); save({ priority }) }}
+            ><Flag size={18} fill={priority === 'none' ? 'none' : 'currentColor'} /></button>)}
+          </div>
+        </div>
+      </FloatingMenu>}
+    </>
+  )
+}
+
+function HeaderPriority({ task, save }: { task: TaskDTO; save: (patch: TaskPatchInput) => void }) {
+  const [anchor, setAnchor] = useState<HTMLButtonElement | null>(null)
+  const treeId = `detail-header-priority-${useId()}`
+  return (
+    <>
+      <button
+        type="button"
+        className={`detail-header-priority priority-${task.priority}`}
+        disabled={task.status === 'deleted'}
+        aria-haspopup="menu"
+        aria-expanded={Boolean(anchor)}
+        aria-label={`优先级：${PRIORITY_META[task.priority].label}`}
+        title={PRIORITY_META[task.priority].label}
+        onClick={(event) => setAnchor(anchor ? null : event.currentTarget)}
+      >
+        <Flag size={20} fill={task.priority === 'none' ? 'none' : 'currentColor'} aria-hidden="true" />
+      </button>
       {anchor && <FloatingMenu anchor={anchor} treeId={treeId} className="detail-property-menu detail-priority-menu" label="优先级" onClose={() => setAnchor(null)}>
         <div className="priority-menu-section">
           <span>优先级</span>

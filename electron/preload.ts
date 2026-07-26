@@ -3,7 +3,7 @@ import type { DoitAPI, EntityChangedEvent, ID } from '../src/shared/types'
 
 const scopeKind = process.argv.find((argument) => argument.startsWith('--doit-scope-kind='))?.slice('--doit-scope-kind='.length)
 const scopeId = process.argv.find((argument) => argument.startsWith('--doit-scope-id='))?.slice('--doit-scope-id='.length)
-const scopeContext: { kind: 'list' | 'tag'; id: ID } | null = (scopeKind === 'list' || scopeKind === 'tag') && scopeId && scopeId.length <= 128
+const scopeContext: { kind: 'list' | 'tag' | 'filter'; id: ID } | null = (scopeKind === 'list' || scopeKind === 'tag' || scopeKind === 'filter') && scopeId && scopeId.length <= 128
   ? { kind: scopeKind, id: scopeId }
   : null
 
@@ -80,6 +80,7 @@ const api: DoitAPI = {
   filters: {
     list: () => ipcRenderer.invoke('doit:filters:list'),
     create: (name, expression) => ipcRenderer.invoke('doit:filters:create', name, expression),
+    duplicate: (id) => ipcRenderer.invoke('doit:filters:duplicate', id),
     update: (id, patch) => ipcRenderer.invoke('doit:filters:update', id, patch),
     remove: (id) => ipcRenderer.invoke('doit:filters:remove', id),
     preview: (expression, limit) => ipcRenderer.invoke('doit:filters:preview', expression, limit)

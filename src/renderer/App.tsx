@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { ActivityRailItem, CreateListInput, CreateTaskInput, EntityKind, FilterCondition, FilterDTO, FilterExpression, HabitCheckInDTO, ListContentType, ListDTO, ListViewType, NotePatchInput, QuadrantId, QuadrantRulesDTO, RelocateTaskInput, SettingsDTO, TaskDTO, TaskPatchInput, TaskScope, TaskSearchQuery, UpdateListInput, ViewId, ViewPreferenceDTO } from '../shared/types'
 import { assignTaskToQuadrant, createDefaultQuadrantRules, quadrantPatch } from '../shared/quadrant'
@@ -44,6 +44,42 @@ const VIEW_TITLES: Record<ViewId, string> = {
   inbox: '收集箱', today: '今天', tomorrow: '明天', next7: '最近7天', all: '任务', completed: '已完成', abandoned: '不会做', trash: '回收站', quadrant: '四象限', calendar: '日历', focus: '专注', habits: '习惯', search: '搜索'
 }
 
+const TASK_PANE_WIDTH_STORAGE_KEY = 'doit.task-pane-width'
+const DEFAULT_TASK_PANE_WIDTH = 504
+const MIN_TASK_PANE_WIDTH = 380
+const MAX_TASK_PANE_WIDTH = 960
+const TASK_PANE_MIN_REMAINDER = 220
+const NAVIGATION_PANE_WIDTH_STORAGE_KEY = 'doit.navigation-pane-width'
+const DEFAULT_NAVIGATION_PANE_WIDTH = 244
+const MIN_NAVIGATION_PANE_WIDTH = 190
+const MAX_NAVIGATION_PANE_WIDTH = 420
+
+function clampTaskPaneWidth(width: number, maxWidth = MAX_TASK_PANE_WIDTH) {
+  return Math.round(Math.min(Math.max(width, MIN_TASK_PANE_WIDTH), Math.max(MIN_TASK_PANE_WIDTH, maxWidth)))
+}
+
+function readTaskPaneWidth() {
+  try {
+    const saved = Number(window.localStorage.getItem(TASK_PANE_WIDTH_STORAGE_KEY))
+    return Number.isFinite(saved) && saved > 0 ? clampTaskPaneWidth(saved) : DEFAULT_TASK_PANE_WIDTH
+  } catch {
+    return DEFAULT_TASK_PANE_WIDTH
+  }
+}
+
+function clampNavigationPaneWidth(width: number) {
+  return Math.round(Math.min(Math.max(width, MIN_NAVIGATION_PANE_WIDTH), MAX_NAVIGATION_PANE_WIDTH))
+}
+
+function readNavigationPaneWidth() {
+  try {
+    const saved = Number(window.localStorage.getItem(NAVIGATION_PANE_WIDTH_STORAGE_KEY))
+    return Number.isFinite(saved) && saved > 0 ? clampNavigationPaneWidth(saved) : DEFAULT_NAVIGATION_PANE_WIDTH
+  } catch {
+    return DEFAULT_NAVIGATION_PANE_WIDTH
+  }
+}
+
 function taskScopeKey(scope: TaskScope) {
   switch (scope.kind) {
     case 'smart': return `smart:${scope.view}`
@@ -60,8 +96,11 @@ export default function App({ initialScope }: { initialScope?: TaskScope }) {
   const { view, listId, scope, searchReturnView, selection, detailOpen, searchOpen, settingsOpen, searchQuery, setView, setScope, openTaskModule, closeSearchResults, select, openSearch, showSearchResults, setSearchQuery, openSettings, focusQuickAdd, showToast } = useAppStore()
   const initialScopeKey = initialScope ? taskScopeKey(initialScope) : null
   const appliedInitialScope = useRef<string | null>(null)
-  const [narrowNavigation, setNarrowNavigation] = useState(() => window.matchMedia('(max-width: 959px)').matches)
+  const [narrowNavigation, setNarrowNavigation] = useState(() => window.matchMedia('(max-width: 600px)').matches)
   const [navigationOpen, setNavigationOpen] = useState(false)
+  const [navigationPaneWidth, setNavigationPaneWidth] = useState(readNavigationPaneWidth)
+  const [taskPaneWidth, setTaskPaneWidth] = useState(readTaskPaneWidth)
+  const [taskPaneResizing, setTaskPaneResizing] = useState(false)
   const [detailIntent, setDetailIntent] = useState<'default' | 'subtask'>('default')
   const [quadrantRefreshing, setQuadrantRefreshing] = useState(false)
   const [activityOrderSaving, setActivityOrderSaving] = useState(false)
@@ -77,13 +116,130 @@ export default function App({ initialScope }: { initialScope?: TaskScope }) {
   const detailReturnFocus = useRef<HTMLElement | null>(null)
   const rulesReturnFocus = useRef<HTMLElement | null>(null)
   const navigationToggleRef = useRef<HTMLButtonElement>(null)
+  const navigationPaneResizeStopRef = useRef<(() => void) | null>(null)
+  const taskPaneResizeStopRef = useRef<(() => void) | null>(null)
   const samplePromptHandled = useRef(false)
+
+  const taskPaneMaximumWidth = (main = document.getElementById('main-content')) => {
+    if (!main) return MAX_TASK_PANE_WIDTH
+    const bounds = main.getBoundingClientRect()
+    return Math.min(MAX_TASK_PANE_WIDTH, Math.max(MIN_TASK_PANE_WIDTH, bounds.width - TASK_PANE_MIN_REMAINDER))
+  }
+
+  const saveTaskPaneWidth = (nextWidth: number, maxWidth = MAX_TASK_PANE_WIDTH) => {
+    const clamped = clampTaskPaneWidth(nextWidth, maxWidth)
+    setTaskPaneWidth(clamped)
+    try { window.localStorage.setItem(TASK_PANE_WIDTH_STORAGE_KEY, String(clamped)) } catch { /* Storage is optional. */ }
+  }
+
+  const saveNavigationPaneWidth = (nextWidth: number) => {
+    const clamped = clampNavigationPaneWidth(nextWidth)
+    setNavigationPaneWidth(clamped)
+    try { window.localStorage.setItem(NAVIGATION_PANE_WIDTH_STORAGE_KEY, String(clamped)) } catch { /* Storage is optional. */ }
+  }
+
+  const startNavigationPaneResize = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (event.button !== 0) return
+    event.preventDefault()
+    navigationPaneResizeStopRef.current?.()
+    // Keep a fast desktop drag alive after crossing from the navigation pane
+    // into the task canvas. Electron otherwise occasionally changes targets
+    // before the document fallback receives the next movement event.
+    event.currentTarget.setPointerCapture?.(event.pointerId)
+    const startX = event.clientX
+    const startWidth = navigationPaneWidth
+    const onMove = (moveEvent: PointerEvent) => saveNavigationPaneWidth(startWidth + moveEvent.clientX - startX)
+    const stop = () => {
+      document.removeEventListener('pointermove', onMove)
+      document.removeEventListener('pointerup', stop)
+      document.removeEventListener('pointercancel', stop)
+      navigationPaneResizeStopRef.current = null
+    }
+    navigationPaneResizeStopRef.current = stop
+    document.addEventListener('pointermove', onMove)
+    document.addEventListener('pointerup', stop)
+    document.addEventListener('pointercancel', stop)
+  }
+
+  const onNavigationPaneResizeKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    const step = event.shiftKey ? 48 : 12
+    if (event.key === 'ArrowLeft') {
+      event.preventDefault()
+      saveNavigationPaneWidth(navigationPaneWidth - step)
+    } else if (event.key === 'ArrowRight') {
+      event.preventDefault()
+      saveNavigationPaneWidth(navigationPaneWidth + step)
+    } else if (event.key === 'Home') {
+      event.preventDefault()
+      saveNavigationPaneWidth(MIN_NAVIGATION_PANE_WIDTH)
+    } else if (event.key === 'End') {
+      event.preventDefault()
+      saveNavigationPaneWidth(MAX_NAVIGATION_PANE_WIDTH)
+    }
+  }
+
+  const startTaskPaneResize = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (event.button !== 0) return
+    event.preventDefault()
+    const main = event.currentTarget.closest<HTMLElement>('#main-content')
+    if (!main) return
+    taskPaneResizeStopRef.current?.()
+    // The divider sits between independently scrollable surfaces. Capture the
+    // pointer so resizing still works when the drag crosses either surface.
+    event.currentTarget.setPointerCapture?.(event.pointerId)
+    const updateWidth = (clientX: number) => {
+      const bounds = main.getBoundingClientRect()
+      const maxWidth = taskPaneMaximumWidth(main)
+      saveTaskPaneWidth(clientX - bounds.left, maxWidth)
+    }
+    const onMove = (moveEvent: PointerEvent) => updateWidth(moveEvent.clientX)
+    const stop = () => {
+      document.removeEventListener('pointermove', onMove)
+      document.removeEventListener('pointerup', stop)
+      document.removeEventListener('pointercancel', stop)
+      taskPaneResizeStopRef.current = null
+      setTaskPaneResizing(false)
+    }
+    taskPaneResizeStopRef.current = stop
+    setTaskPaneResizing(true)
+    document.addEventListener('pointermove', onMove)
+    document.addEventListener('pointerup', stop)
+    document.addEventListener('pointercancel', stop)
+  }
+
+  const onTaskPaneResizeKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    const step = event.shiftKey ? 48 : 12
+    const maxWidth = taskPaneMaximumWidth()
+    if (event.key === 'ArrowLeft') {
+      event.preventDefault()
+      saveTaskPaneWidth(taskPaneWidth - step, maxWidth)
+    } else if (event.key === 'ArrowRight') {
+      event.preventDefault()
+      saveTaskPaneWidth(taskPaneWidth + step, maxWidth)
+    } else if (event.key === 'Home') {
+      event.preventDefault()
+      saveTaskPaneWidth(MIN_TASK_PANE_WIDTH, maxWidth)
+    } else if (event.key === 'End') {
+      event.preventDefault()
+      saveTaskPaneWidth(maxWidth, maxWidth)
+    }
+  }
 
   useEffect(() => {
     if (!initialScope || appliedInitialScope.current === initialScopeKey) return
     appliedInitialScope.current = initialScopeKey
     setScope(initialScope)
   }, [initialScope, initialScopeKey, setScope])
+
+  useEffect(() => () => {
+    navigationPaneResizeStopRef.current?.()
+    taskPaneResizeStopRef.current?.()
+  }, [])
+
+  useEffect(() => {
+    document.documentElement.style.setProperty('--sidebar-width', `${navigationPaneWidth}px`)
+    return () => { document.documentElement.style.removeProperty('--sidebar-width') }
+  }, [navigationPaneWidth])
 
   const healthQuery = useQuery({ queryKey: ['database-health'], queryFn: async () => unwrap(await window.doit.backup.health()), retry: false })
   const databaseHealthy = healthQuery.data === true
@@ -155,13 +311,14 @@ export default function App({ initialScope }: { initialScope?: TaskScope }) {
   }, [activityListId, currentActivityListId])
   const preferenceQuery = useQuery({ queryKey: ['view-preference', scope], queryFn: async () => unwrap(await window.doit.viewPreferences.get(scope)), enabled: databaseHealthy && view !== 'search' })
   const sectionsQuery = useQuery({ queryKey: ['sections', sectionListId], queryFn: async () => unwrap(await window.doit.sections.list(sectionListId!)), enabled: databaseHealthy && Boolean(sectionListId) })
-  const timelineLayoutAvailable = !(scope.kind === 'smart' && scope.view === 'next7')
+  const timelineLayoutAvailable = scope.kind !== 'smart' || scope.view === 'inbox'
   const preferredListView = preferenceQuery.data?.layout ?? resolveListView(activeList)
   const activeListView = activeContentType === 'note' || (!timelineLayoutAvailable && preferredListView === 'timeline') ? 'list' : preferredListView
   const moduleView = view === 'search' ? searchReturnView : view
   const activeModule: ActivityModule = moduleView === 'quadrant' ? 'quadrant' : moduleView === 'calendar' ? 'calendar' : moduleView === 'focus' ? 'focus' : moduleView === 'habits' ? 'habits' : 'tasks'
   const showTaskNavigation = activeModule === 'tasks' && view !== 'search'
   const showWorkspaceNavigation = showTaskNavigation
+  const taskPaneResizable = showTaskNavigation && activeListView === 'list'
   const showCompletedSection = view === 'quadrant' || view === 'completed' || Boolean(preferenceQuery.data?.showCompleted)
   const completedScopeKey = listId ?? view
   const currentTaskQueryKey = scope.kind === 'smart' || scope.kind === 'list'
@@ -331,7 +488,9 @@ export default function App({ initialScope }: { initialScope?: TaskScope }) {
     try {
       const task = unwrap(await window.doit.tasks.create({ ...input, ...resolveTaskCreationInput(scope, lists, input) }))
       await invalidate()
-      openDetail({ kind: 'task', id: task.id })
+      // Inline child creation belongs to the task tree. Keep the parent detail
+      // open instead of replacing it with the new child's properties panel.
+      if (!input.parentTaskId) openDetail({ kind: 'task', id: task.id })
       return task
     } catch (error) {
       const message = error instanceof Error ? error.message : '请重试'
@@ -383,9 +542,9 @@ export default function App({ initialScope }: { initialScope?: TaskScope }) {
     }
   }
 
-  const createQuadrantTask = async (target: QuadrantId, title: string, targetListId?: string) => {
+  const createQuadrantTask = async (target: QuadrantId, input: CreateTaskInput) => {
     try {
-      const task = unwrap(await window.doit.tasks.create({ title, listId: targetListId, ...quadrantPatch(target) }))
+      const task = unwrap(await window.doit.tasks.create({ ...quadrantPatch(target), ...input }))
       if (quadrantRules.enabled) {
         try { await saveQuadrantRules(assignTaskToQuadrant(quadrantRules, task.id, target)) }
         catch (error) { showToast({ message: `任务已创建，但象限指定未保存：${error instanceof Error ? error.message : '请重试'}` }) }
@@ -694,7 +853,10 @@ export default function App({ initialScope }: { initialScope?: TaskScope }) {
     const imageTheme = themeSource === 'image' ? resolveAppearanceImageTheme(appearance.backgroundPreset) : null
     const hasImageBackground = themeSource === 'image' && Boolean(imageTheme || appearance.backgroundAssetId)
     const imageTokens = imageTheme ?? (themeSource === 'image' && appearance.backgroundAssetId ? CUSTOM_IMAGE_THEME : null)
-    const accentColor = imageTokens?.accentColor ?? appearance.accentColor
+    // A wallpaper changes contrast layers only. Keep the user's task accent
+    // independent so links, dates, and priority actions remain consistent
+    // across TickTick-style photo themes.
+    const accentColor = appearance.accentColor
     const defaultWhiteTheme = themeSource === 'color' && appearance.colorTheme === 'blue'
     const defaultWhiteRailSurface = '#F9F9F9'
     const defaultWhiteWorkSurface = '#FFFFFF'
@@ -706,28 +868,27 @@ export default function App({ initialScope }: { initialScope?: TaskScope }) {
     root.dataset.completedStyle = appearance.completedTaskStyle
     root.dataset.background = hasImageBackground ? 'custom' : 'none'
     root.dataset.backgroundPreset = imageTheme?.id ?? 'none'
-    // TickTick treats a wallpaper as the lowest layer: the navigation is the
-    // deepest readable glass, while the work and detail canvases deliberately
-    // let the image show through. Keep that hierarchy consistent for every
-    // image preset instead of letting a bright preset turn the sidebar white.
-    root.dataset.sidebarTone = 'dark'
-    // Keep the wallpaper as a quiet watermark: the local image layer remains
-    // visible without competing with the task rows.
-    const imageContentOpacity = 88
-    const imageDetailOpacity = 90
-    const sidebarScrimOpacity = Math.max(imageTokens?.sidebarScrimOpacity ?? 56, 64)
-    // The navigation picture should remain legible under the dark scrim. It is
-    // a clear tinted layer, not a frosted-glass blur.
-    const sidebarBlur = 0
-    const contentBlur = 0
-    const detailBlur = 0
+    // TickTick treats a wallpaper as the lowest layer, but not every wallpaper
+    // uses the same contrast treatment. Honour each curated preset so bright
+    // scenes keep a light, dark-copy sidebar while night scenes keep the deep
+    // high-contrast navigation layer.
+    const sidebarTone = imageTokens?.sidebarTone ?? 'dark'
+    root.dataset.sidebarTone = sidebarTone
+    const imageContentOpacity = imageTokens?.contentOpacity ?? 88
+    const imageDetailOpacity = imageTokens?.detailOpacity ?? 90
+    const sidebarScrimOpacity = imageTokens?.sidebarScrimOpacity ?? 64
+    const sidebarBlur = imageTokens?.sidebarBlur ?? 0
+    const contentBlur = imageTokens?.contentBlur ?? 0
+    const detailBlur = imageTokens?.detailBlur ?? 0
     const imageContentTint = imageTokens?.contentTint ?? '#F7FBF9'
     const imageContentText = imageTokens?.contentText ?? '#25352F'
     const imageContentMuted = imageTokens?.contentMuted ?? '#64766E'
     const colorSurfaceTint = `color-mix(in srgb, ${accentColor} 6%, var(--surface))`
-    root.style.setProperty('--image-sidebar-scrim', `rgb(8 18 22 / ${sidebarScrimOpacity}%)`)
-    root.style.setProperty('--image-sidebar-active', 'rgb(255 255 255 / 16%)')
-    root.style.setProperty('--image-sidebar-text', '#F9FCFC')
+    root.style.setProperty('--image-sidebar-scrim', sidebarTone === 'dark'
+      ? `rgb(8 18 22 / ${sidebarScrimOpacity}%)`
+      : `color-mix(in srgb, ${imageContentTint} ${sidebarScrimOpacity}%, transparent)`)
+    root.style.setProperty('--image-sidebar-active', sidebarTone === 'dark' ? 'rgb(255 255 255 / 16%)' : 'rgb(0 0 0 / 8%)')
+    root.style.setProperty('--image-sidebar-text', sidebarTone === 'dark' ? '#F9FCFC' : imageContentText)
     root.style.setProperty('--image-content-surface', `color-mix(in srgb, ${imageContentTint} ${imageContentOpacity}%, transparent)`)
     root.style.setProperty('--image-detail-surface', `color-mix(in srgb, ${imageContentTint} ${imageDetailOpacity}%, transparent)`)
     root.style.setProperty('--image-content-text', imageContentText)
@@ -749,7 +910,7 @@ export default function App({ initialScope }: { initialScope?: TaskScope }) {
     root.style.setProperty('--sidebar-border', defaultWhiteTheme ? 'var(--border)' : `color-mix(in srgb, ${accentColor} 12%, var(--surface))`)
     root.style.setProperty('--sidebar-footer-background', defaultWhiteTheme ? defaultWhiteWorkSurface : `color-mix(in srgb, ${accentColor} 14%, var(--surface))`)
     root.style.setProperty('--sidebar-hover-background', defaultWhiteTheme ? 'color-mix(in srgb, var(--text) 5%, var(--surface))' : `color-mix(in srgb, ${accentColor} 19%, var(--surface))`)
-    root.style.setProperty('--sidebar-active-background', defaultWhiteTheme ? `color-mix(in srgb, ${accentColor} 10%, var(--surface))` : `color-mix(in srgb, ${accentColor} 27%, var(--surface))`)
+    root.style.setProperty('--sidebar-active-background', defaultWhiteTheme ? '#efefef' : `color-mix(in srgb, ${accentColor} 27%, var(--surface))`)
     root.style.setProperty('--sidebar-active-color', defaultWhiteTheme ? 'var(--text)' : `color-mix(in srgb, ${accentColor} 13%, var(--text))`)
     root.style.setProperty('--app-font-size', `${appearance.fontSize}px`)
     root.style.setProperty('--surface-opacity', `${appearance.surfaceOpacity / 100}`)
@@ -782,7 +943,7 @@ export default function App({ initialScope }: { initialScope?: TaskScope }) {
   }, [openTaskModule, settingsQuery.data?.features, view])
 
   useEffect(() => {
-    const media = window.matchMedia('(max-width: 959px)')
+    const media = window.matchMedia('(max-width: 600px)')
     const sync = () => { setNarrowNavigation(media.matches); setNavigationOpen(false) }
     sync()
     media.addEventListener('change', sync)
@@ -946,11 +1107,54 @@ export default function App({ initialScope }: { initialScope?: TaskScope }) {
     { id: 'settings', label: '打开设置', description: '调整外观、任务默认值和备份', keywords: ['偏好', '字体', '主题'], shortcut: 'Ctrl ,', run: () => openSettingsModal() }
   ]
 
+  const taskDetailPanel = (
+    <DetailPanel
+      open={detailOpen}
+      presentation={view === 'quadrant' ? 'modal' : (showTaskNavigation && activeListView === 'list' ? 'sidebar' : (settingsQuery.data?.taskDetailStyle ?? 'sidebar'))}
+      task={selectedTask}
+      note={selectedNote}
+      childTasks={selectedTaskChildrenQuery.data ?? []}
+      childTasksLoading={selectedTaskChildrenQuery.isLoading || selectedTaskChildrenQuery.isFetching}
+      childTasksError={selectedTaskChildrenQuery.isError}
+      lists={lists}
+      tags={tagsQuery.data ?? []}
+      sections={detailSections}
+      weekStartsOn={settingsQuery.data?.weekStartsOn ?? 0}
+      timeFormat={settingsQuery.data?.timeFormat ?? 'system'}
+      showTimeZone={settingsQuery.data?.showTimeZone ?? false}
+      focusMinutes={settingsQuery.data?.focus?.focusMinutes ?? 25}
+      initialFocus={detailIntent}
+      onClose={closeDetail}
+      onUpdateTask={updateTask}
+      onUpdateNote={updateNote}
+      onRemoveTask={removeTask}
+      onRemoveNote={removeNote}
+      onRestoreTask={restoreTask}
+      onAbandonTask={abandonTask}
+      onSkipTaskOccurrence={skipTaskOccurrence}
+      onStartFocus={startTaskFocus}
+      onDuplicateTask={duplicateTask}
+      onCopyTaskLink={copyTaskLink}
+      onOpenTaskStickyNote={openTaskStickyNote}
+      onConvertTaskToNote={convertTaskToNote}
+      onCreateTag={createTaskTag}
+      onRestoreNote={restoreNote}
+      onRelocateTask={relocateTask}
+      onCreateChildTask={createChildTask}
+      onToggleTask={toggleTaskCompletion}
+      onToggleChildTask={toggleTaskCompletion}
+      onRetryChildTasks={() => { void selectedTaskChildrenQuery.refetch() }}
+      onOpenTask={(id) => { void openEntity({ kind: 'task', id }) }}
+      onRelationsChanged={invalidate}
+      onError={(message) => showToast({ message })}
+    />
+  )
+
   return (
     <div className={`app-root${view === 'quadrant' ? ' quadrant-mode' : ''}`}>
       <TitleBar title={activeTitle} onSearch={openSearchModal} showNavigationToggle={narrowNavigation && showWorkspaceNavigation} navigationOpen={navigationOpen} navigationButtonRef={navigationToggleRef} onToggleNavigation={() => navigationOpen ? closeNavigation(false) : setNavigationOpen(true)} variant={view === 'quadrant' ? 'immersive' : 'default'} />
       <div className="app-shell-background" inert={shellModalOpen ? true : undefined} aria-hidden={shellModalOpen || undefined}>
-        <div className="workspace">
+        <div className={`workspace${detailOpen && showTaskNavigation && activeListView === 'list' ? ' workspace--task-detail-open' : ''}`}>
           <ActivityRail
             active={activeModule}
             onTasks={() => { openTaskModule(); setNavigationOpen(false) }}
@@ -1004,6 +1208,8 @@ export default function App({ initialScope }: { initialScope?: TaskScope }) {
                   await queryClient.invalidateQueries({ queryKey: ['filters'] })
                 }
               }}
+              onDuplicateFilter={async (filter) => { const duplicate = unwrap(await window.doit.filters.duplicate(filter.id)); await invalidate(); setScope({ kind: 'filter', filterId: duplicate.id }); showToast({ message: `已创建“${duplicate.name}”` }) }}
+              onOpenFilterWindow={async (filter) => { unwrap(await window.doit.window.openScope('filter', filter.id)) }}
               onRemoveFilter={async (filter) => { unwrap(await window.doit.filters.remove(filter.id)); if (scope.kind === 'filter' && scope.filterId === filter.id) setView('all'); await invalidate() }}
               onNavigate={(nextView, nextListId) => { setView(nextView, nextListId); closeNavigation(narrowNavigation) }}
               onNavigateScope={(nextScope) => { setScope(nextScope); closeNavigation(narrowNavigation) }}
@@ -1029,8 +1235,25 @@ export default function App({ initialScope }: { initialScope?: TaskScope }) {
               }}
             />
           )}
+          {showWorkspaceNavigation && !narrowNavigation && <div
+            className="navigation-pane-resizer"
+            role="separator"
+            aria-label="调整导航栏宽度"
+            aria-orientation="vertical"
+            aria-valuemin={MIN_NAVIGATION_PANE_WIDTH}
+            aria-valuemax={MAX_NAVIGATION_PANE_WIDTH}
+            aria-valuenow={navigationPaneWidth}
+            tabIndex={0}
+            onPointerDown={startNavigationPaneResize}
+            onKeyDown={onNavigationPaneResizeKeyDown}
+          />}
           {showWorkspaceNavigation && narrowNavigation && navigationOpen && <button className="task-nav-scrim" aria-label="关闭任务导航" onClick={() => closeNavigation(true)} />}
-          <main id="main-content" className={`main-content${view === 'calendar' ? ' calendar-active' : ''}${showTaskNavigation ? ' structured-view' : ''}`} tabIndex={-1}>
+          <main
+            id="main-content"
+            className={`main-content${view === 'calendar' ? ' calendar-active' : ''}${showTaskNavigation ? ' structured-view' : ''}${taskPaneResizable ? ' task-pane-resizable' : ''}`}
+            style={taskPaneResizable ? { '--task-pane-width': `${taskPaneWidth}px` } as CSSProperties : undefined}
+            tabIndex={-1}
+          >
           {showTaskNavigation && preferenceQuery.data && (
             <TaskViewControls
               preference={preferenceQuery.data}
@@ -1083,13 +1306,13 @@ export default function App({ initialScope }: { initialScope?: TaskScope }) {
               onShowRules={openRules}
             />
           ) : view === 'calendar' ? (
-            <CalendarView lists={lists} tags={tagsQuery.data ?? []} onSelectTask={(id) => openDetail({ kind: 'task', id })} onCreateTask={createCalendarTask} onError={(message) => showToast({ message })} weekStartsOn={settingsQuery.data?.weekStartsOn ?? 0} timeFormat={settingsQuery.data?.timeFormat ?? 'system'} initialShowLunar={settingsQuery.data?.showLunar ?? true} initialShowHolidays={settingsQuery.data?.showHolidays ?? true} showWeekNumbers={settingsQuery.data?.showWeekNumbers ?? false} onShowLunarChange={async (visible) => { unwrap(await window.doit.settings.update({ showLunar: visible })); await queryClient.invalidateQueries({ queryKey: ['settings'] }) }} onShowHolidaysChange={async (visible) => { unwrap(await window.doit.settings.update({ showHolidays: visible })); await queryClient.invalidateQueries({ queryKey: ['settings'] }) }} calendarSettings={settingsQuery.data} onCalendarSettingsChange={async (patch) => { unwrap(await window.doit.settings.update(patch)); await queryClient.invalidateQueries({ queryKey: ['settings'] }) }} onModalOpenChange={setCalendarModalOpen} onOpenCalendarSubscriptions={() => openSettingsModal('backup')} />
+            <CalendarView lists={lists} tags={tagsQuery.data ?? []} onSelectTask={(id) => openDetail({ kind: 'task', id })} onCreateTask={createCalendarTask} onError={(message) => showToast({ message })} weekStartsOn={settingsQuery.data?.weekStartsOn ?? 0} timeFormat={settingsQuery.data?.timeFormat ?? 'system'} initialShowLunar={settingsQuery.data?.showLunar ?? true} initialShowHolidays={settingsQuery.data?.showHolidays ?? true} showWeekNumbers={settingsQuery.data?.showWeekNumbers ?? false} onShowLunarChange={async (visible) => { unwrap(await window.doit.settings.update({ showLunar: visible })); await queryClient.invalidateQueries({ queryKey: ['settings'] }) }} onShowHolidaysChange={async (visible) => { unwrap(await window.doit.settings.update({ showHolidays: visible })); await queryClient.invalidateQueries({ queryKey: ['settings'] }) }} calendarSettings={settingsQuery.data} onCalendarSettingsChange={async (patch) => { unwrap(await window.doit.settings.update(patch)); await queryClient.invalidateQueries({ queryKey: ['settings'] }) }} onModalOpenChange={setCalendarModalOpen} onOpenCalendarSubscriptions={() => openSettingsModal('backup')} navigationPaneWidth={navigationPaneWidth} onNavigationPaneWidthChange={saveNavigationPaneWidth} />
           ) : view === 'focus' ? (
             <FocusView tasks={focusTasksQuery.data ?? []} habits={moduleHabitsQuery.data ?? []} settings={settingsQuery.data?.focus} timeFormat={settingsQuery.data?.timeFormat ?? 'system'} onError={(message) => showToast({ message })} onOpenSettings={() => openSettingsModal('focus')} onFocusMinutesChange={async (focusMinutes) => { unwrap(await window.doit.settings.update({ focus: { focusMinutes } })); await queryClient.invalidateQueries({ queryKey: ['settings'] }) }} onFocusSettingsChange={async (focus) => { unwrap(await window.doit.settings.update({ focus })); await queryClient.invalidateQueries({ queryKey: ['settings'] }) }} />
           ) : view === 'habits' ? (
             <HabitsView onError={(message) => showToast({ message })} />
           ) : !folderNeedsTaskList && activeListView === 'board' ? (
-            <BoardView title={activeTitle} listId={sectionListId} tasks={tasksQuery.data ?? []} lists={lists} sections={sectionsQuery.data ?? []} tags={tagsQuery.data ?? []} settings={settingsQuery.data} groupMode={preferenceQuery.data?.groupMode ?? 'none'} dateDisplayMode={preferenceQuery.data?.dateDisplayMode ?? 'task-time'} loading={loading} addSectionSignal={boardSectionCreateSignal} onActivateCustomGrouping={() => updatePreference({ groupMode: 'custom' })} onSelect={(id) => openDetail({ kind: 'task', id })} defaultTaskDate={quickAddDefaultDate} onCreateTask={createTask} onCreateFromTemplate={createTaskFromTemplate} onUpdate={updateTask} onRelocate={relocateTask} weekStartsOn={settingsQuery.data?.weekStartsOn ?? 0} timeZone={runtimeTimeZone()} onToggleCompletion={toggleTaskCompletion} onAbandonTask={abandonTask} onSkipTaskOccurrence={skipTaskOccurrence} onRestoreTask={(task) => restoreTask(task.id)} onRemoveTask={(task) => removeTask(task.id)} onOpenSubtask={(task) => openDetail({ kind: 'task', id: task.id }, 'subtask')} onStartTaskFocus={startTaskFocus} onDuplicateTask={duplicateTask} onCopyTaskLink={copyTaskLink} onOpenTaskStickyNote={openTaskStickyNote} onConvertTaskToNote={convertTaskToNote} onCreateTag={createTaskTag} onCreateSection={createSection} onUpdateSection={updateSection} onMoveSection={moveSection} onRemoveSection={removeSection} onReorderSections={reorderSections} onRefresh={async () => { await queryClient.invalidateQueries({ queryKey: ['tasks'] }) }} />
+            <BoardView title={activeTitle} listId={sectionListId} scope={scope} tasks={tasksQuery.data ?? []} lists={lists} sections={sectionsQuery.data ?? []} tags={tagsQuery.data ?? []} settings={settingsQuery.data} groupMode={preferenceQuery.data?.groupMode ?? 'none'} dateDisplayMode={preferenceQuery.data?.dateDisplayMode ?? 'task-time'} loading={loading} addSectionSignal={boardSectionCreateSignal} onActivateCustomGrouping={() => updatePreference({ groupMode: 'custom' })} onSelect={(id) => openDetail({ kind: 'task', id })} defaultTaskDate={quickAddDefaultDate} onCreateTask={createTask} onCreateFromTemplate={createTaskFromTemplate} onUpdate={updateTask} onRelocate={relocateTask} weekStartsOn={settingsQuery.data?.weekStartsOn ?? 0} timeZone={runtimeTimeZone()} onToggleCompletion={toggleTaskCompletion} onAbandonTask={abandonTask} onSkipTaskOccurrence={skipTaskOccurrence} onRestoreTask={(task) => restoreTask(task.id)} onRemoveTask={(task) => removeTask(task.id)} onOpenSubtask={(task) => openDetail({ kind: 'task', id: task.id }, 'subtask')} onStartTaskFocus={startTaskFocus} onDuplicateTask={duplicateTask} onCopyTaskLink={copyTaskLink} onOpenTaskStickyNote={openTaskStickyNote} onConvertTaskToNote={convertTaskToNote} onCreateTag={createTaskTag} onCreateSection={createSection} onUpdateSection={updateSection} onMoveSection={moveSection} onRemoveSection={removeSection} onReorderSections={reorderSections} onRefresh={async () => { await queryClient.invalidateQueries({ queryKey: ['tasks'] }) }} />
           ) : !folderNeedsTaskList && activeListView === 'timeline' ? (
             <TimelineView title={activeTitle} scope={scope} activeList={activeList} tasks={tasksQuery.data ?? []} lists={groupingLists} sections={sectionsQuery.data ?? []} tags={tagsQuery.data ?? []} settings={settingsQuery.data} groupMode={preferenceQuery.data?.groupMode ?? 'none'} timelineScale={preferenceQuery.data?.timelineScale ?? 'day'} loading={loading} onTimelineScaleChange={(timelineScale) => updatePreference({ timelineScale })} onSelect={(id) => openDetail({ kind: 'task', id })} weekStartsOn={settingsQuery.data?.weekStartsOn ?? 0} timeZone={runtimeTimeZone()} onUpdate={updateTask} onRelocate={relocateTask} onToggleCompletion={toggleTaskCompletion} onAbandonTask={abandonTask} onSkipTaskOccurrence={skipTaskOccurrence} onRestoreTask={(task) => restoreTask(task.id)} onRemoveTask={(task) => removeTask(task.id)} onOpenSubtask={(task) => openDetail({ kind: 'task', id: task.id }, 'subtask')} onStartTaskFocus={startTaskFocus} onDuplicateTask={duplicateTask} onCopyTaskLink={copyTaskLink} onOpenTaskStickyNote={openTaskStickyNote} onConvertTaskToNote={convertTaskToNote} onCreateTag={createTaskTag} />
           ) : (
@@ -1150,8 +1373,21 @@ export default function App({ initialScope }: { initialScope?: TaskScope }) {
               onEmptyTrash={async () => { unwrap(await window.doit.trash.empty()); closeDetail(); await invalidate() }}
             />
           )}
-          {showTaskWorkspaceHint && <TaskWorkspaceEmptyDetail />}
-          </main>
+           {taskPaneResizable && <div
+             className={`task-pane-resizer${taskPaneResizing ? ' is-resizing' : ''}`}
+             role="separator"
+             aria-label="调整任务列表宽度"
+             aria-orientation="vertical"
+             aria-valuemin={MIN_TASK_PANE_WIDTH}
+             aria-valuemax={MAX_TASK_PANE_WIDTH}
+             aria-valuenow={taskPaneWidth}
+             tabIndex={0}
+             onPointerDown={startTaskPaneResize}
+             onKeyDown={onTaskPaneResizeKeyDown}
+           />}
+           {showTaskWorkspaceHint && <TaskWorkspaceEmptyDetail />}
+           </main>
+          {taskDetailPanel}
         </div>
       </div>
       <TaskDisplaySettingsDialog
@@ -1163,46 +1399,6 @@ export default function App({ initialScope }: { initialScope?: TaskScope }) {
         onClose={() => setDisplaySettingsOpen(false)}
       />
       {activityListId && <ListActivityPanel key={`${activityListId}:${activityRefreshVersion}`} listId={activityListId} timeZone={runtimeTimeZone()} onClose={() => setActivityListId(null)} onOpenTask={(taskId) => { setActivityListId(null); void openEntity({ kind: 'task', id: taskId }) }} />}
-      <DetailPanel
-        open={detailOpen}
-        presentation={settingsQuery.data?.taskDetailStyle ?? 'sidebar'}
-        task={selectedTask}
-        note={selectedNote}
-        childTasks={selectedTaskChildrenQuery.data ?? []}
-        childTasksLoading={selectedTaskChildrenQuery.isLoading || selectedTaskChildrenQuery.isFetching}
-        childTasksError={selectedTaskChildrenQuery.isError}
-        lists={lists}
-        tags={tagsQuery.data ?? []}
-        sections={detailSections}
-        weekStartsOn={settingsQuery.data?.weekStartsOn ?? 0}
-        timeFormat={settingsQuery.data?.timeFormat ?? 'system'}
-        showTimeZone={settingsQuery.data?.showTimeZone ?? false}
-        focusMinutes={settingsQuery.data?.focus?.focusMinutes ?? 25}
-        initialFocus={detailIntent}
-        onClose={closeDetail}
-        onUpdateTask={updateTask}
-        onUpdateNote={updateNote}
-        onRemoveTask={removeTask}
-        onRemoveNote={removeNote}
-        onRestoreTask={restoreTask}
-        onAbandonTask={abandonTask}
-        onSkipTaskOccurrence={skipTaskOccurrence}
-        onStartFocus={startTaskFocus}
-        onDuplicateTask={duplicateTask}
-        onCopyTaskLink={copyTaskLink}
-        onOpenTaskStickyNote={openTaskStickyNote}
-        onConvertTaskToNote={convertTaskToNote}
-        onCreateTag={createTaskTag}
-        onRestoreNote={restoreNote}
-        onRelocateTask={relocateTask}
-        onCreateChildTask={createChildTask}
-        onToggleTask={toggleTaskCompletion}
-        onToggleChildTask={toggleTaskCompletion}
-        onRetryChildTasks={() => { void selectedTaskChildrenQuery.refetch() }}
-        onOpenTask={(id) => { void openEntity({ kind: 'task', id }) }}
-        onRelationsChanged={invalidate}
-        onError={(message) => showToast({ message })}
-      />
       <SearchDialog
         open={searchOpen}
         lists={lists}
@@ -1241,7 +1437,7 @@ function resolveListView(list: ListDTO | null): ListViewType {
 }
 
 function TaskWorkspaceEmptyDetail() {
-  return <div aria-hidden="true" style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 'min(470px, 100%)', display: 'grid', placeItems: 'center', pointerEvents: 'none', color: 'color-mix(in srgb, var(--text-muted) 16%, transparent)' }}>
+  return <div className="task-workspace-empty-detail" aria-hidden="true">
     <svg width="310" height="244" viewBox="0 0 310 244" fill="none" xmlns="http://www.w3.org/2000/svg">
       <g stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
         <path d="M77 61 171 38l24 98-94 23z" />

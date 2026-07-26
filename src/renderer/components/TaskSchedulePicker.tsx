@@ -1,6 +1,6 @@
 import { useEffect, useId, useMemo, useState } from 'react'
 import {
-  AlarmClock, CalendarDays, CalendarPlus, ChevronDown, ChevronLeft, ChevronRight, Circle,
+  AlarmClock, CalendarClock, CalendarDays, CalendarPlus, ChevronDown, ChevronLeft, ChevronRight, Circle,
   Clock3, Moon, Repeat2, Sun, Sunrise
 } from 'lucide-react'
 import type { ReminderDTO, RepeatRuleDTO, TaskPatchInput, TimeFormat } from '../../shared/types'
@@ -41,7 +41,8 @@ interface RepeatDraft {
 interface Props {
   value: TaskScheduleValue
   disabled?: boolean
-  variant?: 'quick' | 'detail' | 'batch' | 'menu'
+  variant?: 'quick' | 'detail' | 'batch' | 'menu' | 'header'
+  emptyLabel?: string
   dateOnly?: boolean
   showQuickChevron?: boolean
   weekStartsOn?: 0 | 1
@@ -57,10 +58,10 @@ const TIMES = Array.from({ length: 96 }, (_, index) => {
   return `${pad(Math.floor(minutes / 60))}:${pad(minutes % 60)}`
 })
 
-export default function TaskSchedulePicker({ value, disabled = false, variant = 'detail', dateOnly = false, showQuickChevron = true, weekStartsOn = 0, timeFormat = 'system', showTimeZone = false, parentTreeId, onApply }: Props) {
+export default function TaskSchedulePicker({ value, disabled = false, variant = 'detail', emptyLabel, dateOnly = false, showQuickChevron = true, weekStartsOn = 0, timeFormat = 'system', showTimeZone = false, parentTreeId, onApply }: Props) {
   const [anchor, setAnchor] = useState<HTMLButtonElement | null>(null)
   const treeId = `schedule-picker-${useId()}`
-  const summary = scheduleSummary(value, timeFormat)
+  const summary = scheduleSummary(value, timeFormat, emptyLabel)
   return (
     <>
       <button
@@ -70,10 +71,12 @@ export default function TaskSchedulePicker({ value, disabled = false, variant = 
         aria-haspopup="dialog"
         aria-expanded={Boolean(anchor)}
         role={variant === 'menu' ? 'menuitem' : undefined}
-        aria-label={variant === 'batch' ? '批量设置日期' : variant === 'menu' ? '选择任务日期' : `日期与时间：${summary.accessible}`}
+        aria-label={variant === 'batch' ? '批量设置日期' : variant === 'menu' ? '选择任务日期' : variant === 'header' ? '打开任务日程' : `日期与时间：${summary.accessible}`}
         onClick={(event) => setAnchor(anchor ? null : event.currentTarget)}
       >
-        {variant === 'quick' ? (
+        {variant === 'header' ? (
+          <><CalendarClock size={18} /><span>{summary.active ? summary.date : '添加日期'}</span></>
+        ) : variant === 'quick' ? (
           <>
             <span className="schedule-trigger-date"><CalendarDays size={14} strokeWidth={1.8} /><span className="schedule-trigger-date-label">{summary.date}</span>{showQuickChevron && <ChevronDown size={13} />}</span>
             <span className="schedule-trigger-time"><Clock3 size={14} strokeWidth={1.8} />{summary.time}</span>
@@ -461,8 +464,8 @@ function lunarDay(day: string): string {
   } catch { return '' }
 }
 
-function scheduleSummary(value: TaskScheduleValue, timeFormat: TimeFormat) {
-  if (!value.localDate && !value.dueAt && !value.startAt) return { date: '日期', time: '时间', accessible: '无', active: false }
+function scheduleSummary(value: TaskScheduleValue, timeFormat: TimeFormat, emptyLabel = '日期') {
+  if (!value.localDate && !value.dueAt && !value.startAt) return { date: emptyLabel, time: '时间', accessible: '无', active: false }
   const startLocal = toDateTimeLocal(value.startAt)
   const dueLocal = toDateTimeLocal(value.dueAt)
   const startDate = value.localDate || startLocal.slice(0, 10) || dueLocal.slice(0, 10)

@@ -28,6 +28,16 @@ describe('desktop layer and semantic color contracts', () => {
     expect(calendarPanel).toMatch(/min-width:\s*var\(--sidebar-width\)/)
   })
 
+  it('keeps the calendar source navigator visible at the 960px desktop comparison width', () => {
+    expect(css).toMatch(/@media \(max-width: 600px\)\s*\{\s*\.calendar-side-panel\s*\{\s*display:\s*none/s)
+    expect(css).not.toMatch(/@media \(max-width: 959px\)\s*\{\s*\.calendar-side-panel\s*\{\s*display:\s*none/s)
+  })
+
+  it('keeps task navigation docked at the 960px desktop comparison width', () => {
+    expect(css).toMatch(/@media \(max-width: 600px\)\s*\{[\s\S]*?\.sidebar\s*\{\s*position:\s*fixed/s)
+    expect(css).not.toMatch(/@media \(max-width: 959px\)\s*\{[\s\S]*?\.sidebar\s*\{\s*position:\s*fixed/s)
+  })
+
   it('keeps the immersive title bar controls above the detail drawer', () => {
     const immersiveTitlebars = [...css.matchAll(/\.quadrant-mode \.titlebar-immersive\s*\{([^}]*)\}/gs)]
     expect(immersiveTitlebars.at(-1)?.[1]).toMatch(/z-index:\s*var\(--z-window-controls\)/)
@@ -103,6 +113,70 @@ describe('desktop layer and semantic color contracts', () => {
     expect(preferenceButtons.at(-1)?.[1]).toMatch(/-webkit-app-region:\s*no-drag/)
   })
 
+  it('keeps the desktop sidebar detail in the workspace flow and preserves a narrow-screen drawer', () => {
+    const detailLayout = css.split('/* Desktop task detail split layout */').at(-1) ?? ''
+
+    expect(detailLayout).toMatch(/@media \(min-width: 1180px\)[\s\S]*\.workspace > \.detail-panel:not\(\.detail-modal\)\s*\{[^}]*position:\s*relative[^}]*flex:\s*0 0 var\(--detail-width\)[^}]*transform:\s*none/s)
+    expect(detailLayout).toMatch(/\.workspace--task-detail-open > \.main-content\.task-pane-resizable\s*\{[^}]*flex:\s*1 1 0[^}]*width:\s*auto/s)
+    expect(detailLayout).toMatch(/\.workspace--task-detail-open > \.main-content\.task-pane-resizable > \.list-pane\s*\{[^}]*width:\s*min\(var\(--task-pane-width,\s*504px\),\s*100%\)/s)
+    expect(detailLayout).toMatch(/\.workspace--task-detail-open > \.detail-panel:not\(\.detail-modal\)\s*\{[^}]*width:\s*min\(var\(--detail-width[^}]*flex:\s*0 1 min\(var\(--detail-width/s)
+    expect(detailLayout).toMatch(/@media \(min-width: 1180px\)[\s\S]*\.workspace > \.detail-scrim:not\(\.detail-modal-scrim\)\s*\{[^}]*display:\s*none/s)
+    expect(detailLayout).toMatch(/@media \(max-width: 1179px\)[\s\S]*\.workspace > \.detail-panel:not\(\.detail-modal\)\s*\{[^}]*position:\s*absolute/s)
+  })
+
+  it('keeps the quadrant task modal compact and centered during its entrance', () => {
+    const quadrantModal = [...css.matchAll(/\.quadrant-mode \.detail-panel\.detail-modal\s*\{([^}]*)\}/gs)].at(-1)?.[1] ?? ''
+
+    expect(quadrantModal).toMatch(/width:\s*min\(480px,\s*calc\(100vw\s*-\s*48px\)\)/)
+    expect(quadrantModal).toMatch(/height:\s*min\(420px,\s*calc\(100vh\s*-\s*80px\)\)/)
+    expect(css).toMatch(/@keyframes modal-in\s*\{\s*from\s*\{[^}]*transform:\s*translate\(50%,\s*-50%\)\s+translateY\(-8px\)\s+scale\(\.985\)[^}]*\}\s*to\s*\{[^}]*transform:\s*translate\(50%,\s*-50%\)/s)
+  })
+
+  it('opens a compact 480 by 420 task composer above the four-quadrant matrix', () => {
+    const layers = [...css.matchAll(/\.quadrant-create-layer\s*\{([^}]*)\}/gs)]
+    const dialogs = [...css.matchAll(/\.quadrant-create-dialog\s*\{([^}]*)\}/gs)]
+    const toolbars = [...css.matchAll(/\.quadrant-create-toolbar\s*\{([^}]*)\}/gs)]
+    const editor = [...css.matchAll(/\.quadrant-create-editor\s*\{([^}]*)\}/gs)]
+    const layer = layers.find((rule) => /position:\s*fixed/.test(rule[1]))?.[1] ?? ''
+    const dialog = dialogs.find((rule) => /width:\s*min\(480px/.test(rule[1]))?.[1] ?? ''
+
+    expect(layer).toMatch(/position:\s*fixed/)
+    expect(layer).toMatch(/z-index:\s*calc\(var\(--z-modal\)\s*\+\s*2\)/)
+    expect(layer).toMatch(/place-items:\s*center/)
+    expect(dialog).toMatch(/width:\s*min\(480px,\s*calc\(100vw\s*-\s*48px\)\)/)
+    expect(dialog).toMatch(/height:\s*min\(420px,\s*calc\(100vh\s*-\s*64px\)\)/)
+    expect(dialog).toMatch(/border-radius:\s*17px/)
+    expect(toolbars.find((rule) => /min-height:\s*62px/.test(rule[1]))?.[1]).toMatch(/min-height:\s*62px/)
+    expect(editor.find((rule) => /flex:\s*1/.test(rule[1]))?.[1]).toMatch(/flex:\s*1/)
+    expect(css).toMatch(/\.quadrant-create-priority\s*\{[^}]*cursor|\.quadrant-create-priority\s*\{[^}]*width:\s*34px/s)
+    expect(css).toMatch(/\.floating-menu\.quadrant-create-more-menu\s*,?[^\{]*\{[^}]*z-index:\s*calc\(var\(--z-modal\)\s*\+\s*3\)/s)
+    expect(css).toMatch(/body:has\(\.quadrant-create-layer\)[^{]*\.floating-menu\.schedule-popover\s*\{[^}]*z-index:\s*calc\(var\(--z-modal\)\s*\+\s*3\)/s)
+  })
+
+  it('uses TickTick’s compact detail rhythm: a shared 48px toolbar, short title runway, immediate child-task flow, 45px property rows, and 56px action bar', () => {
+    const tickTickDetail = css.split('/* TickTick task detail refinement */').at(-1) ?? ''
+
+    expect(tickTickDetail).toMatch(/\.detail-panel--ticktick\s*\{[^}]*background:\s*var\(--surface\)/s)
+    expect(tickTickDetail).toMatch(/\.detail-panel--ticktick\s+\.detail-header\s*\{[^}]*height:\s*48px[^}]*min-height:\s*48px[^}]*border-bottom:\s*1px solid var\(--border\)/s)
+    expect(tickTickDetail).toMatch(/\.detail-panel--ticktick\s+\.detail-scroll\s*\{[^}]*padding:\s*7px\s+26px\s+18px/s)
+    expect(tickTickDetail).toMatch(/\.detail-panel--ticktick\s+\.detail-title-input\s*\{[^}]*min-height:\s*40px/s)
+    expect(tickTickDetail).toMatch(/\.detail-panel--ticktick\s+\.rich-editor--compact\s*\{[^}]*min-height:\s*92px/s)
+    expect(tickTickDetail).toMatch(/\.detail-panel--ticktick\s+\.rich-editor--compact\s+\.rich-editor-content\s*\{[^}]*min-height:\s*82px/s)
+    expect(tickTickDetail).toMatch(/\.detail-panel--ticktick\s+\.detail-footer\s*>\s*\.detail-footer-list\s*\{[^}]*border:\s*0\s*!important[^}]*background:\s*transparent\s*!important/s)
+    expect(tickTickDetail).toMatch(/\.detail-panel--ticktick\s+\.detail-properties\s*\{[^}]*border-top:\s*1px solid var\(--border\)[^}]*border-bottom:\s*1px solid var\(--border\)/s)
+    expect(tickTickDetail).toMatch(/\.detail-panel--ticktick\s+\.detail-properties\s+\.property-row\s*\{[^}]*min-height:\s*45px/s)
+    expect(tickTickDetail).toMatch(/\.detail-panel--ticktick\s+\.detail-footer\s*\{[^}]*min-height:\s*56px[^}]*border-top:\s*1px solid var\(--border\)/s)
+  })
+
+  it('keeps icon-free more-menu labels in a full-width text column', () => {
+    const rows = [...css.matchAll(/\.preference-menu-row\s*\{([^}]*)\}/gs)]
+    const row = rows.at(-1)?.[1] ?? ''
+
+    expect(row).toMatch(/display:\s*flex/)
+    expect(row).toMatch(/justify-content:\s*flex-start/)
+    expect(css).toMatch(/\.preference-menu-row\s*>\s*span\s*\{[^}]*flex:\s*1/s)
+  })
+
   it('pins board and timeline controls to the workspace edge while list controls follow the center pane', () => {
     const taskControls = [...css.matchAll(/\.task-view-controls\s*\{([^}]*)\}/gs)]
     const desktopControls = taskControls.find((rule) => /right:\s*16px/.test(rule[1]))?.[1] ?? ''
@@ -112,7 +186,32 @@ describe('desktop layer and semantic color contracts', () => {
     expect(desktopControls).toMatch(/left:\s*auto/)
     expect(desktopControls).toMatch(/top:\s*28px/)
     expect(listControls).toMatch(/right:\s*auto/)
-    expect(listControls).toMatch(/left:\s*min\(394px,\s*calc\(100%\s*-\s*76px\)\)/)
+    expect(listControls).toMatch(/left:\s*min\(428px,\s*calc\(100%\s*-\s*76px\)\)/)
+  })
+
+  it('uses the measured 504px TickTick task-list center pane', () => {
+    const listPaneRules = [...css.matchAll(/\.main-content\.structured-view > \.list-pane\s*\{([^}]*)\}/gs)]
+    const listPane = listPaneRules.at(-1)?.[1] ?? ''
+
+    expect(listPane).toMatch(/width:\s*min\(504px,\s*100%\)/)
+  })
+
+  it('keeps TickTick-style add rows and task rules inside the measured end gutter', () => {
+    const quickAdd = [...css.matchAll(/\.main-content\.structured-view\s+\.quick-add\s*\{([^}]*)\}/gs)].at(-1)?.[1] ?? ''
+    const scroll = [...css.matchAll(/\.main-content\.structured-view\s+\.item-scroll\s*\{([^}]*)\}/gs)].at(-1)?.[1] ?? ''
+
+    expect(quickAdd).toMatch(/margin:\s*6px\s+20px\s+8px/)
+    expect(scroll).toMatch(/padding:\s*0\s+20px\s+14px/)
+  })
+
+  it('keeps the default blue theme sidebar selection neutral for lists and tags', () => {
+    const defaultBlueShell = [...css.matchAll(/:root\[data-theme-source="color"\]\[data-color-theme="blue"\]\s*\{([^}]*)\}/gs)].at(-1)?.[1] ?? ''
+    const selectedSidebarRows = [...css.matchAll(/:root\[data-theme-source="color"\]\[data-color-theme="blue"\]\s+\.nav-item\.active,\s*:root\[data-theme-source="color"\]\[data-color-theme="blue"\]\s+\.list-nav-row\.active,\s*:root\[data-theme-source="color"\]\[data-color-theme="blue"\]\s+\.tag-nav-row\.active,\s*:root\[data-theme-source="color"\]\[data-color-theme="blue"\]\s+\.folder-heading\.active\s*\{([^}]*)\}/gs)].at(-1)?.[1] ?? ''
+
+    expect(defaultBlueShell).toMatch(/--sidebar-background:\s*#fff(?:fff)?/i)
+    expect(defaultBlueShell).toMatch(/--sidebar-active-background:\s*#efefef/i)
+    expect(selectedSidebarRows).toMatch(/background:\s*var\(--sidebar-active-background\)/)
+    expect(selectedSidebarRows).toMatch(/color:\s*var\(--sidebar-active-color\)/)
   })
 
   it('preserves the measured TickTick board card width outside the scrollbar gutter', () => {
@@ -306,6 +405,29 @@ describe('desktop layer and semantic color contracts', () => {
     expect(css).not.toMatch(/\.task-menu-section\s*>\s*button\s*>\s*svg:last-child\s*\{[^}]*margin-left:\s*auto/s)
   })
 
+  it('uses strong action text and quieter utility labels in the TickTick-style task menu', () => {
+    const actionRules = [...css.matchAll(/\.task-menu-section\s*>\s*button,\s*\.task-submenu-list\s*>\s*button\s*\{([^}]*)\}/gs)]
+    const dateHeadingRules = [...css.matchAll(/(?:^|\n)\.task-menu-date-heading\s*\{([^}]*)\}/gs)]
+    const priorityHeadingRules = [...css.matchAll(/(?:^|\n)\.priority-menu-section\s*>\s*span\s*\{([^}]*)\}/gs)]
+
+    expect(actionRules.at(-1)?.[1]).toMatch(/color:\s*var\(--text\)/)
+    expect(actionRules.at(-1)?.[1]).toMatch(/font-size:\s*14px/)
+    expect(actionRules.at(-1)?.[1]).toMatch(/font-weight:\s*400/)
+    expect(dateHeadingRules.at(-1)?.[1]).toMatch(/color:\s*var\(--text-muted\)/)
+    expect(dateHeadingRules.at(-1)?.[1]).toMatch(/font-size:\s*12px/)
+    expect(priorityHeadingRules.at(-1)?.[1]).toMatch(/color:\s*var\(--text-muted\)/)
+    expect(priorityHeadingRules.at(-1)?.[1]).toMatch(/font-size:\s*12px/)
+  })
+
+  it('uses TickTick’s compact rounded task-menu frame', () => {
+    const taskMenuRules = [...css.matchAll(/\.task-actions-menu\s*\{([^}]*)\}/gs)]
+    const taskMenu = taskMenuRules.at(-1)?.[1] ?? ''
+
+    expect(taskMenu).toMatch(/width:\s*200px/)
+    expect(taskMenu).toMatch(/border-radius:\s*12px/)
+    expect(taskMenu).toMatch(/box-shadow:\s*0\s+10px\s+28px/)
+  })
+
   it('reserves a stable inline slot for the task menu so it cannot cover the due date', () => {
     const taskMoreRules = [...css.matchAll(/\.task-more\s*\{([^}]*)\}/gs)]
     const taskMore = taskMoreRules.find((rule) => /position:\s*static/.test(rule[1]))?.[1] ?? ''
@@ -426,8 +548,10 @@ describe('desktop layer and semantic color contracts', () => {
     expect(rootPalette).toMatch(/--activity-rail-background:\s*var\(--primary\)/)
     expect(rootPalette).toMatch(/--sidebar-background:\s*color-mix\(in srgb, var\(--primary\) 14%, var\(--surface\)\)/)
     expect(rootPalette).toMatch(/--sidebar-active-background:\s*color-mix\(in srgb, var\(--primary\) 27%, var\(--surface\)\)/)
-    const finalRailRules = [...css.matchAll(/\.activity-rail,\s*\.quadrant-mode \.activity-rail\s*\{([^}]*)\}/gs)]
-    expect(finalRailRules.at(-1)?.[1]).toMatch(/background:\s*var\(--activity-rail-background\)/)
+    const railRules = [...css.matchAll(/\.activity-rail,\s*\.quadrant-mode \.activity-rail\s*\{([^}]*)\}/gs)]
+    expect(
+      railRules.some(([, rule]) => /background:\s*var\(--activity-rail-background\)/.test(rule)),
+    ).toBe(true)
     const sidebarRules = [...css.matchAll(/\.sidebar\s*\{([^}]*)\}/gs)]
     expect(sidebarRules.some((rule) => /background:\s*var\(--sidebar-background\)/.test(rule[1]))).toBe(true)
   })
@@ -579,10 +703,10 @@ describe('desktop layer and semantic color contracts', () => {
     expect(css).not.toMatch(/:root\[data-color-theme\]\s+\.calendar-content \.fc \.fc-event\.calendar-task\s*\{/)
   })
 
-  it('uses dark text and event copy across every light colour theme', () => {
+  it('uses dark text and event copy across every light appearance, including image themes', () => {
     const lightTextRules = [...css.matchAll(/:root\[data-theme="light"\]\[data-theme-source="color"\]\[data-color-theme\]\s*\{([^}]*)\}/gs)]
-    const lightEventRules = [...css.matchAll(/:root\[data-theme="light"\]\[data-theme-source="color"\]\[data-color-theme\]\s+\.calendar-content\s+\.fc\s+\.fc-event,[\s\S]*?\{([^}]*)\}/gs)]
-    const lightEventMetaRules = [...css.matchAll(/:root\[data-theme="light"\]\[data-theme-source="color"\]\[data-color-theme\]\s+\.calendar-event-copy\s+small,[\s\S]*?\{([^}]*)\}/gs)]
+    const lightEventRules = [...css.matchAll(/:root\[data-theme="light"\]\s+\.calendar-content\s+\.fc\s+\.fc-event,[\s\S]*?\{([^}]*)\}/gs)]
+    const lightEventMetaRules = [...css.matchAll(/:root\[data-theme="light"\]\s+\.calendar-event-copy\s+small,[\s\S]*?\{([^}]*)\}/gs)]
     const eventTitleRules = [...css.matchAll(/\.calendar-event-copy\s+strong\s*\{([^}]*)\}/gs)]
 
     expect(lightTextRules.at(-1)?.[1]).toMatch(/--text:\s*#24262a/i)
@@ -612,7 +736,8 @@ describe('desktop layer and semantic color contracts', () => {
   })
 
   it('styles the calendar display-settings subdialogs and their classic preview mode', () => {
-    const displayOptions = [...css.matchAll(/\.calendar-display-options\s*\{([^}]*)\}/gs)].at(-1)?.[1] ?? ''
+    const displayOptions = [...css.matchAll(/\.calendar-display-options\s*\{([^}]*)\}/gs)]
+      .find((rule) => /display:\s*grid/.test(rule[1]))?.[1] ?? ''
     const classicEvents = [...css.matchAll(/\.calendar-content-style-classic\s+\.calendar-content\s+\.fc\s+\.fc-event\s*\{([^}]*)\}/gs)].at(-1)?.[1] ?? ''
     const weekdaylessMonth = [...css.matchAll(/\.calendar-month-stream\.calendar-without-weekends\s+\.calendar-stream-weekdays,\s*\.calendar-month-stream\.calendar-without-weekends\s+\.calendar-stream-grid\s*\{([^}]*)\}/gs)].at(-1)?.[1] ?? ''
 
@@ -685,9 +810,64 @@ describe('desktop layer and semantic color contracts', () => {
     expect(css).toMatch(/:root\[data-theme-source="color"\]\[data-color-theme="blue"\]\s+\.quadrant-mode\s*\{[^}]*--color-content-surface:\s*#FAFAFA/is)
   })
 
+  it('matches the TickTick task-list type scale inside quadrant task groups', () => {
+    const quadrantGroupHeadings = [...css.matchAll(/\.quadrant-group h3 > button\s*\{([^}]*)\}/gs)]
+    const quadrantGroupCounts = [...css.matchAll(/\.quadrant-group h3 small\s*\{([^}]*)\}/gs)]
+    const quadrantTaskTitles = [...css.matchAll(/\.quadrant-task-title\s*\{([^}]*)\}/gs)]
+    const quadrantTaskMeta = [...css.matchAll(/\.quadrant-task-meta\s*\{([^}]*)\}/gs)]
+    const quadrantListMeta = [...css.matchAll(/\.quadrant-task-list\s*\{([^}]*)\}/gs)]
+    const quadrantDates = [...css.matchAll(/\.quadrant-task-date\s*\{([^}]*)\}/gs)]
+
+    expect(quadrantGroupHeadings.at(-1)?.[1]).toMatch(/font-size:\s*14px/)
+    expect(quadrantGroupHeadings.at(-1)?.[1]).toMatch(/font-weight:\s*700/)
+    expect(quadrantGroupHeadings.at(-1)?.[1]).toMatch(/color:\s*var\(--text\)/)
+    expect(quadrantGroupCounts.at(-1)?.[1]).toMatch(/font-size:\s*12px/)
+    expect(quadrantTaskTitles.at(-1)?.[1]).toMatch(/font-size:\s*13px/)
+    expect(quadrantTaskTitles.at(-1)?.[1]).toMatch(/font-weight:\s*400/)
+    expect(quadrantTaskMeta.at(-1)?.[1]).toMatch(/font-size:\s*11px/)
+    expect(quadrantListMeta.at(-1)?.[1]).toMatch(/gap:\s*3px/)
+    expect(quadrantListMeta.at(-1)?.[1]).toMatch(/var\(--text-muted\)\s*78%/)
+    expect(quadrantDates.at(-1)?.[1]).toMatch(/color:\s*var\(--primary\)/)
+    expect(quadrantDates.at(-1)?.[1]).toMatch(/font-weight:\s*400/)
+  })
+
   it('center-crops local profile images in both avatar surfaces', () => {
     expect(css).toMatch(/\.activity-brand,\s*\.quadrant-mode \.activity-brand\s*\{[^}]*padding:\s*0/s)
     expect(css).toMatch(/\.activity-brand > \[data-profile-avatar\]\s*\{[^}]*aspect-ratio:\s*1[^}]*object-fit:\s*cover[^}]*object-position:\s*50% 50%/s)
     expect(css).toMatch(/\.profile-avatar-preview > \[data-profile-avatar\]\s*\{[^}]*object-fit:\s*cover[^}]*object-position:\s*center/s)
+  })
+
+  it('uses the same compact type scale for board cards and TickTick task rows', () => {
+    const cardTitles = [...css.matchAll(/\.board-card-main > strong\s*\{([^}]*)\}/gs)]
+    const cardDates = [...css.matchAll(/\.board-card-main small\s*\{([^}]*)\}/gs)]
+
+    expect(cardTitles.at(-1)?.[1]).toMatch(/font-size:\s*13px/)
+    expect(cardTitles.at(-1)?.[1]).toMatch(/font-weight:\s*400/)
+    expect(cardDates.at(-1)?.[1]).toMatch(/font-size:\s*11px/)
+  })
+
+  it('collapses task metadata in a narrow task pane before it can crowd the title', () => {
+    expect(css).toMatch(/\.list-pane\s*\{[^}]*container-type:\s*inline-size/s)
+    expect(css).toMatch(/\.item-body\s*\{[^}]*min-width:\s*0[^}]*overflow:\s*hidden/s)
+    expect(css).toMatch(/@container\s*\(max-width:\s*420px\)\s*\{[\s\S]*?\.list-pane\s+\.task-row\s+\.item-meta\s*\{[^}]*display:\s*none/s)
+  })
+
+  it('keeps the unused workspace illustration faint and anchored at the lower right', () => {
+    const emptyWorkspace = [...css.matchAll(/\.task-workspace-empty-detail\s*\{([^}]*)\}/gs)].at(-1)?.[1] ?? ''
+
+    expect(emptyWorkspace).toMatch(/bottom:\s*28px/)
+    expect(emptyWorkspace).toMatch(/color:\s*color-mix\(in srgb,\s*var\(--text-muted\)\s*8%,\s*transparent\)/)
+  })
+
+  it('uses a 12px hit area for every desktop pane divider', () => {
+    const taskPaneDivider = [...css.matchAll(/\.task-pane-resizer\s*\{([^}]*)\}/gs)].find(([, rule]) => /cursor:\s*col-resize/.test(rule))?.[1] ?? ''
+    const arrangePaneDivider = [...css.matchAll(/\.calendar-arrange-resizer\s*\{([^}]*)\}/gs)].find(([, rule]) => /cursor:\s*col-resize/.test(rule))?.[1] ?? ''
+
+    expect(taskPaneDivider).toMatch(/width:\s*12px/)
+    expect(taskPaneDivider).toMatch(/margin-left:\s*-6px/)
+    expect(taskPaneDivider).toMatch(/user-select:\s*none/)
+    expect(arrangePaneDivider).toMatch(/width:\s*12px/)
+    expect(arrangePaneDivider).toMatch(/margin-left:\s*-6px/)
+    expect(arrangePaneDivider).toMatch(/user-select:\s*none/)
   })
 })

@@ -160,7 +160,26 @@ describe('ListPane task rows', () => {
   it('keeps today tasks under the TickTick-style date heading', () => {
     const today = dateKeyInTimeZone(new Date(), 'Asia/Shanghai')
     render(<ListPane title="今天" view="today" loading={false} tasks={[{ ...task, localDate: today }]} notes={[]} lists={[]} tags={[]} sections={[]} groupMode="none" weekStartsOn={1} timeZone="Asia/Shanghai" contentType="task" showCompletedSection={false} completedCollapsed={false} onToggleCompletedCollapsed={vi.fn()} selection={null} onSelect={vi.fn()} onCreateTask={vi.fn()} onCreateNote={vi.fn()} onToggleCompletion={vi.fn()} onUpdateTask={vi.fn()} onRemoveTask={vi.fn()} onRestoreTask={vi.fn()} onOpenSubtask={vi.fn()} onReorder={vi.fn()} onRelocate={vi.fn()} onCreateSection={vi.fn()} onUpdateSection={vi.fn()} onRemoveSection={vi.fn()} onEmptyTrash={vi.fn()} />)
-    expect(screen.getByText(/^今天，周/)).toBeInTheDocument()
+    expect(document.querySelector('.task-group-heading > span')?.textContent).toBe('今天')
+  })
+
+  it('keeps the weekday in the recent-seven today heading', () => {
+    const today = dateKeyInTimeZone(new Date(), 'Asia/Shanghai')
+    renderCompletedList({ view: 'next7', title: '最近7天', showCompletedSection: false, tasks: [{ ...task, localDate: today }] })
+
+    expect(document.querySelector('.task-group-heading > span')?.textContent).toMatch(/^今天，周/)
+  })
+
+  it('uses TickTick’s tomorrow label in the recent-seven heading', () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-07-26T04:00:00.000Z'))
+    try {
+      renderCompletedList({ view: 'next7', title: '最近7天', showCompletedSection: false, tasks: [{ ...task, localDate: '2026-07-27' }] })
+
+      expect(document.querySelector('.task-group-heading > span')?.textContent).toBe('明天，周一')
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('groups overdue smart-list tasks under the overdue heading before today', () => {
@@ -177,11 +196,44 @@ describe('ListPane task rows', () => {
         ]
       })
 
-      const overdueHeading = screen.getByText('已逾期')
+      const overdueHeading = screen.getByText('已过期')
       const overdueTask = screen.getByText('昨天未完成')
-      const todayHeading = screen.getByText(/^今天，周/)
+      const todayHeading = [...document.querySelectorAll('.task-group-heading > span')].find((element) => element.textContent === '今天')
+      expect(todayHeading).toBeTruthy()
       expect(overdueHeading.compareDocumentPosition(overdueTask) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-      expect(overdueTask.compareDocumentPosition(todayHeading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+      expect(overdueTask.compareDocumentPosition(todayHeading!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('postpones only overdue smart-list tasks to today from the overdue heading', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-07-19T02:00:00.000Z'))
+    try {
+      const onUpdateTask = vi.fn(async () => undefined)
+      const overdue = { ...task, id: 'overdue-postpone', title: '昨天未完成', localDate: '2026-07-18' }
+      const today = { ...task, id: 'today-keep', title: '今天任务', localDate: '2026-07-19' }
+      renderCompletedList({
+        view: 'today',
+        title: '今天',
+        showCompletedSection: false,
+        tasks: [overdue, today],
+        onUpdateTask
+      })
+
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: '将全部过期任务顺延到今天' }))
+        await Promise.resolve()
+      })
+
+      expect(onUpdateTask).toHaveBeenCalledWith(overdue, {
+        allDay: true,
+        localDate: '2026-07-19',
+        startAt: null,
+        dueAt: '2026-07-19T15:59:59.999Z'
+      })
+      expect(onUpdateTask).toHaveBeenCalledTimes(1)
     } finally {
       vi.useRealTimers()
     }
@@ -197,12 +249,34 @@ describe('ListPane task rows', () => {
   })
 
   it('keeps list attribution for a smart list task row', () => {
-    renderCompletedList({
+    const { container } = renderCompletedList({
       view: 'today',
-      lists: [{ id: 'inbox', folderId: null, name: '工作任务', color: '#3974F6', icon: 'work', contentType: 'task', viewType: 'list', position: 1, system: false, itemCount: 1, smartVisibility: 'all' }]
+      tasks: [{ ...task, listId: 'work' }],
+      lists: [{ id: 'work', folderId: null, name: '工作任务', color: '#3974F6', icon: 'work', contentType: 'task', viewType: 'list', position: 1, system: false, itemCount: 1, smartVisibility: 'all' }]
     })
 
-    expect(screen.getAllByText('工作任务')).toHaveLength(2)
+    expect(screen.getByText('工作任务')).toBeInTheDocument()
+    expect(container.querySelector('.list-meta .list-semantic-icon')).toHaveAttribute('aria-hidden', 'true')
+  })
+
+  it('keeps the inbox source as text-only in smart task metadata', () => {
+    const { container } = renderCompletedList({
+      view: 'today',
+      lists: [{ id: 'inbox', folderId: null, name: '收集箱', color: '#3974F6', icon: 'inbox', contentType: 'mixed', viewType: 'list', position: 0, system: true, itemCount: 1, smartVisibility: 'all' }]
+    })
+
+    const metadata = container.querySelector('.list-meta')!
+    expect(metadata).toHaveTextContent('收集箱')
+    expect(metadata.querySelector('.list-semantic-icon')).toBeNull()
+  })
+
+  it('uses the shared workspace glyph instead of a redundant inbox icon in the inbox header', () => {
+    const inbox = { id: 'inbox', folderId: null, name: '收集箱', color: '#3974F6', icon: 'inbox' as const, contentType: 'mixed' as const, viewType: 'list' as const, position: 0, system: true, itemCount: 1, smartVisibility: 'all' as const }
+    const { container } = renderCompletedList({ view: 'inbox', title: '收集箱', activeList: inbox, lists: [inbox] })
+
+    const headerMark = container.querySelector('.list-header-mark')!
+    expect(headerMark.querySelector('[data-ticktick-workspace-glyph="navigation"]')).toBeInTheDocument()
+    expect(headerMark.querySelector('.list-semantic-icon')).toBeNull()
   })
 
   it('matches TickTick’s Today empty state without a generic add-task CTA', () => {
@@ -236,6 +310,39 @@ describe('ListPane task rows', () => {
     fireEvent.contextMenu(row!, { clientX: 420, clientY: 180 })
     expect(await screen.findByRole('menu', { name: '任务操作：任务 A' })).toBeInTheDocument()
     expect(screen.getByRole('menuitem', { name: '添加子任务' })).toBeInTheDocument()
+  })
+
+  it('adds child tasks inline under the expanded parent instead of opening the detail properties', async () => {
+    const parent = { ...task, id: 'parent', title: '水电费', position: 1 }
+    const existingChild = { ...task, id: 'existing-child', title: '已有子任务', parentTaskId: parent.id, parentPath: [{ id: parent.id, title: parent.title }], position: 2 }
+    const onCreateTask = vi.fn(async () => undefined)
+    render(<ListPane title="今天" view="today" loading={false} tasks={[parent, existingChild]} notes={[]} lists={[]} tags={[]} sections={[]} groupMode="none" weekStartsOn={1} timeZone="Asia/Shanghai" contentType="task" showCompletedSection={false} completedCollapsed={false} onToggleCompletedCollapsed={vi.fn()} selection={null} onSelect={vi.fn()} onCreateTask={onCreateTask} onCreateNote={vi.fn()} onToggleCompletion={vi.fn()} onUpdateTask={vi.fn()} onRemoveTask={vi.fn()} onRestoreTask={vi.fn()} onOpenSubtask={vi.fn()} onReorder={vi.fn()} onRelocate={vi.fn()} onCreateSection={vi.fn()} onUpdateSection={vi.fn()} onRemoveSection={vi.fn()} onEmptyTrash={vi.fn()} />)
+
+    const parentRow = screen.getByRole('button', { name: '水电费' }).parentElement
+    expect(parentRow).not.toBeNull()
+    fireEvent.contextMenu(parentRow!, { clientX: 420, clientY: 180 })
+    fireEvent.click(await screen.findByRole('menuitem', { name: '添加子任务' }))
+
+    const input = await screen.findByRole('textbox', { name: '添加子任务：水电费' })
+    expect(input.closest('.inline-subtask-row')).toHaveAttribute('data-parent-task-id', 'parent')
+    expect(screen.queryByRole('group', { name: '任务属性' })).not.toBeInTheDocument()
+    fireEvent.change(input, { target: { value: '缴费' } })
+    fireEvent.keyDown(input, { key: 'Enter' })
+    await waitFor(() => expect(onCreateTask).toHaveBeenCalledWith({ title: '缴费', listId: 'inbox', sectionId: null, parentTaskId: 'parent', startAt: null, dueAt: null, allDay: false, localDate: null, timezone: 'Asia/Shanghai' }))
+  })
+
+  it('keeps child tasks directly beneath the parent and toggles them from the left tree arrow', () => {
+    const parent = { ...task, id: 'parent', title: '水电费', position: 1 }
+    const child = { ...task, id: 'child', title: '222', parentTaskId: parent.id, parentPath: [{ id: parent.id, title: parent.title }], position: 2 }
+    render(<ListPane title="今天" view="today" loading={false} tasks={[parent, child]} notes={[]} lists={[]} tags={[]} sections={[]} groupMode="none" weekStartsOn={1} timeZone="Asia/Shanghai" contentType="task" showCompletedSection={false} completedCollapsed={false} onToggleCompletedCollapsed={vi.fn()} selection={null} onSelect={vi.fn()} onCreateTask={vi.fn()} onCreateNote={vi.fn()} onToggleCompletion={vi.fn()} onUpdateTask={vi.fn()} onRemoveTask={vi.fn()} onRestoreTask={vi.fn()} onOpenSubtask={vi.fn()} onReorder={vi.fn()} onRelocate={vi.fn()} onCreateSection={vi.fn()} onUpdateSection={vi.fn()} onRemoveSection={vi.fn()} onEmptyTrash={vi.fn()} />)
+
+    const treeToggle = screen.getByRole('button', { name: '收起子任务' })
+    expect(screen.getByTitle('222')).toBeInTheDocument()
+    fireEvent.click(treeToggle)
+    expect(screen.queryByTitle('222')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '展开子任务' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '展开子任务' }))
+    expect(screen.getByTitle('222')).toBeInTheDocument()
   })
 })
 

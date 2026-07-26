@@ -312,7 +312,7 @@ describe('SettingsDialog', () => {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     render(<QueryClientProvider client={queryClient}><SettingsDialog open settings={settings} onClose={vi.fn()} onChanged={vi.fn()} /></QueryClientProvider>)
 
-    for (const label of ['默认', '晴蓝', '松石', '秘青', '蒹葭', '杏黄', '桃夭', '暮山紫', '沉香', '藏蓝', '灰色']) {
+    for (const label of ['默认', '晴蓝', '松石', '秘青', '蒹葭', '杏黄', '桃夭', '暮山紫', '沉香', '藏蓝', '灰色', '绯红', '朱砂', '银杏', '青柠', '竹青', '霁蓝', '靛青', '梅紫', '葡萄', '藕荷', '珊瑚']) {
       expect(screen.getByRole('button', { name: `${label}主题` })).toBeVisible()
     }
     fireEvent.click(screen.getByRole('button', { name: '秘青主题' }))

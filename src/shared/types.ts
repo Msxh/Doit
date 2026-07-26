@@ -842,6 +842,7 @@ export interface DoitAPI {
   filters: {
     list(): Promise<Result<FilterDTO[]>>
     create(name: string, expression: FilterExpression): Promise<Result<FilterDTO>>
+    duplicate(id: ID): Promise<Result<FilterDTO>>
     update(id: ID, patch: Partial<Pick<FilterDTO, 'name' | 'expression' | 'position' | 'pinned'>>): Promise<Result<FilterDTO>>
     remove(id: ID): Promise<Result<void>>
     preview(expression: FilterExpression, limit?: number): Promise<Result<TaskDTO[]>>
@@ -929,8 +930,8 @@ export interface DoitAPI {
     close(): void
     show(): void
     openStickyTask(id: ID): Promise<Result<void>>
-    openScope(kind: 'list' | 'tag', id: ID): Promise<Result<void>>
-    scopeContext(): Promise<Result<{ kind: 'list' | 'tag'; id: ID } | null>>
+    openScope(kind: 'list' | 'tag' | 'filter', id: ID): Promise<Result<void>>
+    scopeContext(): Promise<Result<{ kind: 'list' | 'tag' | 'filter'; id: ID } | null>>
   }
   events: {
     rendererReady(): void

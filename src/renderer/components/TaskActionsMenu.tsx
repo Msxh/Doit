@@ -30,7 +30,7 @@ interface Props {
   onSkipOccurrence?: (occurrenceKey: string) => Promise<unknown>
   onRestore: () => Promise<unknown>
   onRemove: () => Promise<unknown>
-  onOpenSubtask: () => void
+  onOpenSubtask?: () => void
   onStartFocus?: (mode: 'pomodoro' | 'stopwatch') => Promise<unknown>
   onDuplicate?: () => Promise<unknown>
   onCopyLink?: () => Promise<unknown>
@@ -169,7 +169,6 @@ export default function TaskActionsMenu(props: Props) {
     if (list.contentType !== 'task' && list.contentType !== 'mixed') return false
     return list.name.toLocaleLowerCase().includes(moveSearch.trim().toLocaleLowerCase())
   })
-  const dateSummary = taskMenuDateSummary(props.task, props.timeZone)
   const occurrenceKey = currentTaskOccurrenceKey(props.task)
 
   return (
@@ -177,7 +176,7 @@ export default function TaskActionsMenu(props: Props) {
       <FloatingMenu anchor={props.anchor} anchorPoint={props.anchorPoint} anchorPointPlacement="below-point" treeId={treeId} className="task-actions-menu" label={`任务操作：${props.task.title}`} onClose={handleClose}>
         {props.task.status === 'active' && <>
           <div className={`task-menu-section task-menu-dates${props.task.startAt || props.task.dueAt || props.task.localDate ? ' has-date' : ''}`} aria-label="日期快捷方式">
-            <div className="task-menu-date-heading"><span>日期</span>{dateSummary && <small>{dateSummary}</small>}</div>
+            <div className="task-menu-date-heading"><span>日期</span></div>
             <div>
               <button role="menuitem" aria-label="今天" title="今天" onClick={() => void update(buildDateShortcutPatch('today', new Date(), props.weekStartsOn, props.timeZone))}><Sun size={20} /></button>
               <button role="menuitem" aria-label="明天" title="明天" onClick={() => void update(buildDateShortcutPatch('tomorrow', new Date(), props.weekStartsOn, props.timeZone))}><Sunrise size={20} /></button>
@@ -204,8 +203,7 @@ export default function TaskActionsMenu(props: Props) {
         )}
 
         <div className="task-menu-section task-menu-actions">
-          {props.task.status === 'active' && <button role="menuitem" onClick={() => void run(props.onComplete)}><Check size={16} />完成</button>}
-          {props.task.status === 'active' && <button role="menuitem" onClick={() => { props.anchor.focus(); props.onOpenSubtask(); closeTree() }}><ListPlus size={16} />添加子任务</button>}
+          {props.task.status === 'active' && props.onOpenSubtask && <button role="menuitem" onClick={() => { props.anchor.focus(); props.onOpenSubtask?.(); closeTree() }}><ListPlus size={16} />添加子任务</button>}
           {props.task.status === 'active' && props.task.parentTaskId && <button role="menuitem" onClick={() => void run(() => props.onRelocate ? props.onRelocate({ parentTaskId: null }) : Promise.resolve())}><CornerUpLeft size={16} />移出父任务</button>}
           {props.task.status === 'active' && <button role="menuitem" onClick={() => void update({ pinned: !props.task.pinned })}>{props.task.pinned ? <PinOff size={16} /> : <Pin size={16} />}{props.task.pinned ? '取消置顶' : '置顶'}</button>}
           {props.task.status === 'active' && props.onAbandon && <button role="menuitem" onClick={() => void run(props.onAbandon!)}><Ban size={16} />放弃</button>}

@@ -39,10 +39,17 @@ interface Props {
   onCreateTag?: (name: string) => Promise<TagDTO>
 }
 
-const DAY_COLUMN_WIDTH = 104
+const DAY_COLUMN_WIDTH = 92
 const WEEK_COLUMN_WIDTH = 46
-const DEFAULT_DAY_COLUMNS = 8
+const DEFAULT_DAY_COLUMNS = 9
 const DEFAULT_WEEK_COLUMNS = 18
+
+export function timelineVisibleColumns(scale: TimelineScale, gridWidth: number): number {
+  if (!gridWidth) return scale === 'day' ? DEFAULT_DAY_COLUMNS : DEFAULT_WEEK_COLUMNS
+  const target = scale === 'day' ? DAY_COLUMN_WIDTH : WEEK_COLUMN_WIDTH
+  const minimum = scale === 'day' ? 4 : 7
+  return Math.max(minimum, Math.floor(gridWidth / target))
+}
 
 export default function TimelineView({ title, scope, activeList = null, tasks, lists = [], sections = [], tags = [], settings, groupMode = 'none', timelineScale, loading, onTimelineScaleChange, onSelect, weekStartsOn = 0, timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone, onUpdate, onRelocate, onToggleCompletion, onAbandonTask, onSkipTaskOccurrence, onRestoreTask, onRemoveTask, onOpenSubtask, onStartTaskFocus, onDuplicateTask, onCopyTaskLink, onOpenTaskStickyNote, onConvertTaskToNote, onCreateTag }: Props) {
   const gridRef = useRef<HTMLDivElement>(null)
@@ -56,12 +63,7 @@ export default function TimelineView({ title, scope, activeList = null, tasks, l
   const [menuState, setMenuState] = useState<TaskViewMenuState | null>(null)
   const scopeKey = useMemo(() => JSON.stringify(scope), [scope])
   const today = dateKeyInTimeZone(new Date(), timeZone)
-  const visibleDays = useMemo(() => {
-    if (!gridWidth) return timelineScale === 'day' ? DEFAULT_DAY_COLUMNS : DEFAULT_WEEK_COLUMNS
-    const target = timelineScale === 'day' ? DAY_COLUMN_WIDTH : WEEK_COLUMN_WIDTH
-    const minimum = timelineScale === 'day' ? 4 : 7
-    return Math.max(minimum, Math.floor(gridWidth / target))
-  }, [gridWidth, timelineScale])
+  const visibleDays = useMemo(() => timelineVisibleColumns(timelineScale, gridWidth), [gridWidth, timelineScale])
   const model = useMemo(() => buildTimelineModel(tasks, new Date(), timeZone), [tasks, timeZone])
   const timelineWindow = useMemo(() => buildTimelineWindow(rangeStart, visibleDays), [rangeStart, visibleDays])
   const effectiveGroupMode = groupMode === 'time' ? 'none' : groupMode
@@ -141,7 +143,7 @@ export default function TimelineView({ title, scope, activeList = null, tasks, l
       <header className="list-header timeline-list-header">
         <div className="list-header-copy">
           <span className="list-header-mark" aria-hidden="true"><WorkspaceGlyph /></span>
-          {activeList && <span className="timeline-list-header-identity" aria-hidden="true"><ListIcon icon={activeList.icon} color={activeList.color} size={20} decorative /></span>}
+          {activeList?.id !== 'inbox' && activeList && <span className="timeline-list-header-identity" aria-hidden="true"><ListIcon icon={activeList.icon} color={activeList.color} size={20} decorative /></span>}
           <h1 id="timeline-title" data-detail-focus-fallback tabIndex={-1}>{title}</h1>
         </div>
       </header>

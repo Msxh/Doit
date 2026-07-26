@@ -34,7 +34,7 @@ export function groupTasks(tasks: TaskDTO[], mode: GroupMode, sections: SectionD
   const tomorrow = addCalendarDays(today, 1)
   const next7 = addCalendarDays(today, 7)
   const buckets = [
-    { id: 'time:overdue', title: '已逾期', value: 'overdue', accepts: (date: string | null) => Boolean(date && date < today) },
+    { id: 'time:overdue', title: '已过期', value: 'overdue', accepts: (date: string | null) => Boolean(date && date < today) },
     { id: 'time:today', title: '今天', value: 'today', accepts: (date: string | null) => date === today },
     { id: 'time:tomorrow', title: '明天', value: 'tomorrow', accepts: (date: string | null) => date === tomorrow },
     { id: 'time:next7', title: '未来 7 天', value: 'next7', accepts: (date: string | null) => Boolean(date && date > tomorrow && date <= next7) },
@@ -42,6 +42,47 @@ export function groupTasks(tasks: TaskDTO[], mode: GroupMode, sections: SectionD
     { id: 'time:none', title: '无日期', value: null, accepts: (date: string | null) => !date }
   ]
   return ordered(buckets.map((bucket) => ({ id: bucket.id, title: bucket.title, value: bucket.value, tasks: tasks.filter((task) => bucket.accepts(taskDate(task, timeZone))) })))
+}
+
+/**
+ * TickTick smart views place a date span only once: a span that is still
+ * active today belongs in 今天, even when its first day is in the past.
+ * Finished spans remain in 已过期. Future spans use their start day.
+ */
+export function groupSmartTimeTasks(tasks: TaskDTO[], timeZone: string, now = new Date()): TaskGroup[] {
+  const buckets: Array<Pick<TaskGroup, 'id' | 'title' | 'value'>> = [
+    { id: 'time:overdue', title: '已过期', value: 'overdue' },
+    { id: 'time:today', title: '今天', value: 'today' },
+    { id: 'time:tomorrow', title: '明天', value: 'tomorrow' },
+    { id: 'time:next7', title: '未来 7 天', value: 'next7' },
+    { id: 'time:future', title: '以后', value: 'future' },
+    { id: 'time:none', title: '无日期', value: null }
+  ]
+  return ordered(buckets.map((bucket) => ({
+    ...bucket,
+    tasks: tasks.filter((task) => smartTaskTimeGroup(task, timeZone, now) === bucket.value)
+  })))
+}
+
+export function smartTaskTimeGroup(task: TaskDTO, timeZone: string, now = new Date()): string | null {
+  const displayDate = smartTaskDisplayDate(task, timeZone, now)
+  if (!displayDate) return null
+  const today = dateKeyInTimeZone(now, timeZone)
+  const tomorrow = addCalendarDays(today, 1)
+  const next7 = addCalendarDays(today, 7)
+  if (displayDate === 'overdue') return 'overdue'
+  if (displayDate === today) return 'today'
+  if (displayDate === tomorrow) return 'tomorrow'
+  if (displayDate <= next7) return 'next7'
+  return 'future'
+}
+
+export function smartTaskDisplayDate(task: TaskDTO, timeZone: string, now = new Date()): string | null {
+  const range = taskDateRange(task, timeZone)
+  if (!range) return null
+  const today = dateKeyInTimeZone(now, timeZone)
+  if (range.end < today) return 'overdue'
+  return range.start <= today ? today : range.start
 }
 
 export function createdDateGroupTitle(localDate: string, timeZone: string, now = new Date()): string {
@@ -79,4 +120,11 @@ function ordered(groups: TaskGroup[]): TaskGroup[] {
 
 function taskDate(task: TaskDTO, timeZone: string): string | null {
   return task.localDate ?? (task.dueAt ? dateKeyInTimeZone(new Date(task.dueAt), timeZone) : task.startAt ? dateKeyInTimeZone(new Date(task.startAt), timeZone) : null)
+}
+
+function taskDateRange(task: TaskDTO, timeZone: string): { start: string; end: string } | null {
+  const start = task.localDate ?? (task.startAt ? dateKeyInTimeZone(new Date(task.startAt), timeZone) : task.dueAt ? dateKeyInTimeZone(new Date(task.dueAt), timeZone) : null)
+  const end = task.dueAt ? dateKeyInTimeZone(new Date(task.dueAt), timeZone) : task.localDate ?? (task.startAt ? dateKeyInTimeZone(new Date(task.startAt), timeZone) : null)
+  if (!start || !end) return null
+  return start <= end ? { start, end } : { start: end, end: start }
 }

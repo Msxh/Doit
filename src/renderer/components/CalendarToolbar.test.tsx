@@ -24,6 +24,17 @@ describe('CalendarToolbar', () => {
     expect(callbacks.onChangeView).toHaveBeenCalledWith('week')
   })
 
+  it('ports the calendar more menu above the calendar grid', () => {
+    render(<CalendarToolbar title="2026年7月" activeView="month" calendarNavigationOpen showLunar showHolidays lists={[]} hiddenListIds={new Set()} arranging={false} {...callbacks} />)
+
+    fireEvent.click(screen.getByRole('button', { name: '更多日历操作' }))
+
+    const menu = screen.getByRole('menu')
+    expect(menu).toHaveClass('floating-menu', 'calendar-more-menu')
+    expect(menu.parentElement).toBe(document.body)
+    expect(screen.getByRole('menuitem', { name: '显示设置' })).toBeVisible()
+  })
+
   it('opens interactive colour and style settings and reports display preference changes', () => {
     const onCalendarColorModeChange = vi.fn()
     const onCalendarContentStyleChange = vi.fn()
@@ -40,6 +51,8 @@ describe('CalendarToolbar', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '更多日历操作' }))
     fireEvent.click(screen.getByRole('menuitem', { name: '显示设置' }))
+    const settingsDialog = screen.getByRole('dialog', { name: '日历显示设置' })
+    expect(settingsDialog.closest('.calendar-display-backdrop')?.parentElement).toBe(document.body)
     fireEvent.click(screen.getByRole('button', { name: '颜色' }))
     expect(screen.getByRole('dialog', { name: '日历颜色设置' })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('combobox', { name: '选择任务显示方式' }))

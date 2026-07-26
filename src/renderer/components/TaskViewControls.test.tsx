@@ -34,9 +34,9 @@ describe('TaskViewControls section entry', () => {
     expect(notes.container.firstElementChild).toHaveClass('list-layout-controls')
   })
 
-  it('disables the timeline layout for recent seven days without writing a preference', () => {
+  it.each(['today', 'next7'] as const)('disables the timeline layout for the smart %s view without writing a preference', (view) => {
     const onChange = vi.fn(async () => undefined)
-    renderControls({ ...basePreference, scope: { kind: 'smart', view: 'next7' }, layout: 'timeline' }, { onChange })
+    renderControls({ ...basePreference, scope: { kind: 'smart', view }, layout: 'timeline' }, { onChange })
     fireEvent.click(screen.getByLabelText('更多操作'))
     expect(screen.getByRole('button', { name: '时间线视图' })).toBeDisabled()
     expect(screen.getByRole('button', { name: '列表视图' })).toHaveAttribute('aria-pressed', 'true')
@@ -82,5 +82,13 @@ describe('TaskViewControls section entry', () => {
 
     const board = renderControls({ ...basePreference, layout: 'board' })
     expect(board.container.firstElementChild).toHaveClass('board-layout-controls')
+  })
+
+  it('keeps the secondary more-menu actions text-led instead of decorating every row with an icon', () => {
+    renderControls(basePreference)
+    fireEvent.click(screen.getByLabelText('更多操作'))
+
+    const menu = screen.getByRole('menu', { name: '视图与显示选项' })
+    expect(menu.querySelectorAll('.preference-menu-row > svg:not(.preference-state-indicator)')).toHaveLength(0)
   })
 })

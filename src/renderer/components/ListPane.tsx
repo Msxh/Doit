@@ -6,15 +6,16 @@ import { useVirtualizer } from '@tanstack/react-virtual'
 import { Ban, Check, CheckCircle2, ChevronDown, ChevronRight, FileText, Flag, FolderInput, GripVertical, MoreHorizontal, Plus, Tags, Trash2, X } from 'lucide-react'
 import type { CreateTaskInput, DateDisplayMode, EntityKind, GroupMode, HabitCheckInDTO, ListContentType, ListDTO, NoteDTO, RelocateTaskInput, SectionDTO, SettingsDTO, SortDirection, SortMode, TagDTO, TaskDTO, TaskPatchInput, ViewId } from '../../shared/types'
 import { priorityClass } from '../../shared/priority'
-import { dateKeyInTimeZone } from '../../shared/zonedDate'
+import { addCalendarDays, dateKeyInTimeZone } from '../../shared/zonedDate'
 import { formatDate, formatTaskDate, unwrap } from '../api'
+import { buildDateShortcutPatch } from '../taskDates'
 import { useAppStore } from '../store'
 import QuickAddBar from './QuickAddBar'
 import TaskActionsMenu from './TaskActionsMenu'
 import ListIcon from './ListIcon'
 import SettingsSelect from './SettingsSelect'
 import TaskSchedulePicker, { type TaskScheduleValue } from './TaskSchedulePicker'
-import { createdDateGroupTitle, flattenTaskTree, groupTasks } from '../taskGrouping'
+import { createdDateGroupTitle, flattenTaskTree, groupTasks, smartTaskDisplayDate } from '../taskGrouping'
 import type { SmartHabitEntry } from '../smartHabits'
 import { HabitCheckInDialog, type HabitCheckInTarget } from './HabitsView'
 import { useConfirmDialog } from './ConfirmDialog'
@@ -24,6 +25,7 @@ const EMPTY_SMART_HABIT_ENTRIES: SmartHabitEntry[] = []
 const BATCH_DATE_VALUE: TaskScheduleValue = { startAt: null, dueAt: null, allDay: true, localDate: null }
 type ListItem =
   | { key: string; kind: 'task'; task: TaskDTO; depth: number; hasChildren: boolean; groupId: string; groupValue: string | null }
+  | { key: string; kind: 'inline-subtask'; parent: TaskDTO; depth: number }
   | { key: string; kind: 'note'; note: NoteDTO }
   | { key: string; kind: 'habit'; entry: SmartHabitEntry }
   | { key: string; kind: 'group-heading'; groupId: string; groupValue: string | null; title: string; count: number }
@@ -108,10 +110,15 @@ export default function ListPane(props: Props) {
   const [batchPriority, setBatchPriority] = useState('')
   const [batchListId, setBatchListId] = useState('')
   const [batchTagId, setBatchTagId] = useState('')
+  const [postponingOverdue, setPostponingOverdue] = useState(false)
   const quickAddSignal = useAppStore((state) => state.quickAddSignal)
   const focusQuickAdd = useAppStore((state) => state.focusQuickAdd)
   const scrollRef = useRef<HTMLDivElement>(null)
   const [menuState, setMenuState] = useState<{ taskId: string; revision: number; anchor: HTMLButtonElement; anchorPoint: { x: number; y: number } | null } | null>(null)
+  const [inlineSubtaskParentId, setInlineSubtaskParentId] = useState<string | null>(null)
+  const [inlineSubtaskTitle, setInlineSubtaskTitle] = useState('')
+  const [inlineSubtaskSaving, setInlineSubtaskSaving] = useState(false)
+  const inlineSubtaskInputRef = useRef<HTMLInputElement>(null)
   const [habitCheckInTarget, setHabitCheckInTarget] = useState<HabitCheckInTarget | null>(null)
   const [dragProjection, setDragProjection] = useState<TaskDTO[] | null>(null)
   const [dragBusy, setDragBusy] = useState(false)
@@ -133,6 +140,15 @@ export default function ListPane(props: Props) {
     if (batchAnchor && !available.has(batchAnchor)) setBatchAnchor(null)
   }, [batchAnchor, props.tasks])
 
+  useEffect(() => {
+    if (!inlineSubtaskParentId) return
+    const parent = props.tasks.find((task) => task.id === inlineSubtaskParentId)
+    if (!parent || parent.status !== 'active') {
+      setInlineSubtaskParentId(null)
+      setInlineSubtaskTitle('')
+    }
+  }, [inlineSubtaskParentId, props.tasks])
+
   const sourcePrimaryTasks = useMemo(
     () => props.showCompletedSection ? props.tasks.filter((task) => task.status === 'active') : props.tasks,
     [props.showCompletedSection, props.tasks]
@@ -149,7 +165,7 @@ export default function ListPane(props: Props) {
     const next: ListItem[] = []
     const smartDateGrouping = props.groupMode === 'none' && (props.view === 'today' || props.view === 'next7')
     const taskGroups = smartDateGrouping
-      ? groupSmartListTasks(primaryTasks, props.timeZone)
+      ? groupSmartListTasks(primaryTasks, props.timeZone, props.view === 'today')
       : groupTasks(primaryTasks, props.groupMode, props.sections, props.groupingLists ?? props.lists, props.tags, props.timeZone)
     const groups = props.groupMode === 'tag'
       ? addNoteTagGroups(taskGroups, orderedNotes, props.tags)
@@ -162,9 +178,15 @@ export default function ListPane(props: Props) {
         : orderedNotes.filter((note) => noteMatchesGroup(note, group.value, props.groupMode, props.timeZone))
       if (props.groupMode !== 'none' || smartDateGrouping) next.push({ key: `group:${group.id}`, kind: 'group-heading', groupId: group.id, groupValue: group.value, title: group.title, count: group.tasks.length + notes.length })
       const flattened = flattenTaskTree(group.tasks)
-      for (const item of flattened) {
-        if (item.task.parentPath.some((parent) => collapsedTasks.has(parent.id))) continue
+      const visibleFlattened = flattened.filter((item) => !item.task.parentPath.some((parent) => collapsedTasks.has(parent.id)))
+      const inlineParent = inlineSubtaskParentId ? visibleFlattened.find((item) => item.task.id === inlineSubtaskParentId) : undefined
+      for (const [index, item] of visibleFlattened.entries()) {
         next.push({ key: `task:${item.task.id}`, kind: 'task', groupId: group.id, groupValue: group.value, ...item })
+        if (inlineParent && (item.task.id === inlineParent.task.id || item.task.parentPath.some((parent) => parent.id === inlineParent.task.id))) {
+          const following = visibleFlattened[index + 1]
+          const hasFollowingDescendant = following?.task.id === inlineParent.task.id || following?.task.parentPath.some((parent) => parent.id === inlineParent.task.id)
+          if (!hasFollowingDescendant) next.push({ key: `inline-subtask:${inlineParent.task.id}`, kind: 'inline-subtask', parent: inlineParent.task, depth: inlineParent.depth + 1 })
+        }
       }
       next.push(...notes.map((note): ListItem => ({ key: `note:${note.id}`, kind: 'note', note })))
     }
@@ -188,12 +210,19 @@ export default function ListPane(props: Props) {
       }
     }
     return next
-  }, [collapsedTasks, completedTasks, habitEntries, orderedNotes, primaryTasks, props.completedCollapsed, props.groupMode, props.groupingLists, props.lists, props.sections, props.tags, props.timeZone, props.view])
+  }, [collapsedTasks, completedTasks, habitEntries, inlineSubtaskParentId, orderedNotes, primaryTasks, props.completedCollapsed, props.groupMode, props.groupingLists, props.lists, props.sections, props.tags, props.timeZone, props.view])
 
   const virtualizer = useVirtualizer({ count: items.length, getScrollElement: () => scrollRef.current, estimateSize: (index) => ['completed-heading', 'group-heading'].includes(items[index]?.kind) ? 40 : 44, overscan: 12 })
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { delay: 160, tolerance: 5 } }), useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }))
   const selectedTasks = useMemo(() => props.tasks.filter((task) => batchSelected.has(task.id)), [batchSelected, props.tasks])
   const manualSorting = (props.sortMode ?? 'manual') === 'manual'
+  const postponeOverdueTasks = async (tasks: TaskDTO[]) => {
+    if (!tasks.length || postponingOverdue) return
+    setPostponingOverdue(true)
+    const patch = buildDateShortcutPatch('today', new Date(), props.weekStartsOn, props.timeZone)
+    await Promise.allSettled(tasks.filter((task) => task.status === 'active').map((task) => props.onUpdateTask(task, patch)))
+    setPostponingOverdue(false)
+  }
   const visibleTaskItems = useMemo(() => items.filter((item): item is TaskListItem => item.kind === 'task' && item.task.status === 'active'), [items])
   const visibleTaskItemById = useMemo(() => new Map(visibleTaskItems.map((item) => [item.key, item])), [visibleTaskItems])
   const groupHeadingByDropId = useMemo(() => new Map(items.filter((item): item is GroupHeadingItem => item.kind === 'group-heading').map((item) => [groupDropId(item.groupId), item])), [items])
@@ -303,6 +332,50 @@ export default function ListPane(props: Props) {
     })()
   }
 
+  const closeInlineSubtask = () => {
+    if (inlineSubtaskSaving) return
+    setInlineSubtaskParentId(null)
+    setInlineSubtaskTitle('')
+  }
+
+  const openInlineSubtask = (parent: TaskDTO) => {
+    if (parent.status !== 'active') return
+    setCollapsedTasks((current) => {
+      if (!current.has(parent.id)) return current
+      const next = new Set(current)
+      next.delete(parent.id)
+      return next
+    })
+    setInlineSubtaskParentId(parent.id)
+    setInlineSubtaskTitle('')
+    requestAnimationFrame(() => requestAnimationFrame(() => inlineSubtaskInputRef.current?.focus()))
+  }
+
+  const createInlineSubtask = async (parent: TaskDTO) => {
+    const title = inlineSubtaskTitle.trim()
+    if (!title || inlineSubtaskSaving) return
+    setInlineSubtaskSaving(true)
+    try {
+      // Keep a new child in its parent's current date group so the task tree
+      // can place it immediately below the expanded parent.
+      await props.onCreateTask({
+        title,
+        listId: parent.listId,
+        sectionId: parent.sectionId,
+        parentTaskId: parent.id,
+        startAt: parent.startAt,
+        dueAt: parent.dueAt,
+        allDay: parent.allDay,
+        localDate: parent.localDate,
+        timezone: parent.timezone
+      })
+      setInlineSubtaskTitle('')
+      requestAnimationFrame(() => inlineSubtaskInputRef.current?.focus())
+    } catch {
+      // The app presents the error; retain the user's draft so it can be retried.
+    } finally { setInlineSubtaskSaving(false) }
+  }
+
   return (
     <section className="list-pane" aria-labelledby="list-title">
       <header className="list-header" style={{ position: 'relative' }}>
@@ -348,9 +421,11 @@ export default function ListPane(props: Props) {
                           <small>{completedTasks.length}</small>
                         </button>
                       ) : item.kind === 'group-heading' ? (
-                        <TaskGroupHeading item={item} droppable={manualSorting && !dragBusy && props.groupMode === 'custom'} />
+                        <TaskGroupHeading item={item} droppable={manualSorting && !dragBusy && props.groupMode === 'custom'} onPostponeToToday={item.groupId === 'smart-date:overdue' ? () => void postponeOverdueTasks(primaryTasks.filter((task) => isTaskOverdue(task, props.timeZone))) : undefined} postponing={postponingOverdue} />
                       ) : item.kind === 'task' ? (
-                        <TaskRow task={item.task} draggable={manualSorting && !dragBusy} dropPlacement={dragTarget?.overId === item.key && draggedTaskItem && draggedTaskItem.key !== item.key && validTaskDropTarget(draggedTaskItem, item, props.groupMode) ? dragTarget.placement : null} listName={props.activeList?.id === item.task.listId ? null : props.lists.find((list) => list.id === item.task.listId)?.name ?? null} depth={item.depth} hasChildren={item.hasChildren} expanded={!collapsedTasks.has(item.task.id)} indentTargetId={findPreviousTask(items, virtualRow.index)?.id ?? null} selected={batchSelected.has(item.task.id) || (batchSelected.size === 0 && props.selection?.kind === 'task' && props.selection.id === item.task.id)} batchMode={batchSelected.size > 0} menuOpen={menuState?.taskId === item.task.id} timeZone={props.timeZone} dateDisplayMode={props.dateDisplayMode ?? 'task-time'} showDetails={props.showDetails ?? true} showCheckItems={props.showCheckItems ?? true} onToggleExpanded={() => setCollapsedTasks((current) => { const next = new Set(current); if (next.has(item.task.id)) next.delete(item.task.id); else next.add(item.task.id); return next })} onRelocate={(patch) => props.onRelocate(item.task, patch)} onSelect={(event) => selectTask(item.task, event)} onToggleCompletion={() => props.onToggleCompletion(item.task)} onOpenMenu={(anchor, anchorPoint = null) => setMenuState({ taskId: item.task.id, revision: item.task.revision, anchor, anchorPoint })} />
+                        <TaskRow task={item.task} draggable={manualSorting && !dragBusy} dropPlacement={dragTarget?.overId === item.key && draggedTaskItem && draggedTaskItem.key !== item.key && validTaskDropTarget(draggedTaskItem, item, props.groupMode) ? dragTarget.placement : null} list={props.activeList?.id === item.task.listId ? null : props.lists.find((list) => list.id === item.task.listId) ?? null} depth={item.depth} hasChildren={item.hasChildren} expanded={!collapsedTasks.has(item.task.id)} indentTargetId={findPreviousTask(items, virtualRow.index)?.id ?? null} selected={batchSelected.has(item.task.id) || (batchSelected.size === 0 && props.selection?.kind === 'task' && props.selection.id === item.task.id)} batchMode={batchSelected.size > 0} menuOpen={menuState?.taskId === item.task.id} timeZone={props.timeZone} dateDisplayMode={props.dateDisplayMode ?? 'task-time'} showDetails={props.showDetails ?? true} showCheckItems={props.showCheckItems ?? true} onToggleExpanded={() => setCollapsedTasks((current) => { const next = new Set(current); if (next.has(item.task.id)) next.delete(item.task.id); else next.add(item.task.id); return next })} onRelocate={(patch) => props.onRelocate(item.task, patch)} onSelect={(event) => selectTask(item.task, event)} onToggleCompletion={() => props.onToggleCompletion(item.task)} onOpenMenu={(anchor, anchorPoint = null) => setMenuState({ taskId: item.task.id, revision: item.task.revision, anchor, anchorPoint })} />
+                      ) : item.kind === 'inline-subtask' ? (
+                        <InlineSubtaskRow parent={item.parent} depth={item.depth} inputRef={inlineSubtaskInputRef} title={inlineSubtaskTitle} saving={inlineSubtaskSaving} onChange={setInlineSubtaskTitle} onSubmit={() => void createInlineSubtask(item.parent)} onCancel={closeInlineSubtask} />
                       ) : item.kind === 'habit' ? (
                         <SmartHabitRow entry={item.entry} showDate={props.view === 'today' || props.view === 'next7'} onCheckIn={() => setHabitCheckInTarget({ habit: item.entry.habit, localDate: item.entry.localDate, existing: item.entry.checkIn })} />
                       ) : (
@@ -366,7 +441,7 @@ export default function ListPane(props: Props) {
       )}
       {menuState && (() => {
         const task = props.tasks.find((item) => item.id === menuState.taskId)
-        return task ? <TaskActionsMenu task={task} anchor={menuState.anchor} anchorPoint={menuState.anchorPoint} lists={props.lists} tags={props.tags} weekStartsOn={props.weekStartsOn} timeZone={props.timeZone} focusMinutes={props.settings?.focus?.focusMinutes ?? 25} onLoadSections={async (targetListId) => unwrap(await window.doit.sections.list(targetListId))} onClose={() => setMenuState(null)} onUpdate={(patch) => props.onUpdateTask(task, patch)} onRelocate={(patch) => props.onRelocate(task, patch)} onComplete={() => props.onToggleCompletion(task)} onAbandon={props.onAbandonTask ? () => props.onAbandonTask!(task) : undefined} onSkipOccurrence={props.onSkipTaskOccurrence ? (occurrenceKey) => props.onSkipTaskOccurrence!(task, occurrenceKey) : undefined} onRestore={() => props.onRestoreTask(task)} onRemove={() => props.onRemoveTask(task)} onOpenSubtask={() => props.onOpenSubtask(task)} onStartFocus={props.onStartTaskFocus ? (mode) => props.onStartTaskFocus!(task, mode) : undefined} onDuplicate={props.onDuplicateTask ? () => props.onDuplicateTask!(task) : undefined} onCopyLink={props.onCopyTaskLink ? () => props.onCopyTaskLink!(task) : undefined} onOpenStickyNote={() => props.onOpenTaskStickyNote ? props.onOpenTaskStickyNote(task) : Promise.resolve(props.onSelect({ kind: 'task', id: task.id }))} onConvertToNote={props.onConvertTaskToNote ? () => props.onConvertTaskToNote!(task) : undefined} onCreateTag={props.onCreateTag} /> : null
+        return task ? <TaskActionsMenu task={task} anchor={menuState.anchor} anchorPoint={menuState.anchorPoint} lists={props.lists} tags={props.tags} weekStartsOn={props.weekStartsOn} timeZone={props.timeZone} focusMinutes={props.settings?.focus?.focusMinutes ?? 25} onLoadSections={async (targetListId) => unwrap(await window.doit.sections.list(targetListId))} onClose={() => setMenuState(null)} onUpdate={(patch) => props.onUpdateTask(task, patch)} onRelocate={(patch) => props.onRelocate(task, patch)} onComplete={() => props.onToggleCompletion(task)} onAbandon={props.onAbandonTask ? () => props.onAbandonTask!(task) : undefined} onSkipOccurrence={props.onSkipTaskOccurrence ? (occurrenceKey) => props.onSkipTaskOccurrence!(task, occurrenceKey) : undefined} onRestore={() => props.onRestoreTask(task)} onRemove={() => props.onRemoveTask(task)} onOpenSubtask={() => openInlineSubtask(task)} onStartFocus={props.onStartTaskFocus ? (mode) => props.onStartTaskFocus!(task, mode) : undefined} onDuplicate={props.onDuplicateTask ? () => props.onDuplicateTask!(task) : undefined} onCopyLink={props.onCopyTaskLink ? () => props.onCopyTaskLink!(task) : undefined} onOpenStickyNote={() => props.onOpenTaskStickyNote ? props.onOpenTaskStickyNote(task) : Promise.resolve(props.onSelect({ kind: 'task', id: task.id }))} onConvertToNote={props.onConvertTaskToNote ? () => props.onConvertTaskToNote!(task) : undefined} onCreateTag={props.onCreateTag} /> : null
       })()}
       {habitCheckInTarget && props.onSetHabitCheckIn && <HabitCheckInDialog target={habitCheckInTarget} onClose={() => setHabitCheckInTarget(null)} onSave={async (amount, note, mood) => {
         try { await props.onSetHabitCheckIn!(habitCheckInTarget.habit.id, habitCheckInTarget.localDate, amount, note, mood); setHabitCheckInTarget(null) }
@@ -390,7 +465,7 @@ function SmartHabitRow({ entry, showDate, onCheckIn }: { entry: SmartHabitEntry;
 }
 
 function ListHeaderIcon({ list }: { list?: ListDTO | null }) {
-  if (list) return <ListIcon icon={list.icon} color={list.color} size={20} decorative />
+  if (list && list.id !== 'inbox') return <ListIcon icon={list.icon} color={list.color} size={20} decorative />
   return <TickTickWorkspaceGlyph />
 }
 
@@ -401,12 +476,11 @@ function smartHabitGroupTitle(localDate: string, timeZone: string): string {
   return `${date.getMonth() + 1}月${date.getDate()}日，${weekday}`
 }
 
-function groupSmartListTasks(tasks: TaskDTO[], timeZone: string) {
+function groupSmartListTasks(tasks: TaskDTO[], timeZone: string, compactTodayHeading: boolean) {
   const grouped = new Map<string, TaskDTO[]>()
   const today = dateKeyInTimeZone(new Date(), timeZone)
   for (const task of tasks) {
-    const localDate = task.localDate ?? task.dueAt?.slice(0, 10) ?? task.startAt?.slice(0, 10) ?? 'unscheduled'
-    const groupKey = localDate !== 'unscheduled' && localDate < today ? 'overdue' : localDate
+    const groupKey = smartTaskDisplayDate(task, timeZone) ?? 'unscheduled'
     grouped.set(groupKey, [...(grouped.get(groupKey) ?? []), task])
   }
   const orderedDates = [...grouped.keys()].sort((left, right) => {
@@ -418,16 +492,17 @@ function groupSmartListTasks(tasks: TaskDTO[], timeZone: string) {
   })
   return orderedDates.map((localDate) => ({
     id: `smart-date:${localDate}`,
-    title: localDate === 'overdue' ? '已逾期' : localDate === 'unscheduled' ? '未安排' : smartTaskGroupTitle(localDate, today),
+    title: localDate === 'overdue' ? '已过期' : localDate === 'unscheduled' ? '未安排' : smartTaskGroupTitle(localDate, today, compactTodayHeading),
     value: null,
     tasks: grouped.get(localDate) ?? []
   }))
 }
 
-function smartTaskGroupTitle(localDate: string, today: string): string {
+function smartTaskGroupTitle(localDate: string, today: string, compactTodayHeading: boolean): string {
   const date = new Date(`${localDate}T00:00:00`)
   const weekday = new Intl.DateTimeFormat('zh-CN', { weekday: 'short' }).format(date)
-  if (localDate === today) return `今天，${weekday}`
+  if (localDate === today) return compactTodayHeading ? '今天' : `今天，${weekday}`
+  if (localDate === addCalendarDays(today, 1)) return `明天，${weekday}`
   return `${date.getMonth() + 1}月${date.getDate()}日，${weekday}`
 }
 
@@ -439,13 +514,13 @@ function TickTickWorkspaceGlyph() {
   )
 }
 
-function TaskGroupHeading({ item, droppable }: { item: GroupHeadingItem; droppable: boolean }) {
+function TaskGroupHeading({ item, droppable, onPostponeToToday, postponing }: { item: GroupHeadingItem; droppable: boolean; onPostponeToToday?: () => void; postponing: boolean }) {
   const { setNodeRef, isOver } = useDroppable({ id: groupDropId(item.groupId), disabled: !droppable })
-  return <div ref={setNodeRef} className={`task-group-heading${isOver ? ' drag-over' : ''}`} data-group-id={item.groupId}><span>{item.title}</span><small>{item.count}</small></div>
+  return <div ref={setNodeRef} className={`task-group-heading${isOver ? ' drag-over' : ''}`} data-group-id={item.groupId}><span>{item.title}</span><small>{item.count}</small>{onPostponeToToday && <button className="task-group-postpone" type="button" aria-label="将全部过期任务顺延到今天" disabled={postponing} onClick={onPostponeToToday}>顺延</button>}</div>
 }
 
-function TaskRow({ task, draggable, dropPlacement, listName, depth, hasChildren, expanded, indentTargetId, selected, batchMode, menuOpen, timeZone, dateDisplayMode, showDetails, showCheckItems, onToggleExpanded, onRelocate, onSelect, onToggleCompletion, onOpenMenu }: {
-  task: TaskDTO; draggable: boolean; dropPlacement: DropPlacement | null; listName: string | null; depth: number; hasChildren: boolean; expanded: boolean; indentTargetId: string | null; selected: boolean; batchMode: boolean; menuOpen: boolean; timeZone: string; dateDisplayMode: DateDisplayMode; showDetails: boolean; showCheckItems: boolean
+function TaskRow({ task, draggable, dropPlacement, list, depth, hasChildren, expanded, indentTargetId, selected, batchMode, menuOpen, timeZone, dateDisplayMode, showDetails, showCheckItems, onToggleExpanded, onRelocate, onSelect, onToggleCompletion, onOpenMenu }: {
+  task: TaskDTO; draggable: boolean; dropPlacement: DropPlacement | null; list: ListDTO | null; depth: number; hasChildren: boolean; expanded: boolean; indentTargetId: string | null; selected: boolean; batchMode: boolean; menuOpen: boolean; timeZone: string; dateDisplayMode: DateDisplayMode; showDetails: boolean; showCheckItems: boolean
   onToggleExpanded: () => void
   onRelocate: (patch: Omit<RelocateTaskInput, 'taskId' | 'expectedRevision'>) => Promise<void>
   onSelect: (event: React.MouseEvent<HTMLButtonElement>) => void; onToggleCompletion: () => void; onOpenMenu: (anchor: HTMLButtonElement, anchorPoint?: { x: number; y: number } | null) => void
@@ -486,7 +561,7 @@ function TaskRow({ task, draggable, dropPlacement, listName, depth, hasChildren,
         <div className="item-title" title={task.title}>{task.title}</div>
         {showDetails && <div className="item-meta">
           {task.parentPath.length > 0 && <span className="parent-path">{task.parentPath.map((parent) => parent.title).join(' › ')}</span>}
-          {listName && <span className="list-meta">{listName}</span>}
+          {list && <span className="list-meta">{list.id !== 'inbox' && <ListIcon icon={list.icon} color={list.color} size={12} decorative />}<span>{list.name}</span></span>}
           {(task.dueAt || task.startAt || task.localDate) && <span className={`date-meta${overdue ? ' overdue' : ''}`}>{formatTaskDate(task, dateDisplayMode, timeZone)}</span>}
           {task.tags.slice(0, 2).map((tag) => <span className="tag-chip" key={tag.id} style={{ '--tag-color': tag.color } as React.CSSProperties}>{tag.name}</span>)}
           {showCheckItems && task.checkItems.length > 0 && <span>{task.checkItems.filter((item) => item.completed).length}/{task.checkItems.length}</span>}
@@ -494,6 +569,37 @@ function TaskRow({ task, draggable, dropPlacement, listName, depth, hasChildren,
       </div>
       </button>
       <button className="task-more" onClick={(event) => { event.stopPropagation(); onOpenMenu(event.currentTarget, null) }} aria-label={`更多操作：${task.title}`} aria-haspopup="menu" aria-expanded={menuOpen}><MoreHorizontal size={16} /></button>
+    </article>
+  )
+}
+
+function InlineSubtaskRow({ parent, depth, inputRef, title, saving, onChange, onSubmit, onCancel }: {
+  parent: TaskDTO
+  depth: number
+  inputRef: React.RefObject<HTMLInputElement | null>
+  title: string
+  saving: boolean
+  onChange: (value: string) => void
+  onSubmit: () => void
+  onCancel: () => void
+}) {
+  return (
+    <article className="item-row inline-subtask-row" style={{ paddingInlineStart: `${depth * 24}px` }} data-parent-task-id={parent.id}>
+      <span className="inline-subtask-check" aria-hidden="true" />
+      <input
+        ref={inputRef}
+        className="inline-subtask-input"
+        value={title}
+        disabled={saving}
+        placeholder="无标题"
+        aria-label={`添加子任务：${parent.title}`}
+        onChange={(event) => onChange(event.target.value)}
+        onBlur={() => { if (!title.trim()) onCancel() }}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter') { event.preventDefault(); onSubmit() }
+          if (event.key === 'Escape') { event.preventDefault(); onCancel() }
+        }}
+      />
     </article>
   )
 }

@@ -333,7 +333,7 @@ export class DoitDatabase {
         if (!this.getInternalSetting('default_tags_seeded')) {
           const existingTags = new Set(this.getTags().map((tag) => tag.name.toLocaleLowerCase()))
           const basePosition = Date.now()
-          const defaultTags = [['重要', '#EF4444'], ['一般', '#FFA62F'], ['不重要', '#4699F5']] as const
+          const defaultTags = [['次要', '#FFD324'], ['重要', '#FFAC38'], ['紧急', '#FF6161']] as const
           defaultTags.forEach(([name, color], index) => {
             const tag = this.createTag(name, color)
             if (!existingTags.has(name.toLocaleLowerCase())) this.updateTag(tag.id, { position: basePosition + index })
@@ -748,9 +748,9 @@ export class DoitDatabase {
     const counts = this.db.prepare(`
       SELECT
         (SELECT COUNT(*) FROM tasks t WHERE t.status = 'active' AND EXISTS (SELECT 1 FROM lists l WHERE l.id = t.list_id AND l.archived_at IS NULL AND l.smart_visibility = 'all')) AS all_count,
-        (SELECT COUNT(*) FROM tasks t WHERE t.status = 'active' AND COALESCE(t.local_date, date(t.due_at, 'localtime'), date(t.start_at, 'localtime')) <= date('now', 'localtime') AND EXISTS (SELECT 1 FROM lists l WHERE l.id = t.list_id AND l.archived_at IS NULL AND l.smart_visibility = 'all')) AS today_count,
-        (SELECT COUNT(*) FROM tasks t WHERE t.status = 'active' AND COALESCE(t.local_date, date(t.due_at, 'localtime'), date(t.start_at, 'localtime')) = date('now', '+1 day', 'localtime') AND EXISTS (SELECT 1 FROM lists l WHERE l.id = t.list_id AND l.archived_at IS NULL AND l.smart_visibility = 'all')) AS tomorrow_count,
-        (SELECT COUNT(*) FROM tasks t WHERE t.status = 'active' AND COALESCE(t.local_date, date(t.due_at, 'localtime'), date(t.start_at, 'localtime')) < date('now', '+7 days', 'localtime') AND EXISTS (SELECT 1 FROM lists l WHERE l.id = t.list_id AND l.archived_at IS NULL AND l.smart_visibility = 'all')) AS next7_count,
+        (SELECT COUNT(*) FROM tasks t WHERE t.status = 'active' AND ${taskRangeStartSql()} <= date('now', 'localtime') AND EXISTS (SELECT 1 FROM lists l WHERE l.id = t.list_id AND l.archived_at IS NULL AND l.smart_visibility = 'all')) AS today_count,
+        (SELECT COUNT(*) FROM tasks t WHERE t.status = 'active' AND ${taskRangeStartSql()} <= date('now', '+1 day', 'localtime') AND ${taskRangeEndSql()} >= date('now', '+1 day', 'localtime') AND EXISTS (SELECT 1 FROM lists l WHERE l.id = t.list_id AND l.archived_at IS NULL AND l.smart_visibility = 'all')) AS tomorrow_count,
+        (SELECT COUNT(*) FROM tasks t WHERE t.status = 'active' AND ${taskRangeStartSql()} <= date('now', '+7 days', 'localtime') AND EXISTS (SELECT 1 FROM lists l WHERE l.id = t.list_id AND l.archived_at IS NULL AND l.smart_visibility = 'all')) AS next7_count,
         (SELECT COUNT(*) FROM tasks t WHERE t.status = 'completed' AND t.abandoned_at IS NULL) AS completed_count,
         (SELECT COUNT(*) FROM tasks t WHERE t.status = 'completed' AND t.abandoned_at IS NOT NULL) AS abandoned_count,
         (SELECT COUNT(*) FROM tasks t WHERE t.status = 'deleted') + (SELECT COUNT(*) FROM notes n WHERE n.status = 'deleted') AS trash_count
@@ -1155,9 +1155,9 @@ export class DoitDatabase {
     else where.push(`t.status = 'active'`)
 
     if (view === 'inbox') where.push(`t.list_id = 'inbox'`)
-    if (view === 'today') where.push(`COALESCE(t.local_date, date(t.due_at, 'localtime'), date(t.start_at, 'localtime')) <= date('now', 'localtime')`)
-    if (view === 'tomorrow') where.push(`COALESCE(t.local_date, date(t.due_at, 'localtime'), date(t.start_at, 'localtime')) = date('now', '+1 day', 'localtime')`)
-    if (view === 'next7') where.push(`COALESCE(t.local_date, date(t.due_at, 'localtime'), date(t.start_at, 'localtime')) < date('now', '+7 days', 'localtime')`)
+    if (view === 'today') where.push(`${taskRangeStartSql()} <= date('now', 'localtime')`)
+    if (view === 'tomorrow') where.push(`${taskRangeStartSql()} <= date('now', '+1 day', 'localtime') AND ${taskRangeEndSql()} >= date('now', '+1 day', 'localtime')`)
+    if (view === 'next7') where.push(`${taskRangeStartSql()} <= date('now', '+7 days', 'localtime')`)
     if (scope.kind === 'smart' && ['all', 'today', 'tomorrow', 'next7', 'quadrant', 'calendar'].includes(view)) {
       where.push(`EXISTS (SELECT 1 FROM lists l WHERE l.id = t.list_id AND l.archived_at IS NULL AND l.smart_visibility = 'all')`)
     }
@@ -1765,11 +1765,12 @@ export class DoitDatabase {
       if (query.tagId) { where.push('EXISTS (SELECT 1 FROM task_tags tt WHERE tt.task_id = t.id AND tt.tag_id = ?)'); params.push(query.tagId) }
       if (query.priority !== undefined) { where.push('t.priority = ?'); params.push(query.priority) }
 
-      const localDate = `COALESCE(t.local_date, date(t.due_at, 'localtime'), date(t.start_at, 'localtime'))`
-      if (query.date === 'overdue') where.push(`${localDate} < date('now', 'localtime')`)
-      if (query.date === 'today') where.push(`${localDate} = date('now', 'localtime')`)
-      if (query.date === 'tomorrow') where.push(`${localDate} = date('now', '+1 day', 'localtime')`)
-      if (query.date === 'next7') where.push(`${localDate} >= date('now', 'localtime') AND ${localDate} < date('now', '+7 days', 'localtime')`)
+      const rangeStart = taskRangeStartSql()
+      const rangeEnd = taskRangeEndSql()
+      if (query.date === 'overdue') where.push(`${rangeEnd} < date('now', 'localtime')`)
+      if (query.date === 'today') where.push(`${rangeStart} <= date('now', 'localtime') AND ${rangeEnd} >= date('now', 'localtime')`)
+      if (query.date === 'tomorrow') where.push(`${rangeStart} <= date('now', '+1 day', 'localtime') AND ${rangeEnd} >= date('now', '+1 day', 'localtime')`)
+      if (query.date === 'next7') where.push(`${rangeStart} <= date('now', '+7 days', 'localtime')`)
       if (query.date === 'no-date') where.push('t.local_date IS NULL AND t.due_at IS NULL AND t.start_at IS NULL')
       return { where, params }
     }
@@ -1813,6 +1814,11 @@ export class DoitDatabase {
     this.db.prepare('INSERT INTO filters(id, name, expression_json, position, pinned, created_at, updated_at) VALUES (?, ?, ?, ?, 0, ?, ?)')
       .run(filter.id, filter.name, JSON.stringify(expression), filter.position, now, now)
     return filter
+  }
+
+  duplicateFilter(id: string): FilterDTO {
+    const source = this.getFilter(id)
+    return this.createFilter(`${source.name} 副本`, source.expression)
   }
 
   updateFilter(id: string, patch: Partial<Pick<FilterDTO, 'name' | 'expression' | 'position' | 'pinned'>>): FilterDTO {
@@ -3229,6 +3235,14 @@ function validateFilterExpression(expression: FilterExpression, depth = 0): void
   for (const child of expression.children) validateFilterExpression(child as FilterExpression, depth + 1)
 }
 
+function taskRangeStartSql(alias = 't'): string {
+  return `COALESCE(${alias}.local_date, date(${alias}.start_at, 'localtime'), date(${alias}.due_at, 'localtime'))`
+}
+
+function taskRangeEndSql(alias = 't'): string {
+  return `COALESCE(date(${alias}.due_at, 'localtime'), ${alias}.local_date, date(${alias}.start_at, 'localtime'))`
+}
+
 function compileFilterExpression(expression: FilterExpression): { sql: string; params: unknown[] } {
   if (expression.kind === 'group') {
     const compiled = expression.children.map((child) => compileFilterExpression(child as FilterExpression))
@@ -3266,11 +3280,13 @@ function compileFilterExpression(expression: FilterExpression): { sql: string; p
     return { sql: `t.status = 'active'`, params: [] }
   }
   const date = `COALESCE(t.local_date, date(t.due_at, 'localtime'), date(t.start_at, 'localtime'))`
+  const rangeStart = taskRangeStartSql()
+  const rangeEnd = taskRangeEndSql()
   switch (expression.value) {
-    case 'overdue': return { sql: `${date} < date('now', 'localtime')`, params: [] }
-    case 'today': return { sql: `${date} = date('now', 'localtime')`, params: [] }
-    case 'tomorrow': return { sql: `${date} = date('now', '+1 day', 'localtime')`, params: [] }
-    case 'next7': return { sql: `${date} >= date('now', 'localtime') AND ${date} < date('now', '+7 days', 'localtime')`, params: [] }
+    case 'overdue': return { sql: `${rangeEnd} < date('now', 'localtime')`, params: [] }
+    case 'today': return { sql: `${rangeStart} <= date('now', 'localtime') AND ${rangeEnd} >= date('now', 'localtime')`, params: [] }
+    case 'tomorrow': return { sql: `${rangeStart} <= date('now', '+1 day', 'localtime') AND ${rangeEnd} >= date('now', '+1 day', 'localtime')`, params: [] }
+    case 'next7': return { sql: `${rangeStart} <= date('now', '+7 days', 'localtime')`, params: [] }
     case 'this-week': return { sql: `${date} BETWEEN date('now', 'localtime', '-' || ((CAST(strftime('%w', 'now', 'localtime') AS INTEGER) + 6) % 7) || ' days') AND date('now', 'localtime', '-' || ((CAST(strftime('%w', 'now', 'localtime') AS INTEGER) + 6) % 7) || ' days', '+6 days')`, params: [] }
     case 'next-week': return { sql: `${date} BETWEEN date('now', 'localtime', '-' || ((CAST(strftime('%w', 'now', 'localtime') AS INTEGER) + 6) % 7) || ' days', '+7 days') AND date('now', 'localtime', '-' || ((CAST(strftime('%w', 'now', 'localtime') AS INTEGER) + 6) % 7) || ' days', '+13 days')`, params: [] }
     case 'this-month': return { sql: `${date} BETWEEN date('now', 'start of month') AND date('now', 'start of month', '+1 month', '-1 day')`, params: [] }

@@ -244,7 +244,7 @@ interface IpcOptions {
   assets: AssetManager
   getWindow: () => BrowserWindow | null
   openStickyTask: (taskId: string) => void
-  openScopeWindow: (kind: 'list' | 'tag', id: string) => void
+  openScopeWindow: (kind: 'list' | 'tag' | 'filter', id: string) => void
   consumePendingTaskLink: () => string | null
   onDataChanged: (event: EntityChangedEvent) => void
   onSettingsChanged: (settings: SettingsDTO, patch: SettingsPatchDTO) => void
@@ -396,6 +396,7 @@ export function registerIpc(options: IpcOptions): void {
 
   handle('doit:filters:list', () => database.getFilters())
   handle('doit:filters:create', (name, expression) => { const filter = database.createFilter(titleSchema.parse(name), filterExpressionSchema.parse(expression) as FilterExpression); onDataChanged({ entity: 'filter', id: filter.id }); return filter })
+  handle('doit:filters:duplicate', (id) => { const filter = database.duplicateFilter(idSchema.parse(id)); onDataChanged({ entity: 'filter', id: filter.id, action: 'created' }); return filter })
   handle('doit:filters:update', (id, patch) => { const filter = database.updateFilter(idSchema.parse(id), filterPatchSchema.parse(patch) as { name?: string; expression?: FilterExpression; position?: number; pinned?: boolean }); onDataChanged({ entity: 'filter', id: filter.id }); return filter })
   handle('doit:filters:remove', (id) => { const parsedId = idSchema.parse(id); database.removeFilter(parsedId); onDataChanged({ entity: 'filter', id: parsedId }); })
   handle('doit:filters:preview', (expression, limit) => database.previewFilter(filterExpressionSchema.parse(expression) as FilterExpression, z.number().int().positive().max(1000).optional().parse(limit)))
@@ -507,9 +508,9 @@ export function registerIpc(options: IpcOptions): void {
     openStickyTask(parsedId)
   })
   handle('doit:window:open-scope', (kind, id) => {
-    const parsedKind = z.enum(['list', 'tag']).parse(kind)
+    const parsedKind = z.enum(['list', 'tag', 'filter']).parse(kind)
     const parsedId = idSchema.parse(id)
-    database.getViewPreference(parsedKind === 'list' ? { kind: 'list', listId: parsedId } : { kind: 'tag', tagId: parsedId })
+    database.getViewPreference(parsedKind === 'list' ? { kind: 'list', listId: parsedId } : parsedKind === 'tag' ? { kind: 'tag', tagId: parsedId } : { kind: 'filter', filterId: parsedId })
     openScopeWindow(parsedKind, parsedId)
   })
   ipcMain.on('doit:window:minimize', (event) => { if (isTrustedIpcEvent(event, isTrustedRenderer)) BrowserWindow.fromWebContents(event.sender)?.minimize() })

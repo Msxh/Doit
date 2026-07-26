@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import FullCalendar from '@fullcalendar/react'
 import dayGridPlugin from '@fullcalendar/daygrid'
@@ -12,7 +12,7 @@ import { unwrap } from '../api'
 import { listAllTasks } from '../taskPages'
 import { buildAllDayPatch } from '../taskDates'
 import { calendarEntryColor, calendarEventStyle, calendarEventTime } from '../calendarEvents'
-import { calendarRange, calendarTitle, createDraftFromSelection, FULL_CALENDAR_VIEW, localDateKey, moveCalendarAnchor, type CalendarCreateDraft, type CalendarViewId } from '../calendarDates'
+import { CALENDAR_VIEWS, calendarRange, calendarTitle, createDraftFromSelection, FULL_CALENDAR_VIEW, localDateKey, moveCalendarAnchor, type CalendarCreateDraft, type CalendarViewId } from '../calendarDates'
 import { calendarSecondaryLabel, chinaHolidayStatus } from '../calendarLunar'
 import CalendarAgendaView from './CalendarAgendaView'
 import CalendarArrangePanel from './CalendarArrangePanel'
@@ -61,6 +61,8 @@ interface CalendarViewProps {
   onCalendarSettingsChange?: (patch: Pick<SettingsPatchDTO, keyof CalendarDisplaySettings>) => Promise<void>
   onModalOpenChange?: (open: boolean) => void
   onOpenCalendarSubscriptions?: () => void
+  navigationPaneWidth?: number
+  onNavigationPaneWidthChange?: (width: number) => void
 }
 
 const CALENDAR_UPDATE_ERROR = '日历更新失败，请重试'
@@ -84,12 +86,32 @@ const DEFAULT_CALENDAR_DISPLAY_SETTINGS: CalendarDisplaySettings = {
   calendarShowCompleted: true, calendarShowRepeating: true, calendarShowHabits: true, calendarShowFocusRecords: true, calendarShowHeatmap: true, calendarShowTypeIcons: true
 }
 
-export default function CalendarView({ onSelectTask, onCreateTask, onError, weekStartsOn, lists, tags = [], timeFormat = 'system', initialShowLunar = true, initialShowHolidays = true, showWeekNumbers = false, onShowLunarChange, onShowHolidaysChange, calendarSettings, onCalendarSettingsChange, onModalOpenChange, onOpenCalendarSubscriptions }: CalendarViewProps) {
+const CALENDAR_VIEW_STORAGE_KEY = 'doit.calendar.active-view'
+
+function restoredCalendarView(): CalendarViewId {
+  try {
+    const value = window.localStorage.getItem(CALENDAR_VIEW_STORAGE_KEY)
+    return CALENDAR_VIEWS.some((view) => view.id === value) ? value as CalendarViewId : 'month'
+  } catch {
+    return 'month'
+  }
+}
+
+function persistCalendarView(view: CalendarViewId) {
+  try {
+    window.localStorage.setItem(CALENDAR_VIEW_STORAGE_KEY, view)
+  } catch {
+    // Private-window policies can deny local storage; the current session still works.
+  }
+}
+
+export default function CalendarView({ onSelectTask, onCreateTask, onError, weekStartsOn, lists, tags = [], timeFormat = 'system', initialShowLunar = true, initialShowHolidays = true, showWeekNumbers = false, onShowLunarChange, onShowHolidaysChange, calendarSettings, onCalendarSettingsChange, onModalOpenChange, onOpenCalendarSubscriptions, navigationPaneWidth, onNavigationPaneWidthChange }: CalendarViewProps) {
   const queryClient = useQueryClient()
-  const [activeView, setActiveView] = useState<CalendarViewId>('month')
+  const initialCalendarView = useRef<CalendarViewId>(restoredCalendarView())
+  const [activeView, setActiveView] = useState<CalendarViewId>(initialCalendarView.current)
   const [calendarNavigationOpen, setCalendarNavigationOpen] = useState(true)
   const [anchorDate, setAnchorDate] = useState(() => new Date())
-  const [range, setRange] = useState(() => calendarRange('month', new Date(), weekStartsOn))
+  const [range, setRange] = useState(() => calendarRange(initialCalendarView.current, new Date(), weekStartsOn))
   const [showLunar, setShowLunar] = useState(initialShowLunar)
   const [showHolidays, setShowHolidays] = useState(initialShowHolidays)
   const [displaySettings, setDisplaySettings] = useState<CalendarDisplaySettings>(() => ({ ...DEFAULT_CALENDAR_DISPLAY_SETTINGS, ...calendarSettings }))
@@ -107,6 +129,45 @@ export default function CalendarView({ onSelectTask, onCreateTask, onError, week
   const pendingCloseRef = useRef<HTMLButtonElement>(null)
   const arrangePanelRef = useRef<HTMLElement>(null)
   const eventMenuRef = useRef<HTMLDivElement>(null)
+  const navigationPaneResizeStopRef = useRef<(() => void) | null>(null)
+  const calendarNavigationWidth = navigationPaneWidth ?? 244
+
+  const startNavigationPaneResize = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (event.button !== 0 || !onNavigationPaneWidthChange) return
+    event.preventDefault()
+    navigationPaneResizeStopRef.current?.()
+    // Calendar content can take over a quick drag as the pointer crosses the
+    // shared divider, so retain the pointer on the resizer itself.
+    event.currentTarget.setPointerCapture?.(event.pointerId)
+    const startX = event.clientX
+    const startWidth = calendarNavigationWidth
+    const updateWidth = (clientX: number) => onNavigationPaneWidthChange(Math.round(Math.min(Math.max(startWidth + clientX - startX, 190), 420)))
+    const onMove = (moveEvent: PointerEvent) => updateWidth(moveEvent.clientX)
+    const stop = () => {
+      document.removeEventListener('pointermove', onMove)
+      document.removeEventListener('pointerup', stop)
+      document.removeEventListener('pointercancel', stop)
+      navigationPaneResizeStopRef.current = null
+    }
+    navigationPaneResizeStopRef.current = stop
+    document.addEventListener('pointermove', onMove)
+    document.addEventListener('pointerup', stop)
+    document.addEventListener('pointercancel', stop)
+  }
+
+  const onNavigationPaneResizeKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (!onNavigationPaneWidthChange) return
+    const step = event.shiftKey ? 48 : 12
+    if (event.key === 'ArrowLeft') { event.preventDefault(); onNavigationPaneWidthChange(calendarNavigationWidth - step) }
+    else if (event.key === 'ArrowRight') { event.preventDefault(); onNavigationPaneWidthChange(calendarNavigationWidth + step) }
+    else if (event.key === 'Home') { event.preventDefault(); onNavigationPaneWidthChange(190) }
+    else if (event.key === 'End') { event.preventDefault(); onNavigationPaneWidthChange(420) }
+  }
+
+  const selectActiveView = (view: CalendarViewId) => {
+    setActiveView(view)
+    persistCalendarView(view)
+  }
 
   useEffect(() => {
     setRange(calendarRange(activeView, anchorDate, weekStartsOn))
@@ -133,6 +194,7 @@ export default function CalendarView({ onSelectTask, onCreateTask, onError, week
 
   useEffect(() => { onModalOpenChange?.(Boolean(draft || pending)) }, [draft, pending, onModalOpenChange])
   useEffect(() => () => onModalOpenChange?.(false), [onModalOpenChange])
+  useEffect(() => () => navigationPaneResizeStopRef.current?.(), [])
   useEffect(() => {
     if (!pending) return
     const frame = requestAnimationFrame(() => pendingCloseRef.current?.focus())
@@ -383,10 +445,10 @@ export default function CalendarView({ onSelectTask, onCreateTask, onError, week
 
   const selectView = (view: CalendarViewId) => {
     if (arranging && !FULL_CALENDAR_VIEW[view]) setArranging(false)
-    setActiveView(view)
+    selectActiveView(view)
   }
-  const selectMonth = (date: Date) => { setAnchorDate(date); setActiveView('month') }
-  const selectDate = (date: Date) => { setAnchorDate(date); setActiveView('day') }
+  const selectMonth = (date: Date) => { setAnchorDate(date); selectActiveView('month') }
+  const selectDate = (date: Date) => { setAnchorDate(date); selectActiveView('day') }
   const fullCalendarView = FULL_CALENDAR_VIEW[activeView]
   const fullCalendarTimeFormat = timeFormat === '12h'
     ? { hour: 'numeric' as const, minute: '2-digit' as const, hour12: true }
@@ -488,8 +550,8 @@ export default function CalendarView({ onSelectTask, onCreateTask, onError, week
         dayMaxEvents={5}
         eventTimeFormat={fullCalendarTimeFormat}
         slotLabelFormat={fullCalendarTimeFormat}
-        slotMinTime="07:00:00"
-        slotMaxTime="21:00:00"
+        slotMinTime="00:00:00"
+        slotMaxTime="24:00:00"
         scrollTime="08:00:00"
         events={events}
         datesSet={(info) => updateVisibleRange(info.start, info.end)}
@@ -530,6 +592,7 @@ export default function CalendarView({ onSelectTask, onCreateTask, onError, week
   return (
     <section className={`calendar-view calendar-color-mode-${displaySettings.calendarColorMode} calendar-content-style-${displaySettings.calendarContentStyle}${calendarNavigationOpen ? '' : ' calendar-navigation-collapsed'}`} aria-labelledby="calendar-title">
       {calendarNavigationOpen && <CalendarSidePanel anchorDate={anchorDate} lists={lists} tags={tags} weekStartsOn={weekStartsOn} hiddenListIds={hiddenListIds} selectedListIds={selectedListIds} selectedTagIds={selectedTagIds} onAnchorDateChange={setAnchorDate} onToggleListSelection={(targetListId) => setSelectedListIds((current) => toggleSelection(current, targetListId))} onToggleTagSelection={(targetTagId) => setSelectedTagIds((current) => toggleSelection(current, targetTagId))} onShowAllSources={() => { setHiddenListIds(new Set()); setSelectedListIds(new Set()); setSelectedTagIds(new Set()) }} />}
+      {calendarNavigationOpen && onNavigationPaneWidthChange && <div className="calendar-navigation-resizer" role="separator" aria-label="调整日历导航宽度" aria-orientation="vertical" aria-valuemin={190} aria-valuemax={420} aria-valuenow={calendarNavigationWidth} tabIndex={0} onPointerDown={startNavigationPaneResize} onKeyDown={onNavigationPaneResizeKeyDown} />}
       <div className="calendar-main">
         <CalendarToolbar
         title={calendarTitle(activeView, anchorDate)}
@@ -581,7 +644,7 @@ export default function CalendarView({ onSelectTask, onCreateTask, onError, week
         onToggleEntry={(kind) => setEntryVisibility((current) => ({ ...current, [kind]: !current[kind] }))}
         onToggleArrange={() => {
           const next = !arranging
-          if (next && !FULL_CALENDAR_VIEW[activeView]) setActiveView('month')
+          if (next && !FULL_CALENDAR_VIEW[activeView]) selectActiveView('month')
           setArranging(next)
         }}
         onOpenCalendarSubscriptions={onOpenCalendarSubscriptions}

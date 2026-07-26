@@ -53,6 +53,8 @@ interface Props {
   onCreateFilter?: () => void
   onEditFilter?: (filter: FilterDTO) => void
   onToggleFilterPinned?: (filter: FilterDTO, pinned: boolean) => Promise<void>
+  onDuplicateFilter?: (filter: FilterDTO) => Promise<void> | void
+  onOpenFilterWindow?: (filter: FilterDTO) => Promise<void> | void
   onRemoveFilter?: (filter: FilterDTO) => Promise<void>
 }
 
@@ -71,11 +73,36 @@ const smartItems = [
   { id: 'next7' as const, label: '最近7天', glyph: 'next7' as const }
 ]
 
+function orderTagsForSidebar(source: TagDTO[]): TagDTO[] {
+  const sourceIndex = new Map(source.map((tag, index) => [tag.id, index]))
+  const byParent = new Map<string | null, TagDTO[]>()
+  for (const tag of source) {
+    const siblings = byParent.get(tag.parentTagId) ?? []
+    siblings.push(tag)
+    byParent.set(tag.parentTagId, siblings)
+  }
+  const compareSiblings = (left: TagDTO, right: TagDTO) => left.position - right.position || (sourceIndex.get(left.id)! - sourceIndex.get(right.id)!)
+  for (const siblings of byParent.values()) siblings.sort(compareSiblings)
+
+  const ordered: TagDTO[] = []
+  const visited = new Set<string>()
+  const visit = (tag: TagDTO) => {
+    if (visited.has(tag.id)) return
+    visited.add(tag.id)
+    ordered.push(tag)
+    for (const child of byParent.get(tag.id) ?? []) visit(child)
+  }
+
+  for (const root of byParent.get(null) ?? []) visit(root)
+  for (const tag of [...source].sort(compareSiblings)) visit(tag)
+  return ordered
+}
+
 export default function Sidebar(props: Props) {
   const { confirm: confirmAction, dialog: confirmDialog } = useConfirmDialog()
   const fallbackView: TaskListViewId = ['inbox', 'today', 'tomorrow', 'next7', 'all', 'completed', 'abandoned', 'trash', 'quadrant', 'calendar'].includes(props.view) ? props.view as TaskListViewId : 'all'
   const scope: TaskScope = props.scope ?? (props.listId ? { kind: 'list', listId: props.listId } : { kind: 'smart', view: fallbackView })
-  const tags = props.tags ?? []
+  const tags = useMemo(() => orderTagsForSidebar(props.tags ?? []), [props.tags])
   const filters = props.filters ?? []
   const navigateScope = props.onNavigateScope ?? ((next: TaskScope) => props.onNavigate(next.kind === 'smart' ? next.view : 'all', next.kind === 'list' ? next.listId : null))
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({})
@@ -289,7 +316,7 @@ export default function Sidebar(props: Props) {
             <div className="sidebar-heading-label"><button type="button" className="sidebar-heading-toggle" aria-label={`${sectionCollapsed.filters ? '展开' : '折叠'}过滤器`} aria-expanded={!sectionCollapsed.filters} onClick={() => setSectionCollapsed((state) => ({ ...state, filters: !state.filters }))}>{sectionCollapsed.filters ? <ChevronRight size={14} /> : <ChevronDown size={14} />}</button><span>过滤器</span></div>
             <div className="sidebar-heading-actions"><button type="button" onClick={props.onCreateFilter} aria-label="新建过滤器"><Plus size={18} /></button></div>
           </div>
-          {!sectionCollapsed.filters && filters.map((filter) => { const rowMenuId = `filter:${filter.id}`; return <FilterNavRow key={filter.id} filter={filter} active={scope.kind === 'filter' && scope.filterId === filter.id} hovered={hoveredFilterId === filter.id} menuOpen={menuId === rowMenuId} contextPoint={contextPoint?.menuId === rowMenuId ? contextPoint : null} onHoverChange={(hovered) => setHoveredFilterId(hovered ? filter.id : (current) => current === filter.id ? null : current)} onNavigate={() => navigateScope({ kind: 'filter', filterId: filter.id })} onToggleMenu={() => { setContextPoint(null); setMenuId((value) => value === rowMenuId ? null : rowMenuId) }} onOpenContextMenu={(point) => { setContextPoint({ menuId: rowMenuId, ...point }); setMenuId(rowMenuId) }} onCloseMenu={() => { setMenuId(null); setContextPoint(null) }} onEdit={() => { setMenuId(null); props.onEditFilter?.(filter) }} onTogglePin={() => { setMenuId(null); void props.onToggleFilterPinned?.(filter, !filter.pinned) }} onRemove={() => { setMenuId(null); void (async () => { if (await confirmAction({ title: '删除过滤器', message: `删除“${filter.name}”不会删除其中匹配的任务。`, confirmLabel: '删除', tone: 'danger' })) await props.onRemoveFilter?.(filter) })() }} /> })}
+          {!sectionCollapsed.filters && filters.map((filter) => { const rowMenuId = `filter:${filter.id}`; return <FilterNavRow key={filter.id} filter={filter} active={scope.kind === 'filter' && scope.filterId === filter.id} hovered={hoveredFilterId === filter.id} menuOpen={menuId === rowMenuId} contextPoint={contextPoint?.menuId === rowMenuId ? contextPoint : null} onHoverChange={(hovered) => setHoveredFilterId(hovered ? filter.id : (current) => current === filter.id ? null : current)} onNavigate={() => navigateScope({ kind: 'filter', filterId: filter.id })} onToggleMenu={() => { setContextPoint(null); setMenuId((value) => value === rowMenuId ? null : rowMenuId) }} onOpenContextMenu={(point) => { setContextPoint({ menuId: rowMenuId, ...point }); setMenuId(rowMenuId) }} onCloseMenu={() => { setMenuId(null); setContextPoint(null) }} onEdit={() => { setMenuId(null); props.onEditFilter?.(filter) }} onTogglePin={() => { setMenuId(null); void props.onToggleFilterPinned?.(filter, !filter.pinned) }} onDuplicate={props.onDuplicateFilter ? () => props.onDuplicateFilter!(filter) : undefined} onOpenWindow={props.onOpenFilterWindow ? () => props.onOpenFilterWindow!(filter) : undefined} onRemove={() => { setMenuId(null); void (async () => { if (await confirmAction({ title: '删除过滤器', message: `删除“${filter.name}”不会删除其中匹配的任务。`, confirmLabel: '删除', tone: 'danger' })) await props.onRemoveFilter?.(filter) })() }} /> })}
         </>}
         <div className="sidebar-footer" role="group" aria-label="任务归档">
           {isSmartVisible('completed') && <NavButton active={scope.kind === 'smart' && scope.view === 'completed'} onClick={() => props.onNavigate('completed')} icon={<CheckCircle2 size={18} />} label="已完成" count={navCount('completed')} />}
@@ -408,13 +435,17 @@ function TagNavRow({ tag, active, hovered, menuOpen, contextPoint, onHoverChange
   </div>
 }
 
-function FilterNavRow({ filter, active, hovered, menuOpen, contextPoint, onHoverChange, onNavigate, onToggleMenu, onOpenContextMenu, onCloseMenu, onEdit, onTogglePin, onRemove }: {
-  filter: FilterDTO; active: boolean; hovered: boolean; menuOpen: boolean; contextPoint: { x: number; y: number } | null; onHoverChange: (hovered: boolean) => void; onNavigate: () => void; onToggleMenu: () => void; onOpenContextMenu: (point: { x: number; y: number }) => void; onCloseMenu: () => void; onEdit: () => void; onTogglePin: () => void; onRemove: () => void
+function FilterNavRow({ filter, active, hovered, menuOpen, contextPoint, onHoverChange, onNavigate, onToggleMenu, onOpenContextMenu, onCloseMenu, onEdit, onTogglePin, onDuplicate, onOpenWindow, onRemove }: {
+  filter: FilterDTO; active: boolean; hovered: boolean; menuOpen: boolean; contextPoint: { x: number; y: number } | null; onHoverChange: (hovered: boolean) => void; onNavigate: () => void; onToggleMenu: () => void; onOpenContextMenu: (point: { x: number; y: number }) => void; onCloseMenu: () => void; onEdit: () => void; onTogglePin: () => void; onDuplicate?: () => void | Promise<void>; onOpenWindow?: () => void | Promise<void>; onRemove: () => void
 }) {
   const menuTriggerRef = useRef<HTMLButtonElement>(null)
+  const run = (action?: () => void | Promise<void>) => {
+    if (!action) return
+    void Promise.resolve(action()).finally(onCloseMenu)
+  }
   return <div className={`tag-nav-row filter-nav-row${active ? ' active' : ''}`} data-sidebar-menu data-hovered={hovered || menuOpen ? 'true' : undefined} onPointerEnter={() => onHoverChange(true)} onPointerLeave={() => onHoverChange(false)} onContextMenu={(event) => { event.preventDefault(); onOpenContextMenu({ x: event.clientX, y: event.clientY }) }}>
     <button className="tag-nav-main" onClick={onNavigate} aria-current={active ? 'page' : undefined}><Filter size={16} aria-hidden="true" /><span className="nav-label">{filter.name}</span></button>
     <button ref={menuTriggerRef} className="tag-more" type="button" aria-label={`管理过滤器：${filter.name}`} aria-haspopup="menu" aria-expanded={menuOpen} onClick={onToggleMenu}><MoreHorizontal size={16} /></button>
-    {menuOpen && <FloatingMenu anchor={menuTriggerRef.current} anchorPoint={contextPoint} anchorPointPlacement="below-point" placement="right-start" treeId={`sidebar-filter:${filter.id}`} className={`tag-menu${contextPoint ? ' list-context-menu' : ''}`} label={`过滤器菜单：${filter.name}`} onClose={onCloseMenu}><button type="button" role="menuitem" onClick={onEdit}>编辑</button><button type="button" role="menuitem" onClick={onTogglePin}>{filter.pinned ? '取消置顶' : '置顶'}</button><button type="button" role="menuitem" className="danger" onClick={onRemove}>删除</button></FloatingMenu>}
+    {menuOpen && <FloatingMenu anchor={menuTriggerRef.current} anchorPoint={contextPoint} anchorPointPlacement="below-point" placement="right-start" treeId={`sidebar-filter:${filter.id}`} className={`tag-menu${contextPoint ? ' list-context-menu' : ''}`} label={`过滤器菜单：${filter.name}`} onClose={onCloseMenu}><button type="button" role="menuitem" onClick={onEdit}>编辑</button><button type="button" role="menuitem" onClick={onTogglePin}>{filter.pinned ? '取消置顶' : '置顶'}</button><button type="button" role="menuitem" disabled={!onDuplicate} onClick={() => run(onDuplicate)}>复制</button><button type="button" role="menuitem" disabled={!onOpenWindow} onClick={() => run(onOpenWindow)}>打开新窗口</button><button type="button" role="menuitem" className="danger" onClick={onRemove}>删除</button></FloatingMenu>}
   </div>
 }

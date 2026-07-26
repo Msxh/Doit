@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { ArrowLeft, CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, MoreHorizontal, NotebookTabs, PanelRightOpen, Plus, Printer, Settings2, X } from 'lucide-react'
 import { CALENDAR_MENU_VIEWS, CALENDAR_VIEWS, type CalendarViewId } from '../calendarDates'
 import type { CalendarColorMode, CalendarContentStyle, CalendarHabitColorMode, ListDTO } from '../../shared/types'
@@ -61,7 +62,6 @@ export default function CalendarToolbar({ title, activeView, calendarNavigationO
   const [displaySettingsPage, setDisplaySettingsPage] = useState<'main' | 'color' | 'style' | 'types' | null>(null)
   const [filterOpen, setFilterOpen] = useState(false)
   const [viewPickerOpen, setViewPickerOpen] = useState(false)
-  const menuRef = useRef<HTMLDivElement>(null)
   const filterRef = useRef<HTMLDivElement>(null)
   const triggerRef = useRef<HTMLButtonElement>(null)
   const filterTriggerRef = useRef<HTMLButtonElement>(null)
@@ -71,7 +71,6 @@ export default function CalendarToolbar({ title, activeView, calendarNavigationO
     if (!menuOpen && !filterOpen && !displaySettingsPage && !viewPickerOpen) return
     const close = (event: PointerEvent) => {
       const target = event.target as Node
-      if (!menuRef.current?.contains(target)) { setMenuOpen(false); setPrintMenuOpen(false) }
       if (!filterRef.current?.contains(target)) setFilterOpen(false)
     }
     const onKeyDown = (event: KeyboardEvent) => {
@@ -160,16 +159,16 @@ export default function CalendarToolbar({ title, activeView, calendarNavigationO
           <button type="button" aria-label="回到今天" onClick={onToday}>今天</button>
           <button type="button" aria-label="下一个周期" onClick={onNext}><ChevronRight size={16} /></button>
         </div>
-        <div className="calendar-more" ref={menuRef}>
+        <div className="calendar-more">
           <button ref={triggerRef} className="calendar-icon-button" type="button" aria-label="更多日历操作" aria-haspopup="menu" aria-expanded={menuOpen} onClick={() => { setViewPickerOpen(false); setMenuOpen((open) => !open); setPrintMenuOpen(false) }}><MoreHorizontal size={18} /></button>
           {menuOpen && (
-            <div className="calendar-more-menu" role="menu">
+            <FloatingMenu anchor={triggerRef.current} treeId="calendar-more-actions" className="calendar-more-menu" label="更多日历操作" onClose={() => { setMenuOpen(false); setPrintMenuOpen(false) }}>
               <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); setPrintMenuOpen(false); setDisplaySettingsPage('main') }}><Settings2 size={14} />显示设置</button>
               <button type="button" role="menuitem" onClick={() => runMenuAction(onToggleArrange)}><PanelRightOpen size={14} />{arranging ? '关闭安排任务' : '安排任务'}</button>
               <button type="button" role="menuitem" onClick={() => runMenuAction(onOpenCalendarSubscriptions)}><CalendarDays size={14} />日历订阅</button>
               <button type="button" role="menuitem" aria-haspopup="menu" aria-expanded={printMenuOpen} onClick={() => setPrintMenuOpen((open) => !open)}><Printer size={14} />打印<ChevronRight className="calendar-menu-chevron" size={14} /></button>
               {printMenuOpen && <div className="calendar-print-menu" role="menu" aria-label="日历打印模式"><button type="button" role="menuitem" onClick={() => printCalendar('thumbnail')}>缩略打印</button><button type="button" role="menuitem" onClick={() => printCalendar('detail')}>打印详细</button></div>}
-            </div>
+            </FloatingMenu>
           )}
         </div>
       </div>
@@ -198,7 +197,7 @@ function DisplaySettingsDialog({ page, colorMode, contentStyle, habitColorMode, 
   const title = { main: '显示设置', color: '颜色', style: '样式', types: '类型图标' } as const
   const taskColorLabel = colorMode === 'theme' ? '跟随主题色' : colorMode === 'list' ? '按清单颜色' : colorMode === 'tag' ? '按标签颜色' : '按优先级颜色'
   const habitColorLabel = habitColorMode === 'theme' ? '跟随主题色' : habitColorMode === 'fixed' ? '按固定颜色' : '按习惯颜色'
-  return <div className="calendar-display-backdrop" role="presentation" onPointerDown={(event) => { if (event.target === event.currentTarget) onClose() }}><section className={`calendar-display-settings calendar-display-${page}`} role="dialog" aria-modal="true" aria-label={labels[page]}>
+  return createPortal(<div className="calendar-display-backdrop" role="presentation" onPointerDown={(event) => { if (event.target === event.currentTarget) onClose() }}><section className={`calendar-display-settings calendar-display-${page}`} role="dialog" aria-modal="true" aria-label={labels[page]}>
     <header>{page === 'main' ? <h2>{title[page]}</h2> : <><button className="calendar-display-back" type="button" aria-label="返回显示设置" onClick={onBack}><ArrowLeft size={19} /></button><h2>{title[page]}</h2></>}<button type="button" aria-label={`关闭${labels[page]}`} onClick={onClose}><X size={20} /></button></header>
     {page === 'main' ? <>
       <div className="calendar-display-settings-group calendar-display-navigation">
@@ -233,7 +232,7 @@ function DisplaySettingsDialog({ page, colorMode, contentStyle, habitColorMode, 
       <button type="button" className="calendar-display-type-icons" onClick={onOpenTypeIcons}><span>显示类型图标</span><ChevronRight size={16} /></button>
       <div className="calendar-heatmap-section"><h3>热力图</h3><p>在年视图中显示所有内容数量情况热力图。</p><div className="calendar-heatmap-preview"><HeatmapPreview active={showHeatmap} /><div role="radiogroup" aria-label="热力图显示"><DisplayOption checked={!showHeatmap} label="隐藏热力图" description="年视图仅显示日期" onClick={onToggleHeatmap} /><DisplayOption checked={showHeatmap} label="显示热力图" description="显示日期内容数量深浅" onClick={onToggleHeatmap} /></div></div></div>
     </section> : <section className="calendar-type-icon-settings"><div><h3>显示类型图标</h3><p>在日历事件前标记任务、习惯和专注记录的类型。</p></div><div className="calendar-display-settings-group"><Toggle checked={showTypeIcons} label="显示类型图标" onClick={onToggleTypeIcons} /></div><div className="calendar-type-icon-preview" aria-hidden="true"><span className="task">☑ 任务</span><span className="habit">↻ 习惯</span><span className="focus">◷ 专注</span></div></section>}
-  </section></div>
+  </section></div>, document.body)
 }
 
 function StyleOption({ checked, label, style, onClick }: { checked: boolean; label: string; style: 'modern' | 'classic'; onClick: () => void }) {

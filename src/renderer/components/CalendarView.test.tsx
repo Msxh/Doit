@@ -41,7 +41,7 @@ const duplicateTask: TaskDTO = {
   ...unscheduledTask, id: 'duplicate', title: '产品评审', startAt: '2026-09-06T09:00:00.000Z', dueAt: '2026-09-06T10:00:00.000Z', revision: 4
 }
 
-function renderCalendar(overrides: Partial<{ onSelectTask: (id: string) => void; onCreateTask: (input: CreateTaskInput) => Promise<void>; onError: (message: string) => void; onModalOpenChange: (open: boolean) => void; timeFormat: 'system' | '12h' | '24h'; initialShowLunar: boolean; initialShowHolidays: boolean; showWeekNumbers: boolean; tags: TagDTO[]; onShowLunarChange: (visible: boolean) => Promise<void>; onShowHolidaysChange: (visible: boolean) => Promise<void> }> = {}) {
+function renderCalendar(overrides: Partial<{ onSelectTask: (id: string) => void; onCreateTask: (input: CreateTaskInput) => Promise<void>; onError: (message: string) => void; onModalOpenChange: (open: boolean) => void; timeFormat: 'system' | '12h' | '24h'; initialShowLunar: boolean; initialShowHolidays: boolean; showWeekNumbers: boolean; tags: TagDTO[]; onShowLunarChange: (visible: boolean) => Promise<void>; onShowHolidaysChange: (visible: boolean) => Promise<void>; navigationPaneWidth: number; onNavigationPaneWidthChange: (width: number) => void }> = {}) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   const props = {
     onSelectTask: vi.fn(),
@@ -63,6 +63,7 @@ async function showInteractiveCalendar() {
 
 beforeEach(() => {
   calendarMock.props = null
+  window.localStorage.removeItem('doit.calendar.active-view')
   Object.defineProperty(window, 'doit', {
     configurable: true,
     value: {
@@ -83,6 +84,23 @@ beforeEach(() => {
 })
 
 describe('CalendarView', () => {
+  it('uses the shared navigation divider when the calendar selector is visible', () => {
+    const onNavigationPaneWidthChange = vi.fn()
+    renderCalendar({ navigationPaneWidth: 244, onNavigationPaneWidthChange })
+
+    const divider = screen.getByRole('separator', { name: '调整日历导航宽度' })
+    const capturePointer = vi.fn()
+    Object.defineProperty(divider, 'setPointerCapture', { configurable: true, value: capturePointer })
+    fireEvent.pointerDown(divider, { button: 0, clientX: 294 })
+    fireEvent.pointerMove(document, { clientX: 350 })
+    fireEvent.pointerUp(document)
+    expect(onNavigationPaneWidthChange).toHaveBeenLastCalledWith(300)
+    expect(capturePointer).toHaveBeenCalled()
+
+    fireEvent.keyDown(divider, { key: 'ArrowLeft' })
+    expect(onNavigationPaneWidthChange).toHaveBeenLastCalledWith(232)
+  })
+
   it('shows habits in the calendar and lets the source filter hide them', async () => {
     const entries = window.doit.calendar.entries as ReturnType<typeof vi.fn>
     entries.mockImplementation(async (_start, _end, options) => ({ ok: true, data: options?.habits === false ? [calendarItem] : [calendarItem, habitCalendarItem] }))
@@ -125,10 +143,32 @@ describe('CalendarView', () => {
     expect(screen.getByRole('button', { name: '新建日历任务' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: '选择日历视图' })).toHaveTextContent('月')
     expect(screen.getAllByRole('tab')).toHaveLength(7)
+    expect(screen.getByRole('tab', { name: '日视图' })).toBeInTheDocument()
+    expect(screen.getByRole('tab', { name: '周视图' })).toBeInTheDocument()
+    expect(screen.getByRole('tab', { name: '月视图' })).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('tab', { name: '日视图' }))
+    await waitFor(() => expect(screen.getByRole('button', { name: '选择日历视图' })).toHaveTextContent('日'))
+    expect(window.localStorage.getItem('doit.calendar.active-view')).toBe('day')
+
+    fireEvent.click(screen.getByRole('tab', { name: '周视图' }))
+    await waitFor(() => expect(screen.getByRole('button', { name: '选择日历视图' })).toHaveTextContent('周'))
+    expect(window.localStorage.getItem('doit.calendar.active-view')).toBe('week')
 
     fireEvent.click(screen.getByRole('tab', { name: '年视图' }))
     await waitFor(() => expect(screen.getByRole('button', { name: '选择日历视图' })).toHaveTextContent('年'))
     expect(await screen.findByLabelText(/年日历$/)).toBeInTheDocument()
+    expect(window.localStorage.getItem('doit.calendar.active-view')).toBe('year')
+  })
+
+  it('restores the selected calendar view after the calendar remounts', async () => {
+    window.localStorage.setItem('doit.calendar.active-view', 'week')
+
+    renderCalendar()
+
+    expect(screen.getByRole('button', { name: '选择日历视图' })).toHaveTextContent('周')
+    await screen.findByRole('button', { name: '模拟日历事件' })
+    expect(calendarMock.props.initialView).toBe('timeGridWeek')
   })
 
   it('collapses and restores the calendar selector from the book button', async () => {
@@ -142,15 +182,17 @@ describe('CalendarView', () => {
     expect(screen.getByRole('complementary', { name: '日历导航' })).toBeInTheDocument()
   })
 
-  it('loads the continuous month stream through contiguous IPC-safe calendar reads', async () => {
+  it('loads the fixed month grid through one bounded calendar read', async () => {
     renderCalendar()
 
     const entries = window.doit.calendar.entries as ReturnType<typeof vi.fn>
-    await waitFor(() => expect(entries).toHaveBeenCalledTimes(2))
-    const [[firstStart, firstEnd], [secondStart, secondEnd]] = entries.mock.calls
-    expect(Date.parse(firstEnd) - Date.parse(firstStart)).toBeLessThanOrEqual(400 * 86_400_000)
-    expect(Date.parse(secondEnd) - Date.parse(secondStart)).toBeLessThanOrEqual(400 * 86_400_000)
-    expect(firstEnd).toBe(secondStart)
+    await waitFor(() => expect(entries).toHaveBeenCalledTimes(1))
+    const [[start, end]] = entries.mock.calls
+    const duration = Date.parse(end) - Date.parse(start)
+    // The fixed grid contains the visible leading/trailing days, never the
+    // former 15-month stream. A six-row month stays within 42 days.
+    expect(duration).toBeGreaterThan(0)
+    expect(duration).toBeLessThanOrEqual(42 * 86_400_000)
   })
 
   it('adapts list color and opens the selected task without routing', async () => {
@@ -167,6 +209,8 @@ describe('CalendarView', () => {
     expect(calendarMock.props.selectMinDistance).toBe(4)
     expect(calendarMock.props.slotDuration).toBe('00:15:00')
     expect(calendarMock.props.snapDuration).toBe('00:15:00')
+    expect(calendarMock.props.slotMinTime).toBe('00:00:00')
+    expect(calendarMock.props.slotMaxTime).toBe('24:00:00')
     expect(calendarMock.props.weekNumberContent({ num: 29 })).toBe('W29')
     expect(calendarMock.props.events[0].classNames).toContain('calendar-priority-high')
     expect(calendarMock.props.events[0].classNames).toContain('calendar-task')
@@ -261,14 +305,16 @@ describe('CalendarView', () => {
     }))
   })
 
-  it('persists task drops from the continuous month stream', async () => {
+  it('persists task drops from the fixed month grid', async () => {
     renderCalendar()
-    const task = await screen.findByRole('button', { name: '产品评审' })
-    const target = document.querySelector<HTMLElement>('[data-date="2026-09-08"]')!
-    const transfer = { effectAllowed: '', setData: vi.fn(), getData: vi.fn(() => 'event-1') }
-    fireEvent.dragStart(task, { dataTransfer: transfer })
-    fireEvent.dragOver(target, { dataTransfer: transfer })
-    fireEvent.drop(target, { dataTransfer: transfer })
+    await screen.findByRole('button', { name: '模拟日历事件' })
+    const event = {
+      extendedProps: { taskId: 'task-1', occurrenceKey: null },
+      start: new Date('2026-09-08T09:00:00.000Z'),
+      end: new Date('2026-09-08T10:00:00.000Z'),
+      allDay: false
+    }
+    await act(async () => calendarMock.props.eventDrop({ event, revert: vi.fn() }))
 
     await waitFor(() => expect(window.doit.calendar.updateOccurrence).toHaveBeenCalledWith(expect.objectContaining({
       taskId: 'task-1', startAt: '2026-09-08T09:00:00.000Z', dueAt: '2026-09-08T10:00:00.000Z', allDay: false, scope: 'series'

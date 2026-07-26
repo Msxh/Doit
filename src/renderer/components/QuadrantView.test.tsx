@@ -109,16 +109,62 @@ describe('QuadrantView', () => {
     expect(screen.queryByRole('menu', { name: '四象限操作' })).not.toBeInTheDocument()
   })
 
-  it('creates a task directly in a chosen quadrant', async () => {
+  it('opens the focused composer from a quadrant plus button and creates into that quadrant', async () => {
     const onCreateTask = vi.fn(async () => task({ id: 'new', title: '新任务' }))
     renderView({ onCreateTask })
     fireEvent.click(screen.getByRole('button', { name: '在重要且紧急中新建任务' }))
-    fireEvent.change(screen.getByRole('textbox', { name: '任务名称' }), { target: { value: '新任务' } })
+    const dialog = await screen.findByRole('dialog', { name: '在重要且紧急中添加任务' })
+    expect(dialog).toHaveClass('quadrant-create-dialog')
+    expect(screen.queryByText('添加', { selector: 'button' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '日期与时间：无' })).toHaveAttribute('type', 'button')
+    const title = screen.getByRole('textbox', { name: '任务名称' })
+    await vi.waitFor(() => expect(title).toHaveFocus())
+    fireEvent.change(title, { target: { value: '新任务' } })
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: '添加' }))
+      fireEvent.keyDown(title, { key: 'Enter' })
       await Promise.resolve()
     })
-    await vi.waitFor(() => expect(onCreateTask).toHaveBeenCalledWith('important-urgent', '新任务', 'work'))
+    await vi.waitFor(() => expect(onCreateTask).toHaveBeenCalledWith('important-urgent', { title: '新任务', listId: 'work' }))
     await vi.waitFor(() => expect(screen.queryByRole('textbox', { name: '任务名称' })).not.toBeInTheDocument())
+  })
+
+  it('persists date, priority, and more-menu note options selected in the composer', async () => {
+    const onCreateTask = vi.fn(async () => task({ id: 'configured', title: '安排任务' }))
+    renderView({ onCreateTask })
+    fireEvent.click(screen.getByRole('button', { name: '在重要且紧急中新建任务' }))
+
+    fireEvent.click(screen.getByRole('button', { name: '日期与时间：无' }))
+    const schedule = await screen.findByRole('dialog', { name: '日期与时间' })
+    fireEvent.click(within(schedule).getByRole('button', { name: '今天' }))
+    fireEvent.click(within(schedule).getByRole('button', { name: '确定' }))
+
+    fireEvent.click(screen.getByRole('button', { name: '设置优先级' }))
+    const priorityMenu = await screen.findByRole('menu', { name: '设置优先级' })
+    fireEvent.click(within(priorityMenu).getByRole('menuitemradio', { name: '中优先级' }))
+
+    fireEvent.click(screen.getByRole('button', { name: '更多新任务选项' }))
+    const moreMenu = await screen.findByRole('menu', { name: '更多新任务选项' })
+    fireEvent.click(within(moreMenu).getByRole('menuitemcheckbox', { name: '添加备注' }))
+    fireEvent.change(screen.getByRole('textbox', { name: '任务备注' }), { target: { value: '需要先和供应商确认' } })
+    const title = screen.getByRole('textbox', { name: '任务名称' })
+    fireEvent.change(title, { target: { value: '安排任务' } })
+    await act(async () => {
+      fireEvent.keyDown(title, { key: 'Enter' })
+      await Promise.resolve()
+    })
+
+    await vi.waitFor(() => expect(onCreateTask).toHaveBeenCalledWith('important-urgent', expect.objectContaining({
+      title: '安排任务', listId: 'work', priority: 'medium', allDay: true, localDate: expect.any(String), dueAt: expect.any(String), descriptionText: '需要先和供应商确认'
+    })))
+  })
+
+  it('dismisses the quadrant composer with Escape and returns focus to its plus button', async () => {
+    renderView()
+    const trigger = screen.getByRole('button', { name: '在重要且紧急中新建任务' })
+    fireEvent.click(trigger)
+    const dialog = await screen.findByRole('dialog', { name: '在重要且紧急中添加任务' })
+    fireEvent.keyDown(dialog, { key: 'Escape' })
+    expect(screen.queryByRole('dialog', { name: '在重要且紧急中添加任务' })).not.toBeInTheDocument()
+    await vi.waitFor(() => expect(trigger).toHaveFocus())
   })
 })

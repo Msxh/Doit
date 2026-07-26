@@ -26,14 +26,17 @@ function props(overrides: Partial<TaskDTO> = {}) {
 }
 
 describe('TaskActionsMenu', () => {
-  it('shows the current scheduled day in the date heading using the task time zone', () => {
+  it('formats a scheduled day using the task time zone', () => {
     const now = new Date('2026-07-17T04:00:00.000Z')
     expect(taskMenuDateSummary({ localDate: '2026-07-18', dueAt: null, startAt: null }, 'Asia/Shanghai', now)).toBe('明天')
     expect(taskMenuDateSummary({ localDate: '2027-01-02', dueAt: null, startAt: null }, 'Asia/Shanghai', now)).toBe('2027年1月2日')
+  })
 
+  it('keeps the menu date header as a utility label instead of repeating the task date', () => {
     const tomorrow = addCalendarDays(dateKeyInTimeZone(new Date(), 'Asia/Shanghai'), 1)
     render(<TaskActionsMenu {...props({ localDate: tomorrow, allDay: true })} />)
-    expect(screen.getByText('明天')).toBeInTheDocument()
+    expect(screen.getByText('日期')).toBeInTheDocument()
+    expect(screen.queryByText('明天')).not.toBeInTheDocument()
   })
 
   it('sends an in-app scheduled date and colored priority patches', async () => {
@@ -58,6 +61,18 @@ describe('TaskActionsMenu', () => {
     rerender(<TaskActionsMenu {...scheduled} />)
     fireEvent.click(screen.getByRole('menuitem', { name: '清除日期' }))
     await waitFor(() => expect(scheduled.onUpdate).toHaveBeenCalledWith({ startAt: null, dueAt: null, localDate: null, allDay: false }))
+  })
+
+  it('keeps overdue postponement in the group header instead of duplicating it in the action menu', () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-07-19T02:00:00.000Z'))
+    try {
+      const overdue = props({ localDate: '2026-07-18', allDay: true })
+      render(<TaskActionsMenu {...overdue} />)
+      expect(screen.queryByRole('menuitem', { name: '顺延到今天' })).not.toBeInTheDocument()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('applies the completed and trash action matrices', () => {
@@ -92,13 +107,12 @@ describe('TaskActionsMenu', () => {
     await waitFor(() => expect(value.onUpdate).toHaveBeenCalledWith({ tags: ['tag-1', 'tag-2'] }))
   })
 
-  it('completes an active task from the action group', async () => {
+  it('leaves completion to the task-row checkbox instead of duplicating it in the action menu', () => {
     const value = props()
     render(<TaskActionsMenu {...value} />)
 
-    fireEvent.click(screen.getByRole('menuitem', { name: '完成' }))
-
-    await waitFor(() => expect(value.onComplete).toHaveBeenCalledOnce())
+    expect(screen.queryByRole('menuitem', { name: '完成' })).not.toBeInTheDocument()
+    expect(value.onComplete).not.toHaveBeenCalled()
   })
 
   it('creates and selects a missing tag from the picker before saving the task', async () => {
@@ -269,9 +283,10 @@ describe('TaskActionsMenu', () => {
     const value = props()
     const confirm = vi.spyOn(window, 'confirm')
     render(<TaskActionsMenu {...value} />)
-    for (const name of ['完成', '添加子任务', '置顶', '放弃', '移动到', '标签', '开始专注', '创建副本', '复制链接', '打开便签', '转换为笔记', '删除']) {
+    for (const name of ['添加子任务', '置顶', '放弃', '移动到', '标签', '开始专注', '创建副本', '复制链接', '打开便签', '转换为笔记', '删除']) {
       expect(screen.getByRole('menuitem', { name: new RegExp(name) })).toBeInTheDocument()
     }
+    expect(screen.queryByRole('menuitem', { name: '完成' })).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('menuitem', { name: /开始专注/ }))
     fireEvent.click(screen.getByRole('menuitem', { name: '开始番茄专注' }))
     await waitFor(() => expect(value.onStartFocus).toHaveBeenCalledWith('pomodoro'))

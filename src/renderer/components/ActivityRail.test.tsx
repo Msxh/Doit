@@ -36,11 +36,15 @@ describe('ActivityRail', () => {
     expect(screen.getByLabelText('日历').querySelector('[data-ticktick-glyph="calendar"] path')).toHaveAttribute('stroke', 'var(--activity-rail-background)')
   })
 
-  it('uses an avatar tile instead of a generic account outline', () => {
+  it('uses the abstract default-avatar image instead of a generic account outline', () => {
     const actions = { onTasks: vi.fn(), onQuadrant: vi.fn(), onCalendar: vi.fn(), onSearch: vi.fn(), onSettings: vi.fn() }
     render(<ActivityRail active="tasks" {...actions} />)
 
-    expect(screen.getByLabelText('个人信息').querySelector('[data-ticktick-glyph="account-avatar"]')).toBeInTheDocument()
+    const avatar = screen.getByLabelText('个人信息').querySelector('[data-ticktick-glyph="account-avatar"]')
+    expect(avatar).toBeInTheDocument()
+    expect(avatar).toHaveAttribute('data-profile-avatar', 'default')
+    expect(avatar?.tagName).toBe('IMG')
+    expect(avatar).toHaveAttribute('src', expect.stringContaining('default-profile-avatar.png'))
   })
 
   it('reflects the selected appearance icon in the settings entry immediately', () => {
@@ -54,7 +58,7 @@ describe('ActivityRail', () => {
     const actions = { onTasks: vi.fn(), onQuadrant: vi.fn(), onCalendar: vi.fn(), onSearch: vi.fn(), onSettings: vi.fn() }
     render(<ActivityRail active="tasks" appIcon="purple" {...actions} />)
 
-    expect(screen.getByLabelText('个人信息').querySelector('[data-ticktick-glyph="account-avatar"] rect')).toHaveAttribute('fill', '#d85f73')
+    expect(screen.getByLabelText('个人信息').querySelector('[data-ticktick-glyph="account-avatar"]')).toHaveAttribute('src', expect.stringContaining('default-profile-avatar.png'))
   })
 
   it('shows the local nickname and custom avatar with a safe default fallback', () => {

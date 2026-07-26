@@ -101,6 +101,18 @@ describe('Sidebar', () => {
     expect(screen.getByRole('button', { name: '本周重点' })).toBeInTheDocument()
   })
 
+  it('keeps each child tag directly below its parent even when data arrives out of order', () => {
+    const tags = [
+      { id: 'urgent', name: '紧急', color: '#EF4444', parentTagId: 'work', position: 0, pinned: false },
+      { id: 'general', name: '一般', color: '#F59E0B', parentTagId: null, position: 1, pinned: false },
+      { id: 'work', name: '工作', color: '#3974F6', parentTagId: null, position: 0, pinned: false }
+    ]
+    render(<Sidebar {...baseProps} tags={tags} />)
+
+    expect([...document.querySelectorAll('.tag-nav-row .nav-label')].map((node) => node.textContent)).toEqual(['工作', '紧急', '一般'])
+    expect(screen.getByRole('button', { name: '紧急' }).closest('.tag-nav-row')).toHaveClass('inset')
+  })
+
   it('reveals TickTick-style tag and filter toolbars on hover', async () => {
     const tags = [{ id: 'tag', name: '重点', color: '#EF4444', parentTagId: null, position: 0, pinned: false }]
     const filters = [{ id: 'filter', name: '本周重点', expression: { kind: 'condition' as const, field: 'tag' as const, operator: 'any' as const, value: ['tag'] }, position: 0, pinned: false, createdAt: '', updatedAt: '' }]
@@ -168,7 +180,9 @@ describe('Sidebar', () => {
     const filter = { id: 'filter', name: '本周重点', expression: { kind: 'condition' as const, field: 'tag' as const, operator: 'any' as const, value: ['tag'] }, position: 0, pinned: false, createdAt: '', updatedAt: '' }
     const onEditFilter = vi.fn()
     const onToggleFilterPinned = vi.fn(async () => undefined)
-    render(<Sidebar {...baseProps} filters={[filter]} onEditFilter={onEditFilter} onToggleFilterPinned={onToggleFilterPinned} onRemoveFilter={vi.fn(async () => undefined)} />)
+    const onDuplicateFilter = vi.fn(async () => undefined)
+    const onOpenFilterWindow = vi.fn(async () => undefined)
+    render(<Sidebar {...baseProps} filters={[filter]} onEditFilter={onEditFilter} onToggleFilterPinned={onToggleFilterPinned} onDuplicateFilter={onDuplicateFilter} onOpenFilterWindow={onOpenFilterWindow} onRemoveFilter={vi.fn(async () => undefined)} />)
 
     const row = screen.getByRole('button', { name: '本周重点' }).closest('.filter-nav-row')!
     fireEvent.contextMenu(row, { clientX: 230, clientY: 170 })
@@ -176,10 +190,21 @@ describe('Sidebar', () => {
     const menu = screen.getByRole('menu', { name: '过滤器菜单：本周重点' })
     expect(menu).toHaveClass('floating-menu', 'tag-menu', 'list-context-menu')
     expect(menu).toHaveStyle({ top: '175px' })
+    for (const name of ['编辑', '置顶', '复制', '打开新窗口', '删除']) {
+      expect(within(menu).getByRole('menuitem', { name })).toBeInTheDocument()
+    }
     fireEvent.click(screen.getByRole('menuitem', { name: '置顶' }))
     await waitFor(() => expect(onToggleFilterPinned).toHaveBeenCalledWith(filter, true))
 
     fireEvent.pointerEnter(row)
+    fireEvent.click(screen.getByRole('button', { name: '管理过滤器：本周重点' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: '复制' }))
+    await waitFor(() => expect(onDuplicateFilter).toHaveBeenCalledWith(filter))
+
+    fireEvent.click(screen.getByRole('button', { name: '管理过滤器：本周重点' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: '打开新窗口' }))
+    await waitFor(() => expect(onOpenFilterWindow).toHaveBeenCalledWith(filter))
+
     fireEvent.click(screen.getByRole('button', { name: '管理过滤器：本周重点' }))
     expect(screen.getByRole('menuitem', { name: '删除' })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('menuitem', { name: '编辑' }))

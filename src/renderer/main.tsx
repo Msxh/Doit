@@ -39,7 +39,7 @@ const stickyTaskId = new URLSearchParams(window.location.search).get('stickyTask
 function AppRoot() {
   const [ready, setReady] = React.useState(false)
   const [initialScope, setInitialScope] = React.useState<
-    { kind: 'list'; listId: string } | { kind: 'tag'; tagId: string } | undefined
+    { kind: 'list'; listId: string } | { kind: 'tag'; tagId: string } | { kind: 'filter'; filterId: string } | undefined
   >()
 
   React.useEffect(() => {
@@ -48,7 +48,9 @@ function AppRoot() {
       if (result.ok && result.data) {
         const scope = result.data.kind === 'list'
           ? { kind: 'list' as const, listId: result.data.id }
-          : { kind: 'tag' as const, tagId: result.data.id }
+          : result.data.kind === 'tag'
+            ? { kind: 'tag' as const, tagId: result.data.id }
+            : { kind: 'filter' as const, filterId: result.data.id }
         if (mounted) setInitialScope(scope)
       }
     }).finally(() => { if (mounted) setReady(true) })
