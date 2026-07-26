@@ -132,6 +132,19 @@ describe('desktop layer and semantic color contracts', () => {
     expect(css).toMatch(/@keyframes modal-in\s*\{\s*from\s*\{[^}]*transform:\s*translate\(50%,\s*-50%\)\s+translateY\(-8px\)\s+scale\(\.985\)[^}]*\}\s*to\s*\{[^}]*transform:\s*translate\(50%,\s*-50%\)/s)
   })
 
+  it('keeps image-theme navigation sharp', () => {
+    const imageNavigation = [...css.matchAll(/:root\[data-theme-source="image"\]\s+\.activity-rail,\s*:root\[data-theme-source="image"\]\s+\.sidebar\s*\{([^}]*)\}/gs)].at(-1)?.[1] ?? ''
+
+    expect(imageNavigation).toMatch(/backdrop-filter:\s*none/)
+  })
+
+  it('keeps the settings entrance centered', () => {
+    const settingsDialogs = [...css.matchAll(/\.settings-dialog\s*\{([^}]*)\}/gs)]
+
+    expect(settingsDialogs.some((rule) => /animation:\s*settings-dialog-in\s+180ms\s+var\(--ease\)/.test(rule[1]))).toBe(true)
+    expect(css).toMatch(/@keyframes settings-dialog-in\s*\{\s*from\s*\{[^}]*transform:\s*translateY\(-8px\)\s+scale\(\.985\)[^}]*\}\s*to\s*\{[^}]*transform:\s*none/s)
+  })
+
   it('opens a compact 480 by 420 task composer above the four-quadrant matrix', () => {
     const layers = [...css.matchAll(/\.quadrant-create-layer\s*\{([^}]*)\}/gs)]
     const dialogs = [...css.matchAll(/\.quadrant-create-dialog\s*\{([^}]*)\}/gs)]
